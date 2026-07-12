@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.Runtime.CompilerServices;
 using ProGPU.Backend;
 using ProGPU.Wpf.Interop;
@@ -1788,6 +1789,13 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
                 FlushWpfDispatcherOperations("Render");
             }
         }
+        catch (Exception exception)
+        {
+            if (!TryReportInputExceptionToWindowDispatcher(exception))
+            {
+                throw;
+            }
+        }
         finally
         {
             if (releaseButtonAfterDispatch &&
@@ -1800,6 +1808,18 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
                 _pressedMouseButtons.Remove(e.Button);
             }
         }
+    }
+
+    private bool TryReportInputExceptionToWindowDispatcher(Exception exception)
+    {
+        if (!TryGetWindowActivationService(out var activationService))
+        {
+            return false;
+        }
+
+        return activationService.TryBeginInvokeInput(
+            Window,
+            () => ExceptionDispatchInfo.Capture(exception).Throw());
     }
 
     private void ProcessHostInputAndRequestRender(WpfInputEventArgs e, DeferredHostInput? deferred = null)

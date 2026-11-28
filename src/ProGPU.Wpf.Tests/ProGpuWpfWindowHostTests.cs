@@ -1042,6 +1042,27 @@ public sealed partial class ProGpuWpfWindowHostTests
     }
 
     [Fact]
+    public void NativeLoopWaitEndsAtOnceWhenAWakeupArrivesAndTimesOutOtherwise()
+    {
+        using var host = new ProGpuWpfWindowHost();
+        host.ClearNativeLoopWakeup();
+
+        // No wakeup: the wait runs to its timeout.
+        Assert.False(host.WaitForNativeLoopWakeup(TimeSpan.FromMilliseconds(30)));
+
+        // A wakeup that arrived before the wait (while events were being processed) ends it at once;
+        // a plain sleep would have kept the loop asleep for the whole delay.
+        Assert.True(host.TryRequestNativeLoopWakeup(() => { }));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.True(host.WaitForNativeLoopWakeup(TimeSpan.FromSeconds(10)));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2));
+
+        // Clearing it before the next round makes the next wait real again.
+        host.ClearNativeLoopWakeup();
+        Assert.False(host.WaitForNativeLoopWakeup(TimeSpan.FromMilliseconds(30)));
+    }
+
+    [Fact]
     public void NativeLoopWakeupReturnsFalseWhenContinueEventsFails()
     {
         using var host = new ProGpuWpfWindowHost();

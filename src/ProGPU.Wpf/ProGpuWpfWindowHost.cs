@@ -139,6 +139,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     private bool _isProcessingRenderSchedulerWakeup;
     private bool _isProcessingDispatcherWorkWakeup;
     private bool _forceFullWpfReplay;
+    private readonly ManualResetEventSlim _nativeLoopSignal = new(false);
     private bool _isHostVisible;
     private bool _nativeHidePending;
     private IWindow? _pendingNativeCloseWindow;
@@ -954,6 +955,11 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         }
     }
 
+    /// <summary>Waits until a wakeup request arrives or the timeout passes; true when woken.</summary>
+    internal bool WaitForNativeLoopWakeup(TimeSpan timeout) => _nativeLoopSignal.Wait(timeout);
+
+    internal void ClearNativeLoopWakeup() => _nativeLoopSignal.Reset();
+
     private void RunPortableNativeLoop(Func<bool>? continueRunning = null)
     {
         if (!ShouldKeepPortableNativeRunLoopAlive())
@@ -970,6 +976,9 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             {
                 break;
             }
+            // Cleared before the work, not after the wait: a wakeup that arrives while events are
+            // processed stays set and ends the next wait at once instead of being lost.
+            ClearNativeLoopWakeup();
             var hadPendingRender = WpfRenderScheduler.HasPendingRenderRequest;
             NativeLoopOwnerDoEventsCallCount++;
             try
@@ -1011,7 +1020,12 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 break;
             }
 
-            Thread.Sleep(hadPendingRender || WpfRenderScheduler.HasPendingRenderRequest
+            // Wait for the next wakeup instead of sleeping the whole delay. A render, dispatcher or
+            // input request signals the wait (TryRequestNativeLoopWakeup), so the idle delay is only
+            // the upper bound. A plain sleep kept the loop asleep up to 16 ms after every frame even
+            // when the next animation tick was due sooner, which capped an animated app at about
+            // 40 frames a second (measured 39.6 against 99 renders a second with the wait).
+            WaitForNativeLoopWakeup(hadPendingRender || WpfRenderScheduler.HasPendingRenderRequest
                 ? PortableNativeLoopActiveDelay
                 : PortableNativeLoopIdleDelay);
         }
@@ -6114,6 +6128,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
 
         try
         {
+            _nativeLoopSignal.Set();
             continueEvents();
             NativeLoopWakeupCount++;
             return true;

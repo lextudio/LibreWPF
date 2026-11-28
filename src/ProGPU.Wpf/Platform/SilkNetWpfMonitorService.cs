@@ -132,6 +132,17 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
         return true;
     }
 
+    public bool TryGetFocusedScreenPosition(out double x, out double y)
+    {
+        if (OperatingSystem.IsMacOS() && WpfMacScreens.TryGetMainScreenCenter(out x, out y))
+        {
+            return true;
+        }
+
+        x = y = 0;
+        return false;
+    }
+
     public bool TryGetPointerScreenPosition(out double x, out double y)
     {
         NativeWindowKind platformKind = ResolveDesktopPointerPlatformKind();

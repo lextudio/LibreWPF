@@ -45,6 +45,7 @@ namespace System.Windows
         private static Func<object, bool> _requiresSourceFixedCaption;
         private static Func<object, bool, bool> _setCloseButtonEnabled;
         private static Func<object, PortableMacWindowRequest, PortableMacWindowResult?> _applyMacWindow;
+        private static Func<object, int> _getPointerClickCount;
 
         internal static bool IsEnabled
         {
@@ -118,7 +119,8 @@ namespace System.Windows
             Func<object, PortableWindowFrameInsets?> getFrameInsets = null,
             Action<object, bool> setWin32TaskbarVisibility = null,
             Func<object, bool> requiresSourceFixedCaption = null,
-            Func<object, PortableMacWindowRequest, PortableMacWindowResult?> applyMacWindow = null)
+            Func<object, PortableMacWindowRequest, PortableMacWindowResult?> applyMacWindow = null,
+            Func<object, int> getPointerClickCount = null)
         {
             RegisterCallbacks(new PortableWindowActivationCallbacks(activate, show, hide,
                 setWindowState, setTitle, setClientSize, setPosition, setTopmost,
@@ -128,7 +130,8 @@ namespace System.Windows
                 CreateHidden = createHidden, ShowSystemMenu = showSystemMenu,
                 RunDialog = runDialog, SetOwner = setOwner, ReleaseDialog = releaseDialog,
                 GetFrameInsets = getFrameInsets, SetWin32TaskbarVisibility = setWin32TaskbarVisibility,
-                RequiresSourceFixedCaption = requiresSourceFixedCaption, ApplyMacWindow = applyMacWindow
+                RequiresSourceFixedCaption = requiresSourceFixedCaption, ApplyMacWindow = applyMacWindow,
+                GetPointerClickCount = getPointerClickCount
             });
         }
 
@@ -163,6 +166,7 @@ namespace System.Windows
             Volatile.Write(ref _requiresSourceFixedCaption, callbacks.RequiresSourceFixedCaption);
             Volatile.Write(ref _setCloseButtonEnabled, callbacks.SetCloseButtonEnabled);
             Volatile.Write(ref _applyMacWindow, callbacks.ApplyMacWindow);
+            Volatile.Write(ref _getPointerClickCount, callbacks.GetPointerClickCount);
             Volatile.Write(ref _activate, callbacks.Activate);
         }
 
@@ -175,6 +179,7 @@ namespace System.Windows
             Volatile.Write(ref _requiresSourceFixedCaption, null);
             Volatile.Write(ref _setCloseButtonEnabled, null);
             Volatile.Write(ref _applyMacWindow, null);
+            Volatile.Write(ref _getPointerClickCount, null);
             Volatile.Write(ref _show, null);
             Volatile.Write(ref _hide, null);
             Volatile.Write(ref _setWindowState, null);
@@ -265,6 +270,12 @@ namespace System.Windows
         internal static void SetClientSize(object activation, double width, double height)
         {
             Volatile.Read(ref _setClientSize)?.Invoke(activation, width, height);
+        }
+
+        /// <summary>The native click count of the press being dispatched; 0 when the host cannot say.</summary>
+        internal static int GetPointerClickCount(object activation)
+        {
+            return activation == null ? 0 : Math.Max(0, Volatile.Read(ref _getPointerClickCount)?.Invoke(activation) ?? 0);
         }
 
         internal static bool TryApplyMacWindow(object activation, PortableMacWindowRequest request, out PortableMacWindowResult result)

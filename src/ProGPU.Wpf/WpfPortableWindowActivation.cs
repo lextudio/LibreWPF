@@ -207,7 +207,8 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             SetX11TaskbarVisibility = OperatingSystem.IsLinux()
                 ? (activation, visible) => ((WpfPortableWindowActivation)activation).Host.SetX11TaskbarVisibility(visible)
                 : null,
-            ApplyMacWindow = (activation, request) => ((WpfPortableWindowActivation)activation).Host.ApplyMacWindow(request)
+            ApplyMacWindow = (activation, request) => ((WpfPortableWindowActivation)activation).Host.ApplyMacWindow(request),
+            GetPointerClickCount = activation => WpfMacWindowIntegration.GetCurrentClickCount()
         };
     }
 

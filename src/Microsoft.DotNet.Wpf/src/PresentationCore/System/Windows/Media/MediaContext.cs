@@ -1714,6 +1714,15 @@ namespace System.Windows.Media
                 _promoteRenderOpToRender.Stop();
                 PortableMediaContextRenderService.RequestRender(invalidatedSource);
             }
+            else if (invalidatedSource != null && PortableMediaContextRenderService.IsEnabled)
+            {
+                // Layout and OnRender run inside the render callback, so a content change made there
+                // arrives while _isRendering is set. The retained portable scene is replayed after
+                // the callback and only learns about changes from this notification; dropping it
+                // left every element changed by a timer or binding stale until input forced a full
+                // replay.
+                PortableMediaContextRenderService.RequestRender(invalidatedSource);
+            }
         }
 
         /// <summary>

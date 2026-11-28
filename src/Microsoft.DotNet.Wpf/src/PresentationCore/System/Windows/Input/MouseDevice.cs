@@ -873,7 +873,14 @@ namespace System.Windows.Input
 
         private void OnHitTestInvalidatedAsync(object sender, EventArgs e)
         {
-            // The hit-test result may have changed.
+            // The hit-test result may have changed. The portable backend answers with a blocking GPU
+            // readback, so it coalesces these (see PortableMouseDevice.TrySynchronizeNow).
+            if (this is PortableMouseDevice portable)
+            {
+                portable.SynchronizeCoalesced();
+                return;
+            }
+
             Synchronize();
         }
 

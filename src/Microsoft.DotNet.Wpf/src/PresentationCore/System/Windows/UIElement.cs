@@ -3323,6 +3323,13 @@ namespace System.Windows
                 this,
                 VisualFlags.IsSubtreeDirtyForPrecompute,
                 VisualProxyFlags.IsSubtreeDirtyForRender);
+
+            // The retained portable scene replays only the visuals it is told changed. PropagateFlags
+            // reports the tree root, so report the visual whose content just changed as well.
+            if (PortableMediaContextRenderService.IsEnabled)
+            {
+                MediaContext.From(Dispatcher).PostRender(this);
+            }
         }
 
         /// <summary>

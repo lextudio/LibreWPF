@@ -134,8 +134,11 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
 
     public bool TryGetFocusedScreenPosition(out double x, out double y)
     {
-        if (OperatingSystem.IsMacOS() && WpfMacScreens.TryGetMainScreenCenter(out x, out y))
+        // One platform primitive in ProGPU serves both this and LibreWinForms' start position.
+        if (NativeDesktopScreen.TryGetFocusedScreenCenter(ResolveDesktopPointerPlatformKind(), out NativeWindowPoint position))
         {
+            x = position.X;
+            y = position.Y;
             return true;
         }
 

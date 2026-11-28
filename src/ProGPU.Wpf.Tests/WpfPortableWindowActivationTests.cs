@@ -2435,28 +2435,20 @@ public sealed partial class WpfPortableWindowActivationTests
     }
 
     [Fact]
-    public void AppKitFramesConvertToTheTopLeftDesktopCoordinatesOfTheMonitorList()
-    {
-        // Built-in 1728x1117 is the primary screen; the external 2560x1440 sits above it, so AppKit
-        // gives it a frame origin above the primary's top edge (y = 1117) and the desktop list a
-        // negative y.
-        var builtIn = new System.Windows.Media.ProGPU.Platform.WpfMacScreens.CGRect { X = 0, Y = 0, Width = 1728, Height = 1117 };
-        var external = new System.Windows.Media.ProGPU.Platform.WpfMacScreens.CGRect { X = 0, Y = 1117, Width = 2560, Height = 1440 };
-
-        Assert.Equal((864d, 558.5d), System.Windows.Media.ProGPU.Platform.WpfMacScreens.ToDesktopCenter(builtIn, 1117));
-        Assert.Equal((1280d, -720d), System.Windows.Media.ProGPU.Platform.WpfMacScreens.ToDesktopCenter(external, 1117));
-    }
-
-    [Fact]
-    public void TheMainScreenCenterLiesInsideARealScreenOnMacOs()
+    public void TheFocusedScreenComesFromTheProGpuPrimitiveOnMacOs()
     {
         if (!OperatingSystem.IsMacOS())
         {
             return;
         }
 
-        Assert.True(System.Windows.Media.ProGPU.Platform.WpfMacScreens.TryGetMainScreenCenter(out double x, out double y));
-        Assert.True(double.IsFinite(x) && double.IsFinite(y));
+        // The platform primitive lives in ProGPU and serves LibreWinForms too; this host only
+        // forwards it. There is no separate AppKit copy here to drift.
+        Assert.True(global::ProGPU.Backend.NativeDesktopScreen.TryGetFocusedScreenCenter(
+            global::ProGPU.Backend.NativeWindowKind.Cocoa, out global::ProGPU.Backend.NativeWindowPoint position));
+        var service = new System.Windows.Media.ProGPU.Platform.SilkNetWpfMonitorService();
+        Assert.True(service.TryGetFocusedScreenPosition(out double x, out double y));
+        Assert.Equal((position.X, position.Y), (x, y));
     }
 
     private sealed class FixedMonitorService(

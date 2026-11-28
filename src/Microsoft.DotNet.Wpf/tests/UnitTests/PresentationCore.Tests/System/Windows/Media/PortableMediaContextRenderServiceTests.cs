@@ -55,4 +55,48 @@ public class PortableMediaContextRenderServiceTests
         firstCalls.Should().Be(1);
         secondCalls.Should().Be(2);
     }
+
+    [Fact]
+    public void ChangingAVisualsContentReportsThatVisualToTheHost()
+    {
+        var reported = new List<object?>();
+        using IDisposable registration = PortableMediaContextRenderService.Register((value, _) => reported.Add(value));
+        var visual = new DrawingVisual();
+
+        using (DrawingContext context = visual.RenderOpen())
+        {
+            context.DrawRectangle(Brushes.Red, null, new Rect(0, 0, 10, 10));
+        }
+
+        // The retained portable scene replays only visuals it is told changed: the changed visual
+        // itself must be reported, not only the root that flag propagation reaches.
+        reported.Should().Contain(visual);
+    }
+
+    [Fact]
+    public void ANotificationMadeInsideTheRenderCallbackStillReachesTheHost()
+    {
+        var reported = new List<object?>();
+        using IDisposable registration = PortableMediaContextRenderService.Register((value, _) => reported.Add(value));
+        MediaContext context = MediaContext.From(System.Windows.Threading.Dispatcher.CurrentDispatcher);
+        var isRendering = typeof(MediaContext).GetField(
+            "_isRendering",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var visual = new DrawingVisual();
+        bool original = (bool)isRendering.GetValue(context)!;
+        try
+        {
+            // Layout and OnRender run inside the render callback, where _isRendering is set. The
+            // retained portable scene only replays visuals it is told about, so a notification made
+            // there must not be dropped (it used to be, which froze every timer-driven update).
+            isRendering.SetValue(context, true);
+            context.PostRender(visual);
+        }
+        finally
+        {
+            isRendering.SetValue(context, original);
+        }
+
+        reported.Should().Contain(visual);
+    }
 }

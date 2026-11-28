@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
+using System.Windows.Threading;
 
 namespace System.Windows.Input
 {
@@ -9,6 +10,8 @@ namespace System.Windows.Input
     {
         private readonly Dictionary<MouseButton, (PresentationSource Origin, PresentationSource Routed)> _pressedButtons = new();
         private WeakReference<PortablePresentationSource> _nativePointerOrigin;
+        private readonly SynchronizeThrottle _synchronizeThrottle = new SynchronizeThrottle(SynchronizeThrottle.MinimumIntervalMilliseconds);
+        private DispatcherTimer _deferredSynchronize;
         internal ulong NativePointerRevision { get; private set; }
         internal bool NativePointerOutside { get; private set; }
 
@@ -27,6 +30,55 @@ namespace System.Windows.Input
                 else _nativePointerOrigin.SetTarget(native.OriginSource);
             }
             else _nativePointerOrigin?.SetTarget(null);
+        }
+
+        /// <summary>
+        /// Runs a layout-driven re-hit-test, coalesced. On the portable backend each one is a blocking
+        /// GPU readback (about 50 ms measured while the GPU is busy), and an app that updates its
+        /// visuals every frame invalidates hit testing every frame, which held the UI thread more
+        /// than half busy. It runs at most once per interval, the interval grows with the measured
+        /// cost so the duty cycle stays bounded, and one trailing run is always left so a stationary
+        /// pointer still learns what ended up under it. Real pointer events are not throttled.
+        /// </summary>
+        internal void SynchronizeCoalesced()
+        {
+            if (_synchronizeThrottle.ShouldRunNow(Environment.TickCount64, out int delayMilliseconds))
+            {
+                // This run is the one the pending trailing run was waiting to stand in for.
+                _deferredSynchronize?.Stop();
+                _deferredSynchronize = null;
+                SynchronizeTimed();
+                return;
+            }
+
+            if (_deferredSynchronize == null)
+            {
+                _deferredSynchronize = new DispatcherTimer(
+                    TimeSpan.FromMilliseconds(Math.Max(1, delayMilliseconds)),
+                    DispatcherPriority.Input,
+                    (sender, args) =>
+                    {
+                        _deferredSynchronize.Stop();
+                        _deferredSynchronize = null;
+                        SynchronizeTimed();
+                    },
+                    Dispatcher);
+            }
+        }
+
+        private void SynchronizeTimed()
+        {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                Synchronize();
+            }
+            finally
+            {
+                _synchronizeThrottle.MarkRan(
+                    Environment.TickCount64,
+                    (long)System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            }
         }
 
         internal void RecordPointerLeave()
@@ -87,6 +139,49 @@ namespace System.Windows.Input
             return _pressedButtons.ContainsKey(mouseButton)
                 ? MouseButtonState.Pressed
                 : MouseButtonState.Released;
+        }
+
+        /// <summary>Pure decision logic for rate-limiting synthesized hit-test synchronization.</summary>
+        internal sealed class SynchronizeThrottle
+        {
+            internal const int MinimumIntervalMilliseconds = 100;
+
+            // A run may use at most one fifth of the time: the next one waits four times its cost.
+            private const int CostMultiplier = 4;
+
+            private readonly int _minimumIntervalMilliseconds;
+            private int _intervalMilliseconds;
+            private long _lastRunMilliseconds = long.MinValue;
+
+            internal SynchronizeThrottle(int minimumIntervalMilliseconds)
+            {
+                _minimumIntervalMilliseconds = minimumIntervalMilliseconds;
+                _intervalMilliseconds = minimumIntervalMilliseconds;
+            }
+
+            internal int IntervalMilliseconds => _intervalMilliseconds;
+
+            /// <summary>True when a run is allowed now; otherwise the delay until one is.</summary>
+            internal bool ShouldRunNow(long nowMilliseconds, out int delayMilliseconds)
+            {
+                long elapsed = nowMilliseconds - _lastRunMilliseconds;
+                if (_lastRunMilliseconds == long.MinValue || elapsed >= _intervalMilliseconds)
+                {
+                    _lastRunMilliseconds = nowMilliseconds;
+                    delayMilliseconds = 0;
+                    return true;
+                }
+
+                delayMilliseconds = (int)(_intervalMilliseconds - elapsed);
+                return false;
+            }
+
+            /// <summary>Records when a run finished and what it cost, which sets the next interval.</summary>
+            internal void MarkRan(long nowMilliseconds, long costMilliseconds)
+            {
+                _lastRunMilliseconds = nowMilliseconds;
+                _intervalMilliseconds = (int)Math.Clamp(costMilliseconds * CostMultiplier, _minimumIntervalMilliseconds, 2000);
+            }
         }
     }
 }

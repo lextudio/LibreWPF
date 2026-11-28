@@ -1050,13 +1050,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
 
         IWpfMonitorService monitorService = Host.PlatformServices.Monitors;
         IReadOnlyList<WpfMonitorInfo> monitors = monitorService.GetMonitors();
-        PortablePoint? pointerPosition = null;
-        if (ownerBounds == null &&
-            monitorService.TryGetPointerScreenPosition(out double pointerX, out double pointerY) &&
-            double.IsFinite(pointerX) && double.IsFinite(pointerY))
-        {
-            pointerPosition = new PortablePoint(pointerX, pointerY);
-        }
+        PortablePoint? pointerPosition = ownerBounds == null ? SelectStartupAnchor(monitorService) : null;
 
         PortableRect? workArea = SelectStartupWorkArea(monitors, ownerBounds, pointerPosition);
         if (workArea == null)
@@ -1077,6 +1071,27 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             if (Window is IPortableWindowLocationSink locationSink)
                 locationSink.OnPortableWindowLocationChanged(nativeLeft, nativeTop);
         }
+    }
+
+    /// <summary>
+    /// The point whose screen an owner-less window opens on: the platform's focused screen when it
+    /// has one (macOS), else the pointer position (WPF's own rule), else none.
+    /// </summary>
+    internal static PortablePoint? SelectStartupAnchor(IWpfMonitorService monitorService)
+    {
+        if (monitorService.TryGetFocusedScreenPosition(out double focusedX, out double focusedY) &&
+            double.IsFinite(focusedX) && double.IsFinite(focusedY))
+        {
+            return new PortablePoint(focusedX, focusedY);
+        }
+
+        if (monitorService.TryGetPointerScreenPosition(out double pointerX, out double pointerY) &&
+            double.IsFinite(pointerX) && double.IsFinite(pointerY))
+        {
+            return new PortablePoint(pointerX, pointerY);
+        }
+
+        return null;
     }
 
     internal static PortableRect? SelectStartupWorkArea(

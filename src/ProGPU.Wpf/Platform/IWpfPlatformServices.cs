@@ -143,6 +143,19 @@ public interface IWpfMonitorService
         x = y = 0;
         return false;
     }
+
+    /// <summary>
+    /// A point inside the screen the platform treats as the current one for a window that opens
+    /// without an owner, in the same desktop coordinates as <see cref="GetMonitors"/>. macOS opens
+    /// new windows on the screen with focus (<c>NSScreen.main</c>), not where the pointer happens to
+    /// be, so a launcher or terminal on another display does not decide where an app appears. False
+    /// leaves the pointer rule (WPF's own) in force.
+    /// </summary>
+    bool TryGetFocusedScreenPosition(out double x, out double y)
+    {
+        x = y = 0;
+        return false;
+    }
 }
 
 public interface IWpfTimerService

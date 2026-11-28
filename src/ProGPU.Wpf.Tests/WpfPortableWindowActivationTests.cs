@@ -2415,11 +2415,69 @@ public sealed partial class WpfPortableWindowActivationTests
             .Invoke(host, new object[] { 0d });
     }
 
+    [Fact]
+    public void StartupAnchorPrefersTheFocusedScreenOverThePointerAndFallsBackToIt()
+    {
+        var monitors = Array.Empty<WpfMonitorInfo>();
+        var pointer = new PortablePoint(2000, 900);
+        var focused = new PortablePoint(864, 558);
+
+        // macOS: the focused screen decides, wherever the pointer (for example on a launcher) is.
+        Assert.Equal(focused, WpfPortableWindowActivation.SelectStartupAnchor(
+            new FixedMonitorService(monitors, pointer, focused)));
+        // Other platforms, or no focused screen: WPF's own pointer rule.
+        Assert.Equal(pointer, WpfPortableWindowActivation.SelectStartupAnchor(
+            new FixedMonitorService(monitors, pointer)));
+        Assert.Null(WpfPortableWindowActivation.SelectStartupAnchor(new FixedMonitorService(monitors)));
+        // A non-finite answer is ignored rather than trusted.
+        Assert.Equal(pointer, WpfPortableWindowActivation.SelectStartupAnchor(
+            new FixedMonitorService(monitors, pointer, new PortablePoint(double.NaN, 0))));
+    }
+
+    [Fact]
+    public void AppKitFramesConvertToTheTopLeftDesktopCoordinatesOfTheMonitorList()
+    {
+        // Built-in 1728x1117 is the primary screen; the external 2560x1440 sits above it, so AppKit
+        // gives it a frame origin above the primary's top edge (y = 1117) and the desktop list a
+        // negative y.
+        var builtIn = new System.Windows.Media.ProGPU.Platform.WpfMacScreens.CGRect { X = 0, Y = 0, Width = 1728, Height = 1117 };
+        var external = new System.Windows.Media.ProGPU.Platform.WpfMacScreens.CGRect { X = 0, Y = 1117, Width = 2560, Height = 1440 };
+
+        Assert.Equal((864d, 558.5d), System.Windows.Media.ProGPU.Platform.WpfMacScreens.ToDesktopCenter(builtIn, 1117));
+        Assert.Equal((1280d, -720d), System.Windows.Media.ProGPU.Platform.WpfMacScreens.ToDesktopCenter(external, 1117));
+    }
+
+    [Fact]
+    public void TheMainScreenCenterLiesInsideARealScreenOnMacOs()
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        Assert.True(System.Windows.Media.ProGPU.Platform.WpfMacScreens.TryGetMainScreenCenter(out double x, out double y));
+        Assert.True(double.IsFinite(x) && double.IsFinite(y));
+    }
+
     private sealed class FixedMonitorService(
         IReadOnlyList<WpfMonitorInfo> monitors,
-        PortablePoint? pointer = null) : IWpfMonitorService
+        PortablePoint? pointer = null,
+        PortablePoint? focused = null) : IWpfMonitorService
     {
         public IReadOnlyList<WpfMonitorInfo> GetMonitors() => monitors;
+
+        public bool TryGetFocusedScreenPosition(out double x, out double y)
+        {
+            if (focused is PortablePoint value)
+            {
+                x = value.X;
+                y = value.Y;
+                return true;
+            }
+
+            x = y = 0;
+            return false;
+        }
 
         public bool TryGetPointerScreenPosition(out double x, out double y)
         {

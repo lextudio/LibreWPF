@@ -206,7 +206,8 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
                 : null,
             SetX11TaskbarVisibility = OperatingSystem.IsLinux()
                 ? (activation, visible) => ((WpfPortableWindowActivation)activation).Host.SetX11TaskbarVisibility(visible)
-                : null
+                : null,
+            ApplyMacWindow = (activation, request) => ((WpfPortableWindowActivation)activation).Host.ApplyMacWindow(request)
         };
     }
 
@@ -1200,6 +1201,13 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         if (state.HasAllowsTransparency)
         {
             options.TransparentFramebuffer = state.AllowsTransparency;
+        }
+
+        // A macOS backdrop material needs the framebuffer to be transparent from creation; it does not
+        // require WindowStyle.None, so the native title bar and traffic lights stay available.
+        if (state.HasMacWindow && WpfMacWindowIntegration.RequiresTransparentFramebuffer(state.MacBackdrop))
+        {
+            options.TransparentFramebuffer = true;
         }
 
         options.WindowBorder = ResolveWindowBorder(state, options.WindowBorder);

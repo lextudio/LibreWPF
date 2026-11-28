@@ -44,6 +44,7 @@ namespace System.Windows
         private static Func<object, PortableWindowFrameInsets?> _getFrameInsets;
         private static Func<object, bool> _requiresSourceFixedCaption;
         private static Func<object, bool, bool> _setCloseButtonEnabled;
+        private static Func<object, PortableMacWindowRequest, PortableMacWindowResult?> _applyMacWindow;
 
         internal static bool IsEnabled
         {
@@ -116,7 +117,8 @@ namespace System.Windows
             Action<object, Action> releaseDialog = null,
             Func<object, PortableWindowFrameInsets?> getFrameInsets = null,
             Action<object, bool> setWin32TaskbarVisibility = null,
-            Func<object, bool> requiresSourceFixedCaption = null)
+            Func<object, bool> requiresSourceFixedCaption = null,
+            Func<object, PortableMacWindowRequest, PortableMacWindowResult?> applyMacWindow = null)
         {
             RegisterCallbacks(new PortableWindowActivationCallbacks(activate, show, hide,
                 setWindowState, setTitle, setClientSize, setPosition, setTopmost,
@@ -126,7 +128,7 @@ namespace System.Windows
                 CreateHidden = createHidden, ShowSystemMenu = showSystemMenu,
                 RunDialog = runDialog, SetOwner = setOwner, ReleaseDialog = releaseDialog,
                 GetFrameInsets = getFrameInsets, SetWin32TaskbarVisibility = setWin32TaskbarVisibility,
-                RequiresSourceFixedCaption = requiresSourceFixedCaption
+                RequiresSourceFixedCaption = requiresSourceFixedCaption, ApplyMacWindow = applyMacWindow
             });
         }
 
@@ -160,6 +162,7 @@ namespace System.Windows
             Volatile.Write(ref _getFrameInsets, callbacks.GetFrameInsets);
             Volatile.Write(ref _requiresSourceFixedCaption, callbacks.RequiresSourceFixedCaption);
             Volatile.Write(ref _setCloseButtonEnabled, callbacks.SetCloseButtonEnabled);
+            Volatile.Write(ref _applyMacWindow, callbacks.ApplyMacWindow);
             Volatile.Write(ref _activate, callbacks.Activate);
         }
 
@@ -171,6 +174,7 @@ namespace System.Windows
             Volatile.Write(ref _getFrameInsets, null);
             Volatile.Write(ref _requiresSourceFixedCaption, null);
             Volatile.Write(ref _setCloseButtonEnabled, null);
+            Volatile.Write(ref _applyMacWindow, null);
             Volatile.Write(ref _show, null);
             Volatile.Write(ref _hide, null);
             Volatile.Write(ref _setWindowState, null);
@@ -261,6 +265,19 @@ namespace System.Windows
         internal static void SetClientSize(object activation, double width, double height)
         {
             Volatile.Read(ref _setClientSize)?.Invoke(activation, width, height);
+        }
+
+        internal static bool TryApplyMacWindow(object activation, PortableMacWindowRequest request, out PortableMacWindowResult result)
+        {
+            result = default;
+            if (activation == null ||
+                Volatile.Read(ref _applyMacWindow)?.Invoke(activation, request) is not { } applied)
+            {
+                return false;
+            }
+
+            result = applied;
+            return true;
         }
 
         internal static bool TryGetFrameInsets(object activation, out PortableWindowFrameInsets frame)

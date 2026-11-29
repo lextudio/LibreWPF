@@ -1,0 +1,395 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Collections.ObjectModel;
+using System.Windows.Data;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.ProGPU;
+using System.Windows.Controls;
+using System.Windows.Media.ProGPU;
+using System.Windows.Media.ProGPU.Platform;
+using System.Windows.Threading;
+using ProGPU.Wpf.Interop;
+
+namespace CocoaPeerAdapterSpike;
+
+/// <summary>
+/// Spike harness for <see cref="PortableAccessibilityPeerSource"/> and the host bridge.
+///
+/// Headless mode: builds a real WPF control tree, measures/arranges it and checks
+/// the accessibility snapshot.
+///
+/// <c>--ax</c> mode: composes both proven halves. It hosts a real AppKit window,
+/// publishes the WPF peer snapshot through the linked Cocoa accessibility bridge,
+/// and queries the process's own AX tree from a background thread, including
+/// AXPress round-trips.
+/// </summary>
+internal static partial class Program
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        try
+        {
+            ProGpuWpfNativeMediaServices.Initialize();
+            Ui ui = BuildUi();
+            if (args.Contains("--ax")) return NativeComposition.Run(ui);
+            RunHeadless(ui);
+            return Environment.ExitCode;
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine(exception);
+            return 1;
+        }
+    }
+
+    internal sealed class HeadingTextBlock : TextBlock
+    {
+        protected override AutomationPeer OnCreateAutomationPeer() => new HeadingPeer(this);
+
+        private sealed class HeadingPeer(TextBlock owner) : TextBlockAutomationPeer(owner)
+        {
+            protected override AutomationHeadingLevel GetHeadingLevelCore() => AutomationHeadingLevel.Level1;
+        }
+    }
+
+    internal sealed class Ui
+    {
+        internal required Grid Panel { get; init; }
+        internal required Button Button { get; init; }
+        internal required TextBox Field { get; init; }
+        internal required CheckBox Check { get; init; }
+        internal required PasswordBox Password { get; init; }
+        internal required ListBox List { get; init; }
+        internal required TextBlock Status { get; init; }
+        internal required Slider Slider { get; init; }
+        internal required Expander Expander { get; init; }
+        internal required HeadingTextBlock Heading { get; init; }
+        private int _clicks;
+
+        internal int Clicks => _clicks;
+
+        internal void RecordClick() => Interlocked.Increment(ref _clicks);
+    }
+
+    private static Ui BuildUi()
+    {
+        var panel = new Grid { Width = 600, Height = 400 };
+        var button = new Button
+        {
+            Content = "Press me",
+            Width = 120,
+            Height = 32,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(20, 20, 0, 0),
+        };
+        var field = new TextBox
+        {
+            Text = "hello",
+            Width = 200,
+            Height = 28,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(20, 70, 0, 0),
+        };
+        AutomationProperties.SetName(field, "Name");
+        AutomationProperties.SetLiveSetting(field, AutomationLiveSetting.Polite);
+        AutomationProperties.SetHelpText(button, "Adds an item");
+        var password = new PasswordBox
+        {
+            Password = "hunter2",
+            Width = 200,
+            Height = 28,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(20, 300, 0, 0),
+        };
+        AutomationProperties.SetName(password, "Password");
+        var check = new CheckBox
+        {
+            Content = "Enable",
+            Width = 120,
+            Height = 24,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(20, 110, 0, 0),
+        };
+        var list = new ListBox
+        {
+            Width = 200,
+            Height = 90,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(20, 150, 0, 0),
+        };
+        list.Items.Add("one");
+        list.Items.Add("two");
+        list.SelectedIndex = 0;
+        var slider = new Slider
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Value = 35,
+            SmallChange = 1,
+            Width = 200,
+            Height = 24,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(20, 340, 0, 0),
+        };
+        AutomationProperties.SetName(slider, "Progress");
+        var heading = new HeadingTextBlock
+        {
+            Text = "Section",
+            Width = 200,
+            Height = 24,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(20, 450, 0, 0),
+        };
+        AutomationProperties.SetName(heading, "Section");
+        var templated = new ListBox
+        {
+            Width = 220,
+            Height = 50,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(20, 500, 0, 0),
+            ItemsSource = new[] { "templated" },
+        };
+        var rowTemplate = new DataTemplate(typeof(string));
+        var rowFactory = new FrameworkElementFactory(typeof(StackPanel));
+        rowFactory.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+        var labelFactory = new FrameworkElementFactory(typeof(TextBlock));
+        labelFactory.SetBinding(TextBlock.TextProperty, new Binding());
+        labelFactory.SetValue(FrameworkElement.WidthProperty, 100d);
+        rowFactory.AppendChild(labelFactory);
+        var actionFactory = new FrameworkElementFactory(typeof(Button));
+        actionFactory.SetValue(ContentControl.ContentProperty, "Row action");
+        actionFactory.SetValue(FrameworkElement.WidthProperty, 90d);
+        actionFactory.SetValue(FrameworkElement.HeightProperty, 20d);
+        rowFactory.AppendChild(actionFactory);
+        rowTemplate.VisualTree = rowFactory;
+        templated.ItemTemplate = rowTemplate;
+        var expander = new Expander
+        {
+            Header = "More",
+            Content = new TextBlock { Text = "expanded content" },
+            IsExpanded = false,
+            Width = 200,
+            Height = 60,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(20, 380, 0, 0),
+        };
+        AutomationProperties.SetName(expander, "More");
+        var status = new TextBlock
+        {
+            Text = "idle",
+            Width = 200,
+            Height = 20,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(20, 260, 0, 0),
+        };
+        AutomationProperties.SetName(status, "Status");
+
+        field.SelectionStart = 1;
+        field.SelectionLength = 3;
+
+        panel.Children.Add(button);
+        panel.Children.Add(field);
+        panel.Children.Add(password);
+        panel.Children.Add(check);
+        panel.Children.Add(list);
+        panel.Children.Add(status);
+        panel.Children.Add(slider);
+        panel.Children.Add(expander);
+        panel.Children.Add(heading);
+        panel.Children.Add(templated);
+
+        panel.Measure(new Size(600, 400));
+        panel.Arrange(new Rect(0, 0, 600, 400));
+        panel.UpdateLayout();
+
+        var ui = new Ui
+        {
+            Panel = panel,
+            Button = button,
+            Field = field,
+            Check = check,
+            Password = password,
+            List = list,
+            Status = status,
+            Slider = slider,
+            Expander = expander,
+            Heading = heading,
+        };
+        button.Click += (_, _) => ui.RecordClick();
+        return ui;
+    }
+
+    private static void RunHeadless(Ui ui)
+    {
+        var source = new PortableAccessibilityPeerSource(ui.Panel);
+        var nodes = source.CreateNodes();
+        Console.WriteLine($"nodes={nodes.Count}");
+        foreach (var node in nodes)
+        {
+            Console.WriteLine(
+                $"{node.Id} role={node.Role} label='{node.Label}' value='{node.Value}' " +
+                $"frame=({node.Frame.X:F0},{node.Frame.Y:F0},{node.Frame.Width:F0},{node.Frame.Height:F0}) " +
+                $"parent={node.ParentId ?? "-"} enabled={node.Enabled}");
+        }
+
+        var failures = new List<string>();
+        var buttonNode = nodes.FirstOrDefault(n => n.Role == PortableAccessibilityRole.Button && n.Label == "Press me");
+        var fieldNode = nodes.FirstOrDefault(n =>
+            n.Role == PortableAccessibilityRole.TextField && n.Label == "Name");
+        var passwordNode = nodes.FirstOrDefault(n =>
+            n.Role == PortableAccessibilityRole.TextField && n.Label == "Password");
+        var checkNode = nodes.FirstOrDefault(n => n.Role == PortableAccessibilityRole.CheckBox);
+        var listNode = nodes.FirstOrDefault(n => n.Role == PortableAccessibilityRole.List);
+        var statusNode = nodes.FirstOrDefault(n => n.Role == PortableAccessibilityRole.StaticText && n.Label == "Status");
+
+        if (buttonNode == default) failures.Add("button missing");
+        if (fieldNode == default) failures.Add("text field missing");
+        if (checkNode == default) failures.Add("check box missing");
+        if (listNode == default) failures.Add("list missing");
+        if (statusNode == default) failures.Add("status text missing");
+        if (fieldNode != default && fieldNode.Value != "hello") failures.Add($"field value '{fieldNode.Value}'");
+        if (fieldNode != default && fieldNode.Label != "Name") failures.Add($"field label '{fieldNode.Label}'");
+        if (fieldNode != default && fieldNode.LiveSetting != 1) failures.Add($"field live setting {fieldNode.LiveSetting}");
+        if (passwordNode == default) failures.Add("password field missing");
+        if (passwordNode != default && !passwordNode.IsSecure) failures.Add("password field not secure");
+        if (passwordNode != default && !string.IsNullOrEmpty(passwordNode.Value)) failures.Add("password value leaked");
+        if (fieldNode != default && fieldNode.SelectionStart != 1) failures.Add($"selection start {fieldNode.SelectionStart}");
+        if (fieldNode != default && fieldNode.SelectionLength != 3) failures.Add($"selection length {fieldNode.SelectionLength}");
+        var sliderNode = nodes.FirstOrDefault(n =>
+            n.Role == PortableAccessibilityRole.Slider && n.Label == "Progress");
+        if (sliderNode == default) failures.Add("slider missing");
+        if (sliderNode != default && sliderNode.Value != "35") failures.Add($"slider value '{sliderNode.Value}'");
+        var expanderNode = nodes.FirstOrDefault(n =>
+            n.Role == PortableAccessibilityRole.DisclosureTriangle && n.Label == "More");
+        if (expanderNode == default) failures.Add("expander missing");
+        if (expanderNode != default && expanderNode.IsExpanded != false)
+            failures.Add($"expander initial state {expanderNode.IsExpanded}");
+        var headingNode = nodes.FirstOrDefault(n =>
+            n.Role == PortableAccessibilityRole.Header && n.Label == "Section");
+        if (headingNode == default) failures.Add("heading missing");
+        if (headingNode != default && headingNode.HeadingLevel != 1)
+            failures.Add($"heading level {headingNode.HeadingLevel}");
+        var rowAction = nodes.FirstOrDefault(n =>
+            n.Role == PortableAccessibilityRole.Button && n.Label == "Row action");
+        if (rowAction == default) failures.Add("DataTemplate content button missing");
+        var rowText = nodes.FirstOrDefault(n =>
+            n.Role == PortableAccessibilityRole.StaticText && n.Label == "templated");
+        if (rowText == default) failures.Add("DataTemplate content text missing");
+        if (buttonNode != default && buttonNode.HelpText != "Adds an item")
+            failures.Add($"button help '{buttonNode.HelpText}'");
+
+        var items = nodes
+            .Where(n => n.Role == PortableAccessibilityRole.ListItem && n.ParentId == listNode.Id)
+            .ToList();
+        if (items.Count != 2) failures.Add($"expected 2 list items, found {items.Count}");
+        if (items.Count == 2 && (!items[0].IsSelected || items[1].IsSelected))
+            failures.Add($"list selection {items[0].IsSelected}/{items[1].IsSelected}");
+        Console.WriteLine($"list items={items.Count}: {string.Join(", ", items.Select(i => i.Label))}");
+
+        if (buttonNode != default && !source.PerformPress(buttonNode.Id)) failures.Add("button press rejected");
+        Drain();
+        if (ui.Clicks != 1) failures.Add($"button click count {ui.Clicks}");
+
+        if (checkNode != default && !source.PerformPress(checkNode.Id)) failures.Add("check press rejected");
+        Drain();
+        if (ui.Check.IsChecked != true) failures.Add($"check state {ui.Check.IsChecked}");
+
+        long revisionBefore = source.Revision;
+        var extra = new Button
+        {
+            Content = "Extra",
+            Width = 80,
+            Height = 24,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(300, 20, 0, 0),
+        };
+        ui.Panel.Children.Add(extra);
+        ui.Panel.Measure(new Size(600, 400));
+        ui.Panel.Arrange(new Rect(0, 0, 600, 400));
+        ui.Panel.UpdateLayout();
+        Drain();
+        Thread.Sleep(300);
+        Drain();
+        var grown = source.CreateNodes();
+        Console.WriteLine($"nodes after add={grown.Count} revision={source.Revision}");
+        if (grown.Count != nodes.Count + 1) failures.Add($"node count after add {grown.Count}");
+        if (source.Revision <= revisionBefore) failures.Add("revision did not advance after add");
+
+        ui.Panel.Children.Remove(extra);
+        ui.Panel.Measure(new Size(600, 400));
+        ui.Panel.Arrange(new Rect(0, 0, 600, 400));
+        ui.Panel.UpdateLayout();
+        Drain();
+        Thread.Sleep(300);
+        Drain();
+        var shrunk = source.CreateNodes();
+        Console.WriteLine($"nodes after remove={shrunk.Count}");
+        if (shrunk.Count != nodes.Count) failures.Add($"node count after remove {shrunk.Count}");
+
+        if (buttonNode != default)
+        {
+            PortableAccessibilityFrame frame = buttonNode.Frame;
+            if (Math.Abs(frame.X - 20) > 0.5 || Math.Abs(frame.Y - 20) > 0.5 ||
+                Math.Abs(frame.Width - 120) > 0.5 || Math.Abs(frame.Height - 32) > 0.5)
+                failures.Add($"button frame ({frame.X},{frame.Y},{frame.Width},{frame.Height})");
+        }
+
+        var shared = new ObservableCollection<string> { "a", "b" };
+        var sharedA = new ListBox { ItemsSource = shared, Width = 100, Height = 40 };
+        var sharedB = new ListBox { ItemsSource = shared, Width = 100, Height = 40 };
+        ui.Panel.Children.Add(sharedA);
+        ui.Panel.Children.Add(sharedB);
+        ui.Panel.UpdateLayout();
+        source.CreateNodes();
+        ui.Panel.Children.Remove(sharedA);
+        ui.Panel.UpdateLayout();
+        source.CreateNodes();
+        long sharedRevision = source.Revision;
+        shared.Add("c");
+        if (source.Revision <= sharedRevision)
+            failures.Add("shared collection lost its remaining subscription");
+        ui.Panel.Children.Remove(sharedB);
+        ui.Panel.UpdateLayout();
+        source.CreateNodes();
+
+        var bulk = new List<Button>();
+        for (int i = 0; i < 300; i++)
+        {
+            var bulkButton = new Button { Content = $"B{i}", Width = 60, Height = 20 };
+            bulk.Add(bulkButton);
+            ui.Panel.Children.Add(bulkButton);
+        }
+        ui.Panel.UpdateLayout();
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < 10; i++) source.CreateNodes();
+        stopwatch.Stop();
+        Console.WriteLine(
+            $"rebuild avg={stopwatch.Elapsed.TotalMilliseconds / 10:F2}ms nodes={source.CreateNodes().Count}");
+        foreach (var bulkButton in bulk) ui.Panel.Children.Remove(bulkButton);
+
+        if (failures.Count == 0)
+        {
+            Console.WriteLine("PASS");
+            return;
+        }
+        foreach (string failure in failures) Console.Error.WriteLine($"FAIL: {failure}");
+        Environment.ExitCode = 1;
+    }
+
+    internal static void Drain() =>
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+}

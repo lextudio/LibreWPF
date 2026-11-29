@@ -1,0 +1,31 @@
+<Project Sdk="LibreWPF.Sdk/0.1.0-preview.69">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <ProGpuWpfRendererMode>ManagedPortable</ProGpuWpfRendererMode>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Spike links the real product sources until the packages carry them:
+         Interop contract, source-built WPF provider, ProGPU.Wpf host bridge and
+         the ProGPU.Backend native bridge. -->
+    <Compile Include="../../src/ProGPU.Wpf.Interop/PortableAccessibility.cs"
+             Link="PortableAccessibility.cs" />
+    <Compile Include="../../src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Automation/ProGPU/PortableAccessibilityPeerSource.cs"
+             Link="PortableAccessibilityPeerSource.cs" />
+    <Compile Include="../../src/ProGPU.Wpf/Accessibility/CocoaAccessibilityHost.cs"
+             Link="CocoaAccessibilityHost.cs" />
+    <Compile Include="../../external/ProGPU/src/ProGPU.Backend/CocoaAccessibilityContracts.cs"
+             Link="CocoaAccessibilityContracts.cs" />
+    <Compile Include="../../external/ProGPU/src/ProGPU.Backend/CocoaAccessibility.cs"
+             Link="CocoaAccessibility.cs" />
+    <Compile Include="../../external/ProGPU/src/ProGPU.Backend/CocoaNativeAccessibility.cs"
+             Link="CocoaNativeAccessibility.cs" />
+    <Compile Include="../../external/ProGPU/src/ProGPU.Backend/CocoaAccessibilityPolicy.cs"
+             Link="CocoaAccessibilityPolicy.cs" />
+  </ItemGroup>
+</Project>

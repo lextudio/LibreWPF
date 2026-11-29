@@ -168,7 +168,7 @@ public static class CocoaAccessibilityHost
     /// bridge. The token keeps a stale registration from detaching a newer window that reused
     /// the same native handle.
     /// </summary>
-    public static bool TryAttach(
+    internal static bool TryAttach(
         NativeWindowHandle window,
         IPortableAccessibilitySource source,
         out CocoaAccessibilityAttachment? attachment)
@@ -238,6 +238,24 @@ public static class CocoaAccessibilityHost
         return true;
     }
 
+    /// <summary>
+    /// Test seam: replaces the bridge registered for a handle without touching AppKit.
+    /// Production registration only happens in <see cref="TryAttach"/>.
+    /// </summary>
+    internal static CocoaAccessibilityBridge? SwapBridgeForTest(
+        NativeWindowHandle window, CocoaAccessibilityBridge? bridge)
+    {
+        lock (s_bridgeLock)
+        {
+            s_bridges.Remove(window.Handle, out CocoaAccessibilityBridge? previous);
+            if (bridge != null)
+            {
+                s_bridges[window.Handle] = bridge;
+            }
+            return previous;
+        }
+    }
+
     /// <summary>Detaches only when <paramref name="token"/> still owns the window's bridge.</summary>
     internal static bool Detach(NativeWindowHandle window, long token)
     {
@@ -263,7 +281,7 @@ public static class CocoaAccessibilityHost
 /// Disposable handle for one successful <see cref="CocoaAccessibilityHost.TryAttach"/> call.
 /// Disposing it twice is harmless; disposing a superseded attachment is a no-op.
 /// </summary>
-public sealed class CocoaAccessibilityAttachment(NativeWindowHandle window, long token) : IDisposable
+internal sealed class CocoaAccessibilityAttachment(NativeWindowHandle window, long token) : IDisposable
 {
     private readonly NativeWindowHandle _window = window;
     private readonly long _token = token;

@@ -539,6 +539,18 @@ public sealed class PortableWindowActivationCallbacks
     public Func<object, object?>? CreateHidden { get; init; }
 
     /// <summary>
+    /// Publishes the source Window's accessibility provider to the host's native
+    /// accessibility tree. The host resolves its own window handle and returns a
+    /// registration that detaches on disposal. Absent means no accessibility tree
+    /// is published. Called on the source dispatcher after the activation exists,
+    /// before the window is shown; the registration is disposed when the portable
+    /// activation closes. The callback owns the provider from entry and must dispose
+    /// it on any rejection or failure (including exceptions). Providers must marshal
+    /// to their dispatcher for queries.
+    /// </summary>
+    public Func<object, IPortableAccessibilitySource, IDisposable?>? AttachAccessibility { get; init; }
+
+    /// <summary>
     /// Displays the existing activation's system menu at absolute native desktop
     /// coordinates. Source handles are opaque; only the host resolves native
     /// ownership. Return false when unsupported/rejected, not silent success.

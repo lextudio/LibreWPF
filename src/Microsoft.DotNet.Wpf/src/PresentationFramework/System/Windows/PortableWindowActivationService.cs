@@ -5,6 +5,7 @@ using System;
 using System.Collections.Specialized;
 using System.Threading;
 using System.Windows.Input;
+using System.Windows.Automation.ProGPU;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using MS.Internal;
@@ -47,6 +48,7 @@ namespace System.Windows
         private static Func<object, PortableMacWindowRequest, PortableMacWindowResult?> _applyMacWindow;
         private static Func<object, int> _getPointerClickCount;
         private static Func<PortableApplicationMenu, PortableMenuItem[], PortableMenuCallbacks, bool> _installMenuBar;
+        private static Func<object, IPortableAccessibilitySource, IDisposable> _attachAccessibility;
 
         internal static bool IsEnabled
         {
@@ -122,7 +124,8 @@ namespace System.Windows
             Func<object, bool> requiresSourceFixedCaption = null,
             Func<object, PortableMacWindowRequest, PortableMacWindowResult?> applyMacWindow = null,
             Func<object, int> getPointerClickCount = null,
-            Func<PortableApplicationMenu, PortableMenuItem[], PortableMenuCallbacks, bool> installMenuBar = null)
+            Func<PortableApplicationMenu, PortableMenuItem[], PortableMenuCallbacks, bool> installMenuBar = null,
+            Func<object, IPortableAccessibilitySource, IDisposable> attachAccessibility = null)
         {
             RegisterCallbacks(new PortableWindowActivationCallbacks(activate, show, hide,
                 setWindowState, setTitle, setClientSize, setPosition, setTopmost,
@@ -134,7 +137,8 @@ namespace System.Windows
                 GetFrameInsets = getFrameInsets, SetWin32TaskbarVisibility = setWin32TaskbarVisibility,
                 RequiresSourceFixedCaption = requiresSourceFixedCaption, ApplyMacWindow = applyMacWindow,
                 GetPointerClickCount = getPointerClickCount,
-                InstallMenuBar = installMenuBar
+                InstallMenuBar = installMenuBar,
+                AttachAccessibility = attachAccessibility
             });
         }
 
@@ -171,6 +175,7 @@ namespace System.Windows
             Volatile.Write(ref _applyMacWindow, callbacks.ApplyMacWindow);
             Volatile.Write(ref _getPointerClickCount, callbacks.GetPointerClickCount);
             Volatile.Write(ref _installMenuBar, callbacks.InstallMenuBar);
+            Volatile.Write(ref _attachAccessibility, callbacks.AttachAccessibility);
             Volatile.Write(ref _activate, callbacks.Activate);
         }
 
@@ -185,6 +190,7 @@ namespace System.Windows
             Volatile.Write(ref _applyMacWindow, null);
             Volatile.Write(ref _getPointerClickCount, null);
             Volatile.Write(ref _installMenuBar, null);
+            Volatile.Write(ref _attachAccessibility, null);
             Volatile.Write(ref _show, null);
             Volatile.Write(ref _hide, null);
             Volatile.Write(ref _setWindowState, null);
@@ -227,6 +233,21 @@ namespace System.Windows
             activation = activate(window) ?? throw new InvalidOperationException(
                 "The registered portable window host could not activate this Window. Falling back to Windows MIL is not permitted.");
             return true;
+        }
+
+        internal static IDisposable AttachAccessibility(object activation, Window window)
+        {
+            Func<object, IPortableAccessibilitySource, IDisposable> attach =
+                Volatile.Read(ref _attachAccessibility);
+            if (attach == null || activation == null || window == null)
+            {
+                return null;
+            }
+
+            PortableAccessibilityPeerSource source = new(window);
+            // The host callback takes ownership of the provider and must dispose it
+            // when it rejects the attachment.
+            return attach(activation, source);
         }
 
         internal static void Show(object activation)

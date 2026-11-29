@@ -7886,6 +7886,20 @@ namespace System.Windows
             }
 
             _portableWindowActivation = activation;
+            try
+            {
+                _portableAccessibilityRegistration =
+                    PortableWindowActivationService.AttachAccessibility(activation, this);
+            }
+            catch (Exception exception)
+            {
+                // A native accessibility failure must not abort the window; the
+                // window simply has no published accessibility tree. Keep a trace so
+                // a permanently missing tree is diagnosable.
+                System.Diagnostics.Trace.TraceError(
+                    "Portable accessibility attach failed: " + exception);
+                _portableAccessibilityRegistration = null;
+            }
             SetIWindowService();
             UpdatePortableFixedCaption();
             if (!ReferenceEquals(_portableWindowActivation, activation))
@@ -7923,6 +7937,19 @@ namespace System.Windows
             }
 
             _portableWindowActivation = null;
+            try
+            {
+                _portableAccessibilityRegistration?.Dispose();
+            }
+            catch
+            {
+                // A native detach failure must not skip releasing the native window.
+            }
+            finally
+            {
+                _portableAccessibilityRegistration = null;
+            }
+
             try
             {
                 PortableWindowActivationService.Close(activation);
@@ -8250,6 +8277,7 @@ namespace System.Windows
 
         private SourceWindowHelper  _swh;                               // object that will hold the window
         private object              _portableWindowActivation;          // object that will hold the non-Windows window
+        private IDisposable         _portableAccessibilityRegistration; // native accessibility tree attached to this window
         private PortableModalInputScope _portableDialogInputScope;
         private IDisposable _portableDialogInputRestore;
         private Action<object, Action> _portableDialogReleaseCallback;

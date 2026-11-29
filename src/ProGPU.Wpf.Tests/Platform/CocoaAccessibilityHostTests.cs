@@ -23,6 +23,35 @@ public sealed class CocoaAccessibilityHostTests
     }
 
     [Fact]
+    public void StaleAttachmentCannotDetachAReusedHandle()
+    {
+        var handle = new NativeWindowHandle(NativeWindowKind.Cocoa, 1, 0, "NSWindow");
+        var first = new DisposableSource();
+        var second = new DisposableSource();
+        var oldBridge = new CocoaAccessibilityBridge(handle, first, attachmentToken: 1);
+        var newBridge = new CocoaAccessibilityBridge(handle, second, attachmentToken: 2);
+        var staleAttachment = new CocoaAccessibilityAttachment(handle, 1);
+
+        // Window A detaches; the handle is then reused by window B.
+        CocoaAccessibilityHost.SwapBridgeForTest(handle, oldBridge);
+        Assert.True(CocoaAccessibilityHost.IsAttached(handle));
+        Assert.True(CocoaAccessibilityHost.Detach(handle));
+        Assert.True(first.Disposed);
+        CocoaAccessibilityHost.SwapBridgeForTest(handle, newBridge);
+        Assert.True(CocoaAccessibilityHost.IsAttached(handle));
+
+        // Window A's stale registration must not touch window B's bridge.
+        staleAttachment.Dispose();
+        Assert.True(CocoaAccessibilityHost.IsAttached(handle));
+        Assert.False(second.Disposed);
+
+        Assert.Same(newBridge, CocoaAccessibilityHost.SwapBridgeForTest(handle, null));
+        newBridge.Dispose();
+        Assert.False(CocoaAccessibilityHost.IsAttached(handle));
+        Assert.True(second.Disposed);
+    }
+
+    [Fact]
     public void ThrowingProviderIsDisposedBeforeAttachCompletes()
     {
         var source = new ThrowingSource();

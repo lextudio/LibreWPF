@@ -33,7 +33,15 @@ roles/labels/values, list rows, button frame, `AXPress` reaching WPF `Click`,
 receiving `AXValueChanged` after the write and `AXLayoutChanged` after adding a
 list item.
 
-Both modes print `PASS` and exit 0.
+Conformance (`dotnet CocoaPeerAdapterSpike.dll --audit`): attaches the same
+composition, then walks the entire published AX tree and checks structural
+invariants without driving a scenario: the AX tree exposes exactly the provider
+snapshot (every id once), `AXParent` matches the published parent link,
+interactive roles carry a label and their expected actions, text/secure fields
+behave, and frames are non-empty and plausible. It is the regression gate for the
+contract; the scenario mode below checks interactions.
+
+All modes print `PASS` and exit 0.
 
 Build/run (the package app pins runtime 10.0.5; this machine has 10.0.4):
 

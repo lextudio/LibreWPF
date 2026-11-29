@@ -30,10 +30,20 @@ internal static unsafe partial class NativeComposition
     private static int s_liveNotifications;
     private static int s_announcementNotifications;
     private static int s_disposedLayoutNotifications;
+    private static PortableAccessibilityPeerSource? s_attachedSource;
     private static readonly nint s_cfBooleanTrue = BooleanConstant("kCFBooleanTrue");
     private static readonly nint s_cfBooleanFalse = BooleanConstant("kCFBooleanFalse");
 
-    internal static int Run(Program.Ui ui)
+    internal static int Run(Program.Ui ui) => RunCore(ui, Check);
+
+    /// <summary>
+    /// Conformance mode: walks the published AX tree and checks structural invariants
+    /// (ids, parent links, roles, labels, actions, frames, secure fields) without
+    /// driving a specific scenario.
+    /// </summary>
+    internal static int RunAudit(Program.Ui ui) => RunCore(ui, Audit);
+
+    private static int RunCore(Program.Ui ui, Action<Program.Ui> checkerAction)
     {
         NativeLibrary.TryLoad("/System/Library/Frameworks/AppKit.framework/AppKit", out _);
         nint app = Send(Class("NSApplication\0"u8), "sharedApplication\0"u8);
@@ -44,6 +54,7 @@ internal static unsafe partial class NativeComposition
         if (window == 0) return 4;
 
         var source = new PortableAccessibilityPeerSource(ui.Panel);
+        s_attachedSource = source;
         Console.Error.WriteLine($"[server] pre-attach nodes={source.CreateNodes().Count}");
         var handle = new NativeWindowHandle(NativeWindowKind.Cocoa, window, 0, "NSWindow");
         if (!CocoaAccessibilityHost.TryAttach(handle, source))
@@ -52,7 +63,7 @@ internal static unsafe partial class NativeComposition
             return 5;
         }
 
-        var checker = new Thread(() => Check(ui))
+        var checker = new Thread(() => checkerAction(ui))
         {
             IsBackground = true,
             Name = "AX client",
@@ -403,6 +414,163 @@ internal static unsafe partial class NativeComposition
         Console.Error.WriteLine($"[client] disposed layout notifications={afterDispose}");
         if (afterDispose != 0)
             Fail(failures, $"disposed provider notified {afterDispose} times");
+    }
+
+    // Roles that need an accessible name of their own; containers and rows take their
+    // name from content, so they are not required to have one.
+    private static readonly HashSet<string> s_labelledRoles =
+    [
+        "AXButton", "AXCheckBox", "AXRadioButton", "AXComboBox", "AXSlider", "AXMenuItem",
+        "AXLink", "AXTab", "AXDisclosureTriangle", "AXIncrementor", "AXPopUpButton",
+        "AXTextField", "AXScrollBar", "AXProgressIndicator",
+    ];
+
+    private static void Audit(Program.Ui ui)
+    {
+        var failures = new List<string>();
+        Thread.Sleep(2500);
+
+        nint app = AXUIElementCreateApplication(Environment.ProcessId);
+        nint windows = CopyAttribute(app, "AXWindows");
+        int windowCount = windows != 0 ? (int)CFArrayGetCount(windows) : 0;
+        if (windowCount == 0)
+        {
+            Fail(failures, "no AX window");
+            Finish(failures);
+            return;
+        }
+
+        nint window = CFArrayGetValueAtIndex(windows, 0);
+
+        // The raw harness has no render loop; run one layout pass so the attached
+        // provider sees the realised template content before the structural walk.
+        ui.List.Dispatcher.Invoke(() => ui.Panel.UpdateLayout());
+
+        // The attached provider's snapshot defines the expected ids, parent links and
+        // secure flags. A second provider would have its own ax{N} id space, so the
+        // comparison would only pass while both discovery orders coincide.
+        PortableAccessibilityPeerSource source = s_attachedSource
+            ?? throw new InvalidOperationException("audit requires the attached provider");
+        var expectedParent = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var expectedSecure = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var node in source.CreateNodes())
+        {
+            expectedParent[node.Id] = node.ParentId;
+            if (node.IsSecure) expectedSecure.Add(node.Id);
+        }
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var roles = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        int audited = 0;
+        AuditElement(window, depth: 0, failures, ids, expectedParent, expectedSecure, roles,
+            ref audited);
+        if (windows != 0) CFRelease(windows);
+
+        foreach (string expected in expectedParent.Keys)
+        {
+            if (!ids.Contains(expected))
+                Fail(failures, $"published node {expected} missing from the AX tree");
+        }
+
+        Console.Error.WriteLine($"[audit] elements={audited} expected={expectedParent.Count} " +
+                                $"ids={ids.Count}");
+        foreach (var pair in roles)
+            Console.Error.WriteLine($"[audit] role {pair.Key}={pair.Value}");
+        Finish(failures);
+    }
+
+    private static void AuditElement(nint element, int depth, List<string> failures,
+        HashSet<string> ids, Dictionary<string, string?> expectedParent,
+        HashSet<string> expectedSecure, SortedDictionary<string, int> roles, ref int audited)
+    {
+        // AXUIElement pointers are not stable identities (the AX server may return
+        // the same pointer for different elements), so recursion is bounded by depth
+        // and our nodes are de-duplicated by AXIdentifier instead.
+        if (element == 0 || depth > 12) return;
+        string? role = AttributeString(element, "AXRole");
+        if (string.IsNullOrEmpty(role))
+        {
+            Fail(failures, "element without AXRole");
+            return;
+        }
+
+        roles[role] = roles.TryGetValue(role, out int roleCount) ? roleCount + 1 : 1;
+        string? id = AttributeString(element, "AXIdentifier");
+        if (!string.IsNullOrEmpty(id) && id.StartsWith("ax", StringComparison.Ordinal))
+        {
+            audited++;
+            if (!ids.Add(id)) Fail(failures, $"duplicate AXIdentifier {id}");
+            if (!expectedParent.TryGetValue(id, out string? expected))
+            {
+                Fail(failures, $"{id} not present in provider snapshot");
+            }
+            else
+            {
+                nint parent = CopyAttribute(element, "AXParent");
+                string? actual = parent != 0 ? AttributeString(parent, "AXIdentifier") : null;
+                if (parent != 0) CFRelease(parent);
+                if (actual != expected)
+                    Fail(failures, $"{id} parent '{actual ?? "<none>"}' != '{expected ?? "<root>"}'");
+            }
+
+            AuditRole(element, role, id, expectedSecure.Contains(id), failures);
+        }
+
+        nint children = CopyAttribute(element, "AXChildren");
+        if (children != 0)
+        {
+            long count = CFArrayGetCount(children);
+            for (long i = 0; i < count; i++)
+                AuditElement(CFArrayGetValueAtIndex(children, i), depth + 1, failures,
+                    ids, expectedParent, expectedSecure, roles, ref audited);
+            CFRelease(children);
+        }
+    }
+
+    private static void AuditRole(
+        nint element, string role, string id, bool expectedSecure, List<string> failures)
+    {
+        string? label = AttributeString(element, "AXDescription") ?? AttributeString(element, "AXTitle");
+        if (s_labelledRoles.Contains(role) && string.IsNullOrEmpty(label))
+            Fail(failures, $"{id} {role} has no label");
+
+        if (expectedSecure)
+        {
+            string? subrole = AttributeString(element, "AXSubrole");
+            string? value = AttributeString(element, "AXValue");
+            if (subrole != "AXSecureTextField")
+                Fail(failures, $"{id} secure node has subrole '{subrole ?? "<none>"}'");
+            if (!string.IsNullOrEmpty(value))
+                Fail(failures, $"{id} secure text field leaked a value");
+        }
+
+        string[] actions = CopyActions(element);
+        if (role is "AXButton" or "AXCheckBox" or "AXRadioButton" or "AXDisclosureTriangle"
+            or "AXPopUpButton")
+        {
+            if (!actions.Contains("AXPress"))
+                Fail(failures, $"{id} {role} does not advertise AXPress");
+        }
+        else if (role == "AXSlider")
+        {
+            if (!actions.Contains("AXIncrement") || !actions.Contains("AXDecrement"))
+                Fail(failures, $"{id} {role} does not advertise increment/decrement");
+        }
+
+        if (!TryGetPosition(element, out var position) || !TryGetSize(element, out var size))
+        {
+            Fail(failures, $"{id} {role} has no AXPosition/AXSize");
+            return;
+        }
+
+        if (size._width <= 0 || size._height <= 0)
+            Fail(failures, $"{id} {role} has an empty frame {size._width}x{size._height}");
+
+        if (role == "AXScrollArea" || role == "AXGroup") return;
+        if (position._x < -10000 || position._y < -10000 ||
+            position._x > 100000 || position._y > 100000)
+            Fail(failures, $"{id} {role} has an implausible position " +
+                          $"({position._x:F0},{position._y:F0})");
     }
 
     private static void Wait(Func<bool> condition, List<string> failures, string message)

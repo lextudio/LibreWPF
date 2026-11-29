@@ -34,7 +34,15 @@ internal static partial class Program
         {
             ProGpuWpfNativeMediaServices.Initialize();
             Ui ui = BuildUi();
-            if (args.Contains("--ax")) return NativeComposition.Run(ui);
+            bool ax = args.Contains("--ax");
+            bool audit = args.Contains("--audit");
+            if (ax && audit)
+            {
+                Console.Error.WriteLine("--ax and --audit are separate modes; pass one.");
+                return 2;
+            }
+            if (audit) return NativeComposition.RunAudit(ui);
+            if (ax) return NativeComposition.Run(ui);
             RunHeadless(ui);
             return Environment.ExitCode;
         }

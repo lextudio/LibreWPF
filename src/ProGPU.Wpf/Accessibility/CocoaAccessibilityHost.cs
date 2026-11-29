@@ -14,13 +14,18 @@ internal sealed class CocoaAccessibilityBridge : ICocoaAccessibilitySource, IDis
     private readonly NativeWindowHandle _window;
     private bool _disposed;
 
-    internal CocoaAccessibilityBridge(NativeWindowHandle window, IPortableAccessibilitySource source)
+    internal CocoaAccessibilityBridge(
+        NativeWindowHandle window, IPortableAccessibilitySource source, long attachmentToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         _window = window;
         _source = source;
+        AttachmentToken = attachmentToken;
         _source.SetNotificationSink(OnNotification);
     }
+
+    /// <summary>Identity of this attachment; a recycled native handle gets a new token.</summary>
+    internal long AttachmentToken { get; }
 
     public void Dispose()
     {
@@ -153,15 +158,29 @@ public static class CocoaAccessibilityHost
 {
     private static readonly Dictionary<nint, CocoaAccessibilityBridge> s_bridges = new();
     private static readonly object s_bridgeLock = new();
+    private static long s_nextAttachmentToken;
 
-    public static bool TryAttach(NativeWindowHandle window, IPortableAccessibilitySource source)
+    public static bool TryAttach(NativeWindowHandle window, IPortableAccessibilitySource source) =>
+        TryAttach(window, source, out _);
+
+    /// <summary>
+    /// Attaches <paramref name="source"/> and returns an attachment that detaches only its own
+    /// bridge. The token keeps a stale registration from detaching a newer window that reused
+    /// the same native handle.
+    /// </summary>
+    public static bool TryAttach(
+        NativeWindowHandle window,
+        IPortableAccessibilitySource source,
+        out CocoaAccessibilityAttachment? attachment)
     {
         ArgumentNullException.ThrowIfNull(source);
+        attachment = null;
         CocoaAccessibilityBridge? bridge = null;
+        long token = Interlocked.Increment(ref s_nextAttachmentToken);
         try
         {
             Detach(window);
-            bridge = new CocoaAccessibilityBridge(window, source);
+            bridge = new CocoaAccessibilityBridge(window, source, token);
             if (!CocoaAccessibility.TryAttach(window, bridge))
             {
                 bridge.Dispose();
@@ -172,6 +191,7 @@ public static class CocoaAccessibilityHost
             {
                 s_bridges[window.Handle] = bridge;
             }
+            attachment = new CocoaAccessibilityAttachment(window, token);
             return true;
         }
         catch
@@ -193,21 +213,69 @@ public static class CocoaAccessibilityHost
         }
     }
 
-    public static bool Detach(NativeWindowHandle window)
+    /// <summary>True while this window still owns an attached bridge.</summary>
+    public static bool IsAttached(NativeWindowHandle window)
     {
-        CocoaAccessibility.Detach(window);
-        CocoaAccessibilityBridge? bridge = null;
         lock (s_bridgeLock)
         {
-            s_bridges.Remove(window.Handle, out bridge);
+            return s_bridges.ContainsKey(window.Handle);
         }
+    }
 
-        if (bridge != null)
+    public static bool Detach(NativeWindowHandle window)
+    {
+        CocoaAccessibilityBridge? bridge;
+        lock (s_bridgeLock)
         {
-            bridge.Dispose();
-            return true;
+            if (!s_bridges.Remove(window.Handle, out bridge))
+            {
+                return false;
+            }
         }
 
-        return false;
+        CocoaAccessibility.Detach(window);
+        bridge.Dispose();
+        return true;
+    }
+
+    /// <summary>Detaches only when <paramref name="token"/> still owns the window's bridge.</summary>
+    internal static bool Detach(NativeWindowHandle window, long token)
+    {
+        CocoaAccessibilityBridge? bridge;
+        lock (s_bridgeLock)
+        {
+            if (!s_bridges.TryGetValue(window.Handle, out bridge) ||
+                bridge.AttachmentToken != token)
+            {
+                return false;
+            }
+
+            s_bridges.Remove(window.Handle);
+        }
+
+        CocoaAccessibility.Detach(window);
+        bridge.Dispose();
+        return true;
+    }
+}
+
+/// <summary>
+/// Disposable handle for one successful <see cref="CocoaAccessibilityHost.TryAttach"/> call.
+/// Disposing it twice is harmless; disposing a superseded attachment is a no-op.
+/// </summary>
+public sealed class CocoaAccessibilityAttachment(NativeWindowHandle window, long token) : IDisposable
+{
+    private readonly NativeWindowHandle _window = window;
+    private readonly long _token = token;
+    private int _disposed;
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        CocoaAccessibilityHost.Detach(_window, _token);
     }
 }

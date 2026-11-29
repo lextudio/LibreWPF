@@ -59,6 +59,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     private bool _startupLocationApplied;
     private IDisposable? _mediaContextRenderRegistration;
     private IDisposable? _dispatcherIdleWorkRegistration;
+    private CocoaAccessibilityAttachment? _accessibilityAttachment;
     private IDisposable? _nativeWindowOwnerRegistration;
     private IWpfTimer? _dispatcherTimerPump;
     private bool _showActivated = true;
@@ -198,8 +199,45 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             GetFrameInsets = activation => ((WpfPortableWindowActivation)activation).Host.GetLogicalNativeFrameInsets(),
             ApplyMacWindow = (activation, request) => ((WpfPortableWindowActivation)activation).Host.ApplyMacWindow(request),
             GetPointerClickCount = activation => WpfMacWindowIntegration.GetCurrentClickCount(),
-            InstallMenuBar = WpfMacMenuHost.Install
+            InstallMenuBar = WpfMacMenuHost.Install,
+            AttachAccessibility = (activation, source) =>
+                TryAttachAccessibility((WpfPortableWindowActivation)activation, source)
         };
+    }
+
+    private static IDisposable? TryAttachAccessibility(
+        WpfPortableWindowActivation activation, IPortableAccessibilitySource source)
+    {
+        bool hostCalled = false;
+        try
+        {
+            NativeWindowHandle handle = activation.Host.NativeWindowHandle;
+            if (!OperatingSystem.IsMacOS() || handle.Kind != NativeWindowKind.Cocoa || !handle.IsValid)
+            {
+                (source as IDisposable)?.Dispose();
+                return null;
+            }
+
+            // CocoaAccessibilityHost owns the provider once called; it disposes
+            // the bridge (and provider) on rejection or failure. The attachment is
+            // also retained here so host disposal can release a bridge even when the
+            // Window registration never ran.
+            hostCalled = true;
+            if (!CocoaAccessibilityHost.TryAttach(handle, source, out CocoaAccessibilityAttachment? attachment))
+            {
+                return null;
+            }
+
+            activation._accessibilityAttachment = attachment;
+            return attachment;
+        }
+        catch
+        {
+            // Failure before the host took ownership (e.g. the native handle query)
+            // must not leave the provider and its subscriptions alive.
+            if (!hostCalled) (source as IDisposable)?.Dispose();
+            throw;
+        }
     }
 
     public static bool TryRegisterPresentationCoreClipboardService()
@@ -740,6 +778,9 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         UnregisterActiveActivationHandle(this);
         _nativeOwnerWindow = null;
         _ownerWindow = null;
+        // Release only this activation's attachment; a recycled native handle must
+        // not detach a newer window's bridge.
+        Interlocked.Exchange(ref _accessibilityAttachment, null)?.Dispose();
         Host.Dispose();
         _isDisposed = true;
     }

@@ -436,6 +436,7 @@
     <Compile Include="System\Windows\Appearance\WindowBackdropManager.cs" />
     <Compile Include="System\Windows\Application.cs" />
     <Compile Include="System\Windows\AttachedPropertyBrowsableForChildrenAttribute.cs" />
+    <Compile Include="System\Windows\Automation\ProGPU\PortableAccessibilityPeerSource.cs" />
     <Compile Include="System\Windows\Automation\Peers\ButtonAutomationPeer.cs" />
     <Compile Include="System\Windows\Automation\Peers\ButtonBaseAutomationPeer.cs" />
     <Compile Include="System\Windows\Automation\Peers\CalendarAutomationPeer.cs" />

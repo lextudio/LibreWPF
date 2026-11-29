@@ -1,0 +1,754 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Collections.Specialized;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Windows;
+using System.Threading.Tasks;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Media3D;
+using System.Windows.Threading;
+using ProGPU.Wpf.Interop;
+
+namespace System.Windows.Automation.ProGPU;
+
+/// <summary>
+/// Builds the portable accessibility snapshot from WPF's own
+/// <see cref="AutomationPeer"/> tree. Walks the realised visual tree, takes each
+/// element's peer when it publishes one, and stops at leaf controls so template
+/// parts are not republished. Frames are content-relative DIPs; the host converts
+/// them to native screen coordinates.
+/// </summary>
+public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySource, IDisposable
+{
+    private static readonly HashSet<AutomationControlType> s_leafTypes =
+    [
+        AutomationControlType.Button,
+        AutomationControlType.CheckBox,
+        AutomationControlType.RadioButton,
+        AutomationControlType.Edit,
+        AutomationControlType.Text,
+        AutomationControlType.Image,
+        AutomationControlType.Slider,
+        AutomationControlType.ScrollBar,
+        AutomationControlType.ProgressBar,
+        AutomationControlType.Hyperlink,
+    ];
+
+    private readonly FrameworkElement _root;
+    private readonly ConditionalWeakTable<FrameworkElement, IdHolder> _ids = new();
+    private readonly Dictionary<string, FrameworkElement> _elements = new(StringComparer.Ordinal);
+    private readonly Dictionary<FrameworkElement, string> _idsByElement = new();
+    private readonly Dictionary<FrameworkElement, CollectionSubscription> _collectionSubscriptions = new();
+
+    private readonly record struct CollectionSubscription(
+        INotifyCollectionChanged Collection, NotifyCollectionChangedEventHandler Handler);
+    private Action<string, PortableAccessibilityNotification>? _notificationSink;
+    private long _revision;
+    private long _lastLayoutRevision;
+    private long _lastNotifyRefresh;
+    private DispatcherTimer? _layoutTrailingTimer;
+    private bool _disposed;
+    private int _nextId;
+
+    public PortableAccessibilityPeerSource(FrameworkElement root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        _root = root;
+        _root.AddHandler(TextBoxBase.TextChangedEvent,
+            new TextChangedEventHandler(OnTextChanged), handledEventsToo: true);
+        _root.AddHandler(ToggleButton.CheckedEvent,
+            new RoutedEventHandler(OnToggleChanged), handledEventsToo: true);
+        _root.AddHandler(ToggleButton.UncheckedEvent,
+            new RoutedEventHandler(OnToggleChanged), handledEventsToo: true);
+        _root.AddHandler(Selector.SelectionChangedEvent,
+            new SelectionChangedEventHandler(OnSelectionChanged), handledEventsToo: true);
+        _root.AddHandler(RangeBase.ValueChangedEvent,
+            new RoutedPropertyChangedEventHandler<double>(OnRangeValueChanged), handledEventsToo: true);
+        _root.AddHandler(Keyboard.GotKeyboardFocusEvent,
+            new KeyboardFocusChangedEventHandler(OnGotKeyboardFocus), handledEventsToo: true);
+        _root.AddHandler(Expander.ExpandedEvent,
+            new RoutedEventHandler(OnExpanded), handledEventsToo: true);
+        _root.AddHandler(Expander.CollapsedEvent,
+            new RoutedEventHandler(OnCollapsed), handledEventsToo: true);
+        _root.LayoutUpdated += OnLayoutUpdated;
+    }
+
+    /// <summary>Element whose content coordinates the published frames use.</summary>
+    public FrameworkElement Root => _root;
+
+    public IReadOnlyList<PortableAccessibilityNode> CreateNodes()
+    {
+        if (_disposed) return [];
+        // A native host normally calls back on the app's main thread, but an
+        // in-process client (or any other thread) can reach the provider
+        // off-thread. Marshal rather than returning an empty tree.
+        Dispatcher dispatcher = _root.Dispatcher;
+        if (!dispatcher.CheckAccess())
+        {
+            if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return [];
+            try { return dispatcher.Invoke(CreateNodesCore); }
+            catch (TaskCanceledException) { return []; }
+            catch (InvalidOperationException) { return []; }
+        }
+        return CreateNodesCore();
+    }
+
+    private IReadOnlyList<PortableAccessibilityNode> CreateNodesCore()
+    {
+        var nodes = new List<PortableAccessibilityNode>();
+        _elements.Clear();
+        _visitedNodes = 0;
+        FrameworkElement? focused = ResolveFocusedElement();
+        Walk(_root, parentId: null, nodes, depth: 0, focused);
+        PruneStaleElements();
+        return nodes;
+    }
+
+    public bool PerformPress(string id)
+    {
+        if (_disposed) return false;
+        Dispatcher dispatcher = _root.Dispatcher;
+        if (!dispatcher.CheckAccess())
+        {
+            if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return false;
+            try { return dispatcher.Invoke(() => PerformPressCore(id)); }
+            catch (TaskCanceledException) { return false; }
+            catch (InvalidOperationException) { return false; }
+        }
+        return PerformPressCore(id);
+    }
+
+    public void SetNotificationSink(Action<string, PortableAccessibilityNotification>? sink)
+    {
+        if (_disposed) return;
+        _notificationSink = sink;
+    }
+
+    public long Revision => Interlocked.Read(ref _revision);
+
+    private void BumpRevision() => Interlocked.Increment(ref _revision);
+
+    private void OnLayoutUpdated(object? sender, EventArgs e)
+    {
+        // Layout fires on every pass; at most one revision bump per 250 ms keeps
+        // the native snapshot's structural refresh bound without per-frame rebuilds.
+        // A trailing timer guarantees the final pass of a burst still bumps.
+        long now = Environment.TickCount64;
+        if (now - _lastLayoutRevision < 250)
+        {
+            ScheduleLayoutTrailingBump();
+            return;
+        }
+
+        _lastLayoutRevision = now;
+        BumpRevision();
+    }
+
+    private void ScheduleLayoutTrailingBump()
+    {
+        if (_layoutTrailingTimer != null) return;
+        _layoutTrailingTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _layoutTrailingTimer.Tick += OnLayoutTrailingTick;
+        _layoutTrailingTimer.Start();
+    }
+
+    private void OnLayoutTrailingTick(object? sender, EventArgs e)
+    {
+        if (_layoutTrailingTimer != null)
+        {
+            _layoutTrailingTimer.Stop();
+            _layoutTrailingTimer.Tick -= OnLayoutTrailingTick;
+            _layoutTrailingTimer = null;
+        }
+
+        _lastLayoutRevision = Environment.TickCount64;
+        BumpRevision();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _notificationSink = null;
+        _root.RemoveHandler(TextBoxBase.TextChangedEvent,
+            new TextChangedEventHandler(OnTextChanged));
+        _root.RemoveHandler(ToggleButton.CheckedEvent, new RoutedEventHandler(OnToggleChanged));
+        _root.RemoveHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler(OnToggleChanged));
+        _root.RemoveHandler(Selector.SelectionChangedEvent,
+            new SelectionChangedEventHandler(OnSelectionChanged));
+        _root.RemoveHandler(RangeBase.ValueChangedEvent,
+            new RoutedPropertyChangedEventHandler<double>(OnRangeValueChanged));
+        _root.RemoveHandler(Keyboard.GotKeyboardFocusEvent,
+            new KeyboardFocusChangedEventHandler(OnGotKeyboardFocus));
+        _root.RemoveHandler(Expander.ExpandedEvent, new RoutedEventHandler(OnExpanded));
+        _root.RemoveHandler(Expander.CollapsedEvent, new RoutedEventHandler(OnCollapsed));
+        _root.LayoutUpdated -= OnLayoutUpdated;
+        if (_layoutTrailingTimer != null)
+        {
+            _layoutTrailingTimer.Stop();
+            _layoutTrailingTimer.Tick -= OnLayoutTrailingTick;
+            _layoutTrailingTimer = null;
+        }
+        foreach (var entry in _collectionSubscriptions.Values)
+        {
+            entry.Collection.CollectionChanged -= entry.Handler;
+        }
+        _collectionSubscriptions.Clear();
+        _elements.Clear();
+        _idsByElement.Clear();
+    }
+
+    private void OnTextChanged(object sender, TextChangedEventArgs e)
+    {
+        BumpRevision();
+        NotifyFromSource(e.OriginalSource, PortableAccessibilityNotification.ValueChanged);
+    }
+
+    private void OnToggleChanged(object sender, RoutedEventArgs e)
+    {
+        BumpRevision();
+        NotifyFromSource(e.OriginalSource, PortableAccessibilityNotification.ValueChanged);
+    }
+
+    private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        BumpRevision();
+        NotifyFromSource(e.OriginalSource, PortableAccessibilityNotification.SelectedChildrenChanged);
+    }
+
+    private void OnRangeValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        BumpRevision();
+        NotifyFromSource(e.OriginalSource, PortableAccessibilityNotification.ValueChanged);
+    }
+
+    private void OnGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        BumpRevision();
+        NotifyElement(e.NewFocus as DependencyObject, PortableAccessibilityNotification.FocusedElementChanged);
+    }
+
+    // AppKit drops AXRowExpanded/Collapsed for non-row roles, so the disclosure
+    // state change is published as a value change (the reference implementation
+    // posts both); AXExpanded carries the new state.
+    private void OnExpanded(object sender, RoutedEventArgs e)
+    {
+        BumpRevision();
+        NotifyFromSource(e.OriginalSource, PortableAccessibilityNotification.ValueChanged);
+    }
+
+    private void OnCollapsed(object sender, RoutedEventArgs e)
+    {
+        BumpRevision();
+        NotifyFromSource(e.OriginalSource, PortableAccessibilityNotification.ValueChanged);
+    }
+
+    private void NotifyFromSource(object? source, PortableAccessibilityNotification notification) =>
+        NotifyElement(source as DependencyObject, notification);
+
+    private void NotifyElement(DependencyObject? element, PortableAccessibilityNotification notification)
+    {
+        Action<string, PortableAccessibilityNotification>? sink = _notificationSink;
+        if (sink == null || _disposed) return;
+        bool refreshed = false;
+        while (element != null)
+        {
+            if (element is FrameworkElement frameworkElement)
+            {
+                if (!_idsByElement.TryGetValue(frameworkElement, out string? id))
+                {
+                    // A newly realised element may not be in the last snapshot yet;
+                    // force one walk so its focus/value event is not dropped. Only
+                    // publishable elements can appear, and the forced walk is
+                    // throttled so repeated events from hidden/template elements
+                    // cannot thrash the tree.
+                    if (!refreshed && IsPublishable(frameworkElement) &&
+                        Environment.TickCount64 - _lastNotifyRefresh >= 250)
+                    {
+                        refreshed = true;
+                        _lastNotifyRefresh = Environment.TickCount64;
+                        CreateNodesCore();
+                        _idsByElement.TryGetValue(frameworkElement, out id);
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(id))
+                {
+                    sink(id, notification);
+                    if (notification == PortableAccessibilityNotification.ValueChanged &&
+                        AutomationProperties.GetLiveSetting(frameworkElement) != AutomationLiveSetting.Off)
+                    {
+                        sink(id, PortableAccessibilityNotification.LiveRegionChanged);
+                    }
+                    return;
+                }
+            }
+            element = element is Visual or Visual3D
+                ? VisualTreeHelper.GetParent(element)
+                : LogicalTreeHelper.GetParent(element);
+        }
+    }
+
+    public bool TrySetValue(string id, string value)
+    {
+        if (_disposed) return false;
+        if (!_root.Dispatcher.CheckAccess())
+        {
+            if (_root.Dispatcher.HasShutdownStarted || _root.Dispatcher.HasShutdownFinished) return false;
+            try { return _root.Dispatcher.Invoke(() => TrySetValueCore(id, value)); }
+            catch (TaskCanceledException) { return false; }
+            catch (InvalidOperationException) { return false; }
+        }
+        return TrySetValueCore(id, value);
+    }
+
+    private bool TrySetValueCore(string id, string value)
+    {
+        if (!_elements.TryGetValue(id, out var element)) return false;
+        switch (element)
+        {
+            case TextBox textBox:
+                textBox.Text = value;
+                BumpRevision();
+                return true;
+            case PasswordBox passwordBox:
+                passwordBox.Password = value;
+                BumpRevision();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    public bool TryBringIntoView(string id)
+    {
+        if (_disposed) return false;
+        Dispatcher dispatcher = _root.Dispatcher;
+        if (!dispatcher.CheckAccess())
+        {
+            if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return false;
+            try { return dispatcher.Invoke(() => TryBringIntoViewCore(id)); }
+            catch (TaskCanceledException) { return false; }
+            catch (InvalidOperationException) { return false; }
+        }
+        return TryBringIntoViewCore(id);
+    }
+
+    private bool TryBringIntoViewCore(string id)
+    {
+        if (!_elements.TryGetValue(id, out var element)) return false;
+        element.BringIntoView();
+        BumpRevision();
+        return true;
+    }
+
+    public bool TryIncrement(string id) => !_disposed && ApplyRangeChange(id, +1);
+
+    public bool TryDecrement(string id) => !_disposed && ApplyRangeChange(id, -1);
+
+    private bool ApplyRangeChange(string id, int direction)
+    {
+        Dispatcher dispatcher = _root.Dispatcher;
+        if (!dispatcher.CheckAccess())
+        {
+            if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return false;
+            try { return dispatcher.Invoke(() => ApplyRangeChangeCore(id, direction)); }
+            catch (TaskCanceledException) { return false; }
+            catch (InvalidOperationException) { return false; }
+        }
+        return ApplyRangeChangeCore(id, direction);
+    }
+
+    private bool ApplyRangeChangeCore(string id, int direction)
+    {
+        if (!_elements.TryGetValue(id, out var element)) return false;
+        AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(element);
+        if (peer?.GetPattern(PatternInterface.RangeValue) is not IRangeValueProvider range || range.IsReadOnly)
+            return false;
+        double value = range.Value + direction * range.SmallChange;
+        value = Math.Clamp(value, range.Minimum, range.Maximum);
+        range.SetValue(value);
+        BumpRevision();
+        return true;
+    }
+
+    public bool TryRequestFocus(string id)
+    {
+        if (_disposed) return false;
+        if (!_root.Dispatcher.CheckAccess())
+        {
+            if (_root.Dispatcher.HasShutdownStarted || _root.Dispatcher.HasShutdownFinished) return false;
+            try { return _root.Dispatcher.Invoke(() => TryRequestFocusCore(id)); }
+            catch (TaskCanceledException) { return false; }
+            catch (InvalidOperationException) { return false; }
+        }
+        return TryRequestFocusCore(id);
+    }
+
+    private bool TryRequestFocusCore(string id)
+    {
+        if (!_elements.TryGetValue(id, out var element)) return false;
+        return element.Focus() || element.IsKeyboardFocused;
+    }
+
+    private bool PerformPressCore(string id)
+    {
+        if (!_elements.TryGetValue(id, out var element)) return false;
+        AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(element);
+        if (peer == null) return false;
+        if (peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke)
+        {
+            invoke.Invoke();
+            return true;
+        }
+        if (peer.GetPattern(PatternInterface.Toggle) is IToggleProvider toggle)
+        {
+            toggle.Toggle();
+            return true;
+        }
+        if (peer.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider item)
+        {
+            item.Select();
+            return true;
+        }
+        if (peer.GetPattern(PatternInterface.ExpandCollapse) is IExpandCollapseProvider expand)
+        {
+            if (expand.ExpandCollapseState == ExpandCollapseState.Expanded) expand.Collapse();
+            else expand.Expand();
+            return true;
+        }
+        return false;
+    }
+
+    private void PruneStaleElements()
+    {
+        var live = new HashSet<FrameworkElement>(_elements.Values);
+        List<FrameworkElement>? stale = null;
+        foreach (var entry in _idsByElement)
+        {
+            if (!live.Contains(entry.Key)) (stale ??= []).Add(entry.Key);
+        }
+        if (stale == null) return;
+        foreach (var element in stale)
+        {
+            _idsByElement.Remove(element);
+            if (_collectionSubscriptions.Remove(element, out var subscription))
+            {
+                subscription.Collection.CollectionChanged -= subscription.Handler;
+            }
+        }
+    }
+
+    private static bool IsPublishable(FrameworkElement element) =>
+        element.Visibility == Visibility.Visible &&
+        element.RenderSize.Width > 0 && element.RenderSize.Height > 0 &&
+        UIElementAutomationPeer.CreatePeerForElement(element) is not null;
+
+    private FrameworkElement? ResolveFocusedElement()
+    {
+        if (FocusManager.GetFocusedElement(_root) is not DependencyObject focused) return null;
+        for (DependencyObject? current = focused; current != null;
+             current = current is Visual or Visual3D
+                 ? VisualTreeHelper.GetParent(current)
+                 : LogicalTreeHelper.GetParent(current))
+        {
+            if (current is FrameworkElement element &&
+                UIElementAutomationPeer.CreatePeerForElement(element) is not null)
+                return element;
+        }
+        return null;
+    }
+
+    private void Walk(UIElement element, string? parentId, List<PortableAccessibilityNode> nodes,
+        int depth, FrameworkElement? focusedElement)
+    {
+        if (depth > 64 || nodes.Count >= MaxNodes || ++_visitedNodes > MaxVisitedNodes) return;
+        if (element is not FrameworkElement frameworkElement)
+        {
+            WalkChildren(element, parentId, nodes, depth + 1, focusedElement);
+            return;
+        }
+        // Control chrome (template parts) is not a source element, but content
+        // generated by a DataTemplate has TemplatedParent == ContentPresenter and
+        // must be published: its buttons/text are real accessibility children.
+        if (frameworkElement.TemplatedParent is { } templatedParent &&
+            templatedParent is not ContentPresenter)
+        {
+            WalkChildren(element, parentId, nodes, depth + 1, focusedElement);
+            return;
+        }
+        if (frameworkElement.Visibility != Visibility.Visible) return;
+        if (frameworkElement.RenderSize.Width <= 0 || frameworkElement.RenderSize.Height <= 0) return;
+        if (!TryGetFrame(frameworkElement, out PortableAccessibilityFrame frame))
+        {
+            WalkChildren(element, parentId, nodes, depth + 1, focusedElement);
+            return;
+        }
+
+        string? nodeId = null;
+        AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(frameworkElement);
+        if (peer != null)
+        {
+            nodeId = GetId(frameworkElement);
+            _elements[nodeId] = frameworkElement;
+            _idsByElement[frameworkElement] = nodeId;
+            SubscribeCollection(frameworkElement);
+            nodes.Add(new PortableAccessibilityNode(
+                nodeId,
+                parentId,
+                MapRole(peer, frameworkElement),
+                NameOrNull(peer.GetName()),
+                ReadValue(peer),
+                frame,
+                peer.IsEnabled(),
+                frameworkElement is PasswordBox,
+                ReadSelectionStart(frameworkElement),
+                ReadSelectionLength(frameworkElement),
+                frameworkElement.IsKeyboardFocused || ReferenceEquals(focusedElement, frameworkElement),
+                IsSelectedElement(frameworkElement) || IsSelectedPeer(peer),
+                HelpTextOrNull(frameworkElement),
+                (int)peer.GetHeadingLevel(),
+                (int)AutomationProperties.GetLiveSetting(frameworkElement),
+                frameworkElement.Focusable,
+                ReadExpanded(frameworkElement)));
+            if (s_leafTypes.Contains(peer.GetAutomationControlType())) return;
+        }
+
+        WalkChildren(element, nodeId ?? parentId, nodes, depth + 1, focusedElement);
+    }
+
+    private void WalkChildren(UIElement element, string? parentId,
+        List<PortableAccessibilityNode> nodes, int depth, FrameworkElement? focusedElement)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(element);
+        for (int i = 0; i < count; i++)
+        {
+            if (VisualTreeHelper.GetChild(element, i) is UIElement child)
+                Walk(child, parentId, nodes, depth, focusedElement);
+        }
+    }
+
+    private bool TryGetFrame(FrameworkElement element, out PortableAccessibilityFrame frame)
+    {
+        try
+        {
+            GeneralTransform transform = element.TransformToAncestor(_root);
+            Rect bounds = transform.TransformBounds(new Rect(element.RenderSize));
+            frame = new PortableAccessibilityFrame(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            frame = default;
+            return false;
+        }
+    }
+
+    private string GetId(FrameworkElement element) =>
+        _ids.GetValue(element, _ => new IdHolder($"ax{++_nextId}")).Id;
+
+    private static PortableAccessibilityRole MapRole(AutomationPeer peer, FrameworkElement element)
+    {
+        if (peer.GetHeadingLevel() != AutomationHeadingLevel.None)
+            return PortableAccessibilityRole.Header;
+        return MapRole(peer.GetAutomationControlType(), element);
+    }
+
+    private static string? HelpTextOrNull(FrameworkElement element)
+    {
+        string help = AutomationProperties.GetHelpText(element);
+        return string.IsNullOrWhiteSpace(help) ? null : help;
+    }
+
+    private static PortableAccessibilityRole MapRole(AutomationControlType type, FrameworkElement element) =>
+        type switch
+        {
+            AutomationControlType.Button => PortableAccessibilityRole.Button,
+            AutomationControlType.Text => PortableAccessibilityRole.StaticText,
+            AutomationControlType.Edit => PortableAccessibilityRole.TextField,
+            AutomationControlType.CheckBox => PortableAccessibilityRole.CheckBox,
+            AutomationControlType.RadioButton => PortableAccessibilityRole.RadioButton,
+            AutomationControlType.ComboBox => PortableAccessibilityRole.ComboBox,
+            AutomationControlType.List => PortableAccessibilityRole.List,
+            AutomationControlType.ListItem => PortableAccessibilityRole.ListItem,
+            AutomationControlType.DataItem => PortableAccessibilityRole.Cell,
+            AutomationControlType.Slider => PortableAccessibilityRole.Slider,
+            AutomationControlType.ScrollBar => PortableAccessibilityRole.ScrollBar,
+            AutomationControlType.MenuItem => PortableAccessibilityRole.MenuItem,
+            AutomationControlType.Menu => PortableAccessibilityRole.MenuBar,
+            AutomationControlType.MenuBar => PortableAccessibilityRole.MenuBar,
+            AutomationControlType.Hyperlink => PortableAccessibilityRole.Link,
+            AutomationControlType.Image => PortableAccessibilityRole.Image,
+            AutomationControlType.ProgressBar => PortableAccessibilityRole.ProgressBar,
+            AutomationControlType.Spinner => PortableAccessibilityRole.Incrementor,
+            AutomationControlType.Tab => PortableAccessibilityRole.TabGroup,
+            AutomationControlType.TabItem => PortableAccessibilityRole.TabItem,
+            AutomationControlType.Tree => PortableAccessibilityRole.Tree,
+            AutomationControlType.TreeItem => PortableAccessibilityRole.TreeItem,
+            AutomationControlType.DataGrid => PortableAccessibilityRole.Table,
+            AutomationControlType.Table => PortableAccessibilityRole.Table,
+            AutomationControlType.Document => PortableAccessibilityRole.StaticText,
+            AutomationControlType.SplitButton => PortableAccessibilityRole.PopUpButton,
+            AutomationControlType.ToolBar => PortableAccessibilityRole.Toolbar,
+            AutomationControlType.ToolTip => PortableAccessibilityRole.Popover,
+            AutomationControlType.Thumb => PortableAccessibilityRole.Handle,
+            AutomationControlType.Header => PortableAccessibilityRole.Header,
+            AutomationControlType.HeaderItem => PortableAccessibilityRole.Button,
+            AutomationControlType.Calendar => PortableAccessibilityRole.Grid,
+            AutomationControlType.StatusBar => PortableAccessibilityRole.StatusBar,
+            AutomationControlType.TitleBar => PortableAccessibilityRole.TitleBar,
+            AutomationControlType.Pane => PortableAccessibilityRole.Group,
+            _ when element is Expander => PortableAccessibilityRole.DisclosureTriangle,
+            _ => element is TextBlock ? PortableAccessibilityRole.StaticText : PortableAccessibilityRole.Group,
+        };
+
+    private void SubscribeCollection(FrameworkElement element)
+    {
+        if (_disposed || element is not ItemsControl { Items: INotifyCollectionChanged collection })
+            return;
+        if (_collectionSubscriptions.TryGetValue(element, out var previous))
+        {
+            if (ReferenceEquals(previous.Collection, collection)) return;
+            previous.Collection.CollectionChanged -= previous.Handler;
+        }
+
+        NotifyCollectionChangedEventHandler handler = (_, _) =>
+        {
+            BumpRevision();
+            NotifyElement(element, PortableAccessibilityNotification.LayoutChanged);
+        };
+        collection.CollectionChanged += handler;
+        _collectionSubscriptions[element] = new CollectionSubscription(collection, handler);
+    }
+
+    private static bool? ReadExpanded(FrameworkElement element) => element switch
+    {
+        Expander expander => expander.IsExpanded,
+        TreeViewItem treeItem => treeItem.IsExpanded,
+        _ => null,
+    };
+
+    public bool TrySetExpanded(string id, bool expanded)
+    {
+        if (_disposed) return false;
+        Dispatcher dispatcher = _root.Dispatcher;
+        if (!dispatcher.CheckAccess())
+        {
+            if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return false;
+            try { return dispatcher.Invoke(() => TrySetExpandedCore(id, expanded)); }
+            catch (TaskCanceledException) { return false; }
+            catch (InvalidOperationException) { return false; }
+        }
+        return TrySetExpandedCore(id, expanded);
+    }
+
+    private bool TrySetExpandedCore(string id, bool expanded)
+    {
+        if (!_elements.TryGetValue(id, out var element)) return false;
+        switch (element)
+        {
+            case Expander expander:
+                expander.IsExpanded = expanded;
+                BumpRevision();
+                return true;
+            case TreeViewItem treeItem:
+                treeItem.IsExpanded = expanded;
+                BumpRevision();
+                return true;
+        }
+        AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(element);
+        if (peer?.GetPattern(PatternInterface.ExpandCollapse) is not IExpandCollapseProvider provider) return false;
+        if (expanded) provider.Expand();
+        else provider.Collapse();
+        BumpRevision();
+        return true;
+    }
+
+    private static bool IsSelectedPeer(AutomationPeer peer) =>
+        peer.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider item && item.IsSelected;
+
+    private static bool IsSelectedElement(FrameworkElement element) => element switch
+    {
+        ListBoxItem listBoxItem => listBoxItem.IsSelected,
+        TreeViewItem treeViewItem => treeViewItem.IsSelected,
+        DataGridCell dataGridCell => dataGridCell.IsSelected,
+        _ => false,
+    };
+
+    public bool TrySetSelected(string id, bool selected)
+    {
+        if (_disposed) return false;
+        Dispatcher dispatcher = _root.Dispatcher;
+        if (!dispatcher.CheckAccess())
+        {
+            if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return false;
+            try { return dispatcher.Invoke(() => TrySetSelectedCore(id, selected)); }
+            catch (TaskCanceledException) { return false; }
+            catch (InvalidOperationException) { return false; }
+        }
+        return TrySetSelectedCore(id, selected);
+    }
+
+    private bool TrySetSelectedCore(string id, bool selected)
+    {
+        if (!_elements.TryGetValue(id, out var element)) return false;
+        switch (element)
+        {
+            case ListBoxItem listBoxItem:
+                listBoxItem.IsSelected = selected;
+                BumpRevision();
+                return true;
+            case TreeViewItem treeViewItem:
+                treeViewItem.IsSelected = selected;
+                BumpRevision();
+                return true;
+            case DataGridCell dataGridCell:
+                dataGridCell.IsSelected = selected;
+                BumpRevision();
+                return true;
+        }
+        AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(element);
+        if (peer?.GetPattern(PatternInterface.SelectionItem) is not ISelectionItemProvider item) return false;
+        if (selected) item.Select();
+        else item.RemoveFromSelection();
+        BumpRevision();
+        return true;
+    }
+
+    private static int ReadSelectionStart(FrameworkElement element) =>
+        element is TextBox textBox ? textBox.SelectionStart : -1;
+
+    private static int ReadSelectionLength(FrameworkElement element) =>
+        element is TextBox textBox ? textBox.SelectionLength : 0;
+
+    private static string? NameOrNull(string name) =>
+        string.IsNullOrWhiteSpace(name) ? null : name;
+
+    private static string? ReadValue(AutomationPeer peer)
+    {
+        if (peer.GetPattern(PatternInterface.Value) is IValueProvider value) return value.Value;
+        if (peer.GetPattern(PatternInterface.Toggle) is IToggleProvider toggle)
+            return toggle.ToggleState == ToggleState.On ? "on" : "off";
+        if (peer.GetPattern(PatternInterface.RangeValue) is IRangeValueProvider range)
+            return range.Value.ToString(CultureInfo.InvariantCulture);
+        return null;
+    }
+
+    private const int MaxNodes = 2000;
+    private const int MaxVisitedNodes = 20000;
+    private int _visitedNodes;
+
+    private sealed class IdHolder(string id)
+    {
+        internal string Id { get; } = id;
+    }
+}

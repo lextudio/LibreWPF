@@ -479,7 +479,22 @@
                                     Header="Category" />
                                 <DataGridCheckBoxColumn
                                     Binding="{Binding IsActive}"
-                                    Header="Active" />
+                                    Header="Active">
+                                    <DataGridCheckBoxColumn.ElementStyle>
+                                        <Style TargetType="CheckBox">
+                                            <Setter
+                                                Property="AutomationProperties.Name"
+                                                Value="{Binding Name, StringFormat=Active: {0}}" />
+                                        </Style>
+                                    </DataGridCheckBoxColumn.ElementStyle>
+                                    <DataGridCheckBoxColumn.EditingElementStyle>
+                                        <Style TargetType="CheckBox">
+                                            <Setter
+                                                Property="AutomationProperties.Name"
+                                                Value="{Binding Name, StringFormat=Active: {0}}" />
+                                        </Style>
+                                    </DataGridCheckBoxColumn.EditingElementStyle>
+                                </DataGridCheckBoxColumn>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -511,10 +526,12 @@
                         <ProgressBar
                             Height="16"
                             Margin="0,4,0,12"
+                            AutomationProperties.Name="Showcase progress bar"
                             Maximum="100"
                             Value="{Binding Progress}" />
                         <ComboBox
                             x:Name="CategoryCombo"
+                            AutomationProperties.Name="Showcase category"
                             ItemsSource="{Binding Categories}"
                             SelectedItem="{Binding SelectedCategory}" />
                         <Button
@@ -809,6 +826,7 @@
                             <ComboBox
                                 x:Name="SelectedValueComboBox"
                                 Grid.Row="1"
+                                AutomationProperties.Name="Showcase selected value"
                                 DisplayMemberPath="Name"
                                 ItemsSource="{Binding Items}"
                                 SelectedValue="{Binding SelectedCategory, Mode=TwoWay}"

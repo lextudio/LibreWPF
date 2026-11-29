@@ -50,7 +50,10 @@ Exit codes:
 ## What warns
 
 - a control without an accessible label (a checkbox inside a data-grid cell or a
-  progress indicator may take context from its container, so this is a warning);
+  progress indicator may take context from its container, so this is a warning).
+  Standard window buttons (`AXCloseButton`, `AXMinimizeButton`, `AXFullScreenButton`,
+  `AXZoomButton`) are exempt: AppKit names them through their subrole even when
+  `AXDescription` is empty;
 - a duplicate non-`ax` identifier (AppKit chrome/menu items often reuse
   action-method names);
 - with `--menus`, AppKit-owned separators and action-named menu items.

@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows.Automation.ProGPU;
+using System.Windows.Controls;
 using System.Windows.Media.ProGPU.Platform;
 using ProGPU.Wpf.Interop;
 using ProGPU.Backend;
@@ -28,6 +29,7 @@ internal static unsafe partial class NativeComposition
     private static int s_rowExpandedNotifications;
     private static int s_liveNotifications;
     private static int s_announcementNotifications;
+    private static int s_disposedLayoutNotifications;
     private static readonly nint s_cfBooleanTrue = BooleanConstant("kCFBooleanTrue");
     private static readonly nint s_cfBooleanFalse = BooleanConstant("kCFBooleanFalse");
 
@@ -291,12 +293,44 @@ internal static unsafe partial class NativeComposition
                 $"[client] live={Volatile.Read(ref s_liveNotifications)} " +
                 $"announcements={Volatile.Read(ref s_announcementNotifications)}");
 
-            ui.List.Dispatcher.Invoke(() => ui.List.Items.Add("three"));
+            ui.List.Dispatcher.Invoke(() =>
+            {
+                ui.List.Items.Add("three");
+                // The raw AppKit harness has no WPF render loop, so run the pass a
+                // real host would run before the deferred layout notification.
+                ui.Panel.UpdateLayout();
+            });
             Wait(() => Volatile.Read(ref s_layoutNotifications) > 0, failures,
                 "AXLayoutChanged notification never arrived");
+            Wait(() =>
+            {
+                nint rows = CopyAttribute(list, "AXChildren");
+                return rows != 0 && (int)CFArrayGetCount(rows) == 3;
+            }, failures, "added list row never appeared after the layout notification");
             Console.Error.WriteLine(
                 $"[client] layout notifications={Volatile.Read(ref s_layoutNotifications)}");
 
+            int burstBefore = Volatile.Read(ref s_layoutNotifications);
+            ui.List.Dispatcher.Invoke(() =>
+            {
+                ui.List.Items.Add("four");
+                ui.List.Items.Add("five");
+                ui.List.Items.Add("six");
+                ui.Panel.UpdateLayout();
+            });
+            Wait(() => Volatile.Read(ref s_layoutNotifications) > burstBefore, failures,
+                "burst layout notification never arrived");
+            Thread.Sleep(300);
+            int burst = Volatile.Read(ref s_layoutNotifications) - burstBefore;
+            Console.Error.WriteLine($"[client] burst layout notifications={burst}");
+            if (burst != 1) Fail(failures, $"burst layout notifications {burst}");
+            Wait(() =>
+            {
+                nint rows = CopyAttribute(list, "AXChildren");
+                return rows != 0 && (int)CFArrayGetCount(rows) == 6;
+            }, failures, "burst rows never appeared");
+
+            CheckDisposedProviderDoesNotNotify(ui, failures);
             if (Perform(button, "AXPress") != 0) Fail(failures, "button AXPress failed");
             Wait(() => ui.Clicks == 1, failures, "button click never reached WPF");
         }
@@ -310,6 +344,65 @@ internal static unsafe partial class NativeComposition
         }
 
         Finish(failures);
+    }
+
+    private static void CheckDisposedProviderDoesNotNotify(Program.Ui ui, List<string> failures)
+    {
+        PortableAccessibilityPeerSource? probe = null;
+        ListBox? probeList = null;
+        StackPanel? probePanel = null;
+        ui.List.Dispatcher.Invoke(() =>
+        {
+            probePanel = new StackPanel { Width = 200, Height = 80 };
+            probeList = new ListBox { Width = 200, Height = 80 };
+            probeList.Items.Add("first");
+            probePanel.Children.Add(probeList);
+            probePanel.Measure(new System.Windows.Size(200, 80));
+            probePanel.Arrange(new System.Windows.Rect(0, 0, 200, 80));
+            probePanel.UpdateLayout();
+            probe = new PortableAccessibilityPeerSource(probePanel);
+            probe.SetNotificationSink((_, notification) =>
+            {
+                if (notification == PortableAccessibilityNotification.LayoutChanged)
+                    Interlocked.Increment(ref s_disposedLayoutNotifications);
+            });
+            probe.CreateNodes();
+        });
+
+        // Queue a notification and dispose in the same dispatcher turn, so the
+        // pending Loaded flush cannot interleave: Dispose must clear the queue.
+        int pendingBeforeDispose = 0;
+        int pendingAfterDispose = -1;
+        int notifiedBeforeDispose = 0;
+        ui.List.Dispatcher.Invoke(() =>
+        {
+            probeList!.Items.Add("pending");
+            pendingBeforeDispose = probe!.PendingLayoutNotificationCount;
+            notifiedBeforeDispose = Volatile.Read(ref s_disposedLayoutNotifications);
+            probe.Dispose();
+            pendingAfterDispose = probe.PendingLayoutNotificationCount;
+        });
+        Console.Error.WriteLine(
+            $"[client] pending before/after dispose={pendingBeforeDispose}/{pendingAfterDispose}, " +
+            $"notified before dispose={notifiedBeforeDispose}");
+        if (pendingBeforeDispose != 1)
+            Fail(failures, $"pending layout notifications before dispose {pendingBeforeDispose}");
+        if (pendingAfterDispose != 0)
+            Fail(failures, $"pending layout notifications after dispose {pendingAfterDispose}");
+        if (notifiedBeforeDispose != 0)
+            Fail(failures, "provider notified before dispose");
+
+        ui.List.Dispatcher.Invoke(() =>
+        {
+            probeList!.Items.Add("after-dispose");
+            probePanel!.UpdateLayout();
+        });
+        Thread.Sleep(300);
+
+        int afterDispose = Volatile.Read(ref s_disposedLayoutNotifications);
+        Console.Error.WriteLine($"[client] disposed layout notifications={afterDispose}");
+        if (afterDispose != 0)
+            Fail(failures, $"disposed provider notified {afterDispose} times");
     }
 
     private static void Wait(Func<bool> condition, List<string> failures, string message)

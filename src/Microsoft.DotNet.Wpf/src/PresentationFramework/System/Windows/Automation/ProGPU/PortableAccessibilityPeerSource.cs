@@ -48,6 +48,7 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
     private readonly Dictionary<string, FrameworkElement> _elements = new(StringComparer.Ordinal);
     private readonly Dictionary<FrameworkElement, string> _idsByElement = new();
     private readonly Dictionary<FrameworkElement, CollectionSubscription> _collectionSubscriptions = new();
+    private readonly HashSet<FrameworkElement> _pendingLayoutNotifications = new();
 
     private readonly record struct CollectionSubscription(
         INotifyCollectionChanged Collection, NotifyCollectionChangedEventHandler Handler);
@@ -192,6 +193,7 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
         _root.RemoveHandler(Expander.ExpandedEvent, new RoutedEventHandler(OnExpanded));
         _root.RemoveHandler(Expander.CollapsedEvent, new RoutedEventHandler(OnCollapsed));
         _root.LayoutUpdated -= OnLayoutUpdated;
+        _pendingLayoutNotifications.Clear();
         if (_layoutTrailingTimer != null)
         {
             _layoutTrailingTimer.Stop();
@@ -429,6 +431,63 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
         return false;
     }
 
+    /// <summary>Test seam: number of layout notifications queued for the next flush.</summary>
+    internal int PendingLayoutNotificationCount => _pendingLayoutNotifications.Count;
+
+    private void QueueLayoutNotification(FrameworkElement element)
+    {
+        if (_disposed) return;
+        Dispatcher dispatcher = _root.Dispatcher;
+        if (!dispatcher.CheckAccess())
+        {
+            // A foreign-thread collection must not mutate the pending set that the
+            // dispatcher flush enumerates; marshal first.
+            if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return;
+            try { dispatcher.BeginInvoke(DispatcherPriority.Normal, () => QueueLayoutNotification(element)); }
+            catch (InvalidOperationException) { }
+            return;
+        }
+
+        // Structural readers see the change immediately (the headless contract
+        // asserts this), while the notification below waits for layout.
+        BumpRevision();
+        // Containers are realised during layout. Notifying immediately would
+        // publish the pre-layout tree and no later notification would follow,
+        // so coalesce to one post-layout notification per changed element.
+        if (!_pendingLayoutNotifications.Add(element)) return;
+        try
+        {
+            dispatcher.BeginInvoke(DispatcherPriority.Loaded, FlushLayoutNotifications);
+        }
+        catch (InvalidOperationException)
+        {
+            _pendingLayoutNotifications.Remove(element);
+        }
+    }
+
+    private void FlushLayoutNotifications()
+    {
+        if (_disposed || _pendingLayoutNotifications.Count == 0) return;
+        FrameworkElement[] pending = [.. _pendingLayoutNotifications];
+        _pendingLayoutNotifications.Clear();
+        // The revision becomes visible only once the containers exist, so a host
+        // caching by revision cannot serve the pre-layout tree for this notification.
+        BumpRevision();
+        foreach (FrameworkElement element in pending)
+        {
+            try
+            {
+                NotifyElement(element, PortableAccessibilityNotification.LayoutChanged);
+            }
+            catch (Exception exception)
+            {
+                // One failed sink must not drop the remaining elements' notifications.
+                System.Diagnostics.Trace.TraceError(
+                    "Portable accessibility layout notification failed: " + exception);
+            }
+        }
+    }
+
     private void PruneStaleElements()
     {
         var live = new HashSet<FrameworkElement>(_elements.Values);
@@ -621,11 +680,7 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
             previous.Collection.CollectionChanged -= previous.Handler;
         }
 
-        NotifyCollectionChangedEventHandler handler = (_, _) =>
-        {
-            BumpRevision();
-            NotifyElement(element, PortableAccessibilityNotification.LayoutChanged);
-        };
+        NotifyCollectionChangedEventHandler handler = (_, _) => QueueLayoutNotification(element);
         collection.CollectionChanged += handler;
         _collectionSubscriptions[element] = new CollectionSubscription(collection, handler);
     }

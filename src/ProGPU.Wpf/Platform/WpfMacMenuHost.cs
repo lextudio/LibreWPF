@@ -106,7 +106,13 @@ internal static unsafe partial class WpfMacMenuHost
         }
 
         nint shared = SendObject(GetClass("NSApplication"), Selector("sharedApplication"));
+        (nint Submenu, int Count)[] submenusBefore = RecordSubmenus(bar);
         SendVoidObject(shared, Selector("setMainMenu:"), bar);
+        // AppKit appends its own Edit-menu services (AutoFill, Start Dictation…, Emoji & Symbols) when the
+        // bar is installed, and routinely appends each of them more than once (measured in OpenDevelop:
+        // 1, 2 and 3 copies). Keep one copy of each service and drop the repeats, so the menu the user
+        // opens holds what the WPF tree asked for plus one copy of each service.
+        RemoveDuplicateActions(submenusBefore);
         // NSApplication retains the bar it was given; drop the reference BuildMenuBar returned.
         SendVoid(bar, Selector("release"));
         DockMenuInstalled = InstallDockMenu(application.DockItems, shared);
@@ -396,6 +402,53 @@ internal static unsafe partial class WpfMacMenuHost
     [LibraryImport(ObjectiveCLibrary, EntryPoint = "sel_registerName", StringMarshalling = StringMarshalling.Utf8)]
     private static partial nint RegisterName(string name);
 
+    /// <summary>
+    /// The bar's top-level submenus and their item counts, recorded before AppKit touches them. Holding the
+    /// submenu pointers (not their positions) keeps the boundary correct even if AppKit inserts or removes
+    /// top-level items while installing.
+    /// </summary>
+    internal static (nint Submenu, int Count)[] RecordSubmenus(nint bar)
+    {
+        if (bar == 0) return Array.Empty<(nint, int)>();
+        nuint count = SendNUInt(bar, Selector("numberOfItems"));
+        var submenus = new (nint, int)[(int)count];
+        for (nuint i = 0; i < count; i++)
+        {
+            nint submenu = SendObject(SendObjectIndex(bar, Selector("itemAtIndex:"), i), Selector("submenu"));
+            submenus[i] = (submenu, submenu == 0 ? 0 : (int)SendNUInt(submenu, Selector("numberOfItems")));
+        }
+        return submenus;
+    }
+
+    /// <summary>
+    /// AppKit adds its automatic Edit-menu services when the bar is installed, and can add the same service
+    /// several times (they are appended, so they sit beyond the recorded count). Walk that tail backwards and
+    /// drop every repeat of an action selector, leaving one copy of each service in its original relative
+    /// order. Matching on the selector (not the title) also works on a localized macOS.
+    /// </summary>
+    internal static void RemoveDuplicateActions((nint Submenu, int Count)[] submenusBefore)
+    {
+        foreach ((nint submenu, int before) in submenusBefore)
+        {
+            if (submenu == 0) continue;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int index = (int)SendNUInt(submenu, Selector("numberOfItems")) - 1; index >= before; index--)
+            {
+                string action = SelectorNameOf(SendObjectIndex(submenu, Selector("itemAtIndex:"), (nuint)index));
+                if (action.Length == 0 || seen.Add(action)) continue;
+                SendVoidIndex(submenu, Selector("removeItemAtIndex:"), (nuint)index);
+            }
+        }
+    }
+
+    private static string SelectorNameOf(nint item)
+    {
+        nint action = SendObject(item, Selector("action"));
+        if (action == 0) return string.Empty;
+        nint name = SelectorName(action);
+        return name == 0 ? string.Empty : Marshal.PtrToStringUTF8(name) ?? string.Empty;
+    }
+
     [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_getClass", StringMarshalling = StringMarshalling.Utf8)]
     private static partial nint GetClass(string name);
 
@@ -446,4 +499,16 @@ internal static unsafe partial class WpfMacMenuHost
 
     [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
     private static partial long SendLongResult(nint receiver, nint selector);
+
+    [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
+    private static partial nuint SendNUInt(nint receiver, nint selector);
+
+    [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
+    private static partial nint SendObjectIndex(nint receiver, nint selector, nuint index);
+
+    [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
+    private static partial void SendVoidIndex(nint receiver, nint selector, nuint index);
+
+    [LibraryImport(ObjectiveCLibrary, EntryPoint = "sel_getName")]
+    private static partial nint SelectorName(nint selector);
 }

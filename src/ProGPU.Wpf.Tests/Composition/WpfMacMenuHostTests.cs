@@ -208,6 +208,53 @@ public sealed class WpfMacMenuHostTests
         Assert.False(WpfMacMenuHost.Install(Application("Pulse"), new[] { Plain(1, "One") }, callbacks));
     }
 
+    [Fact]
+    public void InstallDeduplicatesAppKitsAutomaticEditItems()
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        // AppKit appends its Edit-menu services when the bar is installed, and in a real app it adds the
+        // same service more than once (measured 1 AutoFill, 2 dictation, 3 emoji items). Reproduce that
+        // shape here and check the dedupe keeps one copy of each action.
+        var model = new[]
+        {
+            new PortableMenuItem(1, "Edit", string.Empty, 0, false, true, false, 1, new[]
+            {
+                Plain(2, "Undo"),
+                Plain(3, "Cut"),
+            }),
+        };
+        nint bar = WpfMacMenuHost.BuildMenuBar(Application("Pulse"), model, new PortableMenuCallbacks(_ => { }, _ => true));
+        nint edit = Submenu(bar, 1);
+        // The install path records the submenus and their counts before AppKit touches them; use that
+        // function here so the boundary it produces is what the dedupe is tested against.
+        (nint Submenu, int Count)[] before = WpfMacMenuHost.RecordSubmenus(bar);
+        Assert.Equal(2, before.Length);
+        Assert.Equal(Titles(Submenu(bar, 0)).Length, before[0].Count);
+        Assert.Equal(Titles(edit).Length, before[1].Count);
+
+        AddItem(edit, "AutoFill", "fill:");
+        AddItem(edit, "Start Dictation…", "startDictation:");
+        AddItem(edit, "Start Dictation…", "startDictation:");
+        AddItem(edit, "Emoji & Symbols", "orderFrontCharacterPalette:");
+        AddItem(edit, "Emoji & Symbols", "orderFrontCharacterPalette:");
+        AddItem(edit, "Emoji & Symbols", "orderFrontCharacterPalette:");
+        Assert.Equal(8, Titles(edit).Length);
+
+        WpfMacMenuHost.RemoveDuplicateActions(before);
+
+        Assert.Equal(new[] { "Undo", "Cut", "AutoFill", "Start Dictation…", "Emoji & Symbols" }, Titles(edit));
+    }
+
+    private static void AddItem(nint menu, string title, string action) =>
+        SendObjectObjectObject(menu, Sel("addItemWithTitle:action:keyEquivalent:"), NsString(title), Sel(action), NsString(string.Empty));
+
+    private static nint NsString(string value) =>
+        SendObjectObject(NativeClass("NSString"), Sel("stringWithUTF8String:"), Marshal.StringToCoTaskMemUTF8(value));
+
     private static nint NativeClass(string name) => objc_getClass(name);
 
     private static void Update(nint menu) => SendVoidNoArg(menu, Sel("update"));
@@ -255,6 +302,9 @@ public sealed class WpfMacMenuHostTests
 
     [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static extern nint SendObjectObject(nint receiver, nint selector, nint argument);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern nint SendObjectObjectObject(nint receiver, nint selector, nint first, nint second, nint third);
 
     [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static extern void SendVoidNoArg(nint receiver, nint selector);

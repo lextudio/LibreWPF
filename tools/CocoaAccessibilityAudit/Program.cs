@@ -227,7 +227,8 @@ internal static unsafe partial class Program
         if (verbose)
             Console.Error.WriteLine(
                 $"[audit]   {new string(' ', Math.Min(depth, 12) * 2)}{role} " +
-                $"id={id ?? "-"} label={AttributeString(element, "AXDescription") ?? AttributeString(element, "AXTitle") ?? "-"}");
+                $"id={id ?? "-"} label={AttributeString(element, "AXDescription") ?? AttributeString(element, "AXTitle") ?? "-"} " +
+                $"subrole={AttributeString(element, "AXSubrole") ?? "-"}");
 
         AuditRole(element, role, id, requireFrame);
 
@@ -250,8 +251,13 @@ internal static unsafe partial class Program
 
     private static void AuditRole(nint element, string role, string? id, bool requireFrame)
     {
+        string? subrole = AttributeString(element, "AXSubrole");
+        // Standard window buttons are named by AppKit through their subrole; raw
+        // AXDescription can be empty even though VoiceOver announces them.
+        bool systemNamed = subrole is "AXCloseButton" or "AXMinimizeButton"
+            or "AXFullScreenButton" or "AXZoomButton";
         string? label = AttributeString(element, "AXDescription") ?? AttributeString(element, "AXTitle");
-        if (s_labelledRoles.Contains(role) && string.IsNullOrEmpty(label))
+        if (s_labelledRoles.Contains(role) && !systemNamed && string.IsNullOrEmpty(label))
             Warn($"{Describe(role, id)} has no label");
 
         string[] actions = CopyActions(element);
@@ -264,7 +270,6 @@ internal static unsafe partial class Program
             (!actions.Contains("AXIncrement") || !actions.Contains("AXDecrement")))
             Fail($"{Describe(role, id)} does not advertise increment/decrement");
 
-        string? subrole = AttributeString(element, "AXSubrole");
         if (subrole == "AXSecureTextField" && !string.IsNullOrEmpty(AttributeString(element, "AXValue")))
             Fail($"{Describe(role, id)} secure text field exposes a value");
 

@@ -159,6 +159,24 @@ internal static partial class Program
             Margin = new Thickness(20, 450, 0, 0),
         };
         AutomationProperties.SetName(heading, "Section");
+        var readOnlyCombo = new ComboBox
+        {
+            Width = 200,
+            Height = 24,
+            Margin = new Thickness(320, 20, 0, 0),
+            ItemsSource = new[] { "one", "two" },
+            SelectedIndex = 0,
+        };
+        var editableCombo = new ComboBox
+        {
+            Width = 200,
+            Height = 24,
+            Margin = new Thickness(320, 50, 0, 0),
+            IsEditable = true,
+            Text = "free",
+        };
+        AutomationProperties.SetName(readOnlyCombo, "Read only combo");
+        AutomationProperties.SetName(editableCombo, "Editable combo");
         var templated = new ListBox
         {
             Width = 220,
@@ -218,6 +236,8 @@ internal static partial class Program
         panel.Children.Add(expander);
         panel.Children.Add(heading);
         panel.Children.Add(templated);
+        panel.Children.Add(readOnlyCombo);
+        panel.Children.Add(editableCombo);
 
         panel.Measure(new Size(600, 400));
         panel.Arrange(new Rect(0, 0, 600, 400));
@@ -296,6 +316,33 @@ internal static partial class Program
         var rowText = nodes.FirstOrDefault(n =>
             n.Role == PortableAccessibilityRole.StaticText && n.Label == "templated");
         if (rowText == default) failures.Add("DataTemplate content text missing");
+        var combos = nodes.Where(n => n.Role == PortableAccessibilityRole.ComboBox).ToArray();
+        if (combos.Length != 2) failures.Add($"combo count {combos.Length}");
+        if (combos.Count(n => n.IsEditable) != 1) failures.Add("combo editability flags");
+        var readOnlyComboNode = combos.FirstOrDefault(n => !n.IsEditable);
+        if (readOnlyComboNode != default)
+        {
+            // The headless harness has no window, so ComboBox cannot open; it must report
+            // failure and leave the revision alone instead of claiming a no-op expand.
+            long revisionBeforeExpand = source.Revision;
+            if (source.TrySetExpanded(readOnlyComboNode.Id, true))
+                failures.Add("headless combo expand should fail");
+            if (source.Revision != revisionBeforeExpand)
+                failures.Add("headless combo expand changed the revision");
+        }
+
+        var mappedFrame = PortableAccessibilityPeerSource.FrameFromScreen(
+            new Point(120, 220), new Point(20, 20), new Size(50, 20), 2, 2, 2, 2);
+        if (mappedFrame != new PortableAccessibilityFrame(50, 100, 50, 20))
+            failures.Add($"popup frame mapping {mappedFrame}");
+
+        var comboItem = new ComboBoxItem { Content = "mapped" };
+        var comboItemPeer = UIElementAutomationPeer.CreatePeerForElement(comboItem);
+        if (comboItemPeer == null)
+            failures.Add("combo item peer missing");
+        else if (PortableAccessibilityPeerSource.MapRoleForTest(comboItemPeer, comboItem)
+                 != PortableAccessibilityRole.MenuItem)
+            failures.Add("combo item role is not MenuItem");
         if (buttonNode != default && buttonNode.HelpText != "Adds an item")
             failures.Add($"button help '{buttonNode.HelpText}'");
 

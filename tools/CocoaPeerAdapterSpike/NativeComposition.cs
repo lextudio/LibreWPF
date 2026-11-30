@@ -36,11 +36,6 @@ internal static unsafe partial class NativeComposition
 
     internal static int Run(Program.Ui ui) => RunCore(ui, Check);
 
-    /// <summary>
-    /// Conformance mode: walks the published AX tree and checks structural invariants
-    /// (ids, parent links, roles, labels, actions, frames, secure fields) without
-    /// driving a specific scenario.
-    /// </summary>
     internal static int RunAudit(Program.Ui ui) => RunCore(ui, Audit);
 
     private static int RunCore(Program.Ui ui, Action<Program.Ui> checkerAction)
@@ -247,6 +242,21 @@ internal static unsafe partial class NativeComposition
         }
 
         nint password = Find(window, "AXTextField", "Password", 0);
+        nint readOnlyCombo = Find(window, "AXPopUpButton", "Read only combo", 0);
+        if (readOnlyCombo == 0)
+        {
+            Fail(failures, "read-only combo is not an AXPopUpButton");
+        }
+        else
+        {
+            string[] comboActions = CopyActions(readOnlyCombo);
+            Console.Error.WriteLine($"[client] combo actions={string.Join(',', comboActions)}");
+            if (!comboActions.Contains("AXPress"))
+                Fail(failures, "read-only combo does not advertise AXPress");
+            if (!comboActions.Contains("AXShowMenu"))
+                Fail(failures, "read-only combo does not advertise AXShowMenu");
+        }
+
         if (password == 0)
         {
             Fail(failures, "password element missing");

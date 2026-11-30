@@ -23,6 +23,18 @@ public sealed class CocoaAccessibilityHostTests
     }
 
     [Fact]
+    public void ComboBoxRoleHonoursEditability()
+    {
+        using var readOnly = new CocoaAccessibilityBridge(
+            NativeWindowHandle.Empty, new ComboBoxSource(isEditable: false), attachmentToken: 1);
+        using var editable = new CocoaAccessibilityBridge(
+            NativeWindowHandle.Empty, new ComboBoxSource(isEditable: true), attachmentToken: 2);
+
+        Assert.Equal(CocoaAccessibilityRole.PopUpButton, readOnly.CreateNodes()[0].Role);
+        Assert.Equal(CocoaAccessibilityRole.ComboBox, editable.CreateNodes()[0].Role);
+    }
+
+    [Fact]
     public void StaleAttachmentCannotDetachAReusedHandle()
     {
         var handle = new NativeWindowHandle(NativeWindowKind.Cocoa, 1, 0, "NSWindow");
@@ -86,6 +98,20 @@ public sealed class CocoaAccessibilityHostTests
         Assert.True(source.Disposed);
         Assert.False(CocoaAccessibilityHost.Detach(NativeWindowHandle.Empty));
         Assert.False(CocoaAccessibilityHost.IsAttached(NativeWindowHandle.Empty));
+    }
+
+    private sealed class ComboBoxSource(bool isEditable) : IPortableAccessibilitySource
+    {
+        public long Revision => 0;
+
+        public IReadOnlyList<PortableAccessibilityNode> CreateNodes() =>
+        [
+            new PortableAccessibilityNode(
+                "ax1", null, PortableAccessibilityRole.ComboBox, "category", null, default,
+                IsEditable: isEditable),
+        ];
+
+        public bool PerformPress(string id) => false;
     }
 
     private sealed class ThrowingSource : IPortableAccessibilitySource, IDisposable

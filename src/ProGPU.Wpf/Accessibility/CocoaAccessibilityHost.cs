@@ -68,7 +68,7 @@ internal sealed class CocoaAccessibilityBridge : ICocoaAccessibilitySource, IDis
             converted[i] = new CocoaAccessibilityNode(
                 node.Id,
                 node.ParentId,
-                MapRole(node.Role),
+                MapRole(node.Role, node.IsEditable),
                 node.Label,
                 node.Value,
                 new CocoaAccessibilityFrame(node.Frame.X, node.Frame.Y, node.Frame.Width, node.Frame.Height),
@@ -105,14 +105,19 @@ internal sealed class CocoaAccessibilityBridge : ICocoaAccessibilitySource, IDis
 
     public long Revision => _source.Revision;
 
-    private static CocoaAccessibilityRole MapRole(PortableAccessibilityRole role) => role switch
+    private static CocoaAccessibilityRole MapRole(PortableAccessibilityRole role, bool isEditable) => role switch
     {
         PortableAccessibilityRole.Button => CocoaAccessibilityRole.Button,
         PortableAccessibilityRole.StaticText => CocoaAccessibilityRole.StaticText,
         PortableAccessibilityRole.TextField => CocoaAccessibilityRole.TextField,
         PortableAccessibilityRole.CheckBox => CocoaAccessibilityRole.CheckBox,
         PortableAccessibilityRole.RadioButton => CocoaAccessibilityRole.RadioButton,
-        PortableAccessibilityRole.ComboBox => CocoaAccessibilityRole.ComboBox,
+        // Non-editable WPF combo boxes behave like AppKit pop-up buttons (the reference
+        // macOS implementation maps AutomationComboBox to NSAccessibilityPopUpButtonRole);
+        // editable ones keep AXComboBox so their text value stays settable.
+        PortableAccessibilityRole.ComboBox => isEditable
+            ? CocoaAccessibilityRole.ComboBox
+            : CocoaAccessibilityRole.PopUpButton,
         PortableAccessibilityRole.List => CocoaAccessibilityRole.List,
         PortableAccessibilityRole.ListItem => CocoaAccessibilityRole.ListItem,
         PortableAccessibilityRole.Slider => CocoaAccessibilityRole.Slider,

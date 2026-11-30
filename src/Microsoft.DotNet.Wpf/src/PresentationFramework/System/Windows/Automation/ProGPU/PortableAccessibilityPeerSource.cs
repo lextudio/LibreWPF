@@ -48,6 +48,7 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
     private readonly Dictionary<string, FrameworkElement> _elements = new(StringComparer.Ordinal);
     private readonly Dictionary<FrameworkElement, string> _idsByElement = new();
     private readonly Dictionary<FrameworkElement, CollectionSubscription> _collectionSubscriptions = new();
+    private readonly Dictionary<ComboBox, EventHandler> _dropDownSubscriptions = new();
     private readonly HashSet<FrameworkElement> _pendingLayoutNotifications = new();
 
     private readonly record struct CollectionSubscription(
@@ -205,6 +206,12 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
             entry.Collection.CollectionChanged -= entry.Handler;
         }
         _collectionSubscriptions.Clear();
+        foreach (var entry in _dropDownSubscriptions)
+        {
+            entry.Key.DropDownOpened -= entry.Value;
+            entry.Key.DropDownClosed -= entry.Value;
+        }
+        _dropDownSubscriptions.Clear();
         _elements.Clear();
         _idsByElement.Clear();
     }
@@ -424,9 +431,11 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
         }
         if (peer.GetPattern(PatternInterface.ExpandCollapse) is IExpandCollapseProvider expand)
         {
-            if (expand.ExpandCollapseState == ExpandCollapseState.Expanded) expand.Collapse();
-            else expand.Expand();
-            return true;
+            bool expanding = expand.ExpandCollapseState != ExpandCollapseState.Expanded;
+            if (expanding) expand.Expand();
+            else expand.Collapse();
+            // An unloaded ComboBox cannot open; report failure instead of a false success.
+            return element is not ComboBox comboBox || comboBox.IsDropDownOpen == expanding;
         }
         return false;
     }
@@ -488,6 +497,20 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
         }
     }
 
+    private void SubscribeDropDown(FrameworkElement element)
+    {
+        if (element is not ComboBox comboBox || _dropDownSubscriptions.ContainsKey(comboBox)) return;
+        EventHandler handler = (_, _) =>
+        {
+            // Containers are realised during the next layout pass; the immediate
+            // notification would publish an empty popup and never fire again.
+            QueueLayoutNotification(comboBox);
+        };
+        comboBox.DropDownOpened += handler;
+        comboBox.DropDownClosed += handler;
+        _dropDownSubscriptions[comboBox] = handler;
+    }
+
     private void PruneStaleElements()
     {
         var live = new HashSet<FrameworkElement>(_elements.Values);
@@ -503,6 +526,12 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
             if (_collectionSubscriptions.Remove(element, out var subscription))
             {
                 subscription.Collection.CollectionChanged -= subscription.Handler;
+            }
+            if (element is ComboBox comboBox &&
+                _dropDownSubscriptions.Remove(comboBox, out EventHandler? dropDownHandler))
+            {
+                comboBox.DropDownOpened -= dropDownHandler;
+                comboBox.DropDownClosed -= dropDownHandler;
             }
         }
     }
@@ -561,6 +590,7 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
             _elements[nodeId] = frameworkElement;
             _idsByElement[frameworkElement] = nodeId;
             SubscribeCollection(frameworkElement);
+            SubscribeDropDown(frameworkElement);
             nodes.Add(new PortableAccessibilityNode(
                 nodeId,
                 parentId,
@@ -578,8 +608,17 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
                 (int)peer.GetHeadingLevel(),
                 (int)AutomationProperties.GetLiveSetting(frameworkElement),
                 frameworkElement.Focusable,
-                ReadExpanded(frameworkElement)));
+                ReadExpanded(frameworkElement),
+                IsEditable: frameworkElement is ComboBox { IsEditable: true }));
             if (s_leafTypes.Contains(peer.GetAutomationControlType())) return;
+        }
+
+        // An open ComboBox popup lives in a separate presentation source; publish its
+        // items under the combo so VoiceOver can reach the options it just opened.
+        if (frameworkElement is ComboBox { IsDropDownOpen: true } comboBox &&
+            comboBox.Template?.FindName("PART_Popup", comboBox) is Popup { Child: UIElement popupChild })
+        {
+            Walk(popupChild, nodeId, nodes, depth + 1, focusedElement);
         }
 
         WalkChildren(element, nodeId ?? parentId, nodes, depth + 1, focusedElement);
@@ -607,16 +646,63 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
         }
         catch (InvalidOperationException)
         {
+            // A popup is in another presentation source and cannot transform to the root
+            // directly; translate through screen coordinates instead.
+            if (PresentationSource.FromVisual(element) is { } source)
+            {
+                try
+                {
+                    PresentationSource? rootSource = PresentationSource.FromVisual(_root);
+                    double rootScaleX = Math.Max(
+                        rootSource?.CompositionTarget?.TransformToDevice.M11 ?? 1.0, 1e-6);
+                    double rootScaleY = Math.Max(
+                        rootSource?.CompositionTarget?.TransformToDevice.M22 ?? 1.0, 1e-6);
+                    double elementScaleX = Math.Max(
+                        source.CompositionTarget?.TransformToDevice.M11 ?? 1.0, 1e-6);
+                    double elementScaleY = Math.Max(
+                        source.CompositionTarget?.TransformToDevice.M22 ?? 1.0, 1e-6);
+                    frame = FrameFromScreen(
+                        element.PointToScreen(new Point(0, 0)),
+                        _root.PointToScreen(new Point(0, 0)),
+                        new Size(element.ActualWidth, element.ActualHeight),
+                        elementScaleX,
+                        elementScaleY,
+                        rootScaleX,
+                        rootScaleY);
+                    return true;
+                }
+                catch (InvalidOperationException)
+                {
+                }
+            }
             frame = default;
             return false;
         }
     }
+
+    /// <summary>
+    /// Converts a popup element's device-pixel origin to root DIPs. Both origins are device
+    /// pixels, so the difference is scaled once by the root's device transform.
+    /// </summary>
+    internal static PortableAccessibilityFrame FrameFromScreen(
+        Point elementOrigin, Point rootOrigin, Size size,
+        double elementScaleX, double elementScaleY, double rootScaleX, double rootScaleY) =>
+        new((elementOrigin.X - rootOrigin.X) / rootScaleX,
+            (elementOrigin.Y - rootOrigin.Y) / rootScaleY,
+            size.Width * elementScaleX / rootScaleX,
+            size.Height * elementScaleY / rootScaleY);
+
+    internal static PortableAccessibilityRole MapRoleForTest(
+        AutomationPeer peer, FrameworkElement element) => MapRole(peer, element);
 
     private string GetId(FrameworkElement element) =>
         _ids.GetValue(element, _ => new IdHolder($"ax{++_nextId}")).Id;
 
     private static PortableAccessibilityRole MapRole(AutomationPeer peer, FrameworkElement element)
     {
+        // ComboBox items are a popup menu to assistive clients, not a list row.
+        if (element is ComboBoxItem) return PortableAccessibilityRole.MenuItem;
+
         if (peer.GetHeadingLevel() != AutomationHeadingLevel.None)
             return PortableAccessibilityRole.Header;
         return MapRole(peer.GetAutomationControlType(), element);
@@ -689,6 +775,7 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
     {
         Expander expander => expander.IsExpanded,
         TreeViewItem treeItem => treeItem.IsExpanded,
+        ComboBox comboBox => comboBox.IsDropDownOpen,
         _ => null,
     };
 
@@ -720,10 +807,18 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
                 BumpRevision();
                 return true;
         }
+        // ComboBox also lands here: Expand() opens the drop-down, whose DropDownOpened handler
+        // bumps the revision and notifies, so no separate ComboBox branch is needed.
         AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(element);
         if (peer?.GetPattern(PatternInterface.ExpandCollapse) is not IExpandCollapseProvider provider) return false;
         if (expanded) provider.Expand();
         else provider.Collapse();
+        if (element is ComboBox comboBox)
+        {
+            // A loaded combo opens synchronously and its DropDown event bumps the revision.
+            // An unloaded one cannot open, so report failure rather than claiming success.
+            return comboBox.IsDropDownOpen == expanded;
+        }
         BumpRevision();
         return true;
     }

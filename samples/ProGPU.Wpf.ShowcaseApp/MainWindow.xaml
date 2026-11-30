@@ -417,6 +417,7 @@
 
                         <ListBox
                             x:Name="ItemsList"
+                            AutomationProperties.Name="Showcase items"
                             ItemsSource="{Binding Items}"
                             SelectedItem="{Binding SelectedItem}">
                             <ListBox.ContextMenu>
@@ -464,6 +465,7 @@
                         <DataGrid
                             x:Name="ItemsDataGrid"
                             Grid.Row="2"
+                            AutomationProperties.Name="Showcase items grid"
                             AutoGenerateColumns="False"
                             CanUserAddRows="False"
                             HeadersVisibility="Column"

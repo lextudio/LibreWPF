@@ -30,6 +30,7 @@ internal static unsafe partial class NativeComposition
     private static int s_liveNotifications;
     private static int s_announcementNotifications;
     private static int s_disposedLayoutNotifications;
+    private static int s_titleChangedNotifications;
     private static PortableAccessibilityPeerSource? s_attachedSource;
     private static readonly nint s_cfBooleanTrue = BooleanConstant("kCFBooleanTrue");
     private static readonly nint s_cfBooleanFalse = BooleanConstant("kCFBooleanFalse");
@@ -126,7 +127,7 @@ internal static unsafe partial class NativeComposition
         nint list = Find(window, "AXList", null, 0);
         nint status = Find(window, "AXStaticText", "Status", 0);
         nint expander = Find(window, "AXDisclosureTriangle", "More", 0);
-        RegisterObservers(field, list, expander, app, field);
+        RegisterObservers(field, list, expander, app, field, status);
 
         if (button == 0) Fail(failures, "button element missing");
         if (field == 0) Fail(failures, "text field element missing");
@@ -268,6 +269,16 @@ internal static unsafe partial class NativeComposition
             if (subrole != "AXSecureTextField") Fail(failures, $"password subrole '{subrole}'");
             string? value = AttributeString(password, "AXValue");
             if (!string.IsNullOrEmpty(value)) Fail(failures, "password value leaked");
+        }
+
+        if (field != 0)
+        {
+            nint titleElement = CopyAttribute(field, "AXTitleUIElement");
+            string? titleDescription = titleElement != 0 ? AttributeString(titleElement, "AXDescription") : null;
+            if (titleElement != 0) CFRelease(titleElement);
+            Console.Error.WriteLine($"[client] field title UI element='{titleDescription}'");
+            if (titleDescription != "Name label")
+                Fail(failures, $"field AXTitleUIElement '{titleDescription}'");
         }
 
         if (list != 0)
@@ -595,7 +606,7 @@ internal static unsafe partial class NativeComposition
     }
 
     private static void RegisterObservers(nint valueElement, nint layoutElement, nint expandElement,
-        nint windowElement, nint liveElement)
+        nint windowElement, nint liveElement, nint titleElement)
     {
         if (valueElement == 0 && layoutElement == 0 && expandElement == 0 &&
             windowElement == 0 && liveElement == 0) return;
@@ -615,6 +626,9 @@ internal static unsafe partial class NativeComposition
         if (liveElement != 0 &&
             AXObserverAddNotification(observer, liveElement, CreateCFString("AXLiveRegionChanged"), 0) != 0)
             Console.Error.WriteLine("[client] AXObserverAddNotification(AXLiveRegionChanged) failed");
+        if (titleElement != 0 &&
+            AXObserverAddNotification(observer, titleElement, CreateCFString("AXTitleChanged"), 0) != 0)
+            Console.Error.WriteLine("[client] AXObserverAddNotification(AXTitleChanged) failed");
         if (windowElement != 0 &&
             AXObserverAddNotification(observer, windowElement, CreateCFString("AXAnnouncementRequested"), 0) != 0)
             Console.Error.WriteLine("[client] AXObserverAddNotification(AXAnnouncementRequested) failed");
@@ -639,6 +653,7 @@ internal static unsafe partial class NativeComposition
         else if (name == "AXRowExpanded") Interlocked.Increment(ref s_rowExpandedNotifications);
         else if (name == "AXLiveRegionChanged") Interlocked.Increment(ref s_liveNotifications);
         else if (name == "AXAnnouncementRequested") Interlocked.Increment(ref s_announcementNotifications);
+        else if (name == "AXTitleChanged") Interlocked.Increment(ref s_titleChangedNotifications);
     }
 
     private static int Perform(nint element, string action)

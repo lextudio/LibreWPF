@@ -23,6 +23,18 @@ public sealed class CocoaAccessibilityHostTests
     }
 
     [Fact]
+    public void TitleChangeAndLabelledByAreMapped()
+    {
+        Assert.Equal(CocoaAccessibilityNotification.TitleChanged,
+            CocoaAccessibilityBridge.MapNotification(PortableAccessibilityNotification.TitleChanged));
+
+        var source = new ComboBoxSource(isEditable: false) { LabelledBy = "ax9" };
+        using var bridge = new CocoaAccessibilityBridge(
+            NativeWindowHandle.Empty, source, attachmentToken: 3);
+        Assert.Equal("ax9", bridge.CreateNodes()[0].LabelledBy);
+    }
+
+    [Fact]
     public void ComboBoxRoleHonoursEditability()
     {
         using var readOnly = new CocoaAccessibilityBridge(
@@ -102,13 +114,15 @@ public sealed class CocoaAccessibilityHostTests
 
     private sealed class ComboBoxSource(bool isEditable) : IPortableAccessibilitySource
     {
+        internal string? LabelledBy { get; init; }
+
         public long Revision => 0;
 
         public IReadOnlyList<PortableAccessibilityNode> CreateNodes() =>
         [
             new PortableAccessibilityNode(
                 "ax1", null, PortableAccessibilityRole.ComboBox, "category", null, default,
-                IsEditable: isEditable),
+                IsEditable: isEditable, LabelledBy: LabelledBy),
         ];
 
         public bool PerformPress(string id) => false;

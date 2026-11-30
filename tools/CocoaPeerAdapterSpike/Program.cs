@@ -222,6 +222,16 @@ internal static partial class Program
             Margin = new Thickness(20, 260, 0, 0),
         };
         AutomationProperties.SetName(status, "Status");
+        var nameLabel = new TextBlock
+        {
+            Text = "Name label",
+            Width = 100,
+            Height = 20,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(20, 560, 0, 0),
+        };
+        AutomationProperties.SetLabeledBy(field, nameLabel);
 
         field.SelectionStart = 1;
         field.SelectionLength = 3;
@@ -235,6 +245,7 @@ internal static partial class Program
         panel.Children.Add(slider);
         panel.Children.Add(expander);
         panel.Children.Add(heading);
+        panel.Children.Add(nameLabel);
         panel.Children.Add(templated);
         panel.Children.Add(readOnlyCombo);
         panel.Children.Add(editableCombo);
@@ -295,6 +306,10 @@ internal static partial class Program
         if (passwordNode != default && !passwordNode.IsSecure) failures.Add("password field not secure");
         if (passwordNode != default && !string.IsNullOrEmpty(passwordNode.Value)) failures.Add("password value leaked");
         if (fieldNode != default && fieldNode.SelectionStart != 1) failures.Add($"selection start {fieldNode.SelectionStart}");
+        var labelNode = nodes.FirstOrDefault(n => n.Label == "Name label");
+        if (labelNode == default) failures.Add("labeled-by label missing");
+        else if (fieldNode != default && fieldNode.LabelledBy != labelNode.Id)
+            failures.Add($"field labelled-by '{fieldNode.LabelledBy}'");
         if (fieldNode != default && fieldNode.SelectionLength != 3) failures.Add($"selection length {fieldNode.SelectionLength}");
         var sliderNode = nodes.FirstOrDefault(n =>
             n.Role == PortableAccessibilityRole.Slider && n.Label == "Progress");
@@ -330,6 +345,31 @@ internal static partial class Program
             if (source.Revision != revisionBeforeExpand)
                 failures.Add("headless combo expand changed the revision");
         }
+
+        var probePanel = new StackPanel { Width = 200, Height = 60 };
+        var probeText = new TextBlock { Text = "probe" };
+        AutomationProperties.SetName(probeText, "Probe");
+        probePanel.Children.Add(probeText);
+        probePanel.Measure(new Size(200, 60));
+        probePanel.Arrange(new Rect(0, 0, 200, 60));
+        probePanel.UpdateLayout();
+        int nameNotifications = 0;
+        var probeSource = new PortableAccessibilityPeerSource(probePanel);
+        probeSource.SetNotificationSink((_, notification) =>
+        {
+            if (notification == PortableAccessibilityNotification.TitleChanged) nameNotifications++;
+        });
+        probeSource.CreateNodes();
+        AutomationProperties.SetName(probeText, "Probe 2");
+        if (nameNotifications != 1) failures.Add($"title notification count {nameNotifications}");
+        probePanel.Children.Remove(probeText);
+        probePanel.UpdateLayout();
+        probeSource.CreateNodes();
+        AutomationProperties.SetName(probeText, "Probe 3");
+        if (nameNotifications != 1) failures.Add($"pruned title notification count {nameNotifications}");
+        probeSource.Dispose();
+        AutomationProperties.SetName(probeText, "Probe 4");
+        if (nameNotifications != 1) failures.Add($"disposed title notification count {nameNotifications}");
 
         var mappedFrame = PortableAccessibilityPeerSource.FrameFromScreen(
             new Point(120, 220), new Point(20, 20), new Size(50, 20), 2, 2, 2, 2);

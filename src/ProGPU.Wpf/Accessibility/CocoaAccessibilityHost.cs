@@ -44,7 +44,8 @@ internal sealed class CocoaAccessibilityBridge : ICocoaAccessibilitySource, IDis
     private void OnNotification(string id, PortableAccessibilityNotification notification) =>
         CocoaAccessibility.Notify(_window, id, MapNotification(notification));
 
-    private static CocoaAccessibilityNotification MapNotification(PortableAccessibilityNotification notification) =>
+    internal static CocoaAccessibilityNotification MapNotification(
+        PortableAccessibilityNotification notification) =>
         notification switch
         {
             PortableAccessibilityNotification.FocusedElementChanged => CocoaAccessibilityNotification.FocusedElementChanged,
@@ -54,6 +55,8 @@ internal sealed class CocoaAccessibilityBridge : ICocoaAccessibilitySource, IDis
             PortableAccessibilityNotification.RowCollapsed => CocoaAccessibilityNotification.RowCollapsed,
             PortableAccessibilityNotification.LiveRegionChanged =>
                 CocoaAccessibilityNotification.LiveRegionChanged,
+            PortableAccessibilityNotification.TitleChanged =>
+                CocoaAccessibilityNotification.TitleChanged,
             _ => CocoaAccessibilityNotification.ValueChanged,
         };
 
@@ -82,7 +85,8 @@ internal sealed class CocoaAccessibilityBridge : ICocoaAccessibilitySource, IDis
                 node.HeadingLevel,
                 node.LiveSetting,
                 node.IsFocusable,
-                node.IsExpanded);
+                node.IsExpanded,
+                node.LabelledBy);
         }
         return converted;
     }

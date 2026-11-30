@@ -73,7 +73,8 @@ public readonly record struct PortableAccessibilityNode(
     int LiveSetting = 0,
     bool IsFocusable = false,
     bool? IsExpanded = null,
-    bool IsEditable = false);
+    bool IsEditable = false,
+    string? LabelledBy = null);
 
 /// <summary>
 /// Live change notifications a provider publishes for an already-published element.
@@ -87,6 +88,7 @@ public enum PortableAccessibilityNotification
     RowExpanded,
     RowCollapsed,
     LiveRegionChanged,
+    TitleChanged,
 }
 
 /// <summary>

@@ -8,6 +8,7 @@ using System.Threading;
 using System.Windows;
 using System.Threading.Tasks;
 using System.Windows.Automation;
+using System.ComponentModel;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
@@ -49,6 +50,8 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
     private readonly Dictionary<FrameworkElement, string> _idsByElement = new();
     private readonly Dictionary<FrameworkElement, CollectionSubscription> _collectionSubscriptions = new();
     private readonly Dictionary<ComboBox, EventHandler> _dropDownSubscriptions = new();
+    private readonly Dictionary<FrameworkElement, DependencyPropertyDescriptor> _nameDescriptors = new();
+    private readonly Dictionary<FrameworkElement, EventHandler> _nameHandlers = new();
     private readonly HashSet<FrameworkElement> _pendingLayoutNotifications = new();
 
     private readonly record struct CollectionSubscription(
@@ -212,6 +215,13 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
             entry.Key.DropDownClosed -= entry.Value;
         }
         _dropDownSubscriptions.Clear();
+        foreach (var entry in _nameDescriptors)
+        {
+            if (_nameHandlers.TryGetValue(entry.Key, out var nameHandler))
+                entry.Value.RemoveValueChanged(entry.Key, nameHandler);
+        }
+        _nameDescriptors.Clear();
+        _nameHandlers.Clear();
         _elements.Clear();
         _idsByElement.Clear();
     }
@@ -497,6 +507,27 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
         }
     }
 
+    private void NotifyPublishedElement(
+        FrameworkElement element, PortableAccessibilityNotification notification)
+    {
+        Action<string, PortableAccessibilityNotification>? sink = _notificationSink;
+        if (sink == null || _disposed) return;
+        if (_idsByElement.TryGetValue(element, out string? id)) sink(id, notification);
+    }
+
+    private void SubscribeNameChange(FrameworkElement element)
+    {
+        if (_nameHandlers.ContainsKey(element)) return;
+        var descriptor = DependencyPropertyDescriptor.FromProperty(
+            AutomationProperties.NameProperty, element.GetType());
+        if (descriptor == null) return;
+        EventHandler handler = (_, _) => NotifyPublishedElement(
+            element, PortableAccessibilityNotification.TitleChanged);
+        descriptor.AddValueChanged(element, handler);
+        _nameDescriptors[element] = descriptor;
+        _nameHandlers[element] = handler;
+    }
+
     private void SubscribeDropDown(FrameworkElement element)
     {
         if (element is not ComboBox comboBox || _dropDownSubscriptions.ContainsKey(comboBox)) return;
@@ -532,6 +563,11 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
             {
                 comboBox.DropDownOpened -= dropDownHandler;
                 comboBox.DropDownClosed -= dropDownHandler;
+            }
+            if (_nameDescriptors.Remove(element, out var nameDescriptor))
+            {
+                if (_nameHandlers.Remove(element, out var nameHandler))
+                    nameDescriptor.RemoveValueChanged(element, nameHandler);
             }
         }
     }
@@ -591,6 +627,7 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
             _idsByElement[frameworkElement] = nodeId;
             SubscribeCollection(frameworkElement);
             SubscribeDropDown(frameworkElement);
+            SubscribeNameChange(frameworkElement);
             nodes.Add(new PortableAccessibilityNode(
                 nodeId,
                 parentId,
@@ -609,7 +646,11 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
                 (int)AutomationProperties.GetLiveSetting(frameworkElement),
                 frameworkElement.Focusable,
                 ReadExpanded(frameworkElement),
-                IsEditable: frameworkElement is ComboBox { IsEditable: true }));
+                IsEditable: frameworkElement is ComboBox { IsEditable: true },
+                LabelledBy: AutomationProperties.GetLabeledBy(frameworkElement) is FrameworkElement label &&
+                            IsPublishable(label)
+                    ? GetId(label)
+                    : null));
             if (s_leafTypes.Contains(peer.GetAutomationControlType())) return;
         }
 

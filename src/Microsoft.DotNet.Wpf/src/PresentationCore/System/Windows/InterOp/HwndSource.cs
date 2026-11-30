@@ -843,6 +843,13 @@ namespace System.Windows.Interop
             }
 
             result = PublicHooksFilterMessage(_portableHandle, message, wParam, lParam, ref handled);
+            if (!handled && _hwndTarget != null && message == (int)WindowMessage.WM_GETOBJECT)
+            {
+                // Portable windows have no HwndSource message loop of their own; the host
+                // forwards WM_GETOBJECT so WPF can publish its UIA provider root.
+                result = _hwndTarget.HandleMessage(WindowMessage.WM_GETOBJECT, wParam, lParam);
+                handled = result != IntPtr.Zero;
+            }
             return true;
         }
 

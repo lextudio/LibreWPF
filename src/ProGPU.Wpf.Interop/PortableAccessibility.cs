@@ -40,6 +40,7 @@ public enum PortableAccessibilityRole
     StatusBar,
     TitleBar,
     MenuBar,
+    Menu,
 }
 
 /// <summary>

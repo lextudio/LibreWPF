@@ -53,6 +53,12 @@ internal static partial class Program
         }
     }
 
+    private sealed class MenuRolePeer(FrameworkElement owner) : FrameworkElementAutomationPeer(owner)
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() =>
+            AutomationControlType.Menu;
+    }
+
     internal sealed class HeadingTextBlock : TextBlock
     {
         protected override AutomationPeer OnCreateAutomationPeer() => new HeadingPeer(this);
@@ -375,6 +381,12 @@ internal static partial class Program
             new Point(120, 220), new Point(20, 20), new Size(50, 20), 2, 2, 2, 2);
         if (mappedFrame != new PortableAccessibilityFrame(50, 100, 50, 20))
             failures.Add($"popup frame mapping {mappedFrame}");
+
+        var menuElement = new ContextMenu();
+        var menuPeer = new MenuRolePeer(menuElement);
+        if (PortableAccessibilityPeerSource.MapRoleForTest(menuPeer, menuElement) !=
+            PortableAccessibilityRole.Menu)
+            failures.Add("context menu role is not Menu");
 
         var comboItem = new ComboBoxItem { Content = "mapped" };
         var comboItemPeer = UIElementAutomationPeer.CreatePeerForElement(comboItem);

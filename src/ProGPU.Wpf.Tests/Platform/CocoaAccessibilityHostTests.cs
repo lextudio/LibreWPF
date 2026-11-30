@@ -23,6 +23,14 @@ public sealed class CocoaAccessibilityHostTests
     }
 
     [Fact]
+    public void ContextMenuRoleIsMapped()
+    {
+        using var bridge = new CocoaAccessibilityBridge(
+            NativeWindowHandle.Empty, new MenuSource(), attachmentToken: 5);
+        Assert.Equal(CocoaAccessibilityRole.Menu, bridge.CreateNodes()[0].Role);
+    }
+
+    [Fact]
     public void TitleChangeAndLabelledByAreMapped()
     {
         Assert.Equal(CocoaAccessibilityNotification.TitleChanged,
@@ -110,6 +118,17 @@ public sealed class CocoaAccessibilityHostTests
         Assert.True(source.Disposed);
         Assert.False(CocoaAccessibilityHost.Detach(NativeWindowHandle.Empty));
         Assert.False(CocoaAccessibilityHost.IsAttached(NativeWindowHandle.Empty));
+    }
+
+    private sealed class MenuSource : IPortableAccessibilitySource
+    {
+        public long Revision => 0;
+        public IReadOnlyList<PortableAccessibilityNode> CreateNodes() =>
+        [
+            new PortableAccessibilityNode(
+                "ax1", null, PortableAccessibilityRole.Menu, "menu", null, default),
+        ];
+        public bool PerformPress(string id) => false;
     }
 
     private sealed class ComboBoxSource(bool isEditable) : IPortableAccessibilitySource

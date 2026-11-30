@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Windows.Automation;
 using System.Windows.Automation.ProGPU;
 using System.Windows.Controls;
 using System.Windows.Media.ProGPU.Platform;
@@ -127,7 +128,8 @@ internal static unsafe partial class NativeComposition
         nint list = Find(window, "AXList", null, 0);
         nint status = Find(window, "AXStaticText", "Status", 0);
         nint expander = Find(window, "AXDisclosureTriangle", "More", 0);
-        RegisterObservers(field, list, expander, app, field, status);
+        nint contentTitle = Find(window, "AXStaticText", "Content title", 0);
+        RegisterObservers(field, list, expander, app, field, status, contentTitle);
 
         if (button == 0) Fail(failures, "button element missing");
         if (field == 0) Fail(failures, "text field element missing");
@@ -324,6 +326,32 @@ internal static unsafe partial class NativeComposition
             Console.Error.WriteLine(
                 $"[client] live={Volatile.Read(ref s_liveNotifications)} " +
                 $"announcements={Volatile.Read(ref s_announcementNotifications)}");
+
+            if (contentTitle != 0)
+            {
+                int beforeContentTitle = Volatile.Read(ref s_titleChangedNotifications);
+                ui.List.Dispatcher.Invoke(() =>
+                {
+                    ui.ContentTitle.Text = "Content title 2";
+                    ui.Panel.UpdateLayout();
+                });
+                Wait(() => Volatile.Read(ref s_titleChangedNotifications) > beforeContentTitle,
+                    failures, "AXTitleChanged from TextBlock.Text never arrived");
+            }
+
+            if (status != 0)
+            {
+                int beforeStatusTitle = Volatile.Read(ref s_titleChangedNotifications);
+                ui.List.Dispatcher.Invoke(() =>
+                {
+                    AutomationProperties.SetName(ui.Status, "Status updated");
+                    ui.Panel.UpdateLayout();
+                });
+                Wait(() => Volatile.Read(ref s_titleChangedNotifications) > beforeStatusTitle,
+                    failures, "AXTitleChanged from AutomationProperties.Name never arrived");
+                Console.Error.WriteLine(
+                    $"[client] title notifications={Volatile.Read(ref s_titleChangedNotifications)}");
+            }
 
             ui.List.Dispatcher.Invoke(() =>
             {
@@ -606,7 +634,7 @@ internal static unsafe partial class NativeComposition
     }
 
     private static void RegisterObservers(nint valueElement, nint layoutElement, nint expandElement,
-        nint windowElement, nint liveElement, nint titleElement)
+        nint windowElement, nint liveElement, nint titleElement, nint contentTitleElement)
     {
         if (valueElement == 0 && layoutElement == 0 && expandElement == 0 &&
             windowElement == 0 && liveElement == 0) return;
@@ -629,6 +657,9 @@ internal static unsafe partial class NativeComposition
         if (titleElement != 0 &&
             AXObserverAddNotification(observer, titleElement, CreateCFString("AXTitleChanged"), 0) != 0)
             Console.Error.WriteLine("[client] AXObserverAddNotification(AXTitleChanged) failed");
+        if (contentTitleElement != 0 &&
+            AXObserverAddNotification(observer, contentTitleElement, CreateCFString("AXTitleChanged"), 0) != 0)
+            Console.Error.WriteLine("[client] AXObserverAddNotification(content AXTitleChanged) failed");
         if (windowElement != 0 &&
             AXObserverAddNotification(observer, windowElement, CreateCFString("AXAnnouncementRequested"), 0) != 0)
             Console.Error.WriteLine("[client] AXObserverAddNotification(AXAnnouncementRequested) failed");

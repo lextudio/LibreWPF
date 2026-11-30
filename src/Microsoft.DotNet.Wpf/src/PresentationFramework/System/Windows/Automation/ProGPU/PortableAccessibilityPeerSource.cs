@@ -53,6 +53,9 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
     private readonly Dictionary<ComboBox, EventHandler> _dropDownSubscriptions = new();
     private readonly Dictionary<FrameworkElement, DependencyPropertyDescriptor> _nameDescriptors = new();
     private readonly Dictionary<FrameworkElement, EventHandler> _nameHandlers = new();
+    private readonly Dictionary<FrameworkElement, (DependencyPropertyDescriptor Descriptor, EventHandler Handler)>
+        _titleSourceSubscriptions = new();
+    private readonly Dictionary<FrameworkElement, string?> _lastTitles = new();
     private readonly HashSet<FrameworkElement> _pendingLayoutNotifications = new();
 
     private readonly record struct CollectionSubscription(
@@ -223,6 +226,12 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
         }
         _nameDescriptors.Clear();
         _nameHandlers.Clear();
+        foreach (var entry in _titleSourceSubscriptions)
+        {
+            entry.Value.Descriptor.RemoveValueChanged(entry.Key, entry.Value.Handler);
+        }
+        _titleSourceSubscriptions.Clear();
+        _lastTitles.Clear();
         _elements.Clear();
         _idsByElement.Clear();
     }
@@ -508,6 +517,45 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
         }
     }
 
+    private void SubscribeTitleSource(FrameworkElement element)
+    {
+        if (_titleSourceSubscriptions.ContainsKey(element)) return;
+        DependencyProperty? property = element switch
+        {
+            TextBlock => TextBlock.TextProperty,
+            ContentControl => ContentControl.ContentProperty,
+            _ => null,
+        };
+        if (property == null) return;
+
+        var descriptor = DependencyPropertyDescriptor.FromProperty(property, element.GetType());
+        if (descriptor == null) return;
+        EventHandler handler = (_, _) => NotifyContentTitleChanged(element);
+        descriptor.AddValueChanged(element, handler);
+        _titleSourceSubscriptions[element] = (descriptor, handler);
+    }
+
+    private void NotifyNameChanged(FrameworkElement element)
+    {
+        if (_disposed) return;
+        AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(element);
+        if (peer != null) _lastTitles[element] = NameOrNull(peer.GetName());
+        BumpRevision();
+        NotifyPublishedElement(element, PortableAccessibilityNotification.TitleChanged);
+    }
+
+    private void NotifyContentTitleChanged(FrameworkElement element)
+    {
+        if (_disposed) return;
+        AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(element);
+        if (peer == null) return;
+        string? title = NameOrNull(peer.GetName());
+        if (_lastTitles.TryGetValue(element, out string? previous) && previous == title) return;
+        _lastTitles[element] = title;
+        BumpRevision();
+        NotifyPublishedElement(element, PortableAccessibilityNotification.TitleChanged);
+    }
+
     private void NotifyPublishedElement(
         FrameworkElement element, PortableAccessibilityNotification notification)
     {
@@ -522,8 +570,7 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
         var descriptor = DependencyPropertyDescriptor.FromProperty(
             AutomationProperties.NameProperty, element.GetType());
         if (descriptor == null) return;
-        EventHandler handler = (_, _) => NotifyPublishedElement(
-            element, PortableAccessibilityNotification.TitleChanged);
+        EventHandler handler = (_, _) => NotifyNameChanged(element);
         descriptor.AddValueChanged(element, handler);
         _nameDescriptors[element] = descriptor;
         _nameHandlers[element] = handler;
@@ -570,6 +617,11 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
                 if (_nameHandlers.Remove(element, out var nameHandler))
                     nameDescriptor.RemoveValueChanged(element, nameHandler);
             }
+            if (_titleSourceSubscriptions.Remove(element, out var titleSource))
+            {
+                titleSource.Descriptor.RemoveValueChanged(element, titleSource.Handler);
+            }
+            _lastTitles.Remove(element);
         }
     }
 
@@ -629,6 +681,8 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
             SubscribeCollection(frameworkElement);
             SubscribeDropDown(frameworkElement);
             SubscribeNameChange(frameworkElement);
+            SubscribeTitleSource(frameworkElement);
+            _lastTitles[frameworkElement] = NameOrNull(peer.GetName());
             nodes.Add(new PortableAccessibilityNode(
                 nodeId,
                 parentId,

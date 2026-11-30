@@ -81,6 +81,7 @@ internal static partial class Program
         internal required Slider Slider { get; init; }
         internal required Expander Expander { get; init; }
         internal required HeadingTextBlock Heading { get; init; }
+        internal required TextBlock ContentTitle { get; init; }
         private int _clicks;
 
         internal int Clicks => _clicks;
@@ -228,6 +229,15 @@ internal static partial class Program
             Margin = new Thickness(20, 260, 0, 0),
         };
         AutomationProperties.SetName(status, "Status");
+        var contentTitle = new TextBlock
+        {
+            Text = "Content title",
+            Width = 160,
+            Height = 20,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(320, 120, 0, 0),
+        };
         var nameLabel = new TextBlock
         {
             Text = "Name label",
@@ -252,6 +262,7 @@ internal static partial class Program
         panel.Children.Add(expander);
         panel.Children.Add(heading);
         panel.Children.Add(nameLabel);
+        panel.Children.Add(contentTitle);
         panel.Children.Add(templated);
         panel.Children.Add(readOnlyCombo);
         panel.Children.Add(editableCombo);
@@ -272,6 +283,7 @@ internal static partial class Program
             Slider = slider,
             Expander = expander,
             Heading = heading,
+            ContentTitle = contentTitle,
         };
         button.Click += (_, _) => ui.RecordClick();
         return ui;
@@ -355,7 +367,9 @@ internal static partial class Program
         var probePanel = new StackPanel { Width = 200, Height = 60 };
         var probeText = new TextBlock { Text = "probe" };
         AutomationProperties.SetName(probeText, "Probe");
+        var contentProbe = new TextBlock { Text = "Probe content" };
         probePanel.Children.Add(probeText);
+        probePanel.Children.Add(contentProbe);
         probePanel.Measure(new Size(200, 60));
         probePanel.Arrange(new Rect(0, 0, 200, 60));
         probePanel.UpdateLayout();
@@ -368,14 +382,19 @@ internal static partial class Program
         probeSource.CreateNodes();
         AutomationProperties.SetName(probeText, "Probe 2");
         if (nameNotifications != 1) failures.Add($"title notification count {nameNotifications}");
+        contentProbe.Text = "Probe content 2";
+        if (nameNotifications != 2) failures.Add($"content title notification count {nameNotifications}");
         probePanel.Children.Remove(probeText);
+        probePanel.Children.Remove(contentProbe);
         probePanel.UpdateLayout();
         probeSource.CreateNodes();
         AutomationProperties.SetName(probeText, "Probe 3");
-        if (nameNotifications != 1) failures.Add($"pruned title notification count {nameNotifications}");
+        contentProbe.Text = "Probe content 3";
+        if (nameNotifications != 2) failures.Add($"pruned title notification count {nameNotifications}");
         probeSource.Dispose();
         AutomationProperties.SetName(probeText, "Probe 4");
-        if (nameNotifications != 1) failures.Add($"disposed title notification count {nameNotifications}");
+        contentProbe.Text = "Probe content 4";
+        if (nameNotifications != 2) failures.Add($"disposed title notification count {nameNotifications}");
 
         var mappedFrame = PortableAccessibilityPeerSource.FrameFromScreen(
             new Point(120, 220), new Point(20, 20), new Size(50, 20), 2, 2, 2, 2);

@@ -2807,6 +2807,17 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             BindOwnedPopupInputGate(_window, _windowController.SetInputAllowed);
     }
 
+    private bool ForwardNativeAccessibilityMessage(
+        nint hwnd, uint message, nint wParam, nint lParam, out nint result)
+    {
+        result = 0;
+        const uint WmGetObject = 0x003D;
+        if (message != WmGetObject || PortablePresentationSourceBridge is not { } bridge)
+            return false;
+        return bridge.TryDispatchHwndSourceHook(
+            (int)message, wParam, lParam, out result, out bool handled) && handled;
+    }
+
     private void OnLoad()
     {
         AttachNativeDpiService();
@@ -2819,6 +2830,12 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             // releases a created hidden owner only after native child destruction.
             _win32TaskbarPolicy ??= new WpfWin32TaskbarPolicy(new Win32WpfTaskbarOperations(_windowController.Handle));
             _win32TaskbarPolicy.Apply(taskbarVisible);
+        }
+        if (OperatingSystem.IsWindows() &&
+            _windowController?.TrySetNativeMessageHook(ForwardNativeAccessibilityMessage) != true)
+        {
+            System.Diagnostics.Trace.TraceError(
+                "Portable UIA message hook could not be installed; Narrator will not see this window.");
         }
         if (OperatingSystem.IsMacOS() && _options.TransparentFramebuffer &&
             _windowController?.SetBackdrop(NativeWindowBackdrop.Transparent) != true)

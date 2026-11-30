@@ -148,6 +148,7 @@ internal sealed class CocoaAccessibilityBridge : ICocoaAccessibilitySource, IDis
         PortableAccessibilityRole.StatusBar => CocoaAccessibilityRole.StatusBar,
         PortableAccessibilityRole.TitleBar => CocoaAccessibilityRole.TitleBar,
         PortableAccessibilityRole.MenuBar => CocoaAccessibilityRole.MenuBar,
+        PortableAccessibilityRole.Menu => CocoaAccessibilityRole.Menu,
         _ => CocoaAccessibilityRole.Group,
     };
 }

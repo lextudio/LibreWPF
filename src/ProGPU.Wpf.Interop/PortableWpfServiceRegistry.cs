@@ -813,6 +813,13 @@ public static partial class PortableWpfServiceRegistry
     private static readonly Dictionary<PortableWpfServiceKey, IPortableSystemThemeSource> SystemThemeSources = new();
     private static readonly Dictionary<PortableWpfServiceKey, IPortableDisplayMetricsSource> DisplayMetricsSources = new();
 
+    /// <summary>
+    /// Creates an accessibility source for a native popup's WPF root. Registered by the
+    /// source-built PresentationFramework; the host owns the returned source and disposes it
+    /// when the popup closes or the attachment is rejected.
+    /// </summary>
+    public static Func<object, IPortableAccessibilitySource?>? PopupAccessibilitySourceFactory { get; set; }
+
     public static event Action<IPortableClipboardServiceRegistrar>? ClipboardServiceRegistered;
 
     public static event Action<IPortableMessageBoxServiceRegistrar>? MessageBoxServiceRegistered;

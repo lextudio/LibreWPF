@@ -4509,6 +4509,8 @@ public sealed partial class ProGpuWpfWindowHostTests
 
     private sealed class FakePortableNativePopupHost : IWpfPortableNativePopupHost
     {
+        public NativeWindowHandle NativeWindowHandle => NativeWindowHandle.Empty;
+
         public bool HasPresentedFrame => true;
 
         public bool HasGpuHitTestCache => true;

@@ -183,7 +183,17 @@ namespace System.Windows
             Volatile.Write(ref _setIcon, null);
         }
 
-        internal static bool TryActivate(Window window, out object activation, bool duringShow = true)
+        static PortableWindowActivationService()
+    {
+        // Native popups are separate windows; the Cocoa host asks this factory for a provider
+        // rooted at the popup's WPF visual instead of the main window.
+        PortableWpfServiceRegistry.PopupAccessibilitySourceFactory ??= root =>
+            root is FrameworkElement element
+                ? new Automation.ProGPU.PortableAccessibilityPeerSource(element)
+                : null;
+    }
+
+    internal static bool TryActivate(Window window, out object activation, bool duringShow = true)
         {
             activation = null;
 

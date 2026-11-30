@@ -1,4 +1,5 @@
 using System;
+using ProGPU.Backend;
 using ProGPU.Wpf.Interop;
 using ProGPU.Scene;
 using System.Windows.Media.ProGPU.Platform;
@@ -7,6 +8,8 @@ namespace System.Windows.Media.ProGPU;
 
 internal interface IWpfPortableNativePopupHost : IDisposable
 {
+    NativeWindowHandle NativeWindowHandle { get; }
+
     bool TryGetDesktopWindowSnapshot(out ProGpuWpfDiagnostics.DesktopWindowSnapshot snapshot)
     {
         snapshot = default;
@@ -65,6 +68,8 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
     private bool _isPumping;
     private bool _disposeWhenPumpCompletes;
     private bool _isDisposed;
+
+    public NativeWindowHandle NativeWindowHandle => _popupHost.NativeWindowHandle;
 
     public bool HasPresentedFrame => !_isDisposed && _popupHost.HasPresentedFrame;
 

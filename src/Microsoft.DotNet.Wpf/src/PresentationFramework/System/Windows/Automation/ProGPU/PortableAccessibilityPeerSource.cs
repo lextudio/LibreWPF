@@ -30,6 +30,7 @@ namespace System.Windows.Automation.ProGPU;
 /// </summary>
 public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySource, IDisposable
 {
+
     private static readonly HashSet<AutomationControlType> s_leafTypes =
     [
         AutomationControlType.Button,
@@ -741,8 +742,9 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
 
     private static PortableAccessibilityRole MapRole(AutomationPeer peer, FrameworkElement element)
     {
-        // ComboBox items are a popup menu to assistive clients, not a list row.
+        // ComboBox items and context menus are popup menus to assistive clients.
         if (element is ComboBoxItem) return PortableAccessibilityRole.MenuItem;
+        if (element is ContextMenu) return PortableAccessibilityRole.Menu;
 
         if (peer.GetHeadingLevel() != AutomationHeadingLevel.None)
             return PortableAccessibilityRole.Header;

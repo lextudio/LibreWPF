@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Numerics;
+using ProGPU.Backend;
 using ProGPU.Wpf.Interop;
 using System.Windows.Media.ProGPU.Composition;
 using System.Windows.Media.ProGPU.Composition.Mil;
@@ -36,6 +37,13 @@ internal sealed class WpfPortablePopupBridge : IDisposable
     private PortableGeometryHitTestBufferOverride? _hitTestEllipseBoundsBufferOverrideHandler;
     private bool _isDisposed;
     private ulong _inputAdmissionVersion;
+    private IDisposable? _accessibilityAttachment;
+    private object? _accessibilityRoot;
+    private object? _accessibilityAttemptRoot;
+    private nint _accessibilityAttemptHandle;
+    private int _accessibilityAttempts;
+    private long _lastAccessibilityAttempt;
+    private bool _accessibilityFactoryMissingTraced;
 
     private WpfPortablePopupBridge(
         ProGpuWpfWindowHost host,
@@ -529,6 +537,7 @@ internal sealed class WpfPortablePopupBridge : IDisposable
         }
 
         IsVisible = false;
+        DetachAccessibility();
         _nativeHost?.Hide();
         Trace("hide");
         RequestRender();
@@ -709,6 +718,93 @@ internal sealed class WpfPortablePopupBridge : IDisposable
             localY <= popupHeight;
     }
 
+    private void EnsureAccessibility()
+    {
+        if (_isDisposed) return;
+
+        object? root = RootVisual;
+        if (ReferenceEquals(root, _accessibilityRoot)) return;
+        if (!IsVisible || !OperatingSystem.IsMacOS() || _nativeHost is not { } native || root is null)
+            return;
+
+        NativeWindowHandle handle = native.NativeWindowHandle;
+        if (!handle.IsValid) return;
+
+        bool sameAttempt = ReferenceEquals(root, _accessibilityAttemptRoot) &&
+            handle.Handle == _accessibilityAttemptHandle;
+        if (!sameAttempt)
+        {
+            DetachAccessibility();
+            _accessibilityAttemptRoot = root;
+            _accessibilityAttemptHandle = handle.Handle;
+        }
+
+        // Allow a few post-show retries for a not-yet-realised native view, then stop so a
+        // permanently unsupported popup does not allocate a provider on every frame.
+        Func<object, IPortableAccessibilitySource?>? factory =
+            PortableWpfServiceRegistry.PopupAccessibilitySourceFactory;
+        if (factory is null)
+        {
+            if (!_accessibilityFactoryMissingTraced)
+            {
+                _accessibilityFactoryMissingTraced = true;
+                System.Diagnostics.Trace.TraceError(
+                    "Popup accessibility source factory is not registered yet.");
+            }
+            return;
+        }
+
+        long now = Environment.TickCount64;
+        if (!WpfPortablePopupAccessibilityAttempts.CanAttempt(
+                _accessibilityAttempts, _lastAccessibilityAttempt, now))
+            return;
+        _lastAccessibilityAttempt = now;
+        _accessibilityAttempts++;
+
+        try
+        {
+            IPortableAccessibilitySource? source = factory(root);
+            if (source is null)
+            {
+                System.Diagnostics.Trace.TraceError(
+                    "Popup accessibility factory returned no source for root " +
+                    root.GetType().FullName);
+                return;
+            }
+
+            if (CocoaAccessibilityHost.TryAttach(
+                    handle, source, out CocoaAccessibilityAttachment? attachment))
+            {
+                _accessibilityAttachment = attachment;
+                _accessibilityRoot = root;
+                _accessibilityAttemptRoot = null;
+                _accessibilityAttempts = 0;
+                _accessibilityFactoryMissingTraced = false;
+            }
+            else
+            {
+                System.Diagnostics.Trace.TraceError(
+                    "Popup accessibility attach was rejected; retrying a bounded number of times.");
+            }
+        }
+        catch (Exception exception)
+        {
+            // TryAttach owns the source once called; it disposes it on failure.
+            System.Diagnostics.Trace.TraceError(
+                "Popup accessibility attach failed: " + exception);
+        }
+    }
+
+    private void DetachAccessibility()
+    {
+        _accessibilityAttachment?.Dispose();
+        _accessibilityAttachment = null;
+        _accessibilityRoot = null;
+        _accessibilityAttemptRoot = null;
+        _accessibilityAttempts = 0;
+        _lastAccessibilityAttempt = 0;
+    }
+
     public void Dispose()
     {
         if (_isDisposed)
@@ -719,6 +815,7 @@ internal sealed class WpfPortablePopupBridge : IDisposable
         _isDisposed = true;
         try
         {
+            DetachAccessibility();
             _nativeHost?.Dispose();
         }
         finally
@@ -1017,6 +1114,8 @@ internal sealed class WpfPortablePopupBridge : IDisposable
         // admission, including hide/reopen or geometry changes restored before
         // the callback returns. This does not change native input generations.
         unchecked { _inputAdmissionVersion++; }
+        if (_isDisposed) return;
+        if (IsVisible) EnsureAccessibility();
         if (_nativeHost == null)
             _host.InvalidateNativeMilPopups();
         else

@@ -44,6 +44,10 @@ Exit codes:
   `AXPopUpButton`/`AXMenuItem` that does not advertise `AXPress`, or a slider
   without increment/decrement (disabled controls legitimately omit actions);
 - a secure text field exposing an `AXValue`;
+- an `AXTable`/`AXList` whose `AXRows` does not match its direct `AXRow` children (an `AXOutline`
+  must list every nested `AXRow`), or
+  whose `AXSelectedRows` exceeds `AXRows`; an `AXRow` without `AXIndex`; an `AXOutlineRow`
+  without `AXDisclosureLevel`;
 - an interactive element in a window without `AXPosition`/`AXSize`, with an
   empty frame, or at an implausible coordinate. Menu-bar elements are exempt:
   items of a closed menu legitimately report a 0x0 frame.

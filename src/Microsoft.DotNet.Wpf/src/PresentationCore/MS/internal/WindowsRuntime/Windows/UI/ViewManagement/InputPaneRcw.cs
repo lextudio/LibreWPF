@@ -4,8 +4,8 @@
 //
 //
 
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 
 namespace MS.Internal.WindowsRuntime
 {
@@ -14,7 +14,7 @@ namespace MS.Internal.WindowsRuntime
         /// <summary>
         /// Contains internal RCWs for invoking the InputPane (tiptsf touch keyboard)
         /// </summary>
-        internal static class InputPaneRcw
+        internal static partial class InputPaneRcw
         {
             private static readonly Guid IID_IActivationFactory = Guid.Parse("00000035-0000-0000-C000-000000000046");
 
@@ -26,8 +26,11 @@ namespace MS.Internal.WindowsRuntime
                 try
                 {
                     Guid iid = IID_IActivationFactory;
-                    Marshal.ThrowExceptionForHR(NativeMethods.RoGetActivationFactory(hstring, ref iid, out object factory));
-                    return factory;
+                    Marshal.ThrowExceptionForHR(NativeMethods.RoGetActivationFactory(hstring, ref iid, out IntPtr factory));
+
+                    // Source-generated COM (not [ComImport] / built-in marshalling), so it also works under NativeAOT.
+                    // The wrapper adopts the reference; the factory can then be cast to the generated interfaces below.
+                    return MS.Internal.Interop.ComObjects.Wrap<object>(factory);
                 }
                 finally
                 {
@@ -42,40 +45,36 @@ namespace MS.Internal.WindowsRuntime
                 FullTrust
             }
 
-            [Guid("75CF2C57-9195-4931-8332-F0B409E916AF"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-            [ComImport]
-            internal interface IInputPaneInterop
+            [GeneratedComInterface]
+            [Guid("75CF2C57-9195-4931-8332-F0B409E916AF")]
+            internal partial interface IInputPaneInterop
             {
-                [MethodImpl(MethodImplOptions.InternalCall)]
-                void GetIids(out uint iidCount, [MarshalAs(UnmanagedType.LPStruct)] out Guid iids);
+                void GetIids(out uint iidCount, out IntPtr iids);
 
-                [MethodImpl(MethodImplOptions.InternalCall)]
-                void GetRuntimeClassName([MarshalAs(UnmanagedType.BStr)] out string className);
+                // An HSTRING; never called, declared only to keep the IInspectable vtable layout.
+                void GetRuntimeClassName(out IntPtr className);
 
-                [MethodImpl(MethodImplOptions.InternalCall)]
                 void GetTrustLevel(out TrustLevel TrustLevel);
 
-                [MethodImpl(MethodImplOptions.InternalCall)]
-                IInputPane2 GetForWindow([In] IntPtr appWindow, [In] ref Guid riid);
+                IInputPane2 GetForWindow(IntPtr appWindow, ref Guid riid);
             }
 
-            [Guid("8A6B3F26-7090-4793-944C-C3F2CDE26276"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-            [ComImport]
-            internal interface IInputPane2
+            [GeneratedComInterface]
+            [Guid("8A6B3F26-7090-4793-944C-C3F2CDE26276")]
+            internal partial interface IInputPane2
             {
-                [MethodImpl(MethodImplOptions.InternalCall)]
-                void GetIids(out uint iidCount, [MarshalAs(UnmanagedType.LPStruct)] out Guid iids);
+                void GetIids(out uint iidCount, out IntPtr iids);
 
-                [MethodImpl(MethodImplOptions.InternalCall)]
-                void GetRuntimeClassName([MarshalAs(UnmanagedType.BStr)] out string className);
+                // An HSTRING; never called, declared only to keep the IInspectable vtable layout.
+                void GetRuntimeClassName(out IntPtr className);
 
-                [MethodImpl(MethodImplOptions.InternalCall)]
                 void GetTrustLevel(out TrustLevel TrustLevel);
 
-                [MethodImpl(MethodImplOptions.InternalCall)]
+                // WinRT boolean is one byte
+                [return: MarshalAs(UnmanagedType.U1)]
                 bool TryShow();
 
-                [MethodImpl(MethodImplOptions.InternalCall)]
+                [return: MarshalAs(UnmanagedType.U1)]
                 bool TryHide();
             }
         }

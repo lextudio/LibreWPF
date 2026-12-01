@@ -164,7 +164,7 @@ namespace MS.Internal.WindowsRuntime
                         try
                         {
                             // Release the _uiSettings instance here
-                            Marshal.ReleaseComObject(_uisettings);
+                            MS.Internal.Interop.ComObjects.Release(_uisettings);
                         }
                         catch
                         {

@@ -102,7 +102,8 @@ namespace MS.Internal.WindowsRuntime
                             inputPaneInterop = GetWinRtActivationFactory(forceInitialization: true) as InputPaneRcw.IInputPaneInterop;
                         }
 
-                        _inputPane = inputPaneInterop?.GetForWindow(hwnd.Value, typeof(InputPaneRcw.IInputPane2).GUID);
+                        var inputPaneIid = typeof(InputPaneRcw.IInputPane2).GUID;
+                        _inputPane = inputPaneInterop?.GetForWindow(hwnd.Value, ref inputPaneIid);
                     }
                 }
                 catch (COMException)
@@ -244,7 +245,7 @@ namespace MS.Internal.WindowsRuntime
                         try
                         {
                             // Release the input pane here
-                            Marshal.ReleaseComObject(_inputPane);
+                            MS.Internal.Interop.ComObjects.Release(_inputPane);
                         }
                         catch
                         {

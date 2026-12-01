@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 
 namespace MS.Internal.WindowsRuntime
 {
@@ -10,7 +11,7 @@ namespace MS.Internal.WindowsRuntime
         /// <summary>
         /// Contains internal RCWs for invoking the UISettings
         /// </summary>
-        internal static class UISettingsRCW
+        internal static partial class UISettingsRCW
         {
 
             public static object GetUISettingsInstance()
@@ -21,9 +22,12 @@ namespace MS.Internal.WindowsRuntime
                 Marshal.ThrowExceptionForHR(hr);
                 try
                 {
-                    hr = NativeMethods.RoActivateInstance(hstring, out object instance);
+                    hr = NativeMethods.RoActivateInstance(hstring, out IntPtr unknown);
                     Marshal.ThrowExceptionForHR(hr);
-                    return instance;
+
+                    // Source-generated COM (not [ComImport] / built-in marshalling), so it also works under NativeAOT. Wrap adopts the
+                    // reference RoActivateInstance returned.
+                    return MS.Internal.Interop.ComObjects.Wrap<object>(unknown);
                 }
                 finally
                 {
@@ -32,13 +36,14 @@ namespace MS.Internal.WindowsRuntime
                 }
             }
 
-            [Guid("03021BE4-5254-4781-8194-5168F7D06D7B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-            [ComImport]
-            internal interface IUISettings3
+            [GeneratedComInterface]
+            [Guid("03021BE4-5254-4781-8194-5168F7D06D7B")]
+            internal partial interface IUISettings3
             {
                 void GetIids(out uint iidCount, out IntPtr iids);
 
-                void GetRuntimeClassName(out string className);
+                // An HSTRING; never called, declared only to keep the IInspectable vtable layout.
+                void GetRuntimeClassName(out IntPtr className);
 
                 void GetTrustLevel(out TrustLevel TrustLevel);
 

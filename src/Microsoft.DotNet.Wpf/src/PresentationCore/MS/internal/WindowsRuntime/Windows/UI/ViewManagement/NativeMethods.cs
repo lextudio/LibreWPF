@@ -24,10 +24,10 @@ namespace MS.Internal.WindowsRuntime
             internal static extern int WindowsDeleteString(IntPtr hstring);
 
             [DllImport(DllImport.ApiSetWinRT, CallingConvention = CallingConvention.StdCall)]
-            internal static extern unsafe int RoGetActivationFactory(IntPtr runtimeClassId, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out object factory);
+            internal static extern unsafe int RoGetActivationFactory(IntPtr runtimeClassId, ref Guid iid, out IntPtr factory);
         
             [DllImport(DllImport.ApiSetWinRT, CallingConvention = CallingConvention.StdCall)]
-            internal static extern unsafe int RoActivateInstance(IntPtr runtimeClassId, [MarshalAs(UnmanagedType.Interface)] out object instance);
+            internal static extern unsafe int RoActivateInstance(IntPtr runtimeClassId, out IntPtr instance);
 
             internal const int E_NOINTERFACE = unchecked((int)0x80004002);
 

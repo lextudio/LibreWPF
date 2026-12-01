@@ -203,7 +203,7 @@ namespace Microsoft.Win32
 
         private protected override IFileDialog CreateDialog()
         {
-            return (IFileDialog)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid(CLSID.FileOpenDialog)));
+            return MS.Internal.Interop.ComObjects.CreateInstance<IFileDialog>(new Guid(CLSID.FileOpenDialog));
         }
 
         #endregion Internal Methods

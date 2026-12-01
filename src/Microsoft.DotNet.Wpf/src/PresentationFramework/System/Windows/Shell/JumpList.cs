@@ -174,7 +174,7 @@ namespace System.Windows.Shell
                 }
                 finally
                 {
-                    Utilities.SafeRelease(ref shellLink);
+                    ComObjects.Release(shellLink); shellLink = null;
                 }
             }
         }
@@ -205,7 +205,7 @@ namespace System.Windows.Shell
                     {
                         object o = shellMap.ShellObject;
                         shellMap.ShellObject = null;
-                        Utilities.SafeRelease(ref o);
+                        ComObjects.Release(o); o = null;
                     }
                 }
             }
@@ -466,7 +466,7 @@ namespace System.Windows.Shell
             // Declare these outside the try block so we can cleanup native resources in the _ShellObjectPairs.
             List<List<_ShellObjectPair>> categories = null;
             List<_ShellObjectPair> removedList = null;
-            var destinationList = (ICustomDestinationList)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid(CLSID.DestinationList)));
+            var destinationList = ComObjects.CreateInstance<ICustomDestinationList>(new Guid(CLSID.DestinationList));
             try
             {
                 // Even though we're not exposing Shell's AppModelId concept, we'll still respect it
@@ -483,7 +483,7 @@ namespace System.Windows.Shell
                 // items will be recovered from the overflow.
                 uint slotsVisible;
                 Guid removedIid = new Guid(IID.ObjectArray);
-                var objectsRemoved = (IObjectArray)destinationList.BeginList(out slotsVisible, ref removedIid);
+                var objectsRemoved = ComObjects.Wrap<IObjectArray>(destinationList.BeginList(out slotsVisible, ref removedIid));
 
                 // Keep track of the items that were previously removed by the user.
                 // We don't want to pend any items that are contained in this list.
@@ -567,7 +567,7 @@ namespace System.Windows.Shell
                     }
                     finally
                     {
-                        Utilities.SafeRelease(ref shellObject);
+                        ComObjects.Release(shellObject); shellObject = null;
                     }
                 }
 
@@ -621,7 +621,7 @@ namespace System.Windows.Shell
             {
                 // Deterministically release native resources.
 
-                Utilities.SafeRelease(ref destinationList);
+                ComObjects.Release(destinationList); destinationList = null;
 
                 if (categories != null)
                 {
@@ -770,7 +770,7 @@ namespace System.Windows.Shell
             for (uint i = 0; i < count; ++i)
             {
                 // This is potentially a heterogenous list, so get as an IUnknown and QI afterwards.
-                object unk = shellObjects.GetAt(i, ref unknownIid);
+                object unk = ComObjects.Wrap<object>(shellObjects.GetAt(i, ref unknownIid));
                 JumpItem item = null;
                 try
                 {
@@ -802,11 +802,19 @@ namespace System.Windows.Shell
             Debug.Assert(cdl != null);
 
             HRESULT hr;
-            var shellObjectCollection = (IObjectCollection)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid(CLSID.EnumerableObjectCollection)));
+            var shellObjectCollection = ComObjects.CreateInstance<IObjectCollection>(new Guid(CLSID.EnumerableObjectCollection));
 
             foreach (var itemMap in jumpItems)
             {
-                shellObjectCollection.AddObject(itemMap.ShellObject);
+                IntPtr punk = ShellUtil.GetUnknown(itemMap.ShellObject);
+                try
+                {
+                    shellObjectCollection.AddObject(punk);
+                }
+                finally
+                {
+                    Marshal.Release(punk);
+                }
             }
 
             if (string.IsNullOrEmpty(category))
@@ -838,7 +846,7 @@ namespace System.Windows.Shell
                         TraceShell.Trace(TraceEventType.Error, TraceShell.RejectingJumpListCategoryBecauseNoRegisteredHandler(category));
                     }
 
-                    Utilities.SafeRelease(ref shellObjectCollection);
+                    ComObjects.Release(shellObjectCollection); shellObjectCollection = null;
                     var linksOnlyList = new List<_ShellObjectPair>();
                     foreach (var itemMap in jumpItems)
                     {
@@ -890,7 +898,7 @@ namespace System.Windows.Shell
                 }
             }
 
-            var link = (IShellLinkW)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid(CLSID.ShellLink)));
+            var link = ComObjects.CreateInstance<IShellLinkW>(new Guid(CLSID.ShellLink));
             try
             {
                 string appPath = _FullName;
@@ -944,27 +952,27 @@ namespace System.Windows.Shell
                 }
 
                 IPropertyStore propStore = (IPropertyStore)link;
-                var pv = new PROPVARIANT();
+                ShellPropVariant pv = default;
                 try
                 {
                     PKEY pkey = default(PKEY);
 
                     if (!string.IsNullOrEmpty(jumpTask.Title))
                     {
-                        pv.SetValue(jumpTask.Title);
+                        pv = ShellPropVariant.FromString(jumpTask.Title);
                         pkey = PKEY.Title;
                     }
                     else
                     {
-                        pv.SetValue(true);
+                        pv = ShellPropVariant.FromBool(true);
                         pkey = PKEY.AppUserModel_IsDestListSeparator;
                     }
 
-                    propStore.SetValue(ref pkey, pv);
+                    propStore.SetValue(ref pkey, in pv);
                 }
                 finally
                 {
-                    Utilities.SafeDispose(ref pv);
+                    pv.Clear();
                 }
 
                 propStore.Commit();
@@ -983,7 +991,7 @@ namespace System.Windows.Shell
             }
             finally
             {
-                Utilities.SafeRelease(ref link);
+                ComObjects.Release(link); link = null;
             }
         }
 
@@ -1020,40 +1028,23 @@ namespace System.Windows.Shell
 
             if (shellLink != null)
             {
-                var pathBuilder = new StringBuilder(Win32Constant.MAX_PATH);
-                shellLink.GetPath(pathBuilder, pathBuilder.Capacity, null, SLGP.RAWPATH);
-                var argsBuilder = new StringBuilder(Win32Constant.INFOTIPSIZE);
-                shellLink.GetArguments(argsBuilder, argsBuilder.Capacity);
-                var descBuilder = new StringBuilder(Win32Constant.INFOTIPSIZE);
-                shellLink.GetDescription(descBuilder, descBuilder.Capacity);
-                var iconBuilder = new StringBuilder(Win32Constant.MAX_PATH);
                 int iconIndex;
-                shellLink.GetIconLocation(iconBuilder, iconBuilder.Capacity, out iconIndex);
-                var dirBuilder = new StringBuilder(Win32Constant.MAX_PATH);
-                shellLink.GetWorkingDirectory(dirBuilder, dirBuilder.Capacity);
+                string iconPath = ShellUtil.GetIconLocation(shellLink, out iconIndex);
 
                 JumpTask task = new JumpTask
                 {
                     // Set ApplicationPath and IconResources, even if they're from the current application.
                     // This means that equivalent JumpTasks won't necessarily compare property-for-property.
-                    ApplicationPath = pathBuilder.ToString(),
-                    Arguments = argsBuilder.ToString(),
-                    Description = descBuilder.ToString(),
+                    ApplicationPath = ShellUtil.GetPath(shellLink, SLGP.RAWPATH),
+                    Arguments = ShellUtil.GetArguments(shellLink),
+                    Description = ShellUtil.GetDescription(shellLink),
                     IconResourceIndex = iconIndex,
-                    IconResourcePath = iconBuilder.ToString(),
-                    WorkingDirectory = dirBuilder.ToString(),
+                    IconResourcePath = iconPath,
+                    WorkingDirectory = ShellUtil.GetWorkingDirectory(shellLink),
                 };
 
-                using (PROPVARIANT pv = new PROPVARIANT())
-                {
-                    var propStore = (IPropertyStore)shellLink;
-                    PKEY pkeyTitle = PKEY.Title;
-
-                    propStore.GetValue(ref pkeyTitle, pv);
-
-                    // PKEY_Title should be an LPWSTR if it's not empty.
-                    task.Title = pv.GetValue() ?? "";
-                }
+                // PKEY_Title should be an LPWSTR if it's not empty.
+                task.Title = ShellUtil.GetTitle(shellLink);
 
                 return task;
             }
@@ -1068,28 +1059,16 @@ namespace System.Windows.Shell
         /// </summary>
         private static string ShellLinkToString(IShellLinkW shellLink)
         {
-            var pathBuilder = new StringBuilder(Win32Constant.MAX_PATH);
-            shellLink.GetPath(pathBuilder, pathBuilder.Capacity, null, SLGP.RAWPATH);
+            string path = ShellUtil.GetPath(shellLink, SLGP.RAWPATH);
 
-            string title = null;
             // Need to use the property store to get the title for the link.
-            using (PROPVARIANT pv = new PROPVARIANT())
-            {
-                var propStore = (IPropertyStore)shellLink;
-                PKEY pkeyTitle = PKEY.Title;
+            string title = ShellUtil.GetTitle(shellLink);
 
-                propStore.GetValue(ref pkeyTitle, pv);
-
-                // PKEY_Title should be an LPWSTR if it's not empty.
-                title = pv.GetValue() ?? "";
-            }
-
-            var argsBuilder = new StringBuilder(Win32Constant.INFOTIPSIZE);
-            shellLink.GetArguments(argsBuilder, argsBuilder.Capacity);
+            string args = ShellUtil.GetArguments(shellLink);
 
             // Path and title should be case insensitive.
             // Shell treats arguments as case sensitive because apps can handle those differently.
-            return pathBuilder.ToString().ToUpperInvariant() + title.ToUpperInvariant() + argsBuilder.ToString();
+            return path.ToUpperInvariant() + title.ToUpperInvariant() + args;
         }
 
         #endregion

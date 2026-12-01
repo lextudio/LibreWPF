@@ -216,7 +216,7 @@ namespace Microsoft.Win32
 
         private protected override IFileDialog CreateDialog()
         {
-            return (IFileDialog)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid(CLSID.FileSaveDialog)));
+            return MS.Internal.Interop.ComObjects.CreateInstance<IFileDialog>(new Guid(CLSID.FileSaveDialog));
         }
 
         #endregion Internal Methods

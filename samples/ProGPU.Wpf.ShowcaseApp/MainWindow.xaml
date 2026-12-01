@@ -262,6 +262,17 @@
                         x:Name="AboutMenuItem"
                         Click="OnAboutMenuItemClick"
                         Header="_About" />
+                    <Separator />
+                    <MenuItem
+                        x:Name="RecentMenuItem"
+                        Header="_Recent">
+                        <MenuItem
+                            x:Name="RecentFirstMenuItem"
+                            Header="Recent _first" />
+                        <MenuItem
+                            x:Name="RecentSecondMenuItem"
+                            Header="Recent _second" />
+                    </MenuItem>
                 </MenuItem>
                 <MenuItem
                     x:Name="ViewMenuItem"

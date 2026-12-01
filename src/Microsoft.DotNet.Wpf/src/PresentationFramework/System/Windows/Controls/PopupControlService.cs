@@ -1617,11 +1617,16 @@ namespace System.Windows.Controls
                 // Compute the point a different way, and check that it agrees.  The second
                 // way uses public API, but in our case ends up doing a lot of transforms
                 // and multiplications that should simply cancel each other out.
+                // Only a Win32 HwndSource has the device transform this cross-check relies on; a portable
+                // presentation source (non-Win32 host) is not an HwndSource and has nothing to compare.
                 System.Windows.Interop.HwndSource hwndSource = _source as System.Windows.Interop.HwndSource;
                 IInputElement rootElement = hwndSource?.RootVisual as IInputElement;
-                Debug.Assert(hwndSource != null && rootElement != null, "expect non-null hwndSource and rootElement");
-                System.Windows.Point pt2 = hwndSource.TransformToDevice(Mouse.PrimaryDevice.GetPosition(rootElement));
-                Debug.Assert(((int)pt.X == (int)Math.Round(pt2.X)) && ((int)pt.Y == (int)Math.Round(pt2.Y)), "got incorrect mouse point");
+                if (hwndSource != null)
+                {
+                    Debug.Assert(rootElement != null, "expect non-null rootElement");
+                    System.Windows.Point pt2 = hwndSource.TransformToDevice(Mouse.PrimaryDevice.GetPosition(rootElement));
+                    Debug.Assert(((int)pt.X == (int)Math.Round(pt2.X)) && ((int)pt.Y == (int)Math.Round(pt2.Y)), "got incorrect mouse point");
+                }
                 #endif
 
                 // check whether the point lies within the hull

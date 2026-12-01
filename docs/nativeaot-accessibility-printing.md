@@ -57,11 +57,12 @@ Narrator, VoiceOver or Linux screen-reader compatibility.
 | --- | --- | --- |
 | In-process peer-to-platform contract | `tools/CocoaPeerAdapterSpike`, ProGPU `CocoaAccessibility` tests | `tools/WindowsAccessibilityAudit.Tests` (classification only) |
 | Real external client over the running Showcase | `tools/CocoaAccessibilityAudit`: tree, every tab, table/outline rows, context menu, menu bar with a nested submenu, ToolTip | `tools/WindowsAccessibilityAudit`: tree and every tab (menus, popups and ToolTips are not yet audited) |
-| CI | `eng/progpu-wpf-macos-accessibility.sh` in the `sdk-smoke` job | `eng/progpu-wpf-windows-accessibility.ps1` in the Windows native MIL Showcase job |
+| CI | Not run in CI (hosted macOS runners are scarce); run `eng/progpu-wpf-macos-accessibility.sh` locally | `eng/progpu-wpf-windows-accessibility.ps1` in the Windows native MIL Showcase job |
 
-In CI these audits are advisory (a warning or a non-blocking step) until the repository
-variable `PROGPU_WPF_A11Y_ENFORCE` is set to `1`; hosted runners may withhold the macOS
-Accessibility permission, and the Windows UIA path has not yet run on a hosted runner.
+Only the Windows audit runs in CI. It is advisory (a warning or a non-blocking step) until the
+repository variable `PROGPU_WPF_A11Y_ENFORCE` is set to `1`, and the Windows UIA path has not
+yet run on a hosted runner. The macOS audit needs a macOS machine with the Accessibility
+permission, so it is a local check for now.
 The audits check the mechanical platform contract. They do not hear speech, rotor order
 or verbosity, which still need a manual assistive-technology pass.
 

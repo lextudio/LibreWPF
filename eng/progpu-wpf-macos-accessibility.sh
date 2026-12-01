@@ -7,8 +7,9 @@
 # process so a failure cannot leak state into the next one.
 #
 # Needs: a GUI session and the Accessibility permission (TCC) for the process running this
-# script. On a hosted runner pass --grant-tcc to try to grant it (best effort); a missing
-# permission is reported as such (audit exit 3), never as a product failure.
+# script. A missing permission is reported as such (exit 3), never as a product failure.
+# Not run in CI: hosted macOS runners are scarce, so this is a local check. --grant-tcc edits the
+# system TCC database with sudo (best effort); use it only on a disposable machine.
 #
 # Usage: eng/progpu-wpf-macos-accessibility.sh [--bundle <app>] [--output <dir>]
 #        [--scenario <name>]... [--grant-tcc]

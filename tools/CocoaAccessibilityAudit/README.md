@@ -5,9 +5,10 @@ Process-external audit for a running macOS application. It connects through
 assistive client relies on. It does not read speech, so it complements - rather
 than replaces - a short manual VoiceOver pass for wording and rotor order.
 
-CI runs all scenarios through `eng/progpu-wpf-macos-accessibility.sh` (builds the `.app`, launches a
-fresh process per scenario, retries until the AX tree is readable, keeps logs and failure
-screenshots). Pass `--grant-tcc` on a hosted runner to try to grant the Accessibility permission.
+`eng/progpu-wpf-macos-accessibility.sh` runs all scenarios (builds the `.app`, launches a fresh
+process per scenario, retries until the AX tree is readable, keeps logs and failure screenshots).
+It is not wired into CI because hosted macOS runners are scarce; run it locally. Pass `--grant-tcc`
+only on a disposable machine, since it edits the system TCC database.
 
 ## Usage
 

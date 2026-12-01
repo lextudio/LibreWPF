@@ -72,13 +72,16 @@ class Win32CompatTargetTests(unittest.TestCase):
             self.assertEqual(0, result.returncode, result.stdout)
             files = sorted(output.iterdir())
             macos = platform.system() == "Darwin"
-            self.assertEqual(8 if macos else 16, len(files))
+            # Nine shim names (kernel32, user32, gdi32, dwmapi, uxtheme, shell32, gdiplus, comdlg32 and
+            # PresentationNative_cor3); Linux ships each under two prefixes.
+            self.assertEqual(9 if macos else 18, len(files))
             data = files[0].read_bytes()
             self.assertGreater(len(data), 4096)
             self.assertIn(data[:4], (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf") if macos else (b"\x7fELF",))
             digest = hashlib.sha256(data).digest()
             self.assertTrue(all(hashlib.sha256(file.read_bytes()).digest() == digest for file in files))
             self.assertTrue((output / ("dwmapi.dll" if macos else "dwmapi.dll.so")).exists())
+            self.assertTrue((output / ("PresentationNative_cor3.dll" if macos else "PresentationNative_cor3.dll.so")).exists())
 
 
 if __name__ == "__main__":

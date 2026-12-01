@@ -765,7 +765,10 @@ public sealed partial class ProGpuWpfWindowHostTests
             source,
             StringComparison.Ordinal);
         Assert.Contains("SkippedNativeRenderPumpCount++;", source, StringComparison.Ordinal);
-        Assert.Contains("Thread.Sleep(hadPendingRender || WpfRenderScheduler.HasPendingRenderRequest", source, StringComparison.Ordinal);
+        // The idle delay is a bounded wait for a wakeup request, not a plain sleep (a plain sleep capped an
+        // animated app at about 40 frames a second).
+        Assert.Contains("WaitForNativeLoopWakeup(hadPendingRender || WpfRenderScheduler.HasPendingRenderRequest", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Thread.Sleep(hadPendingRender", source, StringComparison.Ordinal);
         Assert.Contains("private bool ShouldKeepPortableNativeRunLoopAlive()", source, StringComparison.Ordinal);
         Assert.Contains("if (_isLoadingCompositionTarget)", source, StringComparison.Ordinal);
         Assert.Contains("composition target load deferred during reentrant initialization", source, StringComparison.Ordinal);

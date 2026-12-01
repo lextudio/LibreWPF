@@ -23,6 +23,7 @@ Options:
 | Option | Meaning |
 | --- | --- |
 | `--menus` | Also audit `AXMenuBar`. Off by default because AppKit-owned menu items use action-method identifiers and separators that are warning noise for a WPF tree. |
+| `--tabs` | Press every tab of every tab group in turn (AXPress) and audit the window after each switch. |
 | `--strict` | Treat warnings as failures (exit 1). |
 | `--verbose` | Print every visited element (role, identifier, label). |
 

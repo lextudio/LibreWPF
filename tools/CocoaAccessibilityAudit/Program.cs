@@ -8,7 +8,7 @@ namespace CocoaAccessibilityAudit;
 /// Process-external accessibility audit. Connects to a running macOS application through the
 /// same AX API VoiceOver consumes and checks the invariants an assistive client relies on:
 /// element identity, parent links, labels, role actions, secure fields and frames.
-/// Usage: CocoaAccessibilityAudit &lt;pid|process-name&gt; [--menus] [--strict] [--verbose]
+/// Usage: CocoaAccessibilityAudit &lt;pid|process-name&gt; [--menus] [--tabs] [--strict] [--verbose]
 /// </summary>
 internal static unsafe partial class Program
 {
@@ -51,13 +51,14 @@ internal static unsafe partial class Program
         if (args.Length == 0)
         {
             Console.Error.WriteLine(
-                "usage: CocoaAccessibilityAudit <pid|process-name> [--menus] [--strict] [--verbose]");
+                "usage: CocoaAccessibilityAudit <pid|process-name> [--menus] [--tabs] [--strict] [--verbose]");
             return 2;
         }
 
         bool auditMenus = args.Contains("--menus");
         bool strict = args.Contains("--strict");
         bool verbose = args.Contains("--verbose");
+        bool allTabs = args.Contains("--tabs");
 
         if (!OperatingSystem.IsMacOS())
         {
@@ -128,6 +129,8 @@ internal static unsafe partial class Program
 
         for (int i = 0; i < windowCount; i++)
             AuditElement(CFArrayGetValueAtIndex(windows, i), depth: 0, requireFrame: true, verbose);
+        if (allTabs)
+            AuditTabs(windows, windowCount, verbose);
         if (menuBar != 0)
             AuditElement(menuBar, depth: 0, requireFrame: false, verbose);
 
@@ -156,6 +159,65 @@ internal static unsafe partial class Program
             $"[audit] {(pass ? "PASS" : "FAIL")} ({s_elements} elements, " +
             $"{s_failureCount} failures, {s_warningCount} warnings)");
         return pass ? 0 : 1;
+    }
+
+    // Presses every tab of every AXTabGroup in turn and audits the window after each
+    // switch, so one run covers pages that are not selected at startup. Identifiers are
+    // reset per pass because a page legitimately reuses ids once it is deselected.
+    private static void AuditTabs(nint windows, int windowCount, bool verbose)
+    {
+        var tabs = new List<nint>();
+        for (int i = 0; i < windowCount; i++)
+            CollectTabs(CFArrayGetValueAtIndex(windows, i), 0, tabs);
+
+        Console.Error.WriteLine($"[audit] tabs={tabs.Count}");
+        int pressed = 0;
+        foreach (nint tab in tabs)
+        {
+            string name = AttributeString(tab, "AXTitle") ?? AttributeString(tab, "AXDescription") ?? "?";
+            nint action = CreateCFString("AXPress");
+            int error = AXUIElementPerformAction(tab, action);
+            CFRelease(action);
+            if (error != 0)
+            {
+                Warn($"tab '{name}' could not be pressed: {ErrorName(error)}");
+                continue;
+            }
+
+            pressed++;
+            Thread.Sleep(700);
+            Console.Error.WriteLine($"[audit] tab '{name}'");
+            s_ids.Clear();
+            for (int i = 0; i < windowCount; i++)
+                AuditElement(CFArrayGetValueAtIndex(windows, i), depth: 0, requireFrame: true, verbose);
+        }
+
+        if (tabs.Count > 0 && pressed == 0)
+            Fail("no tab could be pressed");
+    }
+
+    private static void CollectTabs(nint element, int depth, List<nint> tabs)
+    {
+        if (element == 0 || depth > MaxDepth) return;
+        string? role = AttributeString(element, "AXRole");
+        nint children = CopyAttribute(element, "AXChildren");
+        if (children == 0) return;
+        long count = CFArrayGetCount(children);
+        for (long i = 0; i < count; i++)
+        {
+            nint child = CFArrayGetValueAtIndex(children, i);
+            if (role == "AXTabGroup" && AttributeString(child, "AXRole") is "AXRadioButton" or "AXTab")
+            {
+                CFRetain(child);
+                tabs.Add(child);
+            }
+            else
+            {
+                CollectTabs(child, depth + 1, tabs);
+            }
+        }
+
+        CFRelease(children);
     }
 
     private static int FindPid(string name)
@@ -430,6 +492,9 @@ internal static unsafe partial class Program
     [LibraryImport(AppServices)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial int AXUIElementCopyActionNames(nint element, out nint names);
+    [LibraryImport(AppServices)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    private static partial int AXUIElementPerformAction(nint element, nint action);
     [LibraryImport(AppServices, EntryPoint = "AXValueGetValue")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial byte AXValueGetPoint(nint value, int type, out CGPoint point);
@@ -461,4 +526,7 @@ internal static unsafe partial class Program
     [LibraryImport(CoreFoundation)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial void CFRelease(nint value);
+    [LibraryImport(CoreFoundation)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    private static partial nint CFRetain(nint value);
 }

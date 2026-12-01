@@ -364,6 +364,62 @@ internal static partial class Program
                 failures.Add("headless combo expand changed the revision");
         }
 
+        var tabs = new TabControl { Width = 300, Height = 120 };
+        tabs.Items.Add(new TabItem { Header = "First", Content = new Button { Content = "InFirst" } });
+        tabs.Items.Add(new TabItem { Header = "Second", Content = new Button { Content = "InSecond" } });
+        var tabHost = new StackPanel { Width = 300, Height = 120 };
+        tabHost.Children.Add(tabs);
+        tabHost.Measure(new Size(300, 120));
+        tabHost.Arrange(new Rect(0, 0, 300, 120));
+        tabHost.UpdateLayout();
+        var tabNodes = new PortableAccessibilityPeerSource(tabHost).CreateNodes();
+        var tabGroup = tabNodes.FirstOrDefault(n => n.Role == PortableAccessibilityRole.TabGroup);
+        var tabItems = tabNodes.Where(n => n.Role == PortableAccessibilityRole.TabItem).ToArray();
+        if (tabGroup == default) failures.Add("tab group missing");
+        if (tabItems.Length != 2) failures.Add($"tab item count {tabItems.Length}");
+        if (tabItems.Length == 2 && (tabItems[0].Label != "First" || !tabItems[0].IsSelected ||
+                                     tabItems[1].IsSelected))
+            failures.Add("tab item labels/selection");
+        if (tabItems.Any(t => t.ParentId != tabGroup.Id)) failures.Add("tab item parent");
+        foreach (var n in tabNodes) Console.WriteLine($"tabs: {n.Id} {n.Role} '{n.Label}' parent={n.ParentId ?? "-"}");
+
+        var calendarHost = new StackPanel { Width = 400, Height = 700 };
+        calendarHost.Children.Add(new Calendar { SelectedDate = new DateTime(2026, 11, 30), DisplayDate = new DateTime(2026, 11, 30) });
+        var gridHost = new DataGrid { Width = 300, Height = 120, AutoGenerateColumns = false, ItemsSource = new[] { new { A = 1, B = 2, C = 3 } } };
+        gridHost.Columns.Add(new DataGridTextColumn { Header = "ColA", Binding = new Binding("A") });
+        gridHost.Columns.Add(new DataGridTextColumn { Header = "ColB", Binding = new Binding("B") });
+        gridHost.Columns.Add(new DataGridTextColumn { Header = "ColC", Binding = new Binding("C") });
+        calendarHost.Children.Add(gridHost);
+        var gv = new GridView();
+        gv.Columns.Add(new GridViewColumn { Header = "GvA", DisplayMemberBinding = new Binding("A"), Width = 60 });
+        gv.Columns.Add(new GridViewColumn { Header = "GvB", DisplayMemberBinding = new Binding("B"), Width = 60 });
+        gv.Columns.Add(new GridViewColumn { Header = "GvC", DisplayMemberBinding = new Binding("C"), Width = 60 });
+        calendarHost.Children.Add(new ListView { Width = 300, Height = 100, View = gv, ItemsSource = new[] { new { A = 1, B = 2, C = 3 } } });
+        calendarHost.Measure(new Size(400, 700));
+        calendarHost.Arrange(new Rect(0, 0, 400, 700));
+        calendarHost.UpdateLayout();
+        var probeSourceCal = new PortableAccessibilityPeerSource(calendarHost);
+        static void Dump(DependencyObject d, int depth)
+        {
+            if (d is System.Windows.Controls.Primitives.ButtonBase bb &&
+                string.IsNullOrEmpty(bb.Content?.ToString()))
+                Console.WriteLine($"emptybtn {bb.GetType().Name} name={bb.Name} vis={bb.Visibility} size={bb.RenderSize} dc={bb.DataContext} tp={(bb.TemplatedParent as FrameworkElement)?.GetType().Name}");
+            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(d); i++) Dump(System.Windows.Media.VisualTreeHelper.GetChild(d, i), depth + 1);
+        }
+        Dump(calendarHost, 0);
+        var calNodes = probeSourceCal.CreateNodes();
+        var headerLabels = calNodes.Where(n => n.Label is "ColA" or "ColB" or "ColC" && n.Role == PortableAccessibilityRole.Button).Select(n => n.Label).ToArray();
+        Console.WriteLine("headers: " + string.Join(",", headerLabels));
+        if (!headerLabels.SequenceEqual(new[] { "ColA", "ColB", "ColC" })) failures.Add("column header order " + string.Join(",", headerLabels));
+        var gvLabels = calNodes.Where(n => n.Label is "GvA" or "GvB" or "GvC" && n.Role == PortableAccessibilityRole.Button).Select(n => n.Label).ToArray();
+        Console.WriteLine("gv headers: " + string.Join(",", gvLabels));
+        if (!gvLabels.SequenceEqual(new[] { "GvA", "GvB", "GvC" })) failures.Add("grid view header order " + string.Join(",", gvLabels));
+        foreach (var n in calNodes)
+        {
+            if (n.Role == PortableAccessibilityRole.Button && string.IsNullOrEmpty(n.Label))
+                Console.WriteLine($"unlabeled button {n.Id} parent={n.ParentId}");
+        }
+
         var probePanel = new StackPanel { Width = 200, Height = 60 };
         var probeText = new TextBlock { Text = "probe" };
         AutomationProperties.SetName(probeText, "Probe");

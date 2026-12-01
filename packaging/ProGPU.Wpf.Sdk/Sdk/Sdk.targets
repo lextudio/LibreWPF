@@ -1,5 +1,11 @@
 <Project>
 
+  <!-- A WPF project that publishes with NativeAOT can only use the XAML source generator (no BAML, no System.Xaml at run time), so
+       PublishAot turns it on: the project needs no XSG property of its own. UseLibreWpfXamlSourceGenerator=false keeps the BAML path. -->
+  <PropertyGroup>
+    <UseLibreWpfXamlSourceGenerator Condition="'$(UseLibreWpfXamlSourceGenerator)' == '' And '$(PublishAot)' == 'true' And '$(UseWPF)' == 'true'">true</UseLibreWpfXamlSourceGenerator>
+  </PropertyGroup>
+
   <PropertyGroup>
     <ProGpuWpfUseWpfMarkup Condition="'$(ProGpuWpfUseWpfMarkup)' == '' And '$(UseWPF)' != ''">$(UseWPF)</ProGpuWpfUseWpfMarkup>
     <ProGpuWpfUseWpfMarkup Condition="'$(ProGpuWpfUseWpfMarkup)' == ''">true</ProGpuWpfUseWpfMarkup>

@@ -1095,4 +1095,22 @@
           SkipUnchangedFiles="true" />
   </Target>
 
+  <!--
+    ProGPU.WinRT declares platform-neutral copies of a few Windows.* types (Windows.Graphics.DirectX.DirectXPixelFormat, ...). A project that targets a
+    Windows version (net10.0-windows10.0.19041.0) also gets the Windows SDK projection, which has the same types: every use of one is CS0433. The real
+    projection wins: ProGPU.WinRT moves to the extern alias `progpuwinrt` for that project, so its global namespace stays the Windows SDK's.
+    ProGpuWpfAliasProGpuWinRT=false turns it off.
+  -->
+  <Target Name="_ProGpuWpfAliasDuplicateWinRT"
+          AfterTargets="ResolveAssemblyReferences"
+          Condition="'$(ProGpuWpfAliasProGpuWinRT)' != 'false'">
+    <ItemGroup>
+      <_ProGpuWpfWindowsSdkProjection Include="@(ReferencePathWithRefAssemblies);@(ReferencePath)" Condition="'%(Filename)' == 'Microsoft.Windows.SDK.NET'" />
+    </ItemGroup>
+    <ItemGroup Condition="'@(_ProGpuWpfWindowsSdkProjection)' != ''">
+      <ReferencePathWithRefAssemblies Condition="'%(Filename)' == 'ProGPU.WinRT' And '%(ReferencePathWithRefAssemblies.Aliases)' == ''" Aliases="progpuwinrt" />
+      <ReferencePath Condition="'%(Filename)' == 'ProGPU.WinRT' And '%(ReferencePath.Aliases)' == ''" Aliases="progpuwinrt" />
+    </ItemGroup>
+  </Target>
+
 </Project>

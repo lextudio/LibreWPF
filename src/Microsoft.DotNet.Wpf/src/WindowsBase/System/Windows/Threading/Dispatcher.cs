@@ -2266,7 +2266,7 @@ namespace System.Windows.Threading
             }
             finally
             {
-                if (messagePump != null) Marshal.ReleaseComObject(messagePump);
+                if (messagePump != null) ComObjects.Release(messagePump);
             }
 
             return result;

@@ -3,6 +3,7 @@
 
 
 using System.Runtime.InteropServices;
+using MS.Internal.Interop;
 using MS.Win32;
 
 namespace System.Windows.Documents
@@ -61,9 +62,8 @@ namespace System.Windows.Documents
 
             ranges = GetPropertyUpdate(editRecord);
 
-            UnsafeNativeMethods.ITfRange [] outRanges;
-            outRanges = new UnsafeNativeMethods.ITfRange[1];
-            while (ranges.Next(1, outRanges, out fetched) == 0)
+            UnsafeNativeMethods.ITfRange outRange;
+            while (ranges.Next(1, out outRange, out fetched) == 0)
             {
                 //
                 // check the element has enabled dynamic property.
@@ -71,30 +71,29 @@ namespace System.Windows.Documents
                 ITextPointer start;
                 ITextPointer end;
 
-                ConvertToTextPosition(outRanges[0], out start, out end);
+                ConvertToTextPosition(outRange, out start, out end);
 
                 if (prop == null)
                     context.GetProperty(ref _guid, out prop);
 
                 UnsafeNativeMethods.IEnumTfRanges rangesProp;
 
-                if (prop.EnumRanges(ecReadOnly, out rangesProp, outRanges[0]) == 0)
+                if (prop.EnumRanges(ecReadOnly, out rangesProp, outRange) == 0)
                 {
-                    UnsafeNativeMethods.ITfRange [] outRangesProp;
-                    outRangesProp = new UnsafeNativeMethods.ITfRange[1];
-                    while (rangesProp.Next(1, outRangesProp, out fetched) == 0)
+                    UnsafeNativeMethods.ITfRange outRangeProp;
+                    while (rangesProp.Next(1, out outRangeProp, out fetched) == 0)
                     {
-                        OnRange(prop, ecReadOnly, outRangesProp[0]);
-                        Marshal.ReleaseComObject(outRangesProp[0]);
+                        OnRange(prop, ecReadOnly, outRangeProp);
+                        ComObjects.Release(outRangeProp);
                     }
-                    Marshal.ReleaseComObject(rangesProp);
+                    ComObjects.Release(rangesProp);
                 }
 
-                Marshal.ReleaseComObject(outRanges[0]);
+                ComObjects.Release(outRange);
             }
-            Marshal.ReleaseComObject(ranges);
+            ComObjects.Release(ranges);
             if (prop != null)
-                Marshal.ReleaseComObject(prop);
+                ComObjects.Release(prop);
         }
 
         //------------------------------------------------------
@@ -138,10 +137,9 @@ namespace System.Windows.Documents
             if (property == null)
                 return null;
 
-            Object obj;
-            property.GetValue(ecReadOnly, range, out obj);
- 
-            return obj;
+            property.GetValue(ecReadOnly, range, out UnsafeNativeMethods.TF_VARIANT value);
+
+            return value.ToObjectAndClear();
         }
 
         /// <summary>

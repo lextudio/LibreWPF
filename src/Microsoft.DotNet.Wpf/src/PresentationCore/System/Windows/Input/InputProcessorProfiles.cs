@@ -8,6 +8,7 @@
 using System.Runtime.InteropServices;
 using System.Globalization;
 using System.Threading;
+using MS.Internal.Interop;
 using MS.Win32;
 
 namespace System.Windows.Input
@@ -30,7 +31,7 @@ namespace System.Windows.Input
         /// <summary>
         /// Initialize an interface and notify sink.
         /// </summary>
-        internal bool Initialize(object o)
+        internal bool Initialize(UnsafeNativeMethods.ITfLanguageProfileNotifySink o)
         {
             Debug.Assert(Thread.CurrentThread.GetApartmentState() == ApartmentState.STA, "Initialize called on MTA thread!");
 
@@ -55,7 +56,7 @@ namespace System.Windows.Input
             Debug.Assert(_ipp != null, "Uninitialize called without initializing");
 
             UnadviseNotifySink();
-            Marshal.ReleaseComObject(_ipp);
+            ComObjects.Release(_ipp);
             _ipp = null;
         }
 
@@ -126,7 +127,7 @@ namespace System.Windows.Input
         /// This advices the input language notify sink to
         /// ITfInputProcessorProfile.
         /// </summary>
-        private void AdviseNotifySink(object o)
+        private void AdviseNotifySink(UnsafeNativeMethods.ITfLanguageProfileNotifySink o)
         {
             Debug.Assert(_cookie == UnsafeNativeMethods.TF_INVALID_COOKIE, "Cookie is already set.");
 
@@ -135,7 +136,7 @@ namespace System.Windows.Input
             // workaround because I can't pass a ref to a readonly constant
             Guid guid = UnsafeNativeMethods.IID_ITfLanguageProfileNotifySink;
 
-            source.AdviseSink(ref guid, o, out _cookie);
+            UnsafeNativeMethods.AdviseSink(source, ref guid, o, out _cookie);
         }
 
         /// <summary>

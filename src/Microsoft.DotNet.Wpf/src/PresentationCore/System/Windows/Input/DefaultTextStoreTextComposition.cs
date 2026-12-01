@@ -14,6 +14,7 @@
 
 using System.Runtime.InteropServices;
 
+using MS.Internal.Interop;
 using MS.Win32;
 
 namespace System.Windows.Input
@@ -62,10 +63,10 @@ namespace System.Windows.Input
             {
                 // Terminate composition if there is a composition view.
                 compositionService.TerminateComposition(composition);
-                Marshal.ReleaseComObject(composition);
+                ComObjects.Release(composition);
             }
 
-            Marshal.ReleaseComObject(context);
+            ComObjects.Release(context);
 }
 
         //------------------------------------------------------
@@ -85,7 +86,7 @@ namespace System.Windows.Input
 
             doc.GetBase(out context);
 
-            Marshal.ReleaseComObject(doc);
+            ComObjects.Release(doc);
             return context;
         }
 
@@ -96,16 +97,16 @@ namespace System.Windows.Input
         {
             UnsafeNativeMethods.ITfContextComposition contextComposition;
             UnsafeNativeMethods.IEnumITfCompositionView enumCompositionView;
-            UnsafeNativeMethods.ITfCompositionView[] compositionViews = new UnsafeNativeMethods.ITfCompositionView[1];
+            UnsafeNativeMethods.ITfCompositionView compositionView;
             int fetched;
           
             contextComposition = (UnsafeNativeMethods.ITfContextComposition)context;
             contextComposition.EnumCompositions(out enumCompositionView);
 
-            enumCompositionView.Next(1, compositionViews, out fetched);
+            enumCompositionView.Next(1, out compositionView, out fetched);
 
-            Marshal.ReleaseComObject(enumCompositionView);
-            return compositionViews[0];
+            ComObjects.Release(enumCompositionView);
+            return compositionView;
 }
     }
 }

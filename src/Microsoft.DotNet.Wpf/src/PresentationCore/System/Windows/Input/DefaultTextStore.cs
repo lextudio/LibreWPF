@@ -8,7 +8,9 @@
 //
 
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Windows.Threading;
+using MS.Internal.Interop;
 using MS.Win32;
 
 namespace System.Windows.Input
@@ -18,7 +20,8 @@ namespace System.Windows.Input
     // When the keyboard focus is on the element, Cicero input goes into this by default.
     // This DefaultTextStore will be used unless an Element (such as TextBox) set
     // the focus on the document manager for its own TextStore.
-    internal class DefaultTextStore :  UnsafeNativeMethods.ITfContextOwner,
+    [GeneratedComClass]
+    internal partial class DefaultTextStore :  UnsafeNativeMethods.ITfContextOwner,
                                        UnsafeNativeMethods.ITfContextOwnerCompositionSink,
                                        UnsafeNativeMethods.ITfTransitoryExtensionSink
     {
@@ -81,9 +84,9 @@ namespace System.Windows.Input
             hwnd = IntPtr.Zero;
         }
 
-        public void GetValue(ref Guid guidAttribute, out object varValue)
+        public void GetValue(ref Guid guidAttribute, out UnsafeNativeMethods.TF_VARIANT varValue)
         {
-            varValue = null;
+            varValue = default;
         }
 
         #endregion ITfContextOwner
@@ -276,11 +279,10 @@ namespace System.Windows.Input
                 compartmentMgr.GetCompartment(ref guid, out compartment);
 
                 // get value of the compartment.
-                object obj;
-                compartment.GetValue(out obj);
-                doc = obj as UnsafeNativeMethods.ITfDocumentMgr;
+                compartment.GetValue(out UnsafeNativeMethods.TF_VARIANT value);
+                doc = value.ToComObjectAndClear<UnsafeNativeMethods.ITfDocumentMgr>();
 
-                Marshal.ReleaseComObject(compartment);
+                ComObjects.Release(compartment);
                 return doc;
             }
         }
@@ -303,13 +305,7 @@ namespace System.Windows.Input
         {
             // Transitory Document uses ther TextStore, which is ACP base.
             UnsafeNativeMethods.ITfRangeACP rangeacp = (UnsafeNativeMethods.ITfRangeACP)range;
-            int start;
-            int count;
-            int countRet;
-            rangeacp.GetExtent(out start, out count);
-            char[] text = new char[count];
-            rangeacp.GetText(ecReadOnly, 0, text, count, out countRet);
-            return new string(text);
+            return UnsafeNativeMethods.GetRangeText(rangeacp, ecReadOnly);
         }
 
         // This function calls TextServicesContext to create TSF document and start transitory extension.

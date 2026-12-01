@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 using MS.Win32;
+using MS.Internal.Interop;
 using System.Windows.Interop;
 
 //
@@ -625,7 +626,7 @@ namespace System.Windows.Documents
                         };
                         this.Items.Add(menuItem);
 
-                        Marshal.ReleaseComObject(candString);
+                        ComObjects.Release(candString);
                     }
                 }
 
@@ -691,7 +692,7 @@ namespace System.Windows.Documents
             {
                 if (CandidateList != null)
                 {
-                    Marshal.ReleaseComObject(CandidateList);
+                    ComObjects.Release(CandidateList);
                     _candidateList = null;
 
                     // We released CandidateList and Finalizer does not need to be called.

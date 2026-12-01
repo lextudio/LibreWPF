@@ -7,6 +7,7 @@
 
 
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Windows.Threading;
 using System.Threading;
 using System.Globalization;
@@ -18,6 +19,7 @@ using System.Windows.Media;
 using System.Windows.Input;
 using System.Windows.Interop;
 using MS.Internal.Documents;
+using MS.Internal.Interop;
 using MS.Win32;
 
 namespace System.Windows.Documents
@@ -29,7 +31,8 @@ namespace System.Windows.Documents
     //
     // The TextEditor class instantiates TextStore's when it detects available
     // Text Services on the desktop.
-    internal class TextStore : UnsafeNativeMethods.ITextStoreACP,
+    [GeneratedComClass]
+    internal partial class TextStore : UnsafeNativeMethods.ITextStoreACP,
                                UnsafeNativeMethods.ITfThreadFocusSink,
                                UnsafeNativeMethods.ITfContextOwnerCompositionSink,
                                UnsafeNativeMethods.ITfTextEditSink,
@@ -69,16 +72,27 @@ namespace System.Windows.Documents
         #region ITextStoreACP
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public void AdviseSink(ref Guid riid, object obj, UnsafeNativeMethods.AdviseFlags flags)
+        void UnsafeNativeMethods.ITextStoreACP.AdviseSink(ref Guid riid, IntPtr punk, UnsafeNativeMethods.AdviseFlags flags)
         {
-            UnsafeNativeMethods.ITextStoreACPSink sink;
+            UnsafeNativeMethods.ITextStoreACPSink sink = null;
+            IntPtr identity = IntPtr.Zero;
 
             if (riid != UnsafeNativeMethods.IID_ITextStoreACPSink)
             {
                 throw new COMException(SR.TextStore_CONNECT_E_CANNOTCONNECT, unchecked((int)0x80040202));
             }
 
-            sink = obj as UnsafeNativeMethods.ITextStoreACPSink;
+            if (punk != IntPtr.Zero)
+            {
+                // QueryInterface the caller's IUnknown for the sink interface (the wrapper adopts that reference).
+                Guid sinkIid = riid;
+                if (Marshal.QueryInterface(punk, in sinkIid, out IntPtr sinkPtr) >= 0 && sinkPtr != IntPtr.Zero)
+                {
+                    sink = ComObjects.Wrap<UnsafeNativeMethods.ITextStoreACPSink>(sinkPtr);
+                    identity = GetComIdentity(punk);
+                }
+            }
+
             if (sink == null)
             {
                 throw new COMException(SR.TextStore_E_NOINTERFACE, unchecked((int)0x80004002));
@@ -87,7 +101,7 @@ namespace System.Windows.Documents
             // It's legal to replace existing sink.
             if (HasSink)
             {
-                Marshal.ReleaseComObject(_sink);
+                ComObjects.Release(_sink);
             }
             else
             {
@@ -96,18 +110,35 @@ namespace System.Windows.Documents
             }
 
             _sink = sink;
+            _sinkIdentity = identity;
+        }
+
+        // The IUnknown identity of a COM object, used to tell whether two interface pointers refer to the same object.
+        private static IntPtr GetComIdentity(IntPtr punk)
+        {
+            Guid iidUnknown = new Guid(0x00000000, 0x0000, 0x0000, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46);
+
+            if (Marshal.QueryInterface(punk, in iidUnknown, out IntPtr identity) < 0 || identity == IntPtr.Zero)
+            {
+                return IntPtr.Zero;
+            }
+
+            // The identity pointer stays valid as long as the object is alive; only the temporary reference is dropped.
+            Marshal.Release(identity);
+            return identity;
         }
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public void UnadviseSink(object obj)
+        void UnsafeNativeMethods.ITextStoreACP.UnadviseSink(IntPtr punk)
         {
-            if (obj != _sink)
+            if (!HasSink || punk == IntPtr.Zero || GetComIdentity(punk) != _sinkIdentity)
             {
                 throw new COMException(SR.TextStore_CONNECT_E_NOCONNECTION, unchecked((int)0x80040200));
             }
 
-            Marshal.ReleaseComObject(_sink);
+            ComObjects.Release(_sink);
             _sink = null;
+            _sinkIdentity = IntPtr.Zero;
 
             // We don't need to track window movement for this textstore any more.
             // _sink was the only consumer.
@@ -321,7 +352,7 @@ namespace System.Windows.Documents
         }
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public void GetSelection(int index, int count, UnsafeNativeMethods.TS_SELECTION_ACP[] selection, out int fetched)
+        public unsafe void GetSelection(int index, int count, UnsafeNativeMethods.TS_SELECTION_ACP* selection, out int fetched)
         {
             fetched = 0;
 
@@ -343,7 +374,7 @@ namespace System.Windows.Documents
         }
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public void SetSelection(int count, UnsafeNativeMethods.TS_SELECTION_ACP[] selection)
+        public unsafe void SetSelection(int count, UnsafeNativeMethods.TS_SELECTION_ACP* selection)
         {
             ITextPointer start;
             ITextPointer end;
@@ -383,6 +414,27 @@ namespace System.Windows.Documents
                     // Call TextSelection to start/stop the block caret.
                     this.TextSelection.OnInterimSelectionChanged(_interimSelection);
                 }
+            }
+        }
+
+        // See msdn's ITextStoreACP documentation for a full description.
+        unsafe void UnsafeNativeMethods.ITextStoreACP.GetText(int startIndex, int endIndex, char* text, int cchReq, out int charsCopied,
+            UnsafeNativeMethods.TS_RUNINFO* runInfo, int cRunInfoReq, out int cRunInfoRcv, out int nextIndex)
+        {
+            // The walk below works on managed buffers; copy the results to the caller's buffers.
+            char[] textBuffer = new char[cchReq];
+            UnsafeNativeMethods.TS_RUNINFO[] runInfoBuffer = new UnsafeNativeMethods.TS_RUNINFO[cRunInfoReq];
+
+            GetText(startIndex, endIndex, textBuffer, cchReq, out charsCopied, runInfoBuffer, cRunInfoReq, out cRunInfoRcv, out nextIndex);
+
+            for (int i = 0; i < charsCopied && i < cchReq; i++)
+            {
+                text[i] = textBuffer[i];
+            }
+
+            for (int i = 0; i < cRunInfoRcv && i < cRunInfoReq; i++)
+            {
+                runInfo[i] = runInfoBuffer[i];
             }
         }
 
@@ -467,7 +519,7 @@ namespace System.Windows.Documents
         }
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public void SetText(UnsafeNativeMethods.SetTextFlags flags, int startIndex, int endIndex, char[] text, int cch, out UnsafeNativeMethods.TS_TEXTCHANGE change)
+        public unsafe void SetText(UnsafeNativeMethods.SetTextFlags flags, int startIndex, int endIndex, char* text, int cch, out UnsafeNativeMethods.TS_TEXTCHANGE change)
         {
             if (this.IsReadOnly)
             {
@@ -477,7 +529,7 @@ namespace System.Windows.Documents
             if (IsTracing)
             {
                 IMECompositionTracer.Trace(this, IMECompositionTraceOp.BSetText,
-                                            "text:", startIndex, endIndex, cch, new String(text, 0, cch));
+                                            "text:", startIndex, endIndex, cch, TextFrom(text, cch));
             }
 
             ITextPointer start;
@@ -500,7 +552,7 @@ namespace System.Windows.Documents
                 end = start;
             }
 
-            string filteredText = FilterCompositionString(new string(text), start.GetOffsetToPosition(end)); // does NOT filter MaxLength.
+            string filteredText = FilterCompositionString(TextFrom(text, cch), start.GetOffsetToPosition(end)); // does NOT filter MaxLength.
             if (filteredText == null)
             {
                 throw new COMException(SR.TextStore_CompositionRejected, NativeMethods.E_FAIL);
@@ -518,7 +570,7 @@ namespace System.Windows.Documents
 
                 change.start = startIndex;
                 change.oldEnd = endIndex;
-                change.newEnd = endIndex + text.Length - (endIndex - startIndex);
+                change.newEnd = endIndex + cch - (endIndex - startIndex);
 
                 ValidateChange(change);
                 VerifyTextStoreConsistency();
@@ -539,16 +591,16 @@ namespace System.Windows.Documents
         }
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public void GetFormattedText(int startIndex, int endIndex, out object obj)
+        public void GetFormattedText(int startIndex, int endIndex, out IntPtr obj)
         {
-            obj = null;
+            obj = IntPtr.Zero;
             throw new COMException(SR.TextStore_E_NOTIMPL, unchecked((int)0x80004001));
         }
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public void GetEmbedded(int index, ref Guid guidService, ref Guid riid, out object obj)
+        public void GetEmbedded(int index, ref Guid guidService, ref Guid riid, out IntPtr obj)
         {
-            obj = null;
+            obj = IntPtr.Zero;
 
 #if ENABLE_INK_EMBEDDING
             ITextPointer textPosition;
@@ -599,7 +651,7 @@ namespace System.Windows.Documents
         }
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public void InsertEmbedded(UnsafeNativeMethods.InsertEmbeddedFlags flags, int startIndex, int endIndex, object obj, out UnsafeNativeMethods.TS_TEXTCHANGE change)
+        public void InsertEmbedded(UnsafeNativeMethods.InsertEmbeddedFlags flags, int startIndex, int endIndex, IntPtr obj, out UnsafeNativeMethods.TS_TEXTCHANGE change)
         {
             if (IsReadOnly)
             {
@@ -638,7 +690,7 @@ namespace System.Windows.Documents
         }
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public void InsertTextAtSelection(UnsafeNativeMethods.InsertAtSelectionFlags flags, char[] text, int cch, out int startIndex, out int endIndex, out UnsafeNativeMethods.TS_TEXTCHANGE change)
+        public unsafe void InsertTextAtSelection(UnsafeNativeMethods.InsertAtSelectionFlags flags, char* text, int cch, out int startIndex, out int endIndex, out UnsafeNativeMethods.TS_TEXTCHANGE change)
         {
             ITextPointer startNavigator;
             ITextPointer endNavigator;
@@ -660,7 +712,7 @@ namespace System.Windows.Documents
             if (IsTracing)
             {
                 IMECompositionTracer.Trace(this, IMECompositionTraceOp.BInsertTextAtSelection,
-                                            flags, new String(text, 0, cch));
+                                            flags, TextFrom(text, cch));
             }
 
             //
@@ -701,7 +753,7 @@ namespace System.Windows.Documents
 
                     change.oldEnd = selectionEndIndex;
 
-                    string filteredText = FilterCompositionString(new string(text), range.Start.GetOffsetToPosition(range.End)); // does NOT filter MaxLength.
+                    string filteredText = FilterCompositionString(TextFrom(text, cch), range.Start.GetOffsetToPosition(range.End)); // does NOT filter MaxLength.
                     if (filteredText == null)
                     {
                         throw new COMException(SR.TextStore_CompositionRejected, NativeMethods.E_FAIL);
@@ -788,7 +840,7 @@ namespace System.Windows.Documents
         }
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public void InsertEmbeddedAtSelection(UnsafeNativeMethods.InsertAtSelectionFlags flags, object obj, out int startIndex, out int endIndex, out UnsafeNativeMethods.TS_TEXTCHANGE change)
+        public void InsertEmbeddedAtSelection(UnsafeNativeMethods.InsertAtSelectionFlags flags, IntPtr obj, out int startIndex, out int endIndex, out UnsafeNativeMethods.TS_TEXTCHANGE change)
         {
             startIndex = -1;
             endIndex = -1;
@@ -839,52 +891,75 @@ namespace System.Windows.Documents
 #endif
         }
 
-        // See msdn's ITextStoreACP documentation for a full description.
-        public int RequestSupportedAttrs(UnsafeNativeMethods.AttributeFlags flags, int count, Guid[] filterAttributes)
+        // The text TSF hands to SetText / InsertTextAtSelection arrives as a raw pointer. The old char[] marshalling gave an empty array
+        // for a null pointer with a zero count (the documented way to delete a range), so a zero count never touches the pointer.
+        private static unsafe string TextFrom(char* text, int cch)
         {
-            // return the default app property value, which target is Scope.
-            PrepareAttributes((InputScope)UiScope.GetValue(InputMethod.InputScopeProperty),
-                              (double)UiScope.GetValue(TextElement.FontSizeProperty),
-                              (FontFamily)UiScope.GetValue(TextElement.FontFamilyProperty),
-                              (XmlLanguage)UiScope.GetValue(FrameworkContentElement.LanguageProperty),
-                              UiScope as Visual,
-                              count, filterAttributes);
-
-            if (_preparedattributes.Count == 0)
-                return NativeMethods.S_FALSE;
-
-            return NativeMethods.S_OK;
+            return cch <= 0 ? string.Empty : new string(text, 0, cch);
         }
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public int RequestAttrsAtPosition(int index, int count, Guid[] filterAttributes, UnsafeNativeMethods.AttributeFlags flags)
+        public unsafe int RequestSupportedAttrs(UnsafeNativeMethods.AttributeFlags flags, int count, Guid* filterAttributes)
         {
-            ITextPointer position;
+            // [PreserveSig]: generated COM lets an exception escape to native TSF, so it is turned into its HRESULT here.
+            try
+            {
+                // return the default app property value, which target is Scope.
+                PrepareAttributes((InputScope)UiScope.GetValue(InputMethod.InputScopeProperty),
+                                  (double)UiScope.GetValue(TextElement.FontSizeProperty),
+                                  (FontFamily)UiScope.GetValue(TextElement.FontFamilyProperty),
+                                  (XmlLanguage)UiScope.GetValue(FrameworkContentElement.LanguageProperty),
+                                  UiScope as Visual,
+                                  count, filterAttributes);
 
-            position = CreatePointerAtCharOffset(index, LogicalDirection.Forward);
+                if (_preparedattributes.Count == 0)
+                    return NativeMethods.S_FALSE;
 
-            PrepareAttributes((InputScope)position.GetValue(InputMethod.InputScopeProperty),
-                              (double)position.GetValue(TextElement.FontSizeProperty),
-                              (FontFamily)position.GetValue(TextElement.FontFamilyProperty),
-                              (XmlLanguage)position.GetValue(FrameworkContentElement.LanguageProperty),
-                              null,
-                              count, filterAttributes);
+                return NativeMethods.S_OK;
+            }
+            catch (Exception e)
+            {
+                return Marshal.GetHRForException(e);
+            }
+        }
 
-            if (_preparedattributes.Count == 0)
-                return NativeMethods.S_FALSE;
+        // See msdn's ITextStoreACP documentation for a full description.
+        public unsafe int RequestAttrsAtPosition(int index, int count, Guid* filterAttributes, UnsafeNativeMethods.AttributeFlags flags)
+        {
+            // [PreserveSig]: a bad index from TSF throws below, and generated COM would let that escape to native code.
+            try
+            {
+                ITextPointer position;
 
-            return NativeMethods.S_OK;
+                position = CreatePointerAtCharOffset(index, LogicalDirection.Forward);
+
+                PrepareAttributes((InputScope)position.GetValue(InputMethod.InputScopeProperty),
+                                  (double)position.GetValue(TextElement.FontSizeProperty),
+                                  (FontFamily)position.GetValue(TextElement.FontFamilyProperty),
+                                  (XmlLanguage)position.GetValue(FrameworkContentElement.LanguageProperty),
+                                  null,
+                                  count, filterAttributes);
+
+                if (_preparedattributes.Count == 0)
+                    return NativeMethods.S_FALSE;
+
+                return NativeMethods.S_OK;
+            }
+            catch (Exception e)
+            {
+                return Marshal.GetHRForException(e);
+            }
         }
 
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public void RequestAttrsTransitioningAtPosition(int position, int count, Guid[] filterAttributes, UnsafeNativeMethods.AttributeFlags flags)
+        public unsafe void RequestAttrsTransitioningAtPosition(int position, int count, Guid* filterAttributes, UnsafeNativeMethods.AttributeFlags flags)
         {
             throw new COMException(SR.TextStore_E_NOTIMPL, unchecked((int)0x80004001));
         }
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public void FindNextAttrTransition(int startIndex, int haltIndex, int count, Guid[] filterAttributes, UnsafeNativeMethods.AttributeFlags flags, out int acpNext, out bool found, out int foundOffset)
+        public unsafe void FindNextAttrTransition(int startIndex, int haltIndex, int count, Guid* filterAttributes, UnsafeNativeMethods.AttributeFlags flags, out int acpNext, out bool found, out int foundOffset)
         {
             acpNext = 0;
             found = false;
@@ -892,7 +967,7 @@ namespace System.Windows.Documents
         }
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public void RetrieveRequestedAttrs(int count, UnsafeNativeMethods.TS_ATTRVAL[] attributeVals, out int fetched)
+        public unsafe void RetrieveRequestedAttrs(int count, UnsafeNativeMethods.TS_ATTRVAL* attributeVals, out int fetched)
         {
             fetched = 0;
             int i;
@@ -1445,8 +1520,10 @@ namespace System.Windows.Documents
             // Call text service's property OnEndEdit.
             _textservicesproperty.OnEndEdit(context, ecReadOnly, editRecord);
 
-            // Release editRecord so Finalizer won't do Release() to Cicero's object in GC thread.
-            Marshal.ReleaseComObject(editRecord);
+            // editRecord is a callback argument, so its wrapper belongs to the interop marshaller (it may be shared with other
+            // callbacks) and cannot be released here: ComObjects.Release deliberately does nothing for it, and the finalizer
+            // releases Cicero's object later on the GC thread. That is a known difference from the classic RCW, which was released
+            // here (see the TSF review notes in the commit message).
         }
 
         #endregion ITfTextEditSink
@@ -1522,7 +1599,21 @@ namespace System.Windows.Documents
         #region ITfMouseTrackerACP
 
         // new mouse sink is registered.
+        // [PreserveSig]: generated COM lets an exception escape to native TSF, so it is turned into its HRESULT here.
         public int AdviceMouseSink(UnsafeNativeMethods.ITfRangeACP range, UnsafeNativeMethods.ITfMouseSink sink, out int dwCookie)
+        {
+            try
+            {
+                return AdviceMouseSinkCore(range, sink, out dwCookie);
+            }
+            catch (Exception e)
+            {
+                dwCookie = UnsafeNativeMethods.TF_INVALID_COOKIE;
+                return Marshal.GetHRForException(e);
+            }
+        }
+
+        private int AdviceMouseSinkCore(UnsafeNativeMethods.ITfRangeACP range, UnsafeNativeMethods.ITfMouseSink sink, out int dwCookie)
         {
             if (_mouseSinks == null)
             {
@@ -1558,7 +1649,20 @@ namespace System.Windows.Documents
         }
 
         // existing mouse sink is unadviced.
+        // [PreserveSig]: generated COM lets an exception escape to native TSF, so it is turned into its HRESULT here.
         public int UnadviceMouseSink(int dwCookie)
+        {
+            try
+            {
+                return UnadviceMouseSinkCore(dwCookie);
+            }
+            catch (Exception e)
+            {
+                return Marshal.GetHRForException(e);
+            }
+        }
+
+        private int UnadviceMouseSinkCore(int dwCookie)
         {
             int ret = NativeMethods.E_INVALIDARG;
             int i;
@@ -1775,12 +1879,12 @@ namespace System.Windows.Documents
                 if (fDoReconvert)
                     funcReconv.Reconvert(range);
 
-                Marshal.ReleaseComObject(funcReconv);
+                ComObjects.Release(funcReconv);
             }
 
             if (range != null)
             {
-                Marshal.ReleaseComObject(range);
+                ComObjects.Release(range);
             }
 
             return fReconvertable;
@@ -1798,12 +1902,12 @@ namespace System.Windows.Documents
             if (funcReconv != null)
             {
                 funcReconv.GetReconversion(range, out candidateList);
-                Marshal.ReleaseComObject(funcReconv);
+                ComObjects.Release(funcReconv);
             }
 
             if (range != null)
             {
-                Marshal.ReleaseComObject(range);
+                ComObjects.Release(range);
             }
 
             return candidateList;
@@ -1844,25 +1948,22 @@ namespace System.Windows.Documents
             // ThreadMgr Method call will be marshalled to the dispatcher thread since Ciecro is STA.
             _textservicesHost.ThreadManager.GetFunctionProvider(ref guidSysFunc, out functionPrv);
 
-            object obj;
-
             // ITfFnReconversion is always available in SystemFunctionProvider.
-            functionPrv.GetFunction(ref guidNull, ref iidFnReconv, out obj);
-            funcReconv = obj as UnsafeNativeMethods.ITfFnReconversion;
+            funcReconv = UnsafeNativeMethods.GetFunction<UnsafeNativeMethods.ITfFnReconversion>(functionPrv, ref guidNull, ref iidFnReconv);
             funcReconv.QueryRange(range, out rangeNew, out fReconvertable);
 
 
             // release objects.
-            Marshal.ReleaseComObject(functionPrv);
+            ComObjects.Release(functionPrv);
 
             if (!fReconvertable)
             {
-                Marshal.ReleaseComObject(funcReconv);
+                ComObjects.Release(funcReconv);
                 funcReconv = null;
             }
 
-            Marshal.ReleaseComObject(range);
-            Marshal.ReleaseComObject(context);
+            ComObjects.Release(range);
+            ComObjects.Release(context);
 
             return fReconvertable;
         }
@@ -2744,7 +2845,7 @@ namespace System.Windows.Documents
         }
 
         // Prepare the app property values and store them into _preparedatribute.
-        private void PrepareAttributes(InputScope inputScope, double fontSize, FontFamily fontFamily, XmlLanguage language, Visual visual, int count, Guid[] filterAttributes)
+        private unsafe void PrepareAttributes(InputScope inputScope, double fontSize, FontFamily fontFamily, XmlLanguage language, Visual visual, int count, Guid* filterAttributes)
         {
             if (_preparedattributes == null)
             {
@@ -2776,19 +2877,16 @@ namespace System.Windows.Documents
                 {
                     attributeId = _supportingattributes[i].Guid,
                     overlappedId = (int)_supportingattributes[i].Style,
-                    val = new NativeMethods.VARIANT()
+                    val = default
                 };
 
                 // This VARIANT is returned to the caller, which supposed to call VariantClear().
-                // GC does not have to clear it.
-                attrval.val.SuppressFinalize();
 
                 switch (_supportingattributes[i].Style)
                 {
                     case AttributeStyle.InputScope:
-                        object obj = new InputScopeAttribute(inputScope);
                         attrval.val.vt = (short)NativeMethods.tagVT.VT_UNKNOWN;
-                        attrval.val.data1 = Marshal.GetIUnknownForObject(obj);
+                        attrval.val.data1 = ComObjects.GetInterface<UnsafeNativeMethods.ITfInputScope>(new InputScopeAttribute(inputScope));
                         break;
 
                     case AttributeStyle.Font_Style_Height:
@@ -2919,8 +3017,8 @@ namespace System.Windows.Documents
 
             TextPositionsFromITfRange(range, out start, out end);
 
-            Marshal.ReleaseComObject(range);
-            Marshal.ReleaseComObject(view);
+            ComObjects.Release(range);
+            ComObjects.Release(view);
         }
 
         // get the text from ITfRange.
@@ -2928,13 +3026,7 @@ namespace System.Windows.Documents
         {
             // Transitory Document uses ther TextStore, which is ACP base.
             UnsafeNativeMethods.ITfRangeACP rangeacp = (UnsafeNativeMethods.ITfRangeACP)range;
-            int start;
-            int count;
-            int countRet;
-            rangeacp.GetExtent(out start, out count);
-            char[] text = new char[count];
-            rangeacp.GetText(ecReadOnly, 0, text, count, out countRet);
-            return new string(text);
+            return UnsafeNativeMethods.GetRangeText(rangeacp, ecReadOnly);
         }
 
         //
@@ -4247,13 +4339,13 @@ namespace System.Windows.Documents
                 // In case Dispose comes twice.
                 if (_range is not null)
                 {
-                    Marshal.ReleaseComObject(_range);
+                    ComObjects.Release(_range);
                     _range = null;
                 }
 
                 if (_sink is not null)
                 {
-                    Marshal.ReleaseComObject(_sink);
+                    ComObjects.Release(_sink);
                     _sink = null;
                 }
 
@@ -4500,6 +4592,9 @@ namespace System.Windows.Documents
 
         // A TSF sink used to notify TSF after selection, document, or layout changes.
         private UnsafeNativeMethods.ITextStoreACPSink _sink;
+
+        // The IUnknown identity of _sink (see GetComIdentity).
+        private IntPtr _sinkIdentity;
 
         // true if TSF has a pending lock upgrade request.
         private bool _pendingWriteReq;

@@ -12,6 +12,7 @@ using System.Windows.Controls; // ScrollChangedEventArgs
 using System.Windows.Controls.Primitives;  // CharacterCasing, TextBoxBase
 using System.Windows.Markup;
 using MS.Win32;
+using MS.Internal.Interop;
 using MS.Internal.Documents;
 using MS.Internal.Commands; // CommandHelpers
 
@@ -1545,7 +1546,7 @@ namespace System.Windows.Documents
                     }
 
                     _textstore.OnAttach();
-                    Marshal.ReleaseComObject(threadManager);
+                    ComObjects.Release(threadManager);
                 }
             }
 

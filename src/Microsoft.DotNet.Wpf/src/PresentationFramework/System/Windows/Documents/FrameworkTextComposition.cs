@@ -7,6 +7,7 @@
 
 using MS.Internal;
 using MS.Win32;
+using MS.Internal.Interop;
 using System.Runtime.InteropServices;
 using System.Windows.Input;
 
@@ -160,10 +161,10 @@ namespace System.Windows.Documents
 
                 // Terminate composition if there is a composition view.
                 compositionService.TerminateComposition(composition);
-                Marshal.ReleaseComObject(composition);
+                ComObjects.Release(composition);
             }
 
-            Marshal.ReleaseComObject(context);
+            ComObjects.Release(context);
         }
 
         internal static UnsafeNativeMethods.ITfCompositionView GetCurrentCompositionView(UnsafeNativeMethods.ITfDocumentMgr documentMgr)
@@ -174,7 +175,7 @@ namespace System.Windows.Documents
 
             UnsafeNativeMethods.ITfCompositionView view = GetComposition(context);
 
-            Marshal.ReleaseComObject(context);
+            ComObjects.Release(context);
 
             return view;
         }
@@ -314,16 +315,16 @@ namespace System.Windows.Documents
         {
             UnsafeNativeMethods.ITfContextComposition contextComposition;
             UnsafeNativeMethods.IEnumITfCompositionView enumCompositionView;
-            UnsafeNativeMethods.ITfCompositionView[] compositionViews = new UnsafeNativeMethods.ITfCompositionView[1];
+            UnsafeNativeMethods.ITfCompositionView compositionView;
             int fetched;
 
             contextComposition = (UnsafeNativeMethods.ITfContextComposition)context;
             contextComposition.EnumCompositions(out enumCompositionView);
 
-            enumCompositionView.Next(1, compositionViews, out fetched);
+            enumCompositionView.Next(1, out compositionView, out fetched);
 
-            Marshal.ReleaseComObject(enumCompositionView);
-            return compositionViews[0];
+            ComObjects.Release(enumCompositionView);
+            return compositionView;
         }
 
         //------------------------------------------------------

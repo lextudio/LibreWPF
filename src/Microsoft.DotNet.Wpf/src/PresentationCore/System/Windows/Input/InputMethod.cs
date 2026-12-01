@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using System.Windows.Interop;
 using MS.Win32;
 using MS.Internal;
+using MS.Internal.Interop;
 
 namespace System.Windows.Input
 {
@@ -1609,9 +1610,7 @@ namespace System.Windows.Input
                     Guid iidFn = UnsafeNativeMethods.IID_ITfFnConfigure;
                     Guid guidNull = UnsafeNativeMethods.Guid_Null;
 
-                    object obj;
-                    funcPrv.GetFunction(ref guidNull, ref iidFn, out obj);
-                    fnConfigure = obj as UnsafeNativeMethods.ITfFnConfigure;
+                    fnConfigure = UnsafeNativeMethods.GetFunction<UnsafeNativeMethods.ITfFnConfigure>(funcPrv, ref guidNull, ref iidFn);
                     if (fnConfigure != null)
                     {
                         // We could get ITfFnConfigure, we can say the configure UI can be shown.
@@ -1620,10 +1619,10 @@ namespace System.Windows.Input
                         {
                             fnConfigure.Show(HwndFromInputElement(element), tf_profile.langid, ref tf_profile.guidProfile);
                         }
-                        Marshal.ReleaseComObject(fnConfigure);
+                        ComObjects.Release(fnConfigure);
                     }
                 
-                    Marshal.ReleaseComObject(funcPrv);
+                    ComObjects.Release(funcPrv);
                 }
             }
             else
@@ -1667,9 +1666,7 @@ namespace System.Windows.Input
                     Guid iidFn = UnsafeNativeMethods.IID_ITfFnConfigureRegisterWord;
                     Guid guidNull = UnsafeNativeMethods.Guid_Null;
 
-                    object obj;
-                    funcPrv.GetFunction(ref guidNull, ref iidFn, out obj);
-                    fnConfigure = obj as UnsafeNativeMethods.ITfFnConfigureRegisterWord;
+                    fnConfigure = UnsafeNativeMethods.GetFunction<UnsafeNativeMethods.ITfFnConfigureRegisterWord>(funcPrv, ref guidNull, ref iidFn);
                     if (fnConfigure != null)
                     {
                         // We could get ITfFnConfigureRegisterWord, we can say the configure UI can be shown.
@@ -1678,10 +1675,10 @@ namespace System.Windows.Input
                         {
                             fnConfigure.Show(HwndFromInputElement(element), tf_profile.langid, ref tf_profile.guidProfile, strRegister);
                         }
-                        Marshal.ReleaseComObject(fnConfigure);
+                        ComObjects.Release(fnConfigure);
                     }
                 
-                    Marshal.ReleaseComObject(funcPrv);
+                    ComObjects.Release(funcPrv);
                 }
             }
             else
@@ -1777,24 +1774,24 @@ namespace System.Windows.Input
                 CultureInfo inputLang = InputLanguageManager.Current.CurrentInputLanguage;
                 UnsafeNativeMethods.IEnumTfLanguageProfiles enumIpp;
                 ipp.EnumLanguageProfiles((short)(inputLang.LCID), out enumIpp);
-                UnsafeNativeMethods.TF_LANGUAGEPROFILE[] tf_profiles = new UnsafeNativeMethods.TF_LANGUAGEPROFILE[1];
+                UnsafeNativeMethods.TF_LANGUAGEPROFILE tf_profile_next;
 
                 int fetched;
-                while(enumIpp.Next(1, tf_profiles,  out fetched) == NativeMethods.S_OK)
+                while(enumIpp.Next(1, out tf_profile_next, out fetched) == NativeMethods.S_OK)
                 {
                     // Check if this profile is active.
-                    if (tf_profiles[0].fActive)
+                    if (tf_profile_next.fActive)
                     {
                         // Check if this profile is keyboard category..
-                        if (tf_profiles[0].catid.Equals(UnsafeNativeMethods.GUID_TFCAT_TIP_KEYBOARD))
+                        if (tf_profile_next.catid.Equals(UnsafeNativeMethods.GUID_TFCAT_TIP_KEYBOARD))
                         {
-                            tf_profile = tf_profiles[0];
+                            tf_profile = tf_profile_next;
                             break;
                         }
                     }
                 }
 
-                Marshal.ReleaseComObject(enumIpp);
+                ComObjects.Release(enumIpp);
             }
 
             return tf_profile;

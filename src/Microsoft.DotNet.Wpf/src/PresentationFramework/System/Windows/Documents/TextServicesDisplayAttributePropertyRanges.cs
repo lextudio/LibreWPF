@@ -4,6 +4,7 @@
 
 using System.Runtime.InteropServices;
 using System.Collections;
+using MS.Internal.Interop;
 using MS.Win32;
 
 namespace System.Windows.Documents
@@ -78,7 +79,7 @@ namespace System.Windows.Documents
             Guid displayAttributeGuid;
             UnsafeNativeMethods.ITfProperty displayAttributeProperty;
             UnsafeNativeMethods.IEnumTfRanges attributeRangeEnumerator;
-            UnsafeNativeMethods.ITfRange[] attributeRanges;
+            UnsafeNativeMethods.ITfRange attributeRange;
             int fetched;
             int guidAtom;
             TextServicesDisplayAttribute displayAttribute;
@@ -114,19 +115,17 @@ namespace System.Windows.Documents
             // Get a range enumerator for the property.
             if (displayAttributeProperty.EnumRanges(ecReadOnly, out attributeRangeEnumerator, null) == NativeMethods.S_OK)
             {
-                attributeRanges = new UnsafeNativeMethods.ITfRange[1];
-
                 // Walk each range.
-                while (attributeRangeEnumerator.Next(1, attributeRanges, out fetched) == NativeMethods.S_OK)
+                while (attributeRangeEnumerator.Next(1, out attributeRange, out fetched) == NativeMethods.S_OK)
                 {
                     // Get a DisplayAttribute for this range.
-                    guidAtom = GetInt32Value(ecReadOnly, displayAttributeProperty, attributeRanges[0]);
+                    guidAtom = GetInt32Value(ecReadOnly, displayAttributeProperty, attributeRange);
                     displayAttribute = GetDisplayAttribute(guidAtom);
 
                     if (displayAttribute != null && !displayAttribute.IsEmptyAttribute())
                     {
                         // Set a matching highlight for the attribute range.
-                        ConvertToTextPosition(attributeRanges[0], out start, out end);
+                        ConvertToTextPosition(attributeRange, out start, out end);
 
                         if (start != null)
                         {
@@ -154,7 +153,7 @@ namespace System.Windows.Documents
                         }
                     }
 
-                    Marshal.ReleaseComObject(attributeRanges[0]);
+                    ComObjects.Release(attributeRange);
                 }
 
 #if UNUSED_IME_HIGHLIGHT_LAYER
@@ -173,10 +172,10 @@ namespace System.Windows.Documents
                     _compositionAdorner.InvalidateAdorner();
                 }
 
-                Marshal.ReleaseComObject(attributeRangeEnumerator);
+                ComObjects.Release(attributeRangeEnumerator);
             }
 
-            Marshal.ReleaseComObject(displayAttributeProperty);
+            ComObjects.Release(displayAttributeProperty);
         }
 
         // Callback from TextServicesProperty.OnLayoutUpdated.
@@ -226,7 +225,7 @@ namespace System.Windows.Documents
         
             Guid guid;
             catmgr.GetGUID(guidatom, out guid);
-            Marshal.ReleaseComObject(catmgr);
+            ComObjects.Release(catmgr);
 
             // GetGUID could fail and reutrn GUID_NULL.
             if (guid.Equals(UnsafeNativeMethods.Guid_Null))
@@ -250,7 +249,7 @@ namespace System.Windows.Documents
             {
                 dai.GetAttributeInfo(out tfattr);
                 attr = new TextServicesDisplayAttribute(tfattr);
-                Marshal.ReleaseComObject(dai);
+                ComObjects.Release(dai);
  
                 //
                 // cache this into our hashtable.
@@ -258,7 +257,7 @@ namespace System.Windows.Documents
                 _attributes[guidatom] = attr;
             }
 
-            Marshal.ReleaseComObject(dam);
+            ComObjects.Release(dam);
             return attr;
         }
 

@@ -16,7 +16,6 @@ using MS.Internal;
 using ISpellChecker = System.Windows.Documents.MsSpellCheckLib.RCW.ISpellChecker;
 using ISpellCheckerFactory = System.Windows.Documents.MsSpellCheckLib.RCW.ISpellCheckerFactory;
 using IUserDictionariesRegistrar = System.Windows.Documents.MsSpellCheckLib.RCW.IUserDictionariesRegistrar;
-using SpellCheckerFactoryClass = System.Windows.Documents.MsSpellCheckLib.RCW.SpellCheckerFactoryClass;
 
 namespace System.Windows.Documents
 {
@@ -119,7 +118,7 @@ namespace System.Windows.Documents
                 {
                     try
                     {
-                        Marshal.ReleaseComObject(Singleton.ComFactory);
+                        MS.Internal.Interop.ComObjects.Release(Singleton.ComFactory);
                     }
                     catch
                     {
@@ -133,7 +132,7 @@ namespace System.Windows.Documents
                 ISpellCheckerFactory result = null; 
                 try
                 {
-                    result = new SpellCheckerFactoryClass();
+                    result = MS.Internal.Interop.ComObjects.CreateInstance<ISpellCheckerFactory>(RCW.SpellCheckerFactoryClsid);
                     success = true; 
                 }
                 catch (COMException) when (suppressCOMExceptions)
@@ -179,7 +178,7 @@ namespace System.Windows.Documents
             
             private List<string> SupportedLanguagesImpl()
             {
-                var languages = ComFactory?.SupportedLanguages;
+                var languages = ComFactory?.GetSupportedLanguages();
 
                 List<string> result = null; 
                 if (languages != null)

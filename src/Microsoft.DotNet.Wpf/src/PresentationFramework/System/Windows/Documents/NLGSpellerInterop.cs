@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using MS.Internal;
 using MS.Win32;
 using System.Globalization;
@@ -17,7 +18,7 @@ namespace System.Windows.Documents
 {
     // Custom COM marshalling code and interfaces for interaction
     // with the Natural Language Group's nl6 proofing engine.
-    internal class NLGSpellerInterop : SpellerInteropBase
+    internal unsafe partial class NLGSpellerInterop : SpellerInteropBase
     {
         //------------------------------------------------------
         //
@@ -55,7 +56,7 @@ namespace System.Windows.Documents
                 }
                 finally
                 {
-                    Marshal.ReleaseComObject(textContext);
+                    MS.Internal.Interop.ComObjects.Release(textContext);
                 }
 
                 //
@@ -77,7 +78,7 @@ namespace System.Windows.Documents
                 {
                     if (_textChunk != null)
                     {
-                        Marshal.ReleaseComObject(_textChunk);
+                        MS.Internal.Interop.ComObjects.Release(_textChunk);
                         _textChunk = null;
                     }
 
@@ -117,7 +118,7 @@ namespace System.Windows.Documents
 
             if (_textChunk != null)
             {
-                Marshal.ReleaseComObject(_textChunk);
+                MS.Internal.Interop.ComObjects.Release(_textChunk);
                 _textChunk = null;
             }
 
@@ -160,17 +161,45 @@ namespace System.Windows.Documents
                     {
                         try
                         {
-                            options.put_Item(option, value);
+                            // Build the (index, value) VARIANTs by hand: generated COM cannot marshal 'object' as VARIANT.
+                            NlVariant index = default;
+                            index.vt = 8; // VT_BSTR
+                            index.data1 = Marshal.StringToBSTR(option);
+
+                            NlVariant val = default;
+                            if (value is bool boolValue)
+                            {
+                                val.vt = 11; // VT_BOOL
+                                val.data1 = (IntPtr)(boolValue ? 0xFFFF : 0); // VARIANT_TRUE / VARIANT_FALSE
+                            }
+                            else if (value is int intValue)
+                            {
+                                val.vt = 3; // VT_I4
+                                val.data1 = (IntPtr)intValue;
+                            }
+                            else
+                            {
+                                throw new ArgumentException(nameof(value));
+                            }
+
+                            try
+                            {
+                                options.put_Item(index, val);
+                            }
+                            finally
+                            {
+                                Marshal.FreeBSTR(index.data1);
+                            }
                         }
                         finally
                         {
-                            Marshal.ReleaseComObject(options);
+                            MS.Internal.Interop.ComObjects.Release(options);
                         }
                     }
                 }
                 finally
                 {
-                    Marshal.ReleaseComObject(textContext);
+                    MS.Internal.Interop.ComObjects.Release(textContext);
                 }
             }
         }
@@ -198,7 +227,7 @@ namespace System.Windows.Documents
                 // Iterate over sentences.
                 //
 
-                UnsafeNativeMethods.IEnumVariant sentenceEnumerator;
+                NlEnumVariant sentenceEnumerator;
 
                 // Note because we're in the engine's ReuseObjects mode, we may
                 // not use ITextChunk.get_Sentences.  We must use the enumerator.
@@ -224,7 +253,7 @@ namespace System.Windows.Documents
                             break;
                         }
 
-                        using (SpellerSentence sentence = new SpellerSentence((NLGSpellerInterop.ISentence)variant.ToObject()))
+                        using (SpellerSentence sentence = new SpellerSentence(WrapVariantObject<ISentence>(variant)))
                         {
                             segmentCount += sentence.Segments.Count;
 
@@ -250,7 +279,7 @@ namespace System.Windows.Documents
                 }
                 finally
                 {
-                    Marshal.ReleaseComObject(sentenceEnumerator);
+                    MS.Internal.Interop.ComObjects.Release(sentenceEnumerator);
                 }
             }
             finally
@@ -278,11 +307,11 @@ namespace System.Windows.Documents
             }
             finally
             {
-                Marshal.ReleaseComObject(lexicon);
+                MS.Internal.Interop.ComObjects.Release(lexicon);
 
                 if (textContext != null)
                 {
-                    Marshal.ReleaseComObject(textContext);
+                    MS.Internal.Interop.ComObjects.Release(textContext);
                 }
             }
         }
@@ -337,7 +366,7 @@ namespace System.Windows.Documents
                     ILexicon lexicon = null;
                     textContext.get_Lexicon(0, out lexicon);
                     textContext.RemoveLexicon(lexicon);
-                    Marshal.ReleaseComObject(lexicon);
+                    MS.Internal.Interop.ComObjects.Release(lexicon);
                     lexiconCount--;
                 }
             }
@@ -345,7 +374,7 @@ namespace System.Windows.Documents
             {
                 if (textContext != null)
                 {
-                    Marshal.ReleaseComObject(textContext);
+                    MS.Internal.Interop.ComObjects.Release(textContext);
                 }
             }
         }
@@ -497,7 +526,7 @@ namespace System.Windows.Documents
         /// };
         /// </summary>
         [StructLayout(LayoutKind.Sequential)]
-        private struct STextRange : SpellerInteropBase.ITextRange
+        internal struct STextRange : SpellerInteropBase.ITextRange
         {
             #region SpellerInteropBase.ITextRange
 
@@ -520,7 +549,7 @@ namespace System.Windows.Documents
         /// <summary>
         /// RangeRole enum defined by NLG API's
         /// </summary>
-        private enum RangeRole
+        internal enum RangeRole
         {
             ecrrSimpleSegment = 0,
             ecrrAlternativeForm = 1,
@@ -570,7 +599,7 @@ namespace System.Windows.Documents
             {
                 List<string> suggestions = new List<string>();
 
-                UnsafeNativeMethods.IEnumVariant variantEnumerator;
+                NlEnumVariant variantEnumerator;
 
                 _textSegment.get_Suggestions(out variantEnumerator);
 
@@ -606,7 +635,7 @@ namespace System.Windows.Documents
                 }
                 finally
                 {
-                    Marshal.ReleaseComObject(variantEnumerator);
+                    MS.Internal.Interop.ComObjects.Release(variantEnumerator);
                 }
 
                 _suggestions = suggestions.AsReadOnly();
@@ -756,7 +785,7 @@ namespace System.Windows.Documents
 
                 if (_textSegment != null)
                 {
-                    Marshal.ReleaseComObject(_textSegment);
+                    MS.Internal.Interop.ComObjects.Release(_textSegment);
                     _textSegment = null;
                 }
 
@@ -845,7 +874,7 @@ namespace System.Windows.Documents
                 }
                 finally
                 {
-                    Marshal.ReleaseComObject(sentence);
+                    MS.Internal.Interop.ComObjects.Release(sentence);
                 }
             }
 
@@ -985,58 +1014,63 @@ namespace System.Windows.Documents
             {
                 if ((exception) &&(lexicon != null))
                 {
-                    Marshal.ReleaseComObject(lexicon);
+                    MS.Internal.Interop.ComObjects.Release(lexicon);
                 }
                 if (null != textContext)
                 {
-                    Marshal.ReleaseComObject(textContext);
+                    MS.Internal.Interop.ComObjects.Release(textContext);
                 }
             }
             return lexicon;
         }
 
         #endregion ILexicon management methods
-
-
-        // Returns an object exported from NaturalLanguage6.dll's class factory.
-        private static object CreateInstance(Guid clsid, Guid iid)
+        // Returns an object exported from NaturalLanguage6.dll's class factory, as the generated COM interface T.
+        private static T CreateInstance<T>(Guid clsid, Guid iid) where T : class
         {
-            object classObject;
+            IntPtr classObject;
             UnsafeNlMethods.NlGetClassObject(ref clsid, ref iid, out classObject);
-            return classObject;
+            return MS.Internal.Interop.ComObjects.Wrap<T>(classObject);
         }
 
         // Creates a new ITextContext instance.
         private static ITextContext CreateTextContext()
         {
-            return (ITextContext)CreateInstance(CLSID_ITextContext, IID_ITextContext);
+            return CreateInstance<ITextContext>(CLSID_ITextContext, IID_ITextContext);
         }
 
         // Creates a new ITextChunk instance.
         private static ITextChunk CreateTextChunk()
         {
-            return (ITextChunk)CreateInstance(CLSID_ITextChunk, IID_ITextChunk);
+            return CreateInstance<ITextChunk>(CLSID_ITextChunk, IID_ITextChunk);
         }
 
         // Creates a new ILexicon instance.
         private static ILexicon CreateLexicon()
         {
-            return (ILexicon)CreateInstance(CLSID_Lexicon, IID_ILexicon);
+            return CreateInstance<ILexicon>(CLSID_Lexicon, IID_ILexicon);
         }
 
-
+        // Wraps the interface pointer held in a VT_UNKNOWN / VT_DISPATCH VARIANT as the generated COM interface T.
+        // The VARIANT keeps its own reference (released by VARIANT.Clear).
+        private static T WrapVariantObject<T>(NativeMethods.VARIANT variant) where T : class
+        {
+            Marshal.AddRef(variant.data1);
+            return MS.Internal.Interop.ComObjects.Wrap<T>(variant.data1);
+        }
 
         // Helper for IEnumVariant.Next call -- the debugger isn't displaying
         // variables in any method with the call.
-        private static int EnumVariantNext(UnsafeNativeMethods.IEnumVariant variantEnumerator, NativeMethods.VARIANT variant, int[] fetched)
+        private static int EnumVariantNext(NlEnumVariant variantEnumerator, NativeMethods.VARIANT variant, int[] fetched)
         {
             int result;
 
             unsafe
             {
                 fixed (void* pVariant = &variant.vt)
+                fixed (int* pFetched = fetched)
                 {
-                    result = variantEnumerator.Next(1, (IntPtr)pVariant, fetched);
+                    result = variantEnumerator.Next(1, (IntPtr)pVariant, pFetched);
                 }
             }
 
@@ -1053,6 +1087,37 @@ namespace System.Windows.Documents
 
         #region Private Interfaces
 
+        /// <summary>
+        /// IEnumVARIANT, redefined for source-generated COM. Next is PreserveSig because the caller inspects S_FALSE.
+        /// </summary>
+        [GeneratedComInterface]
+        [Guid("00020404-0000-0000-C000-000000000046")]
+        internal unsafe partial interface NlEnumVariant
+        {
+            [PreserveSig]
+            int Next(int celt, IntPtr rgvar, int* pceltFetched);
+
+            void Skip(int celt);
+
+            void Reset();
+
+            void Clone(out NlEnumVariant ppenum);
+        }
+
+        /// <summary>
+        /// Blittable VARIANT (16 bytes on x86, 24 bytes on x64) for passing option values by value.
+        /// </summary>
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct NlVariant
+        {
+            public ushort vt;
+            public ushort reserved1;
+            public ushort reserved2;
+            public ushort reserved3;
+            public IntPtr data1;
+            public IntPtr data2;
+        }
+
         private static class UnsafeNlMethods
         {
             [DllImport(DllImport.PresentationNative, PreserveSig = false)]
@@ -1062,13 +1127,12 @@ namespace System.Windows.Documents
             internal static extern void NlUnload();
 
             [DllImport(DllImport.PresentationNative, PreserveSig = false)]
-            internal static extern void NlGetClassObject(ref Guid clsid, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out object classObject);
+            internal static extern void NlGetClassObject(ref Guid clsid, ref Guid iid, out IntPtr classObject);
         }
 
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("004CD7E2-8B63-4ef9-8D46-080CDBBE47AF")]
-        internal interface ILexicon
+        internal partial interface ILexicon
         {
             //[
             //]
@@ -1211,10 +1275,9 @@ namespace System.Windows.Documents
             void stub_get_IsReadOnly();
         }
 
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("B6797CC0-11AE-4047-A438-26C0C916EB8D")]
-        private interface ITextContext
+        internal partial interface ITextContext
         {
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_PropertyCount )(
             //     ITextContext * This,
@@ -1257,23 +1320,23 @@ namespace System.Windows.Documents
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_LexiconCount )(
             //     ITextContext * This,
             //     /* [ref][retval][out] */ long *pval);
-            void get_LexiconCount([MarshalAs(UnmanagedType.I4)] out Int32 lexiconCount);
+            void get_LexiconCount(out Int32 lexiconCount);
 
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_Lexicon )(
             //     ITextContext * This,
             //     /* [in] */ long index,
             //     /* [ref][retval][out] */ ILexicon **pval);
-            void get_Lexicon(Int32 index, [MarshalAs(UnmanagedType.Interface)] out ILexicon lexicon);
+            void get_Lexicon(Int32 index, out ILexicon lexicon);
 
             // /* [helpstring] */ HRESULT ( STDMETHODCALLTYPE *AddLexicon )(
             //     ITextContext * This,
             //     /* [in] */ ILexicon *pLexicon);
-            void AddLexicon([In, MarshalAs(UnmanagedType.Interface)] ILexicon lexicon);
+            void AddLexicon(ILexicon lexicon);
 
             // /* [helpstring] */ HRESULT ( STDMETHODCALLTYPE *RemoveLexicon )(
             //     ITextContext * This,
             //     /* [in] */ ILexicon *pLexicon);
-            void RemoveLexicon([In, MarshalAs(UnmanagedType.Interface)] ILexicon lexicon);
+            void RemoveLexicon(ILexicon lexicon);
 
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_Version )(
             //     ITextContext * This,
@@ -1293,13 +1356,13 @@ namespace System.Windows.Documents
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_Options )(
             //     ITextContext * This,
             //     /* [ref][retval][out] */ IProcessingOptions **pval);
-            void get_Options([MarshalAs(UnmanagedType.Interface)] out IProcessingOptions val);
+            void get_Options(out IProcessingOptions val);
 
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_Capabilities )(
             //     ITextContext * This,
             //     /* [in] */ LCID locale,
             //     /* [ref][retval][out] */ IProcessingOptions **pval);
-            void get_Capabilities(Int32 locale, [MarshalAs(UnmanagedType.Interface)] out IProcessingOptions val);
+            void get_Capabilities(Int32 locale, out IProcessingOptions val);
 
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_Lexicons )(
             //     ITextContext * This,
@@ -1520,10 +1583,9 @@ namespace System.Windows.Documents
             void stub_put_IsFindingPhrases();
         }
 
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("549F997E-0EC3-43d4-B443-2BF8021010CF")]
-        private interface ITextChunk
+        internal partial interface ITextChunk
         {
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_InputText )(
             //     ITextChunk * This,
@@ -1539,7 +1601,7 @@ namespace System.Windows.Documents
             //     ITextChunk * This,
             //     /* [string][in] */ LPCWSTR str,
             //     /* [in] */ long size);
-            void SetInputArray([In] IntPtr inputArray, Int32 size);
+            void SetInputArray(IntPtr inputArray, Int32 size);
 
             // /* [helpstring] */ HRESULT ( STDMETHODCALLTYPE *RegisterEngine )(
             //     ITextChunk * This,
@@ -1576,7 +1638,7 @@ namespace System.Windows.Documents
             //     ITextChunk * This,
             //     /* [in] */ long index,
             //     /* [ref][retval][out] */ ISentence **pval);
-            void get_Item(Int32 index, [MarshalAs(UnmanagedType.Interface)] out ISentence val);
+            void get_Item(Int32 index, out ISentence val);
 
             // /* [propget][restricted][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get__NewEnum )(
             //     ITextChunk * This,
@@ -1586,7 +1648,7 @@ namespace System.Windows.Documents
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_Sentences )(
             //     ITextChunk * This,
             //     /* [ref][retval][out] */ IEnumVARIANT **pval);
-            void get_Sentences([MarshalAs(UnmanagedType.Interface)] out MS.Win32.UnsafeNativeMethods.IEnumVariant val);
+            void get_Sentences(out NlEnumVariant val);
 
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_PropertyCount )(
             //     ITextChunk * This,
@@ -1608,12 +1670,12 @@ namespace System.Windows.Documents
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_Context )(
             //     ITextChunk * This,
             //     /* [ref][retval][out] */ ITextContext **pval);
-            void get_Context([MarshalAs(UnmanagedType.Interface)] out ITextContext val);
+            void get_Context(out ITextContext val);
 
             // /* [propput][helpstring] */ HRESULT ( STDMETHODCALLTYPE *put_Context )(
             //     ITextChunk * This,
             //     /* [in] */ ITextContext *val);
-            void put_Context([MarshalAs(UnmanagedType.Interface)] ITextContext val);
+            void put_Context(ITextContext val);
 
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_Locale )(
             //     ITextChunk * This,
@@ -1648,7 +1710,7 @@ namespace System.Windows.Documents
             // /* [helpstring] */ HRESULT ( STDMETHODCALLTYPE *GetEnumerator )(
             //     ITextChunk * This,
             //     /* [retval][out] */ IEnumVARIANT **ppSent);
-            void GetEnumerator([MarshalAs(UnmanagedType.Interface)] out MS.Win32.UnsafeNativeMethods.IEnumVariant val);
+            void GetEnumerator(out NlEnumVariant val);
 
             // /* [helpstring] */ HRESULT ( STDMETHODCALLTYPE *ToString )(
             //     ITextChunk * This,
@@ -1664,18 +1726,17 @@ namespace System.Windows.Documents
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_ReuseObjects )(
             //     ITextChunk * This,
             //     /* [ref][retval][out] */ VARIANT_BOOL *pval);
-            void get_ReuseObjects(out bool val);
+            void get_ReuseObjects([MarshalAs(UnmanagedType.VariantBool)] out bool val);
 
             // /* [propput][helpstring] */ HRESULT ( STDMETHODCALLTYPE *put_ReuseObjects )(
             //     ITextChunk * This,
             //     /* [in] */ VARIANT_BOOL val);
-            void put_ReuseObjects(bool val);
+            void put_ReuseObjects([MarshalAs(UnmanagedType.VariantBool)] bool val);
         }
 
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("F0C13A7A-199B-44be-8492-F91EAA50F943")]
-        private interface ISentence
+        internal partial interface ISentence
         {
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_PropertyCount )(
             //     ISentence * This,
@@ -1708,7 +1769,7 @@ namespace System.Windows.Documents
             //     ISentence * This,
             //     /* [in] */ long index,
             //     /* [ref][retval][out] */ ITextSegment **pval);
-            void get_Item(Int32 index, [MarshalAs(UnmanagedType.Interface)] out ITextSegment val);
+            void get_Item(Int32 index, out ITextSegment val);
 
             // /* [propget][restricted][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get__NewEnum )(
             //     ISentence * This,
@@ -1773,10 +1834,9 @@ namespace System.Windows.Documents
             void stub_CopyToString();
         }
 
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("AF4656B8-5E5E-4fb2-A2D8-1E977E549A56")]
-        private interface ITextSegment
+        internal partial interface ITextSegment
         {
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_IsSurfaceString )(
             //     ITextSegment * This,
@@ -1786,7 +1846,7 @@ namespace System.Windows.Documents
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_Range )(
             //     ITextSegment * This,
             //     /* [ref][retval][out] */ STextRange *pval);
-            void get_Range([MarshalAs(UnmanagedType.Struct)] out STextRange val);
+            void get_Range(out STextRange val);
 
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_Identifier )(
             //     ITextSegment * This,
@@ -1807,7 +1867,7 @@ namespace System.Windows.Documents
             //     ITextSegment * This,
             //     /* [in] */ long index,
             //     /* [ref][retval][out] */ ITextSegment **pval);
-            void get_Item(Int32 index, [MarshalAs(UnmanagedType.Interface)] out ITextSegment val);
+            void get_Item(Int32 index, out ITextSegment val);
 
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_Expansions )(
             //     ITextSegment * This,
@@ -1886,7 +1946,7 @@ namespace System.Windows.Documents
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_Suggestions )(
             //     ITextSegment * This,
             //     /* [ref][retval][out] */ IEnumVARIANT **pval);
-            void get_Suggestions([MarshalAs(UnmanagedType.Interface)] out MS.Win32.UnsafeNativeMethods.IEnumVariant val);
+            void get_Suggestions(out NlEnumVariant val);
 
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_Lemmas )(
             //     ITextSegment * This,
@@ -1944,10 +2004,9 @@ namespace System.Windows.Documents
             void stub_get_IsSmiley();
         }
 
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("C090356B-A6A5-442a-A204-CFD5415B5902")]
-        private interface IProcessingOptions
+        internal partial interface IProcessingOptions
         {
             // /* [propget][restricted][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get__NewEnum )(
             //     IProcessingOptions * This,
@@ -1985,7 +2044,7 @@ namespace System.Windows.Documents
             //     IProcessingOptions * This,
             //     /* [in] */ VARIANT index,
             //     /* [in] */ VARIANT val);
-            void put_Item(object index, object val);
+            void put_Item(NlVariant index, NlVariant val);
 
             // /* [propget][helpstring] */ HRESULT ( STDMETHODCALLTYPE *get_IsReadOnly )(
             //     IProcessingOptions * This,

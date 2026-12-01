@@ -214,7 +214,7 @@ namespace System.Windows.Documents
 
             private List<string> GetOptionIdsImpl()
             {
-                IEnumString optionIds = _speller.Value.OptionIds;
+                IEnumString optionIds = _speller.Value.GetOptionIds();
                 return optionIds?.ToList(false, true);
             }
 
@@ -242,7 +242,7 @@ namespace System.Windows.Documents
 
             private string GetIdImpl()
             {
-                return _speller.Value.Id;
+                return _speller.Value.GetId();
             }
 
             private string GetIdImplWithRetries(bool suppressCOMExceptions)
@@ -269,7 +269,7 @@ namespace System.Windows.Documents
 
             private string GetLocalizedNameImpl()
             {
-                return _speller.Value.LocalizedName;
+                return _speller.Value.GetLocalizedName();
             }
 
             private string GetLocalizedNameImplWithRetries(bool suppressCOMExceptions)
@@ -612,7 +612,7 @@ namespace System.Windows.Documents
                 {
                     try
                     {
-                        Marshal.ReleaseComObject(_speller.Value);
+                        MS.Internal.Interop.ComObjects.Release(_speller.Value);
                     }
                     catch
                     {

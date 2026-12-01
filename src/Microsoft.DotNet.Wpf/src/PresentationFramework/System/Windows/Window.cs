@@ -875,7 +875,8 @@ namespace System.Windows
                     // If this is a transient condition then we'll get a WM_TASKBARBUTTONCREATED when Explorer comes
                     // back and the taskbar button gets created again, at which point we'll rehook.
                     // In the meantime, just stop trying since there's no reasonable expectation of recovery.
-                    Utilities.SafeRelease(ref _taskbarList);
+                    ComObjects.Release(_taskbarList);
+                    _taskbarList = null;
                 }
                 else
                 {
@@ -2638,7 +2639,8 @@ namespace System.Windows
                     Utilities.SafeDispose(ref _defaultSmallIconHandle);
                     Utilities.SafeDispose(ref _currentLargeIconHandle);
                     Utilities.SafeDispose(ref _currentSmallIconHandle);
-                    Utilities.SafeRelease(ref _taskbarList);
+                    ComObjects.Release(_taskbarList);
+                    _taskbarList = null;
 
                     if(ThemeMode != ThemeMode.None)
                     {
@@ -7007,7 +7009,7 @@ namespace System.Windows
                 ITaskbarList taskbarList = null;
                 try
                 {
-                    taskbarList = (ITaskbarList)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid(CLSID.TaskbarList)));
+                    taskbarList = ComObjects.CreateInstance<ITaskbarList>(new Guid(CLSID.TaskbarList));
 
                     hr = taskbarList.HrInit();
                     if (hr != HRESULT.S_OK)
@@ -7023,7 +7025,8 @@ namespace System.Windows
                 }
                 finally
                 {
-                    Utilities.SafeRelease(ref taskbarList);
+                    ComObjects.Release(taskbarList);
+                    taskbarList = null;
                 }
 
                 // Don't use SystemParameters here.  We need pixels.
@@ -7157,7 +7160,7 @@ namespace System.Windows
                     hicon = IconHelper.CreateIconHandleFromImageSource(taskbarInfo.Overlay, _overlaySize);
                 }
 
-                return _taskbarList.SetOverlayIcon(Handle, hicon, null);
+                return _taskbarList.SetOverlayIcon(Handle, hicon.CriticalGetHandle(), null);
             }
             finally
             {
@@ -7181,7 +7184,7 @@ namespace System.Windows
         }
 
 
-        private HRESULT UpdateTaskbarThumbnailClipping()
+        private unsafe HRESULT UpdateTaskbarThumbnailClipping()
         {
             // If TaskbarItemInfo isn't attached and active then there's nothing to do here.
             if (_taskbarList == null)
@@ -7204,7 +7207,8 @@ namespace System.Windows
             }
 
             TaskbarItemInfo taskbarInfo = TaskbarItemInfo;
-            NativeMethods.RefRECT interopRc = null;
+            NativeMethods.RECT interopRc = default(NativeMethods.RECT);
+            bool hasInteropRc = false;
 
             // If the taskbarInfo isn't available then remove any clipping.
             if (taskbarInfo != null && !taskbarInfo.ThumbnailClipMargin.IsZero)
@@ -7222,18 +7226,20 @@ namespace System.Windows
                     || margin.Top + margin.Bottom >= logicalClientRc.Height)
                 {
                     // Empty client rectangle is different than no clipping applied.
-                    interopRc = new NativeMethods.RefRECT(0, 0, 0, 0);
+                    interopRc = new NativeMethods.RECT(0, 0, 0, 0);
+                    hasInteropRc = true;
                 }
                 else
                 {
                     var physicalClip = new Rect(
                         LogicalToDeviceUnits(new Point(margin.Left, margin.Top)),
                         LogicalToDeviceUnits(new Point(logicalClientRc.Width - margin.Right, logicalClientRc.Height - margin.Bottom)));
-                    interopRc = new NativeMethods.RefRECT((int)physicalClip.Left, (int)physicalClip.Top, (int)physicalClip.Right, (int)physicalClip.Bottom);
+                    interopRc = new NativeMethods.RECT((int)physicalClip.Left, (int)physicalClip.Top, (int)physicalClip.Right, (int)physicalClip.Bottom);
+                    hasInteropRc = true;
                 }
             }
 
-            return _taskbarList.SetThumbnailClip(Handle, interopRc);
+            return _taskbarList.SetThumbnailClip(Handle, hasInteropRc ? &interopRc : null);
         }
 
         private HRESULT RegisterTaskbarThumbButtons()
@@ -7256,7 +7262,14 @@ namespace System.Windows
 
             // If this gets called (successfully) more than once it usually returns E_INVALIDARG.  It's not really
             // a failure and we potentially want to retry this operation.
-            HRESULT hr = _taskbarList.ThumbBarAddButtons(Handle, (uint)nativeButtons.Length, nativeButtons);
+            HRESULT hr;
+            unsafe
+            {
+                fixed (THUMBBUTTON* buttons = nativeButtons)
+                {
+                    hr = new HRESULT((uint)_taskbarList.ThumbBarAddButtons(Handle, (uint)nativeButtons.Length, buttons));
+                }
+            }
             if (hr == HRESULT.E_INVALIDARG)
             {
                 hr = HRESULT.S_FALSE;
@@ -7309,7 +7322,7 @@ namespace System.Windows
                             default:
                             case Visibility.Visible:
 
-                                nativeTB.szTip = wrappedTB.Description ?? "";
+                                nativeTB.SetTip(wrappedTB.Description ?? "");
                                 if (wrappedTB.ImageSource != null)
                                 {
                                     NativeMethods.IconHandle nativeIcon = IconHelper.CreateIconHandleFromImageSource(wrappedTB.ImageSource, _overlaySize);
@@ -7367,7 +7380,13 @@ namespace System.Windows
                 }
 
                 // Finally, apply the update.
-                return _taskbarList.ThumbBarUpdateButtons(Handle, (uint)nativeButtons.Length, nativeButtons);
+                unsafe
+                {
+                    fixed (THUMBBUTTON* buttons = nativeButtons)
+                    {
+                        return new HRESULT((uint)_taskbarList.ThumbBarUpdateButtons(Handle, (uint)nativeButtons.Length, buttons));
+                    }
+                }
             }
             finally
             {

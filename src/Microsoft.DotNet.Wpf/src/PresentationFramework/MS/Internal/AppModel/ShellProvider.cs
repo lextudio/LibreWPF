@@ -2,16 +2,22 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.ComTypes;
+using System.Runtime.InteropServices.Marshalling;
 using System.Text;
 using MS.Win32;
 using MS.Internal.Interop;
 
 // Some COM interfaces and Win32 structures are already declared in the framework.
-// Interesting ones to remember in System.Runtime.InteropServices.ComTypes are:
 using FILETIME = System.Runtime.InteropServices.ComTypes.FILETIME;
 
 // Interfaces and enums are taken from ShObjIdl.idl
+//
+// The interfaces are declared with source-generated COM ([GeneratedComInterface]) so that they work without the built-in COM
+// marshaller (NativeAOT).  Differences from the former [ComImport] declarations:
+//  - Derived interfaces no longer redeclare the members of their base interfaces (the generator lays the vtable out
+//    base-first).
+//  - Parameters/returns that were 'object' (IUnknown), IBindCtx, StringBuilder, PROPVARIANT classes, SafeHandles or
+//    non-blittable structs are expressed with IntPtr, pointers or blittable structs; see ShellUtil for helpers.
 
 namespace MS.Internal.AppModel
 {
@@ -22,12 +28,12 @@ namespace MS.Internal.AppModel
 
     #region Structs
 
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    /// <summary>
+    /// Managed form of COMDLG_FILTERSPEC.  Use <see cref="ShellUtil.SetFileTypes"/> to hand an array of these to an IFileDialog.
+    /// </summary>
     internal readonly struct COMDLG_FILTERSPEC
     {
-        [MarshalAs(UnmanagedType.LPWStr)]
         public readonly string pszName;
-        [MarshalAs(UnmanagedType.LPWStr)]
         public readonly string pszSpec;
 
         public COMDLG_FILTERSPEC(string name, string spec)
@@ -37,12 +43,18 @@ namespace MS.Internal.AppModel
         }
     }
 
+    /// <summary>Blittable (native) form of COMDLG_FILTERSPEC.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeFilterSpec
+    {
+        public IntPtr pszName;
+        public IntPtr pszSpec;
+    }
+
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     internal struct PKEY
     {
-        /// <summary>fmtid</summary>
         private readonly Guid _fmtid;
-        /// <summary>pid</summary>
         private readonly uint _pid;
 
         private PKEY(Guid fmtid, uint pid)
@@ -53,20 +65,76 @@ namespace MS.Internal.AppModel
 
         /// <summary>PKEY_Title</summary>
         public static readonly PKEY Title = new PKEY(new Guid("F29F85E0-4FF9-1068-AB91-08002B27B3D9"), 2);
+
         /// <summary>PKEY_AppUserModel_ID</summary>
         public static readonly PKEY AppUserModel_ID = new PKEY(new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), 5);
+
         /// <summary>PKEY_AppUserModel_IsDestListSeparator</summary>
         public static readonly PKEY AppUserModel_IsDestListSeparator = new PKEY(new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), 6);
+
         /// <summary>PKEY_AppUserModel_RelaunchCommand</summary>
         public static readonly PKEY AppUserModel_RelaunchCommand = new PKEY(new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), 2);
+
         /// <summary>PKEY_AppUserModel_RelaunchDisplayNameResource</summary>
         public static readonly PKEY AppUserModel_RelaunchDisplayNameResource = new PKEY(new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), 4);
+
         /// <summary>PKEY_AppUserModel_RelaunchIconResource</summary>
         public static readonly PKEY AppUserModel_RelaunchIconResource = new PKEY(new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), 3);
     }
 
+    /// <summary>
+    /// Blittable PROPVARIANT (16 bytes on x86, 24 bytes on x64) for IPropertyStore/IShellItem2.
+    /// Only strings and booleans are supported by the helpers, which is all the shell code here needs.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct ShellPropVariant
+    {
+        private ushort vt;
+        private ushort reserved1;
+        private ushort reserved2;
+        private ushort reserved3;
+        private IntPtr data1;
+        private IntPtr data2;
+
+        private const ushort VT_BOOL = 11;
+        private const ushort VT_LPWSTR = 31;
+
+        public static ShellPropVariant FromString(string value)
+        {
+            ShellPropVariant pv = default;
+            pv.vt = VT_LPWSTR;
+            pv.data1 = Marshal.StringToCoTaskMemUni(value);
+            return pv;
+        }
+
+        public static ShellPropVariant FromBool(bool value)
+        {
+            ShellPropVariant pv = default;
+            pv.vt = VT_BOOL;
+            pv.data1 = (IntPtr)(value ? 0xFFFF : 0); // VARIANT_TRUE / VARIANT_FALSE
+            return pv;
+        }
+
+        // Right now only using this for strings.  If for some reason we get something else return null.
+        public string GetString()
+        {
+            return vt == VT_LPWSTR ? Marshal.PtrToStringUni(data1) : null;
+        }
+
+        public void Clear()
+        {
+            PropVariantClear(ref this);
+        }
+
+        [DllImport(ExternDll.Ole32)]
+        private static extern int PropVariantClear(ref ShellPropVariant pvar);
+    }
+
+    /// <summary>
+    /// Blittable THUMBBUTTON.  The tooltip is a fixed buffer; use <see cref="SetTip"/> to set it.
+    /// </summary>
     [StructLayout(LayoutKind.Sequential, Pack = 8, CharSet = CharSet.Unicode)]
-    internal struct THUMBBUTTON
+    internal unsafe struct THUMBBUTTON
     {
         /// <summary>
         /// WPARAM value for a THUMBBUTTON being clicked.
@@ -77,110 +145,109 @@ namespace MS.Internal.AppModel
         public uint iId;
         public uint iBitmap;
         public IntPtr hIcon;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
-        public string szTip;
+        public fixed char szTip[260];
         public THBF dwFlags;
+
+        /// <summary>Copies the tooltip into the fixed buffer (truncated to 259 characters).</summary>
+        public void SetTip(string tip)
+        {
+            fixed (char* p = szTip)
+            {
+                int length = tip == null ? 0 : Math.Min(tip.Length, 259);
+                for (int i = 0; i < length; i++)
+                {
+                    p[i] = tip[i];
+                }
+                p[length] = '\0';
+            }
+        }
     }
 
     #endregion
 
     #region Interfaces
 
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.EnumIdList),
-    ]
-    internal interface IEnumIDList
+    [GeneratedComInterface]
+    [Guid(IID.EnumIdList)]
+    internal partial interface IEnumIDList
     {
         [PreserveSig()]
-        HRESULT Next(uint celt, out IntPtr rgelt, out int pceltFetched);
+        int Next(uint celt, out IntPtr rgelt, out int pceltFetched);
+
         [PreserveSig()]
-        HRESULT Skip(uint celt);
+        int Skip(uint celt);
+
         void Reset();
-        [return: MarshalAs(UnmanagedType.Interface)]
+
         IEnumIDList Clone();
     }
 
     /// <summary>Unknown Object Array</summary>
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.ObjectArray),
-    ]
-    internal interface IObjectArray
+    [GeneratedComInterface]
+    [Guid(IID.ObjectArray)]
+    internal partial interface IObjectArray
     {
         uint GetCount();
-        [return: MarshalAs(UnmanagedType.IUnknown)]
-        object GetAt([In] uint uiIndex, [In] ref Guid riid);
+
+        /// <summary>Returns the interface pointer (a new reference, wrap it with ComObjects.Wrap) of the requested type.</summary>
+        IntPtr GetAt(uint uiIndex, ref Guid riid);
     }
 
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.ObjectArray),
-    ]
-    internal interface IObjectCollection : IObjectArray
+    [GeneratedComInterface]
+    [Guid(IID.ObjectCollection)]
+    internal partial interface IObjectCollection : IObjectArray
     {
-        #region IObjectArray redeclarations
-        new uint GetCount();
-        [return: MarshalAs(UnmanagedType.IUnknown)]
-        new object GetAt([In] uint uiIndex, [In] ref Guid riid);
-        #endregion
+        /// <param name="punk">An IUnknown interface pointer (see ShellUtil.GetUnknown).</param>
+        void AddObject(IntPtr punk);
 
-        void AddObject([MarshalAs(UnmanagedType.IUnknown)] object punk);
         void AddFromArray(IObjectArray poaSource);
+
         void RemoveObjectAt(uint uiIndex);
+
         void Clear();
     }
 
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.PropertyStore)
-    ]
-    internal interface IPropertyStore
+    [GeneratedComInterface]
+    [Guid(IID.PropertyStore)]
+    internal partial interface IPropertyStore
     {
         uint GetCount();
+
         PKEY GetAt(uint iProp);
 
-        void GetValue([In] ref PKEY pkey, [In, Out] PROPVARIANT pv);
+        void GetValue(ref PKEY pkey, out ShellPropVariant pv);
 
-        void SetValue([In] ref PKEY pkey, PROPVARIANT pv);
+        void SetValue(ref PKEY pkey, in ShellPropVariant pv);
 
         void Commit();
     }
 
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.ShellFolder),
-    ]
-    internal interface IShellFolder
+    [GeneratedComInterface]
+    [Guid(IID.ShellFolder)]
+    internal partial interface IShellFolder
     {
+        /// <param name="pbc">An IBindCtx interface pointer, or zero.</param>
         void ParseDisplayName(
             IntPtr hwnd,
-            IBindCtx pbc,
+            IntPtr pbc,
             [MarshalAs(UnmanagedType.LPWStr)] string pszDisplayName,
-            [In, Out] ref int pchEaten,
+            ref int pchEaten,
             out IntPtr ppidl,
-            [In, Out] ref uint pdwAttributes);
+            ref uint pdwAttributes);
 
         IEnumIDList EnumObjects(
             IntPtr hwnd,
             SHCONTF grfFlags);
 
         // returns an instance of a sub-folder which is specified by the IDList (pidl).
-        // IShellFolder or derived interfaces
-        [return: MarshalAs(UnmanagedType.Interface)]
-        object BindToObject(
+        // IShellFolder or derived interfaces (returned as an interface pointer).
+        IntPtr BindToObject(
             IntPtr pidl,
-            IBindCtx pbc,
-            [In] ref Guid riid);
+            IntPtr pbc,
+            ref Guid riid);
 
         // produces the same result as BindToObject()
-        [return: MarshalAs(UnmanagedType.Interface)]
-        object BindToStorage(IntPtr pidl, IBindCtx pbc, [In] ref Guid riid);
+        IntPtr BindToStorage(IntPtr pidl, IntPtr pbc, ref Guid riid);
 
         // compares two IDLists and returns the result. The shell
         // explorer always passes 0 as lParam, which indicates 'sort by name'.
@@ -190,19 +257,12 @@ namespace MS.Internal.AppModel
         // use the macro ResultFromShort() to extract the result comparison
         // it deals with the casting and type conversion issues for you
         [PreserveSig]
-        HRESULT CompareIDs(IntPtr lParam, IntPtr pidl1, IntPtr pidl2);
+        int CompareIDs(IntPtr lParam, IntPtr pidl1, IntPtr pidl2);
 
         // creates a view object of the folder itself. The view
         // object is a difference instance from the shell folder object.
-        // 'hwndOwner' can be used  as the owner window of its dialog box or
-        // menu during the lifetime of the view object.
-        // This member function should always create a new
-        // instance which has only one reference count. The explorer may create
-        // more than one instances of view object from one shell folder object
-        // and treat them as separate instances.
-        // returns IShellView derived interface
-        [return: MarshalAs(UnmanagedType.Interface)]
-        object CreateViewObject(IntPtr hwndOwner, [In] ref Guid riid);
+        // returns IShellView derived interface (as an interface pointer)
+        IntPtr CreateViewObject(IntPtr hwndOwner, ref Guid riid);
 
         // returns the attributes of specified objects in that
         // folder. 'cidl' and 'apidl' specifies objects. 'apidl' contains only
@@ -212,32 +272,20 @@ namespace MS.Internal.AppModel
         void GetAttributesOf(
             uint cidl,
             IntPtr apidl,
-            [In, Out] ref SFGAO rgfInOut);
+            ref SFGAO rgfInOut);
 
-        // creates a UI object to be used for specified objects.
-        // The shell explorer passes either IID_IDataObject (for transfer operation)
-        // or IID_IContextMenu (for context menu operation) as riid
-        // and many other interfaces
-        [return: MarshalAs(UnmanagedType.Interface)]
-        object GetUIObjectOf(
+        // creates a UI object to be used for specified objects (returned as an interface pointer).
+        IntPtr GetUIObjectOf(
             IntPtr hwndOwner,
             uint cidl,
-            [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.SysInt, SizeParamIndex = 1)] IntPtr apidl,
-            [In] ref Guid riid,
-            [In, Out] ref uint rgfReserved);
+            IntPtr apidl,
+            ref Guid riid,
+            ref uint rgfReserved);
 
         // returns the display name of the specified object.
-        // If the ID contains the display name (in the locale character set),
-        // it returns the offset to the name. Otherwise, it returns a pointer
-        // to the display name string (UNICODE), which is allocated by the
-        // task allocator, or fills in a buffer.
-        // use the helper APIS StrRetToStr() or StrRetToBuf() to deal with the different
-        // forms of the STRRET structure
         void GetDisplayNameOf(IntPtr pidl, SHGDN uFlags, out IntPtr pName);
 
         // sets the display name of the specified object.
-        // If it changes the ID as well, it returns the new ID which is
-        // alocated by the task allocator.
         void SetNameOf(IntPtr hwnd,
             IntPtr pidl,
             [MarshalAs(UnmanagedType.LPWStr)] string pszName,
@@ -245,15 +293,13 @@ namespace MS.Internal.AppModel
             out IntPtr ppidlOut);
     }
 
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.ShellItem),
-    ]
-    internal interface IShellItem
+    [GeneratedComInterface]
+    [Guid(IID.ShellItem)]
+    internal partial interface IShellItem
     {
-        [return: MarshalAs(UnmanagedType.Interface)]
-        object BindToHandler(IBindCtx pbc, [In] ref Guid bhid, [In] ref Guid riid);
+        /// <param name="pbc">An IBindCtx interface pointer, or zero.</param>
+        /// <returns>The requested interface pointer.</returns>
+        IntPtr BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid);
 
         IShellItem GetParent();
 
@@ -265,57 +311,37 @@ namespace MS.Internal.AppModel
         int Compare(IShellItem psi, SICHINT hint);
     }
 
-    /// <summary>
-    /// Shell Namespace helper 2
-    /// </summary>
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.ShellItem2),
-    ]
-    internal interface IShellItem2 : IShellItem
+    [GeneratedComInterface]
+    [Guid(IID.ShellItem2)]
+    internal partial interface IShellItem2 : IShellItem
     {
-        #region IShellItem redeclarations
-        [return: MarshalAs(UnmanagedType.Interface)]
-        new object BindToHandler(IBindCtx pbc, [In] ref Guid bhid, [In] ref Guid riid);
-        new IShellItem GetParent();
-        [return: MarshalAs(UnmanagedType.LPWStr)]
-        new string GetDisplayName(SIGDN sigdnName);
-        new SFGAO GetAttributes(SFGAO sfgaoMask);
-        new int Compare(IShellItem psi, SICHINT hint);
-        #endregion
-
-        [return: MarshalAs(UnmanagedType.Interface)]
-        object GetPropertyStore(
+        IntPtr GetPropertyStore(
             GPS flags,
-            [In] ref Guid riid);
+            ref Guid riid);
 
-        [return: MarshalAs(UnmanagedType.Interface)]
-        object GetPropertyStoreWithCreateObject(
+        IntPtr GetPropertyStoreWithCreateObject(
             GPS flags,
-            [MarshalAs(UnmanagedType.IUnknown)] object punkCreateObject,   // factory for low-rights creation of type ICreateObject
-            [In] ref Guid riid);
+            IntPtr punkCreateObject,   // factory for low-rights creation of type ICreateObject
+            ref Guid riid);
 
-        [return: MarshalAs(UnmanagedType.Interface)]
-        object GetPropertyStoreForKeys(
+        IntPtr GetPropertyStoreForKeys(
             IntPtr rgKeys,
             uint cKeys,
             GPS flags,
-            [In] ref Guid riid);
+            ref Guid riid);
 
-        [return: MarshalAs(UnmanagedType.Interface)]
-        object GetPropertyDescriptionList(
+        IntPtr GetPropertyDescriptionList(
             IntPtr keyType,
-            [In] ref Guid riid);
+            ref Guid riid);
 
         // Ensures any cached information in this item is up to date, or returns __HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND) if the item does not exist.
-        void Update(IBindCtx pbc);
+        void Update(IntPtr pbc);
 
-        void GetProperty(IntPtr key, [In, Out] PROPVARIANT pv);
+        void GetProperty(IntPtr key, out ShellPropVariant pv);
 
         Guid GetCLSID(IntPtr key);
 
-        FILETIME GetFileTime(IntPtr key);
+        long GetFileTime(IntPtr key);
 
         int GetInt32(IntPtr key);
 
@@ -330,21 +356,15 @@ namespace MS.Internal.AppModel
         bool GetBool(IntPtr key);
     }
 
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.ShellItemArray),
-    ]
-    internal interface IShellItemArray
+    [GeneratedComInterface]
+    [Guid(IID.ShellItemArray)]
+    internal partial interface IShellItemArray
     {
-        [return: MarshalAs(UnmanagedType.Interface)]
-        object BindToHandler(IBindCtx pbc, [In] ref Guid rbhid, [In] ref Guid riid);
+        IntPtr BindToHandler(IntPtr pbc, ref Guid rbhid, ref Guid riid);
 
-        [return: MarshalAs(UnmanagedType.Interface)]
-        object GetPropertyStore(int flags, [In] ref Guid riid);
+        IntPtr GetPropertyStore(int flags, ref Guid riid);
 
-        [return: MarshalAs(UnmanagedType.Interface)]
-        object GetPropertyDescriptionList([In] ref PKEY keyType, [In] ref Guid riid);
+        IntPtr GetPropertyDescriptionList(ref PKEY keyType, ref Guid riid);
 
         uint GetAttributes(SIATTRIBFLAGS dwAttribFlags, uint sfgaoMask);
 
@@ -352,90 +372,107 @@ namespace MS.Internal.AppModel
 
         IShellItem GetItemAt(uint dwIndex);
 
-        [return: MarshalAs(UnmanagedType.Interface)]
-        object EnumItems();
+        IntPtr EnumItems();
     }
 
-    [
-        ComImport,
-        InterfaceTypeAttribute(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.ShellLink),
-    ]
-    internal interface IShellLinkW
+    [GeneratedComInterface]
+    [Guid(IID.ShellLink)]
+    internal unsafe partial interface IShellLinkW
     {
-        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszFile, int cchMaxPath, [In, Out] WIN32_FIND_DATAW pfd, SLGP fFlags);
+        /// <param name="pszFile">Buffer of cchMaxPath characters.</param>
+        /// <param name="pfd">Optional pointer to a WIN32_FIND_DATAW, or zero.</param>
+        void GetPath(char* pszFile, int cchMaxPath, IntPtr pfd, SLGP fFlags);
+
         IntPtr GetIDList();
+
         void SetIDList(IntPtr pidl);
-        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszFile, int cchMaxName);
+
+        void GetDescription(char* pszFile, int cchMaxName);
+
         void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string pszName);
-        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszDir, int cchMaxPath);
+
+        void GetWorkingDirectory(char* pszDir, int cchMaxPath);
+
         void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string pszDir);
-        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszArgs, int cchMaxPath);
+
+        void GetArguments(char* pszArgs, int cchMaxPath);
+
         void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string pszArgs);
+
         short GetHotKey();
+
         void SetHotKey(short wHotKey);
+
         uint GetShowCmd();
+
         void SetShowCmd(uint iShowCmd);
-        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszIconPath, int cchIconPath, out int piIcon);
+
+        void GetIconLocation(char* pszIconPath, int cchIconPath, out int piIcon);
+
         void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string pszIconPath, int iIcon);
+
         void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string pszPathRel, uint dwReserved);
+
         void Resolve(IntPtr hwnd, uint fFlags);
+
         void SetPath([MarshalAs(UnmanagedType.LPWStr)] string pszFile);
     }
 
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.FileDialogEvents),
-    ]
-    internal interface IFileDialogEvents
+    /// <summary>IOleWindow (only what the file dialogs need to find their HWND).</summary>
+    [GeneratedComInterface]
+    [Guid("00000114-0000-0000-C000-000000000046")]
+    internal partial interface IShellOleWindow
     {
-        [PreserveSig]
-        HRESULT OnFileOk(IFileDialog pfd);
+        void GetWindow(out IntPtr phwnd);
 
-        [PreserveSig]
-        HRESULT OnFolderChanging(IFileDialog pfd, IShellItem psiFolder);
-
-        [PreserveSig]
-        HRESULT OnFolderChange(IFileDialog pfd);
-
-        [PreserveSig]
-        HRESULT OnSelectionChange(IFileDialog pfd);
-
-        [PreserveSig]
-        HRESULT OnShareViolation(IFileDialog pfd, IShellItem psi, out FDESVR pResponse);
-
-        [PreserveSig]
-        HRESULT OnTypeChange(IFileDialog pfd);
-
-        [PreserveSig]
-        HRESULT OnOverwrite(IFileDialog pfd, IShellItem psi, out FDEOR pResponse);
+        void ContextSensitiveHelp([MarshalAs(UnmanagedType.Bool)] bool fEnterMode);
     }
 
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.ModalWindow),
-    ]
-    internal interface IModalWindow
+    /// <summary>
+    /// Implemented by the managed event sink handed to IFileDialog.Advise, so implementers must be [GeneratedComClass].
+    /// </summary>
+    [GeneratedComInterface]
+    [Guid(IID.FileDialogEvents)]
+    internal partial interface IFileDialogEvents
     {
+        // NOTE: This is NOT a "starts-with" interface...
+
         [PreserveSig]
-        HRESULT Show(IntPtr parent);
+        int OnFileOk(IFileDialog pfd);
+
+        [PreserveSig]
+        int OnFolderChanging(IFileDialog pfd, IShellItem psiFolder);
+
+        [PreserveSig]
+        int OnFolderChange(IFileDialog pfd);
+
+        [PreserveSig]
+        int OnSelectionChange(IFileDialog pfd);
+
+        [PreserveSig]
+        int OnShareViolation(IFileDialog pfd, IShellItem psi, out FDESVR pResponse);
+
+        [PreserveSig]
+        int OnTypeChange(IFileDialog pfd);
+
+        [PreserveSig]
+        int OnOverwrite(IFileDialog pfd, IShellItem psi, out FDEOR pResponse);
     }
 
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.FileDialog),
-    ]
-    internal interface IFileDialog : IModalWindow
+    [GeneratedComInterface]
+    [Guid(IID.ModalWindow)]
+    internal partial interface IModalWindow
     {
-        #region IModalWindow redeclarations
         [PreserveSig]
-        new HRESULT Show(IntPtr parent);
-        #endregion
+        int Show(IntPtr parent);
+    }
 
-        void SetFileTypes(uint cFileTypes, [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 0)] COMDLG_FILTERSPEC[] rgFilterSpec);
+    [GeneratedComInterface]
+    [Guid(IID.FileDialog)]
+    internal unsafe partial interface IFileDialog : IModalWindow
+    {
+        /// <param name="rgFilterSpec">Array of cFileTypes native filter specs (see ShellUtil.SetFileTypes).</param>
+        void SetFileTypes(uint cFileTypes, NativeFilterSpec* rgFilterSpec);
 
         void SetFileTypeIndex(uint iFileType);
 
@@ -474,270 +511,112 @@ namespace MS.Internal.AppModel
 
         void SetDefaultExtension([MarshalAs(UnmanagedType.LPWStr)] string pszDefaultExtension);
 
-        void Close([MarshalAs(UnmanagedType.Error)] int hr);
+        void Close(int hr);
 
-        void SetClientGuid([In] ref Guid guid);
+        void SetClientGuid(ref Guid guid);
 
         void ClearClientData();
 
-        void SetFilter([MarshalAs(UnmanagedType.Interface)] object pFilter);
+        // Not supported:  IShellItemFilter is not defined, converting to IntPtr.
+        void SetFilter(IntPtr pFilter);
     }
 
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.FileDialog2),
-    ]
-    internal interface IFileDialog2 : IFileDialog
+    [GeneratedComInterface]
+    [Guid(IID.FileDialog2)]
+    internal unsafe partial interface IFileDialog2 : IFileDialog
     {
-        #region IFileDialog redeclarations
-        #region IModalWindow redeclarations
-        [PreserveSig]
-        new HRESULT Show(IntPtr parent);
-        #endregion
-
-        new void SetFileTypes(uint cFileTypes, [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 0)] COMDLG_FILTERSPEC[] rgFilterSpec);
-
-        new void SetFileTypeIndex(uint iFileType);
-
-        new uint GetFileTypeIndex();
-
-        new uint Advise(IFileDialogEvents pfde);
-
-        new void Unadvise(uint dwCookie);
-
-        new void SetOptions(FOS fos);
-
-        new FOS GetOptions();
-
-        new void SetDefaultFolder(IShellItem psi);
-
-        new void SetFolder(IShellItem psi);
-
-        new IShellItem GetFolder();
-
-        new IShellItem GetCurrentSelection();
-
-        new void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
-
-        [return: MarshalAs(UnmanagedType.LPWStr)]
-        new string GetFileName();
-
-        new void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
-
-        new void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
-
-        new void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
-
-        new IShellItem GetResult();
-
-        new void AddPlace(IShellItem psi, FDAP alignment);
-
-        new void SetDefaultExtension([MarshalAs(UnmanagedType.LPWStr)] string pszDefaultExtension);
-
-        new void Close([MarshalAs(UnmanagedType.Error)] int hr);
-
-        new void SetClientGuid([In] ref Guid guid);
-
-        new void ClearClientData();
-
-        new void SetFilter([MarshalAs(UnmanagedType.Interface)] object pFilter);
-        #endregion
-
         void SetCancelButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
 
         void SetNavigationRoot(IShellItem psi);
     }
 
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.FileOpenDialog),
-    ]
-    internal interface IFileOpenDialog : IFileDialog
+    [GeneratedComInterface]
+    [Guid(IID.FileOpenDialog)]
+    internal unsafe partial interface IFileOpenDialog : IFileDialog
     {
-        #region IFileDialog redeclarations
-
-        #region IModalDialog redeclarations
-        [PreserveSig]
-        new HRESULT Show(IntPtr parent);
-        #endregion
-
-        new void SetFileTypes(uint cFileTypes, [In] COMDLG_FILTERSPEC[] rgFilterSpec);
-        new void SetFileTypeIndex(uint iFileType);
-        new uint GetFileTypeIndex();
-        new uint Advise(IFileDialogEvents pfde);
-        new void Unadvise(uint dwCookie);
-        new void SetOptions(FOS fos);
-        new FOS GetOptions();
-        new void SetDefaultFolder(IShellItem psi);
-        new void SetFolder(IShellItem psi);
-        new IShellItem GetFolder();
-        new IShellItem GetCurrentSelection();
-        new void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
-        [return: MarshalAs(UnmanagedType.LPWStr)]
-        new void GetFileName();
-        new void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
-        new void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
-        new void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
-        new IShellItem GetResult();
-        new void AddPlace(IShellItem psi, FDAP fdcp);
-        new void SetDefaultExtension([MarshalAs(UnmanagedType.LPWStr)] string pszDefaultExtension);
-        new void Close([MarshalAs(UnmanagedType.Error)] int hr);
-        new void SetClientGuid([In] ref Guid guid);
-        new void ClearClientData();
-        new void SetFilter([MarshalAs(UnmanagedType.Interface)] object pFilter);
-
-        #endregion
-
         IShellItemArray GetResults();
 
         IShellItemArray GetSelectedItems();
     }
 
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.FileSaveDialog),
-    ]
-    internal interface IFileSaveDialog : IFileDialog
+    [GeneratedComInterface]
+    [Guid(IID.FileSaveDialog)]
+    internal unsafe partial interface IFileSaveDialog : IFileDialog
     {
-        #region IFileDialog redeclarations
-
-        #region IModalDialog redeclarations
-        [PreserveSig]
-        new HRESULT Show(IntPtr parent);
-        #endregion
-
-        new void SetFileTypes(uint cFileTypes, [In] COMDLG_FILTERSPEC[] rgFilterSpec);
-        new void SetFileTypeIndex(uint iFileType);
-        new uint GetFileTypeIndex();
-        new uint Advise(IFileDialogEvents pfde);
-        new void Unadvise(uint dwCookie);
-        new void SetOptions(FOS fos);
-        new FOS GetOptions();
-        new void SetDefaultFolder(IShellItem psi);
-        new void SetFolder(IShellItem psi);
-        new IShellItem GetFolder();
-        new IShellItem GetCurrentSelection();
-        new void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
-        [return: MarshalAs(UnmanagedType.LPWStr)]
-        new void GetFileName();
-        new void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
-        new void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
-        new void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
-        new IShellItem GetResult();
-        new void AddPlace(IShellItem psi, FDAP fdcp);
-        new void SetDefaultExtension([MarshalAs(UnmanagedType.LPWStr)] string pszDefaultExtension);
-        new void Close([MarshalAs(UnmanagedType.Error)] int hr);
-        new void SetClientGuid([In] ref Guid guid);
-        new void ClearClientData();
-        new void SetFilter([MarshalAs(UnmanagedType.Interface)] object pFilter);
-
-        #endregion
-
         void SetSaveAsItem(IShellItem psi);
 
-        void SetProperties([In, MarshalAs(UnmanagedType.Interface)] object pStore);
+        void SetProperties(IntPtr pStore);
 
-        void SetCollectedProperties([In, MarshalAs(UnmanagedType.Interface)] object pList, [In] int fAppendDefault);
+        void SetCollectedProperties(IntPtr pList, int fAppendDefault);
 
-        [return: MarshalAs(UnmanagedType.Interface)]
-        object GetProperties();
+        IntPtr GetProperties();
 
-        void ApplyProperties(IShellItem psi, [MarshalAs(UnmanagedType.Interface)] object pStore, [In] ref IntPtr hwnd, [MarshalAs(UnmanagedType.Interface)] object pSink);
+        void ApplyProperties(IShellItem psi, IntPtr pStore, ref IntPtr hwnd, IntPtr pSink);
     }
 
     // Used to remove items from the automatic destination lists created when apps or the system call SHAddToRecentDocs to report usage of a document.
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.ApplicationDestinations)
-    ]
-    internal interface IApplicationDestinations
+    [GeneratedComInterface]
+    [Guid(IID.ApplicationDestinations)]
+    internal partial interface IApplicationDestinations
     {
         // Set the App User Model ID for the application removing destinations from its list.  If an AppID is not provided
         // via this method, the system will use a heuristically determined ID.  This method must be called before
         // RemoveDestination or RemoveAllDestinations.
         void SetAppID([MarshalAs(UnmanagedType.LPWStr)] string pszAppID);
 
-        // Remove an IShellItem or an IShellLink from the automatic destination list
-        void RemoveDestination([MarshalAs(UnmanagedType.IUnknown)] object punk);
+        // Remove an IShellItem or an IShellLink from the automatic destination list (an IUnknown pointer, see ShellUtil.GetUnknown).
+        void RemoveDestination(IntPtr punk);
 
         // Clear the frequent and recent destination lists for this application.
         void RemoveAllDestinations();
     }
 
-    /// <summary>
-    /// Allows an application to retrieve the most recent and frequent documents opened in that app, as reported via SHAddToRecentDocs
-    /// </summary>
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.ApplicationDocumentLists)
-    ]
-    internal interface IApplicationDocumentLists
+    [GeneratedComInterface]
+    [Guid(IID.ApplicationDocumentLists)]
+    internal partial interface IApplicationDocumentLists
     {
-        /// <summary>
-        /// Set the App User Model ID for the application retrieving this list.  If an AppID is not provided via this method,
-        /// the system will use a heuristically determined ID.  This method must be called before GetList.
-        /// </summary>
-        /// <param name="pszAppID">App Id.</param>
         void SetAppID([MarshalAs(UnmanagedType.LPWStr)] string pszAppID);
 
-        /// <summary>
-        /// Retrieve an IEnumObjects or IObjectArray for IShellItems and/or IShellLinks.
-        /// Items may appear in both the frequent and recent lists.
-        /// </summary>
-        /// <param name="listtype">Which of the known list types to retrieve</param>
-        /// <param name="cItemsDesired">The number of items desired.</param>
-        /// <param name="riid">The interface Id that the return value should be queried for.</param>
-        /// <returns>A COM object based on the IID passed for the riid parameter.</returns>
-        [return: MarshalAs(UnmanagedType.IUnknown)]
-        object GetList(ADLT listtype, uint cItemsDesired, [In] ref Guid riid);
+        // Returns the requested interface pointer.
+        IntPtr GetList(ADLT listtype, uint cItemsDesired, ref Guid riid);
     }
 
     // Custom Destination List
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.CustomDestinationList)
-    ]
-    internal interface ICustomDestinationList
+    [GeneratedComInterface]
+    [Guid(IID.CustomDestinationList)]
+    internal partial interface ICustomDestinationList
     {
         void SetAppID([MarshalAs(UnmanagedType.LPWStr)] string pszAppID);
 
-        // Retrieve IObjectArray of IShellItems or IShellLinks that represent removed destinations
-        [return: MarshalAs(UnmanagedType.Interface)]
-        object BeginList(out uint pcMaxSlots, [In] ref Guid riid);
+        // Retrieve IObjectArray of IShellItems or IShellLinks that represent removed destinations (as an interface pointer).
+        IntPtr BeginList(out uint pcMaxSlots, ref Guid riid);
 
         // PreserveSig because this will return custom errors when attempting to add unregistered ShellItems.
         // Can't readily detect that case without just trying to append it.
         [PreserveSig]
-        HRESULT AppendCategory([MarshalAs(UnmanagedType.LPWStr)] string pszCategory, IObjectArray poa);
+        int AppendCategory([MarshalAs(UnmanagedType.LPWStr)] string pszCategory, IObjectArray poa);
+
         void AppendKnownCategory(KDC category);
+
         [PreserveSig]
-        HRESULT AddUserTasks(IObjectArray poa);
+        int AddUserTasks(IObjectArray poa);
+
         void CommitList();
 
-        // Retrieve IObjectCollection of IShellItems
-        [return: MarshalAs(UnmanagedType.Interface)]
-        object GetRemovedDestinations([In] ref Guid riid);
+        // Retrieve IObjectCollection of IShellItems (as an interface pointer)
+        IntPtr GetRemovedDestinations(ref Guid riid);
+
         void DeleteList([MarshalAs(UnmanagedType.LPWStr)] string pszAppID);
+
         void AbortList();
     }
 
-    /// <summary>
-    /// Provides access to the App User Model ID on objects supporting this value.
-    /// </summary>
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.ObjectWithAppUserModelId)
-    ]
-    internal interface IObjectWithAppUserModelId
+    [GeneratedComInterface]
+    [Guid(IID.ObjectWithAppUserModelId)]
+    internal partial interface IObjectWithAppUserModelId
     {
         void SetAppID([MarshalAs(UnmanagedType.LPWStr)] string pszAppID);
+
         [return: MarshalAs(UnmanagedType.LPWStr)]
         string GetAppID();
     };
@@ -745,30 +624,25 @@ namespace MS.Internal.AppModel
     /// <summary>
     /// Provides access to the ProgID associated with an object
     /// </summary>
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.ObjectWithProgId)
-    ]
-    internal interface IObjectWithProgId
+    [GeneratedComInterface]
+    [Guid(IID.ObjectWithProgId)]
+    internal partial interface IObjectWithProgId
     {
         void SetProgID([MarshalAs(UnmanagedType.LPWStr)] string pszProgID);
+
         [return: MarshalAs(UnmanagedType.LPWStr)]
         string GetProgID();
     };
 
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.TaskbarList),
-    ]
-    internal interface ITaskbarList
+    [GeneratedComInterface]
+    [Guid(IID.TaskbarList)]
+    internal partial interface ITaskbarList
     {
         /// <summary>
         /// This function must be called first to validate use of other members.
         /// </summary>
         [PreserveSig]
-        HRESULT HrInit();
+        int HrInit();
 
         /// <summary>
         /// This function adds a tab for hwnd to the taskbar.
@@ -795,141 +669,66 @@ namespace MS.Internal.AppModel
         void SetActiveAlt(IntPtr hwnd);
     }
 
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.TaskbarList2),
-    ]
-    internal interface ITaskbarList2 : ITaskbarList
+    [GeneratedComInterface]
+    [Guid(IID.TaskbarList2)]
+    internal partial interface ITaskbarList2 : ITaskbarList
     {
-        #region ITaskbarList redeclaration
-        new void HrInit();
-        new void AddTab(IntPtr hwnd);
-        new void DeleteTab(IntPtr hwnd);
-        new void ActivateTab(IntPtr hwnd);
-        new void SetActiveAlt(IntPtr hwnd);
-        #endregion
-
         /// <summary>
-        /// Marks a window as full-screen.
+        /// Allows the tab to be displayed full-screen (hiding taskbar).
         /// </summary>
-        /// <param name="hwnd">The handle of the window to be marked.</param>
-        /// <param name="fFullscreen">A Boolean value marking the desired full-screen status of the window.</param>
-        /// <remarks>
-        /// Setting the value of fFullscreen to true, the Shell treats this window as a full-screen window, and the taskbar
-        /// is moved to the bottom of the z-order when this window is active.  Setting the value of fFullscreen to false
-        /// removes the full-screen marking, but <i>does not</i> cause the Shell to treat the window as though it were
-        /// definitely not full-screen.  With a false fFullscreen value, the Shell depends on its automatic detection facility
-        /// to specify how the window should be treated, possibly still flagging the window as full-screen.
-        /// </remarks>
         void MarkFullscreenWindow(IntPtr hwnd, [MarshalAs(UnmanagedType.Bool)] bool fFullscreen);
     }
 
-    /// <remarks>
-    /// Methods on this interface are marked as PreserveSig because the implementation inconsistently
-    /// surfaces errors in Explorer.  Many of these methods are implemented by posting messages
-    /// to the desktop window, but if explorer is not running or currently busy then we get back
-    /// error codes that must be handled by the caller.
-    /// </remarks>
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.TaskbarList3),
-    ]
-    internal interface ITaskbarList3 : ITaskbarList2
+    [GeneratedComInterface]
+    [Guid(IID.TaskbarList3)]
+    internal unsafe partial interface ITaskbarList3 : ITaskbarList2
     {
-        #region ITaskbarList2 redeclaration
-
-        #region ITaskbarList redeclaration
-        new void HrInit();
-        new void AddTab(IntPtr hwnd);
-        new void DeleteTab(IntPtr hwnd);
-        new void ActivateTab(IntPtr hwnd);
-        new void SetActiveAlt(IntPtr hwnd);
-        #endregion
-
-        new void MarkFullscreenWindow(IntPtr hwnd, [MarshalAs(UnmanagedType.Bool)] bool fFullscreen);
-
-        #endregion
+        [PreserveSig]
+        int SetProgressValue(IntPtr hwnd, ulong ullCompleted, ulong ullTotal);
 
         [PreserveSig]
-        HRESULT SetProgressValue(IntPtr hwnd, ulong ullCompleted, ulong ullTotal);
+        int SetProgressState(IntPtr hwnd, TBPF tbpFlags);
 
         [PreserveSig]
-        HRESULT SetProgressState(IntPtr hwnd, TBPF tbpFlags);
+        int RegisterTab(IntPtr hwndTab, IntPtr hwndMDI);
 
         [PreserveSig]
-        HRESULT RegisterTab(IntPtr hwndTab, IntPtr hwndMDI);
+        int UnregisterTab(IntPtr hwndTab);
 
         [PreserveSig]
-        HRESULT UnregisterTab(IntPtr hwndTab);
+        int SetTabOrder(IntPtr hwndTab, IntPtr hwndInsertBefore);
 
         [PreserveSig]
-        HRESULT SetTabOrder(IntPtr hwndTab, IntPtr hwndInsertBefore);
+        int SetTabActive(IntPtr hwndTab, IntPtr hwndMDI, uint dwReserved);
 
         [PreserveSig]
-        HRESULT SetTabActive(IntPtr hwndTab, IntPtr hwndMDI, uint dwReserved);
+        int ThumbBarAddButtons(IntPtr hwnd, uint cButtons, THUMBBUTTON* pButtons);
 
         [PreserveSig]
-        HRESULT ThumbBarAddButtons(IntPtr hwnd, uint cButtons, [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] THUMBBUTTON[] pButtons);
+        int ThumbBarUpdateButtons(IntPtr hwnd, uint cButtons, THUMBBUTTON* pButtons);
+
+        // IImageList pointer (unused).
+        [PreserveSig]
+        int ThumbBarSetImageList(IntPtr hwnd, IntPtr himl);
+
+        // hIcon is an HICON (may be zero to remove the overlay).
+        [PreserveSig]
+        int SetOverlayIcon(IntPtr hwnd, IntPtr hIcon, [MarshalAs(UnmanagedType.LPWStr)] string pszDescription);
 
         [PreserveSig]
-        HRESULT ThumbBarUpdateButtons(IntPtr hwnd, uint cButtons, [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] THUMBBUTTON[] pButtons);
+        int SetThumbnailTooltip(IntPtr hwnd, [MarshalAs(UnmanagedType.LPWStr)] string pszTip);
 
+        // prcClip may be null.  Removes clipping from the HWND.
         [PreserveSig]
-        HRESULT ThumbBarSetImageList(IntPtr hwnd, [MarshalAs(UnmanagedType.IUnknown)] object himl);
-
-        [PreserveSig]
-        HRESULT SetOverlayIcon(IntPtr hwnd, NativeMethods.IconHandle hIcon, [MarshalAs(UnmanagedType.LPWStr)] string pszDescription);
-
-        [PreserveSig]
-        HRESULT SetThumbnailTooltip(IntPtr hwnd, [MarshalAs(UnmanagedType.LPWStr)] string pszTip);
-
-        // Using RefRECT to making passing NULL possible.  Removes clipping from the HWND.
-        [PreserveSig]
-        HRESULT SetThumbnailClip(IntPtr hwnd, NativeMethods.RefRECT prcClip);
+        int SetThumbnailClip(IntPtr hwnd, NativeMethods.RECT* prcClip);
     }
 
-    [
-        ComImport,
-        InterfaceType(ComInterfaceType.InterfaceIsIUnknown),
-        Guid(IID.TaskbarList3),
-    ]
-    internal interface ITaskbarList4 : ITaskbarList3
+    [GeneratedComInterface]
+    [Guid(IID.TaskbarList4)]
+    internal unsafe partial interface ITaskbarList4 : ITaskbarList3
     {
-        #region ITaskbarList3 redeclaration
-
-        #region ITaskbarList2 redeclaration
-
-        #region ITaskbarList redeclaration
-        new void HrInit();
-        new void AddTab(IntPtr hwnd);
-        new void DeleteTab(IntPtr hwnd);
-        new void ActivateTab(IntPtr hwnd);
-        new void SetActiveAlt(IntPtr hwnd);
-        #endregion
-
-        new void MarkFullscreenWindow(IntPtr hwnd, [MarshalAs(UnmanagedType.Bool)] bool fFullscreen);
-
-        #endregion
-
-        [PreserveSig] new HRESULT SetProgressValue(IntPtr hwnd, ulong ullCompleted, ulong ullTotal);
-        [PreserveSig] new HRESULT SetProgressState(IntPtr hwnd, TBPF tbpFlags);
-        [PreserveSig] new HRESULT RegisterTab(IntPtr hwndTab, IntPtr hwndMDI);
-        [PreserveSig] new HRESULT UnregisterTab(IntPtr hwndTab);
-        [PreserveSig] new HRESULT SetTabOrder(IntPtr hwndTab, IntPtr hwndInsertBefore);
-        [PreserveSig] new HRESULT SetTabActive(IntPtr hwndTab, IntPtr hwndMDI, uint dwReserved);
-        [PreserveSig] new HRESULT ThumbBarAddButtons(IntPtr hwnd, uint cButtons, [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] THUMBBUTTON[] pButtons);
-        [PreserveSig] new HRESULT ThumbBarUpdateButtons(IntPtr hwnd, uint cButtons, [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] THUMBBUTTON[] pButtons);
-        [PreserveSig] new HRESULT ThumbBarSetImageList(IntPtr hwnd, [MarshalAs(UnmanagedType.IUnknown)] object himl);
-        [PreserveSig] new HRESULT SetOverlayIcon(IntPtr hwnd, NativeMethods.IconHandle hIcon, [MarshalAs(UnmanagedType.LPWStr)] string pszDescription);
-        [PreserveSig] new HRESULT SetThumbnailTooltip(IntPtr hwnd, [MarshalAs(UnmanagedType.LPWStr)] string pszTip);
-        [PreserveSig] new HRESULT SetThumbnailClip(IntPtr hwnd, NativeMethods.RefRECT prcClip);
-
-        #endregion
-
         [PreserveSig]
-        HRESULT SetTabProperties(IntPtr hwndTab, STPF stpFlags);
+        int SetTabProperties(IntPtr hwndTab, STPF stpFlags);
     }
 
     #endregion
@@ -937,7 +736,7 @@ namespace MS.Internal.AppModel
     /// <remarks>
     /// Methods in this class will only work on Vista and above.
     /// </remarks>
-    internal static class ShellUtil
+    internal static unsafe class ShellUtil
     {
         public static string GetPathFromShellItem(IShellItem item)
         {
@@ -968,21 +767,152 @@ namespace MS.Internal.AppModel
             }
 
             Guid iidShellItem2 = new Guid(IID.ShellItem2);
-            object unk;
-            HRESULT hr = NativeMethods2.SHCreateItemFromParsingName(path, null, ref iidShellItem2, out unk);
+            IntPtr unk;
+            HRESULT hr = NativeMethods2.SHCreateItemFromParsingName(path, IntPtr.Zero, ref iidShellItem2, out unk);
 
             // Silently absorb errors such as ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND.
             // Let others pass through
             if (hr == (HRESULT)Win32Error.ERROR_FILE_NOT_FOUND || hr == (HRESULT)Win32Error.ERROR_PATH_NOT_FOUND)
             {
                 hr = HRESULT.S_OK;
-                unk = null;
+                unk = IntPtr.Zero;
             }
 
             hr.ThrowIfFailed();
 
-            return (IShellItem2)unk;
+            return ComObjects.WrapOrNull<IShellItem2>(unk);
         }
+
+        /// <summary>
+        /// Hands an array of filter specs to an IFileDialog (the strings are copied by the dialog during the call).
+        /// </summary>
+        public static void SetFileTypes(IFileDialog dialog, COMDLG_FILTERSPEC[] filterSpecs)
+        {
+            NativeFilterSpec[] native = new NativeFilterSpec[filterSpecs.Length];
+            try
+            {
+                for (int i = 0; i < filterSpecs.Length; i++)
+                {
+                    native[i].pszName = Marshal.StringToCoTaskMemUni(filterSpecs[i].pszName);
+                    native[i].pszSpec = Marshal.StringToCoTaskMemUni(filterSpecs[i].pszSpec);
+                }
+
+                fixed (NativeFilterSpec* pSpecs = native)
+                {
+                    dialog.SetFileTypes((uint)native.Length, pSpecs);
+                }
+            }
+            finally
+            {
+                foreach (NativeFilterSpec spec in native)
+                {
+                    Marshal.FreeCoTaskMem(spec.pszName);
+                    Marshal.FreeCoTaskMem(spec.pszSpec);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The IUnknown pointer (a new reference: release it with Marshal.Release) of a generated COM object, whether it wraps a native
+        /// object or is a managed [GeneratedComClass].
+        /// </summary>
+        /// <remarks>
+        /// ComWrappers.TryGetComInstance hands back a pointer that has been AddRef'd for the caller (measured on .NET 10: each call
+        /// raised the object's reference count by one), which is why every caller releases what it gets here.
+        /// </remarks>
+        public static IntPtr GetUnknown(object comObject)
+        {
+            if (ComWrappers.TryGetComInstance(comObject, out IntPtr unknown))
+            {
+                return unknown;
+            }
+
+            return ComObjects.Wrappers.GetOrCreateComInterfaceForObject(comObject, CreateComInterfaceFlags.None);
+        }
+
+        /// <summary>
+        /// The pointer (a new reference: release it with Marshal.Release) to interface <typeparamref name="T"/> of a generated COM object.
+        /// </summary>
+        public static IntPtr GetInterfacePointer<T>(T comObject) where T : class
+        {
+            if (ComWrappers.TryGetComInstance(comObject, out IntPtr unknown))
+            {
+                try
+                {
+                    Guid iid = typeof(T).GUID;
+                    Marshal.ThrowExceptionForHR(Marshal.QueryInterface(unknown, in iid, out IntPtr result));
+                    return result;
+                }
+                finally
+                {
+                    Marshal.Release(unknown);
+                }
+            }
+
+            return ComObjects.GetInterface<T>(comObject);
+        }
+
+        #region IShellLinkW string helpers
+
+        public static string GetPath(IShellLinkW link, SLGP flags)
+        {
+            char* buffer = stackalloc char[Win32Constant.MAX_PATH];
+            buffer[0] = '\0';
+            link.GetPath(buffer, Win32Constant.MAX_PATH, IntPtr.Zero, flags);
+            return new string(buffer);
+        }
+
+        public static string GetArguments(IShellLinkW link)
+        {
+            char* buffer = stackalloc char[Win32Constant.INFOTIPSIZE];
+            buffer[0] = '\0';
+            link.GetArguments(buffer, Win32Constant.INFOTIPSIZE);
+            return new string(buffer);
+        }
+
+        public static string GetDescription(IShellLinkW link)
+        {
+            char* buffer = stackalloc char[Win32Constant.INFOTIPSIZE];
+            buffer[0] = '\0';
+            link.GetDescription(buffer, Win32Constant.INFOTIPSIZE);
+            return new string(buffer);
+        }
+
+        public static string GetIconLocation(IShellLinkW link, out int iconIndex)
+        {
+            char* buffer = stackalloc char[Win32Constant.MAX_PATH];
+            buffer[0] = '\0';
+            link.GetIconLocation(buffer, Win32Constant.MAX_PATH, out iconIndex);
+            return new string(buffer);
+        }
+
+        public static string GetWorkingDirectory(IShellLinkW link)
+        {
+            char* buffer = stackalloc char[Win32Constant.MAX_PATH];
+            buffer[0] = '\0';
+            link.GetWorkingDirectory(buffer, Win32Constant.MAX_PATH);
+            return new string(buffer);
+        }
+
+        /// <summary>The PKEY_Title of a shell link (read through its IPropertyStore), or "" when it has none.</summary>
+        public static string GetTitle(IShellLinkW link)
+        {
+            var propStore = (IPropertyStore)link;
+            PKEY pkeyTitle = PKEY.Title;
+
+            propStore.GetValue(ref pkeyTitle, out ShellPropVariant pv);
+            try
+            {
+                // PKEY_Title should be an LPWSTR if it's not empty.
+                return pv.GetString() ?? "";
+            }
+            finally
+            {
+                pv.Clear();
+            }
+        }
+
+        #endregion
     }
 
     internal static class NativeMethods2
@@ -991,9 +921,9 @@ namespace MS.Internal.AppModel
         private static extern void SHAddToRecentDocsString(SHARD uFlags, [MarshalAs(UnmanagedType.LPWStr)] string pv);
 
         // This overload is required.  There's a cast in the Shell code that causes the wrong vtbl to be used
-        // if we let the marshaller convert the parameter to an IUnknown.
+        // if we let the marshaller convert the parameter to an IUnknown, so the IShellLinkW pointer is passed explicitly.
         [DllImport(ExternDll.Shell32, EntryPoint = "SHAddToRecentDocs")]
-        private static extern void SHAddToRecentDocs_ShellLink(SHARD uFlags, IShellLinkW pv);
+        private static extern void SHAddToRecentDocs_ShellLink(SHARD uFlags, IntPtr pv);
 
         internal static void SHAddToRecentDocs(string path)
         {
@@ -1003,12 +933,20 @@ namespace MS.Internal.AppModel
         // Win7 only.
         internal static void SHAddToRecentDocs(IShellLinkW shellLink)
         {
-            SHAddToRecentDocs_ShellLink(SHARD.LINK, shellLink);
+            IntPtr pShellLink = ShellUtil.GetInterfacePointer(shellLink);
+            try
+            {
+                SHAddToRecentDocs_ShellLink(SHARD.LINK, pShellLink);
+            }
+            finally
+            {
+                Marshal.Release(pShellLink);
+            }
         }
 
         // Vista only
         [DllImport(ExternDll.Shell32)]
-        internal static extern HRESULT SHCreateItemFromParsingName([MarshalAs(UnmanagedType.LPWStr)] string pszPath, IBindCtx pbc, [In] ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppv);
+        internal static extern HRESULT SHCreateItemFromParsingName([MarshalAs(UnmanagedType.LPWStr)] string pszPath, IntPtr pbc, ref Guid riid, out IntPtr ppv);
 
         // Vista only.  Also inconsistently doced on MSDN.  It was available in some versions of the SDK, and it mentioned on several pages, but isn't specifically doced.
         [DllImport(ExternDll.Shell32)]

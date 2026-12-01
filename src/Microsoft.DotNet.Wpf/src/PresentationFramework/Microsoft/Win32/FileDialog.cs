@@ -488,7 +488,7 @@ namespace Microsoft.Win32
             COMDLG_FILTERSPEC[] filterItems = GetFilterItems(Filter);
             if (filterItems.Length > 0)
             {
-                dialog.SetFileTypes((uint)filterItems.Length, filterItems);
+                ShellUtil.SetFileTypes(dialog, filterItems);
                 dialog.SetFileTypeIndex(unchecked((uint)FilterIndex));
             }
         }

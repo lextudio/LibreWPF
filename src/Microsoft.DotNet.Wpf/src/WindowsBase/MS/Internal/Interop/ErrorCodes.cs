@@ -225,6 +225,9 @@ namespace MS.Internal.Interop
         /// <summary>WC_E_SYNTAX</summary>
         public static readonly HRESULT WC_E_SYNTAX = new HRESULT(0xC00CEE2D);
 
+        /// <summary>An int HRESULT (what source-generated COM interfaces return with [PreserveSig]) as this wrapper.</summary>
+        public static implicit operator HRESULT(int value) => new HRESULT(unchecked((uint)value));
+
         /// <summary>
         /// Create an HRESULT from an integer value.
         /// </summary>

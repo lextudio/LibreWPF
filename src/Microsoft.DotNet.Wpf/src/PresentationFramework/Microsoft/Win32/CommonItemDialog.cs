@@ -6,6 +6,7 @@ using MS.Internal.Interop;
 using MS.Win32;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Text;
 using System.Windows;
 
@@ -23,7 +24,7 @@ namespace Microsoft.Win32
     ///    This class is not intended to be derived from except by
     ///    the OpenFileDialog and SaveFileDialog classes.
     /// </summary>
-    public abstract class CommonItemDialog : CommonDialog
+    public abstract partial class CommonItemDialog : CommonDialog
     {
         //---------------------------------------------------
         //
@@ -279,7 +280,7 @@ namespace Microsoft.Win32
 
             using (VistaDialogEvents events = new VistaDialogEvents(dialog, HandleItemOk))
             {
-                return dialog.Show(hwndOwner).Succeeded;
+                return new HRESULT((uint)dialog.Show(hwndOwner)).Succeeded;
             }
         }
 
@@ -575,7 +576,7 @@ namespace Microsoft.Win32
             // When this callback occurs, the HWND is visible and we need to
             // grab it because it is used for various things like looking up the
             // DialogCaption.
-            UnsafeNativeMethods.IOleWindow oleWindow = (UnsafeNativeMethods.IOleWindow)dialog;
+            IShellOleWindow oleWindow = (IShellOleWindow)dialog;
             oleWindow.GetWindow(out _hwndFileDialog);
 
             string[] saveItemNames = _itemNames;
@@ -731,7 +732,8 @@ namespace Microsoft.Win32
         /// <remarks>
         /// Be sure to explictly Dispose of it, or use it in a using block.  Unadvise happens as a result of Dispose.
         /// </remarks>
-        private protected sealed class VistaDialogEvents : IFileDialogEvents, IDisposable
+        [GeneratedComClass]
+        private protected sealed partial class VistaDialogEvents : IFileDialogEvents, IDisposable
         {
             public delegate bool OnOkCallback(IFileDialog dialog);
 
@@ -747,41 +749,50 @@ namespace Microsoft.Win32
                 _okCallback = okCallback;
             }
 
-            HRESULT IFileDialogEvents.OnFileOk(IFileDialog pfd)
+            int IFileDialogEvents.OnFileOk(IFileDialog pfd)
             {
-                return _okCallback(pfd) ? HRESULT.S_OK : HRESULT.S_FALSE;
+                // This runs the application's FileOk handlers. [PreserveSig]: generated COM lets an exception escape to native code, so
+                // it is turned into its HRESULT, which the dialog treats as a failure (the built-in marshaller did the same).
+                try
+                {
+                    return _okCallback(pfd) ? 0 : 1;
+                }
+                catch (Exception e)
+                {
+                    return Marshal.GetHRForException(e);
+                }
             }
 
-            HRESULT IFileDialogEvents.OnFolderChanging(IFileDialog pfd, IShellItem psiFolder)
+            int IFileDialogEvents.OnFolderChanging(IFileDialog pfd, IShellItem psiFolder)
             {
-                return HRESULT.E_NOTIMPL;
+                return unchecked((int)0x80004001);
             }
 
-            HRESULT IFileDialogEvents.OnFolderChange(IFileDialog pfd)
+            int IFileDialogEvents.OnFolderChange(IFileDialog pfd)
             {
-                return HRESULT.S_OK;
+                return 0;
             }
 
-            HRESULT IFileDialogEvents.OnSelectionChange(IFileDialog pfd)
+            int IFileDialogEvents.OnSelectionChange(IFileDialog pfd)
             {
-                return HRESULT.S_OK;
+                return 0;
             }
 
-            HRESULT IFileDialogEvents.OnShareViolation(IFileDialog pfd, IShellItem psi, out FDESVR pResponse)
+            int IFileDialogEvents.OnShareViolation(IFileDialog pfd, IShellItem psi, out FDESVR pResponse)
             {
                 pResponse = FDESVR.DEFAULT;
-                return HRESULT.S_OK;
+                return 0;
             }
 
-            HRESULT IFileDialogEvents.OnTypeChange(IFileDialog pfd)
+            int IFileDialogEvents.OnTypeChange(IFileDialog pfd)
             {
-                return HRESULT.S_OK;
+                return 0;
             }
 
-            HRESULT IFileDialogEvents.OnOverwrite(IFileDialog pfd, IShellItem psi, out FDEOR pResponse)
+            int IFileDialogEvents.OnOverwrite(IFileDialog pfd, IShellItem psi, out FDEOR pResponse)
             {
                 pResponse = FDEOR.DEFAULT;
-                return HRESULT.S_OK;
+                return 0;
             }
 
             void IDisposable.Dispose()

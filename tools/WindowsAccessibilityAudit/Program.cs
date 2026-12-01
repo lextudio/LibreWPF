@@ -35,6 +35,7 @@ internal static class Program
     private static readonly HashSet<string> s_ids = new(StringComparer.Ordinal);
     private static readonly SortedDictionary<string, int> s_controlTypes = new(StringComparer.Ordinal);
     private static int s_elements;
+    private static int s_passElements;
     private static bool s_depthWarned;
     private static bool s_capWarned;
 
@@ -43,12 +44,13 @@ internal static class Program
         if (args.Length == 0)
         {
             Console.Error.WriteLine(
-                "usage: WindowsAccessibilityAudit <pid|process-name> [--strict] [--verbose]");
+                "usage: WindowsAccessibilityAudit <pid|process-name> [--tabs] [--strict] [--verbose]");
             return 2;
         }
 
         bool strict = args.Contains("--strict");
         bool verbose = args.Contains("--verbose");
+        bool allTabs = args.Contains("--tabs");
         string target = args[0];
         int pid = int.TryParse(target, out int explicitPid) ? explicitPid : FindPid(target);
         if (pid <= 0 || !ProcessExists(pid))
@@ -94,6 +96,19 @@ internal static class Program
             return 3;
         }
 
+        if (allTabs && s_elements > 0)
+        {
+            try
+            {
+                AuditTabs(windows, verbose);
+            }
+            catch (Exception exception)
+            {
+                Console.Error.WriteLine($"UIA tab audit failed: {exception.Message}");
+                return 3;
+            }
+        }
+
         if (s_elements == 0)
         {
             // Nothing was readable: UIA is not ready yet (same as the macOS tool), so let the
@@ -123,6 +138,57 @@ internal static class Program
         return pass ? 0 : 1;
     }
 
+    // Selects every tab in turn (SelectionItem pattern, which is what Narrator and the
+    // accessibility tools use) and audits the windows after each switch, so one run covers
+    // pages that are not selected at startup. Identifiers are reset per pass because a page
+    // legitimately reuses them once deselected. Mirrors CocoaAccessibilityAudit --tabs.
+    private static void AuditTabs(AutomationElementCollection windows, bool verbose)
+    {
+        var tabs = new List<AutomationElement>();
+        foreach (AutomationElement window in windows)
+        {
+            AutomationElementCollection found = window.FindAll(
+                TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem));
+            foreach (AutomationElement tab in found) tabs.Add(tab);
+        }
+
+        Console.Error.WriteLine($"[audit] tabs={tabs.Count}");
+        int selected = 0;
+        foreach (AutomationElement tab in tabs)
+        {
+            string name = tab.Current.Name;
+            if (!tab.TryGetCurrentPattern(SelectionItemPattern.Pattern, out object? pattern) ||
+                pattern is not SelectionItemPattern item)
+            {
+                Fail($"tab '{name}' does not support the SelectionItem pattern");
+                continue;
+            }
+
+            try
+            {
+                item.Select();
+            }
+            catch (Exception exception) when (exception is InvalidOperationException
+                                                  or ElementNotAvailableException)
+            {
+                Warn($"tab '{name}' could not be selected: {exception.Message}");
+                continue;
+            }
+
+            selected++;
+            Thread.Sleep(700);
+            Console.Error.WriteLine($"[audit] tab '{name}'");
+            s_ids.Clear();
+            s_passElements = 0;
+            foreach (AutomationElement window in windows)
+                Walk(window, depth: 0, verbose);
+        }
+
+        if (tabs.Count == 0) Fail("no TabItem was exposed; the tab control is not reachable through UIA");
+        else if (selected == 0) Fail("no tab could be selected");
+    }
+
     private static void Walk(AutomationElement element, int depth, bool verbose)
     {
         if (depth > MaxDepth)
@@ -134,7 +200,7 @@ internal static class Program
             }
             return;
         }
-        if (s_elements >= MaxElements)
+        if (s_passElements >= MaxElements)
         {
             if (!s_capWarned)
             {
@@ -156,6 +222,7 @@ internal static class Program
         }
 
         s_elements++;
+        s_passElements++;
         string control = current.ControlType?.ProgrammaticName ?? "unknown";
         if (current.ControlType is null)
             Fail("element without a UIA ControlType");

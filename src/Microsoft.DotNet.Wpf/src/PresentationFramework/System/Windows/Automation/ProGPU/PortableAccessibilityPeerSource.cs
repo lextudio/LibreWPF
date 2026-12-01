@@ -66,7 +66,8 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
     private long _lastNotifyRefresh;
     private DispatcherTimer? _layoutTrailingTimer;
     private bool _disposed;
-    private int _nextId;
+    // Process-wide so ids stay unique across the main window and its popup roots.
+    private static int s_nextId;
 
     public PortableAccessibilityPeerSource(FrameworkElement root)
     {
@@ -544,7 +545,7 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
     {
         if (_disposed) return;
         AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(element);
-        if (peer != null) _lastTitles[element] = NameOrNull(peer.GetName());
+        if (peer != null) _lastTitles[element] = PeerName(peer, element);
         BumpRevision();
         NotifyPublishedElement(element, PortableAccessibilityNotification.TitleChanged);
     }
@@ -554,7 +555,7 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
         if (_disposed) return;
         AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(element);
         if (peer == null) return;
-        string? title = NameOrNull(peer.GetName());
+        string? title = PeerName(peer, element);
         if (_lastTitles.TryGetValue(element, out string? previous) && previous == title) return;
         _lastTitles[element] = title;
         BumpRevision();
@@ -693,12 +694,12 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
             SubscribeDropDown(frameworkElement);
             SubscribeNameChange(frameworkElement);
             SubscribeTitleSource(frameworkElement);
-            _lastTitles[frameworkElement] = NameOrNull(peer.GetName());
+            _lastTitles[frameworkElement] = PeerName(peer, frameworkElement);
             nodes.Add(new PortableAccessibilityNode(
                 nodeId,
                 parentId,
                 MapRole(peer, frameworkElement),
-                NameOrNull(peer.GetName()),
+                PeerName(peer, frameworkElement),
                 ReadValue(peer),
                 frame,
                 peer.IsEnabled(),
@@ -847,13 +848,15 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
         AutomationPeer peer, FrameworkElement element) => MapRole(peer, element);
 
     private string GetId(FrameworkElement element) =>
-        _ids.GetValue(element, _ => new IdHolder($"ax{++_nextId}")).Id;
+        _ids.GetValue(element, _ => new IdHolder($"ax{Interlocked.Increment(ref s_nextId)}")).Id;
 
     private static PortableAccessibilityRole MapRole(AutomationPeer peer, FrameworkElement element)
     {
         // ComboBox items and context menus are popup menus to assistive clients.
         if (element is ComboBoxItem) return PortableAccessibilityRole.MenuItem;
         if (element is ContextMenu) return PortableAccessibilityRole.Menu;
+        // A MenuItem's submenu is hosted by its popup's root, which is not a ContextMenu.
+        if (element is { Parent: Popup { TemplatedParent: MenuItem } }) return PortableAccessibilityRole.Menu;
         // The wrapper peer reports Custom; a tab header is a selectable tab to clients.
         if (element is TabItem) return PortableAccessibilityRole.TabItem;
 
@@ -1044,6 +1047,29 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
 
     private static string? NameOrNull(string name) =>
         string.IsNullOrWhiteSpace(name) ? null : name;
+
+    private static string? PeerName(AutomationPeer peer, FrameworkElement element) =>
+        NameOrNull(IsAccessTextContent(element) ? StripAccessKey(peer.GetName()) : peer.GetName());
+
+    private static bool IsAccessTextContent(FrameworkElement element) =>
+        element is AccessText ||
+        (element is TextBlock && VisualTreeHelper.GetParent(element) is AccessText);
+
+    /// <summary>
+    /// Removes the access-key marker the way AccessText renders it: a single underscore
+    /// marks the next character and disappears, a doubled underscore is a literal one.
+    /// </summary>
+    internal static string StripAccessKey(string text)
+    {
+        if (text.IndexOf('_') < 0) return text;
+        var builder = new System.Text.StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] != '_') { builder.Append(text[i]); continue; }
+            if (i + 1 < text.Length && text[i + 1] == '_') { builder.Append('_'); i++; }
+        }
+        return builder.ToString();
+    }
 
     private static string? ReadValue(AutomationPeer peer)
     {

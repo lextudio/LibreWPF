@@ -420,6 +420,35 @@ internal static partial class Program
                 Console.WriteLine($"unlabeled button {n.Id} parent={n.ParentId}");
         }
 
+        var menuHost = new StackPanel { Width = 300, Height = 120 };
+        var menu = new Menu();
+        var fileItem = new MenuItem { Header = "_File" };
+        fileItem.Items.Add(new MenuItem { Header = "Save __as" });
+        menu.Items.Add(fileItem);
+        menuHost.Children.Add(menu);
+        menuHost.Children.Add(new Button { Content = "_Go" });
+        menuHost.Children.Add(new TextBlock { Text = "snake_case_name" });
+        menuHost.Measure(new Size(300, 120));
+        menuHost.Arrange(new Rect(0, 0, 300, 120));
+        menuHost.UpdateLayout();
+        var menuNodes = new PortableAccessibilityPeerSource(menuHost).CreateNodes();
+        foreach (var n in menuNodes) Console.WriteLine($"menu: {n.Id} {n.Role} '{n.Label}'");
+        if (menuNodes.Any(n => n.Label != null && n.Label.Contains('_') && n.Label != "snake_case_name"))
+            failures.Add("access-key underscore leaked into a name");
+        if (!menuNodes.Any(n => n.Role == PortableAccessibilityRole.StaticText && n.Label == "snake_case_name"))
+            failures.Add("underscores outside AccessText must be kept");
+        if (!menuNodes.Any(n => n.Role == PortableAccessibilityRole.StaticText && n.Label == "File"))
+            failures.Add("AccessText content label should be exactly 'File'");
+        if (PortableAccessibilityPeerSource.StripAccessKey("_File") != "File" ||
+            PortableAccessibilityPeerSource.StripAccessKey("Save __as") != "Save _as" ||
+            PortableAccessibilityPeerSource.StripAccessKey("A_B_C") != "ABC" ||
+            PortableAccessibilityPeerSource.StripAccessKey("plain") != "plain" ||
+            PortableAccessibilityPeerSource.StripAccessKey("tail_") != "tail")
+            failures.Add("StripAccessKey");
+        var idA = new PortableAccessibilityPeerSource(menuHost).CreateNodes().Select(n => n.Id).ToHashSet();
+        var idB = new PortableAccessibilityPeerSource(menuHost).CreateNodes().Select(n => n.Id).ToHashSet();
+        if (idA.Count == 0 || idA.Overlaps(idB)) failures.Add("ids are not unique across sources");
+
         var probePanel = new StackPanel { Width = 200, Height = 60 };
         var probeText = new TextBlock { Text = "probe" };
         AutomationProperties.SetName(probeText, "Probe");

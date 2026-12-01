@@ -24,6 +24,8 @@ Options:
 | --- | --- |
 | `--menus` | Also audit `AXMenuBar`. Off by default because AppKit-owned menu items use action-method identifiers and separators that are warning noise for a WPF tree. |
 | `--tabs` | Press every tab of every tab group in turn (AXPress) and audit the window after each switch. |
+| `--context-menu` | Right-click the first `AXList` with real pointer events, require a popup window with an `AXMenu` to open, audit every window including the popup, then press Escape and warn if it stays open. Needs a list that has a `ContextMenu`. |
+| `--menu-bar` | Press each top-level item of the in-window WPF `AXMenuBar`, require a popup window with an `AXMenu`, audit every window including the popup, then press Escape. |
 | `--strict` | Treat warnings as failures (exit 1). |
 | `--verbose` | Print every visited element (role, identifier, label). |
 

@@ -332,6 +332,8 @@ internal static unsafe partial class Program
             (!actions.Contains("AXIncrement") || !actions.Contains("AXDecrement")))
             Fail($"{Describe(role, id)} does not advertise increment/decrement");
 
+        AuditStructure(element, role, subrole, id);
+
         if (subrole == "AXSecureTextField" && !string.IsNullOrEmpty(AttributeString(element, "AXValue")))
             Fail($"{Describe(role, id)} secure text field exposes a value");
 
@@ -350,6 +352,61 @@ internal static unsafe partial class Program
         if (position.X < -10000 || position.Y < -10000 ||
             position.X > 100000 || position.Y > 100000)
             Fail($"{Describe(role, id)} has an implausible position ({position.X:F0},{position.Y:F0})");
+    }
+
+    // Table/outline/list navigation (VoiceOver's table commands) reads AXRows, AXIndex and
+    // AXDisclosureLevel rather than walking AXChildren, so they must agree with the tree.
+    private static void AuditStructure(nint element, string role, string? subrole, string? id)
+    {
+        if (role is "AXTable" or "AXOutline" or "AXList")
+        {
+            // A table/list reports its direct rows; an outline reports every nested row,
+            // since published tree items are nested under their parents.
+            int rowChildren = CountRows(element, role == "AXOutline", 0);
+
+            nint rows = CopyAttribute(element, "AXRows");
+            long rowCount = rows != 0 ? CFArrayGetCount(rows) : 0;
+            if (rows != 0) CFRelease(rows);
+            if (rowCount != rowChildren)
+                Fail($"{Describe(role, id)} AXRows has {rowCount} rows but {rowChildren} row children");
+
+            nint selected = CopyAttribute(element, "AXSelectedRows");
+            long selectedCount = selected != 0 ? CFArrayGetCount(selected) : 0;
+            if (selected != 0) CFRelease(selected);
+            if (selectedCount > rowCount)
+                Fail($"{Describe(role, id)} AXSelectedRows ({selectedCount}) exceeds AXRows ({rowCount})");
+        }
+
+        if (role == "AXRow")
+        {
+            nint index = CopyAttribute(element, "AXIndex");
+            if (index == 0) Fail($"{Describe(role, id)} has no AXIndex");
+            else CFRelease(index);
+            if (subrole == "AXOutlineRow")
+            {
+                nint level = CopyAttribute(element, "AXDisclosureLevel");
+                if (level == 0) Fail($"{Describe(role, id)} has no AXDisclosureLevel");
+                else CFRelease(level);
+            }
+        }
+    }
+
+    private static int CountRows(nint element, bool recurse, int depth)
+    {
+        if (depth > MaxDepth) return 0;
+        nint children = CopyAttribute(element, "AXChildren");
+        if (children == 0) return 0;
+        int total = 0;
+        long count = CFArrayGetCount(children);
+        for (long i = 0; i < count; i++)
+        {
+            nint child = CFArrayGetValueAtIndex(children, i);
+            if (AttributeString(child, "AXRole") == "AXRow") total++;
+            if (recurse) total += CountRows(child, true, depth + 1);
+        }
+
+        CFRelease(children);
+        return total;
     }
 
     private static string Describe(string role, string? id) =>

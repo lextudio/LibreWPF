@@ -8,6 +8,7 @@
 //
 //
 
+using System.Runtime.InteropServices.Marshalling;
 using MS.Win32;
 
 namespace System.Windows.Input
@@ -21,7 +22,8 @@ namespace System.Windows.Input
     /// <summary>
     ///     This is an internal. This is an implementation of ITfLanguageProfileNotifySink.
     /// </summary>
-    internal class InputLanguageProfileNotifySink : UnsafeNativeMethods.ITfLanguageProfileNotifySink
+    [GeneratedComClass]
+    internal partial class InputLanguageProfileNotifySink : UnsafeNativeMethods.ITfLanguageProfileNotifySink
     {
         //------------------------------------------------------
         //

@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using System.Threading;
 using MS.Win32;
 using MS.Internal;
+using MS.Internal.Interop;
 
 namespace System.Windows.Documents
 {
@@ -114,7 +115,7 @@ namespace System.Windows.Documents
         internal static void StartTransitoryExtension(TextStore textstore)
         {
             Guid guid;
-            Object var;
+            UnsafeNativeMethods.TF_VARIANT var;
             UnsafeNativeMethods.ITfCompartmentMgr compmgr;
             UnsafeNativeMethods.ITfCompartment comp;
             UnsafeNativeMethods.ITfSource source;
@@ -126,7 +127,7 @@ namespace System.Windows.Documents
             // Set GUID_COMPARTMENT_TRANSITORYEXTENSION
             guid = UnsafeNativeMethods.GUID_COMPARTMENT_TRANSITORYEXTENSION;
             compmgr.GetCompartment(ref guid, out comp);
-            var = (int)2; // Use level 2
+            var = UnsafeNativeMethods.TF_VARIANT.FromObject(2); // Use level 2
             comp.SetValue(0, ref var);
 
             // Advise TransitoryExtension Sink and store the cookie.
@@ -135,18 +136,18 @@ namespace System.Windows.Documents
             if (source != null)
             {
                 // DocumentManager only supports ITfSource on Longhorn, XP does not support it
-                source.AdviseSink(ref guid, textstore, out transitoryExtensionSinkCookie);
+                UnsafeNativeMethods.AdviseSink<UnsafeNativeMethods.ITfTransitoryExtensionSink>(source, ref guid, textstore, out transitoryExtensionSinkCookie);
                 textstore.TransitoryExtensionSinkCookie = transitoryExtensionSinkCookie;
             }
 
-            Marshal.ReleaseComObject(comp);
+            ComObjects.Release(comp);
         }
 
         // Stop TransitoryExtesion
         internal static void StopTransitoryExtension(TextStore textstore)
         {
             Guid guid;
-            Object var;
+            UnsafeNativeMethods.TF_VARIANT var;
             UnsafeNativeMethods.ITfCompartmentMgr compmgr;
             UnsafeNativeMethods.ITfCompartment comp;
 
@@ -165,10 +166,10 @@ namespace System.Windows.Documents
             // Reset GUID_COMPARTMENT_TRANSITORYEXTENSION
             guid = UnsafeNativeMethods.GUID_COMPARTMENT_TRANSITORYEXTENSION;
             compmgr.GetCompartment(ref guid, out comp);
-            var = (int)0;
+            var = UnsafeNativeMethods.TF_VARIANT.FromObject(0);
             comp.SetValue(0, ref var);
 
-            Marshal.ReleaseComObject(comp);
+            ComObjects.Release(comp);
         }
 
         //------------------------------------------------------
@@ -237,11 +238,11 @@ namespace System.Windows.Documents
                     source.UnadviseSink(textstore.EditSinkCookie);
                     textstore.EditSinkCookie = UnsafeNativeMethods.TF_INVALID_COOKIE;
                 }
-                Marshal.ReleaseComObject(context);
+                ComObjects.Release(context);
             }
 
             textstore.DocumentManager.Pop(UnsafeNativeMethods.PopFlags.TF_POPF_ALL);
-            Marshal.ReleaseComObject(textstore.DocumentManager);
+            ComObjects.Release(textstore.DocumentManager);
             textstore.DocumentManager = null;
 
             Debug.Assert(_registeredtextstorecount > 0, "Overrelease TextStore!");
@@ -316,7 +317,7 @@ namespace System.Windows.Documents
 
             // Create a TSF document.
             _threadManager.CreateDocumentMgr(out doc);
-            doc.CreateContext(_clientId, flags: 0, textstore, out context, out editCookie);
+            UnsafeNativeMethods.CreateContext<UnsafeNativeMethods.ITextStoreACP>(doc, _clientId, flags: 0, textstore, out context, out editCookie);
             doc.Push(context);
 
             // Attach a thread focus sink.
@@ -324,7 +325,7 @@ namespace System.Windows.Documents
             {
                 guid = UnsafeNativeMethods.IID_ITfThreadFocusSink;
                 source = _threadManager as UnsafeNativeMethods.ITfSource;
-                source.AdviseSink(ref guid, textstore, out threadFocusCookie);
+                UnsafeNativeMethods.AdviseSink<UnsafeNativeMethods.ITfThreadFocusSink>(source, ref guid, textstore, out threadFocusCookie);
             }
 
             // Attach an edit sink.
@@ -332,11 +333,11 @@ namespace System.Windows.Documents
             {
                 guid = UnsafeNativeMethods.IID_ITfTextEditSink;
                 source = context as UnsafeNativeMethods.ITfSource;
-                source.AdviseSink(ref guid, textstore, out editSinkCookie);
+                UnsafeNativeMethods.AdviseSink<UnsafeNativeMethods.ITfTextEditSink>(source, ref guid, textstore, out editSinkCookie);
             }
 
             // Release any native resources we're done with.
-            Marshal.ReleaseComObject(context);
+            ComObjects.Release(context);
 
             textstore.DocumentManager = doc;
             textstore.ThreadFocusCookie = threadFocusCookie;
@@ -374,7 +375,7 @@ namespace System.Windows.Documents
                     _threadManager.Deactivate();
                 }
 
-                Marshal.ReleaseComObject(_threadManager);
+                ComObjects.Release(_threadManager);
                 _threadManager = null;
             }
 

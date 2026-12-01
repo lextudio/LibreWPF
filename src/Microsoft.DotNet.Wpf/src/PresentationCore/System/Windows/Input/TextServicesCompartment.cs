@@ -8,6 +8,7 @@
 //
 
 using System.Runtime.InteropServices;
+using MS.Internal.Interop;
 using MS.Win32;
 
 namespace System.Windows.Input
@@ -94,9 +95,9 @@ namespace System.Windows.Input
             // workaround because I can't pass a ref to a readonly constant
             Guid guid = UnsafeNativeMethods.IID_ITfCompartmentEventSink;
 
-            source.AdviseSink(ref guid, sink, out _cookie);
-            Marshal.ReleaseComObject(compartment);
-            Marshal.ReleaseComObject(source);
+            UnsafeNativeMethods.AdviseSink(source, ref guid, sink, out _cookie);
+            // source is the same managed wrapper as compartment (a cast, not a new reference): release it once.
+            ComObjects.Release(compartment);
         }
 
         /// <summary>
@@ -114,8 +115,7 @@ namespace System.Windows.Input
             source.UnadviseSink(_cookie);
             _cookie = UnsafeNativeMethods.TF_INVALID_COOKIE;
 
-            Marshal.ReleaseComObject(compartment);
-            Marshal.ReleaseComObject(source);
+            ComObjects.Release(compartment);
         }
 
         /// <summary>
@@ -193,9 +193,10 @@ namespace System.Windows.Input
 
                 object obj;
 
-                compartment.GetValue(out obj);
+                compartment.GetValue(out UnsafeNativeMethods.TF_VARIANT variant);
+                obj = variant.ToObjectAndClear();
 
-                Marshal.ReleaseComObject(compartment);
+                ComObjects.Release(compartment);
 
                 return obj;
             }
@@ -206,8 +207,10 @@ namespace System.Windows.Input
                 if (compartment == null)
                     return;
 
-                compartment.SetValue(tid: 0, ref value);
-                Marshal.ReleaseComObject(compartment);
+                UnsafeNativeMethods.TF_VARIANT variant = UnsafeNativeMethods.TF_VARIANT.FromObject(value);
+                compartment.SetValue(tid: 0, ref variant);
+                variant.Clear();
+                ComObjects.Release(compartment);
             }
         }
 

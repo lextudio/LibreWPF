@@ -7,6 +7,7 @@
 //
 
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Windows.Input;
 using MS.Win32;
 
@@ -17,7 +18,8 @@ namespace System.Windows.Documents
     // InputScopeAttribute is Image object that links IOleDataObject, which 
     // is insterted by ITextStoreACP::InsertEmbedded().
     //
-    internal class InputScopeAttribute : UnsafeNativeMethods.ITfInputScope
+    [GeneratedComClass]
+    internal partial class InputScopeAttribute : UnsafeNativeMethods.ITfInputScope
     {
         //------------------------------------------------------
         //
@@ -76,7 +78,23 @@ namespace System.Windows.Documents
 
         // A method of ITfInputScope.
         // This returns BSTRs in the array that is allocated by CoTaskMemAlloc.
+        // The four ITfInputScope methods below are [PreserveSig]: generated COM lets an exception escape into native TSF, so each one
+        // catches and returns the exception's HRESULT (a COMException keeps its own HRESULT, e.g. E_OUTOFMEMORY).
         public int GetPhrase(out IntPtr ppbstrPhrases, out int count)
+        {
+            try
+            {
+                return GetPhraseCore(out ppbstrPhrases, out count);
+            }
+            catch (Exception e)
+            {
+                ppbstrPhrases = IntPtr.Zero;
+                count = 0;
+                return Marshal.GetHRForException(e);
+            }
+        }
+
+        private int GetPhraseCore(out IntPtr ppbstrPhrases, out int count)
         {
             count = _inputScope == null ? 0 : _inputScope.PhraseList.Count;
             try
@@ -119,23 +137,39 @@ namespace System.Windows.Documents
         {
             desc = null;
 
-            if (_inputScope != null)
+            try
             {
-                desc = _inputScope.RegularExpression;
+                if (_inputScope != null)
+                {
+                    desc = _inputScope.RegularExpression;
+                }
+                return desc != null ? NativeMethods.S_OK : NativeMethods.S_FALSE;
             }
-            return desc != null ? NativeMethods.S_OK : NativeMethods.S_FALSE;
+            catch (Exception e)
+            {
+                desc = null;
+                return Marshal.GetHRForException(e);
+            }
         }
 
         // A method of ITfInputScope.
         public int GetSRGC(out string desc)
         {
             desc = null;
-            
-            if (_inputScope != null)
+
+            try
             {
-                desc = _inputScope.SrgsMarkup;
+                if (_inputScope != null)
+                {
+                    desc = _inputScope.SrgsMarkup;
+                }
+                return desc != null ? NativeMethods.S_OK : NativeMethods.S_FALSE;
             }
-            return desc != null ? NativeMethods.S_OK : NativeMethods.S_FALSE;
+            catch (Exception e)
+            {
+                desc = null;
+                return Marshal.GetHRForException(e);
+            }
         }
 
         // A method of ITfInputScope.

@@ -12,6 +12,7 @@ using System.Threading;
 using System.Windows.Threading;
 using MS.Win32;
 using MS.Internal;
+using MS.Internal.Interop;
 
 namespace System.Windows.Input
 {
@@ -78,7 +79,7 @@ namespace System.Windows.Input
                 if (_defaultTextStore.DocumentManager != null)
                 {
                     _defaultTextStore.DocumentManager.Pop(UnsafeNativeMethods.PopFlags.TF_POPF_ALL);
-                    Marshal.ReleaseComObject(_defaultTextStore.DocumentManager);
+                    ComObjects.Release(_defaultTextStore.DocumentManager);
                     _defaultTextStore.DocumentManager = null;
                 }
 
@@ -117,7 +118,7 @@ namespace System.Windows.Input
             // Release the empty dim.
             if (_dimEmpty is not null)
             {
-                Marshal.ReleaseComObject(_dimEmpty);
+                ComObjects.Release(_dimEmpty);
                 _dimEmpty = null;
             }
 
@@ -126,7 +127,7 @@ namespace System.Windows.Input
             // called get_ThreadManager after the last TextStore was unregistered.
             if (_threadManager is not null)
             {
-                Marshal.ReleaseComObject(_threadManager);
+                ComObjects.Release(_threadManager);
                 _threadManager = null;
             }
         }
@@ -211,11 +212,11 @@ namespace System.Windows.Input
 
                 // Create a TSF document.
                 threadManager.CreateDocumentMgr(out doc);
-                doc.CreateContext(_clientId, flags: 0, _defaultTextStore, out context, out editCookie);
+                UnsafeNativeMethods.CreateContext<UnsafeNativeMethods.ITfContextOwner>(doc, _clientId, flags: 0, _defaultTextStore, out context, out editCookie);
                 doc.Push(context);
 
                 // Release any native resources we're done with.
-                Marshal.ReleaseComObject(context);
+                ComObjects.Release(context);
 
                 // Same DocumentManager and EditCookie in _defaultTextStore.
                 _defaultTextStore.DocumentManager = doc;
@@ -331,7 +332,7 @@ namespace System.Windows.Input
         private void StartTransitoryExtension()
         {
             Guid guid;
-            Object var;
+            UnsafeNativeMethods.TF_VARIANT var;
             UnsafeNativeMethods.ITfCompartmentMgr compmgr;
             UnsafeNativeMethods.ITfCompartment comp;
             UnsafeNativeMethods.ITfSource source;
@@ -343,7 +344,7 @@ namespace System.Windows.Input
             // Set GUID_COMPARTMENT_TRANSITORYEXTENSION
             guid = UnsafeNativeMethods.GUID_COMPARTMENT_TRANSITORYEXTENSION;
             compmgr.GetCompartment(ref guid, out comp);
-            var = (int)1;
+            var = UnsafeNativeMethods.TF_VARIANT.FromObject(1);
             comp.SetValue(0, ref var);
 
             // Advise TransitoryExtension Sink and store the cookie.
@@ -352,11 +353,11 @@ namespace System.Windows.Input
             if (source != null)
             {
                 // DocumentManager only supports ITfSource on Longhorn, XP does not support it
-                source.AdviseSink(ref guid, _defaultTextStore, out transitoryExtensionSinkCookie);
+                UnsafeNativeMethods.AdviseSink<UnsafeNativeMethods.ITfTransitoryExtensionSink>(source, ref guid, _defaultTextStore, out transitoryExtensionSinkCookie);
                 _defaultTextStore.TransitoryExtensionSinkCookie = transitoryExtensionSinkCookie;
             }
 
-            Marshal.ReleaseComObject(comp);
+            ComObjects.Release(comp);
         }
 
         // Stop TransitoryExtesion
@@ -379,16 +380,16 @@ namespace System.Windows.Input
             if (compmgr != null)
             {
                 Guid guid;
-                Object var;
+                UnsafeNativeMethods.TF_VARIANT var;
                 UnsafeNativeMethods.ITfCompartment comp;
                 guid = UnsafeNativeMethods.GUID_COMPARTMENT_TRANSITORYEXTENSION;
                 compmgr.GetCompartment(ref guid, out comp);
 
                 if (comp != null)
                 {
-                    var = (int)0;
+                    var = UnsafeNativeMethods.TF_VARIANT.FromObject(0);
                     comp.SetValue(0, ref var);
-                    Marshal.ReleaseComObject(comp);
+                    ComObjects.Release(comp);
                 }
             }
         }

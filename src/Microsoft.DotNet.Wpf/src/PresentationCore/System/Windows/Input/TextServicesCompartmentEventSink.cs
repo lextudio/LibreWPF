@@ -7,6 +7,7 @@
 //
 //
 
+using System.Runtime.InteropServices.Marshalling;
 using MS.Win32;
 
 namespace System.Windows.Input
@@ -20,7 +21,8 @@ namespace System.Windows.Input
     /// <summary>
     /// This is a class to have a real implement of ITfCompartmentEventSink.
     /// </summary>
-    internal class TextServicesCompartmentEventSink : UnsafeNativeMethods.ITfCompartmentEventSink
+    [GeneratedComClass]
+    internal partial class TextServicesCompartmentEventSink : UnsafeNativeMethods.ITfCompartmentEventSink
     {
         //------------------------------------------------------
         //

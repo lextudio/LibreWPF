@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
+using MS.Internal.Interop;
 
 namespace MS.Win32
 {
@@ -14,21 +16,104 @@ namespace MS.Win32
 
         #region public Methods
 
-        [DllImport("msctf.dll")]
-        internal static extern int TF_CreateThreadMgr(out ITfThreadMgr threadManager);
+        [DllImport("msctf.dll", EntryPoint = "TF_CreateThreadMgr")]
+        private static extern int TF_CreateThreadMgrNative(out IntPtr threadManager);
+
+        internal static int TF_CreateThreadMgr(out ITfThreadMgr threadManager)
+        {
+            int hr = TF_CreateThreadMgrNative(out IntPtr unknown);
+            threadManager = (hr >= 0) ? ComObjects.WrapOrNull<ITfThreadMgr>(unknown) : null;
+            return hr;
+        }
+
+        [DllImport("msctf.dll", EntryPoint = "TF_CreateInputProcessorProfiles")]
+        private static extern int TF_CreateInputProcessorProfilesNative(out IntPtr profiles);
 
         /// <summary></summary>
-        [DllImport("msctf.dll")]
-        public static extern int TF_CreateInputProcessorProfiles(out ITfInputProcessorProfiles profiles);
+        public static int TF_CreateInputProcessorProfiles(out ITfInputProcessorProfiles profiles)
+        {
+            int hr = TF_CreateInputProcessorProfilesNative(out IntPtr unknown);
+            profiles = (hr >= 0) ? ComObjects.WrapOrNull<ITfInputProcessorProfiles>(unknown) : null;
+            return hr;
+        }
+
+        [DllImport("msctf.dll", EntryPoint = "TF_CreateDisplayAttributeMgr")]
+        private static extern int TF_CreateDisplayAttributeMgrNative(out IntPtr dam);
 
         /// <summary></summary>
+        public static int TF_CreateDisplayAttributeMgr(out ITfDisplayAttributeMgr dam)
+        {
+            int hr = TF_CreateDisplayAttributeMgrNative(out IntPtr unknown);
+            dam = (hr >= 0) ? ComObjects.WrapOrNull<ITfDisplayAttributeMgr>(unknown) : null;
+            return hr;
+        }
 
-        [DllImport("msctf.dll")]
-        public static extern int TF_CreateDisplayAttributeMgr(out ITfDisplayAttributeMgr dam);
+        [DllImport("msctf.dll", EntryPoint = "TF_CreateCategoryMgr")]
+        private static extern int TF_CreateCategoryMgrNative(out IntPtr catmgr);
 
         /// <summary></summary>
-        [DllImport("msctf.dll")]
-        public static extern int TF_CreateCategoryMgr(out ITfCategoryMgr catmgr);
+        public static int TF_CreateCategoryMgr(out ITfCategoryMgr catmgr)
+        {
+            int hr = TF_CreateCategoryMgrNative(out IntPtr unknown);
+            catmgr = (hr >= 0) ? ComObjects.WrapOrNull<ITfCategoryMgr>(unknown) : null;
+            return hr;
+        }
+
+        /// <summary>
+        /// Registers a managed sink (a [GeneratedComClass] implementing the generated interface <typeparamref name="T"/>) with an ITfSource.
+        /// </summary>
+        internal static void AdviseSink<T>(ITfSource source, ref Guid riid, T sink, out int cookie) where T : class
+        {
+            IntPtr unknown = ComObjects.GetInterface<T>(sink);
+            try
+            {
+                source.AdviseSink(ref riid, unknown, out cookie);
+            }
+            finally
+            {
+                Marshal.Release(unknown);
+            }
+        }
+
+        /// <summary>
+        /// ITfDocumentMgr::CreateContext for a managed text store (a [GeneratedComClass] implementing the generated interface <typeparamref name="T"/>).
+        /// </summary>
+        internal static void CreateContext<T>(ITfDocumentMgr documentManager, int clientId, CreateContextFlags flags, T textStore, out ITfContext context, out int editCookie) where T : class
+        {
+            IntPtr unknown = ComObjects.GetInterface<T>(textStore);
+            try
+            {
+                documentManager.CreateContext(clientId, flags, unknown, out context, out editCookie);
+            }
+            finally
+            {
+                Marshal.Release(unknown);
+            }
+        }
+
+        /// <summary>
+        /// ITfFunctionProvider::GetFunction, returning the requested function interface (or null).
+        /// </summary>
+        internal static T GetFunction<T>(ITfFunctionProvider provider, ref Guid guid, ref Guid riid) where T : class
+        {
+            provider.GetFunction(ref guid, ref riid, out IntPtr unknown);
+            return ComObjects.WrapOrNull<T>(unknown);
+        }
+
+        /// <summary>
+        /// Reads the whole text of an ITfRangeACP.
+        /// </summary>
+        internal static unsafe string GetRangeText(ITfRangeACP range, int editCookie)
+        {
+            range.GetExtent(out int start, out int count);
+            char[] text = new char[count + 1];
+            int countRet;
+            fixed (char* pText = text)
+            {
+                range.GetText(editCookie, 0, pText, count, out countRet);
+            }
+            return new string(text, 0, count);
+        }
 
         #endregion public Methods
 
@@ -784,9 +869,14 @@ namespace MS.Win32
         {
             /// <summary></summary>
             public TsActiveSelEnd ase;
+            // BOOL: kept as an int so the struct stays blittable.
+            private int _interimChar;
             /// <summary></summary>
-            [MarshalAs(UnmanagedType.Bool)] 
-            public bool interimChar;
+            public bool interimChar
+            {
+                get { return _interimChar != 0; }
+                set { _interimChar = value ? 1 : 0; }
+            }
         }
 
         /// <summary></summary>
@@ -838,8 +928,7 @@ namespace MS.Win32
             public Int32 reserved; 
 
             /// <summary> </summary>
-            [MarshalAs(UnmanagedType.Struct)]
-            public NativeMethods.VARIANT val;
+            public TF_VARIANT val;
         }
 
         /// <summary></summary>
@@ -872,9 +961,14 @@ namespace MS.Win32
             public TF_DA_COLOR     crBk;
             /// <summary></summary>
             public TF_DA_LINESTYLE lsStyle;
+            // BOOL: kept as an int so the struct stays blittable.
+            private int            _fBoldLine;
             /// <summary></summary>
-            [MarshalAs(UnmanagedType.Bool)]
-            public bool            fBoldLine;
+            public bool            fBoldLine
+            {
+                get { return _fBoldLine != 0; }
+                set { _fBoldLine = value ? 1 : 0; }
+            }
             /// <summary></summary>
             public TF_DA_COLOR     crLine;
             /// <summary></summary>
@@ -885,8 +979,8 @@ namespace MS.Win32
         [StructLayout(LayoutKind.Sequential)]
         public struct TF_RENDERINGMARKUP
         {
-            /// <summary></summary>
-            public ITfRange range;
+            /// <summary>ITfRange interface pointer (owned by the native side).</summary>
+            public IntPtr range;
             /// <summary></summary>
             public TF_DISPLAYATTRIBUTE tfDisplayAttr;
         }
@@ -898,11 +992,145 @@ namespace MS.Win32
             internal Guid clsid;        // CLSID of tip
             internal short langid;      // language id
             internal Guid catid;         // category of tip
-            [MarshalAs(UnmanagedType.Bool)]
-            internal bool fActive;       // activated profile
+            private int _fActive;       // activated profile (BOOL; an int so the struct stays blittable)
+            internal bool fActive
+            {
+                get { return _fActive != 0; }
+                set { _fActive = value ? 1 : 0; }
+            }
             internal Guid guidProfile;   // profile description
         }
 
+
+        /// <summary>
+        /// A blittable VARIANT for the TSF interfaces (compartment values, property values, TS_ATTRVAL). Only the value types
+        /// TSF uses (integers, booleans, BSTR, IUnknown) are converted; anything else reads as empty (null).
+        /// </summary>
+        [StructLayout(LayoutKind.Sequential)]
+        public struct TF_VARIANT
+        {
+            public const short VT_EMPTY = 0;
+            public const short VT_NULL = 1;
+            public const short VT_I2 = 2;
+            public const short VT_I4 = 3;
+            public const short VT_BSTR = 8;
+            public const short VT_DISPATCH = 9;
+            public const short VT_BOOL = 11;
+            public const short VT_UNKNOWN = 13;
+            public const short VT_UI4 = 19;
+            public const short VT_INT = 22;
+            public const short VT_UINT = 23;
+
+            /// <summary></summary>
+            public short vt;
+            /// <summary></summary>
+            public short wReserved1;
+            /// <summary></summary>
+            public short wReserved2;
+            /// <summary></summary>
+            public short wReserved3;
+            /// <summary></summary>
+            public IntPtr data1;
+            /// <summary></summary>
+            public IntPtr data2;
+
+            [DllImport("oleaut32.dll", EntryPoint = "VariantClear")]
+            private static extern int VariantClearNative(ref TF_VARIANT variant);
+
+            /// <summary>Creates a VARIANT for null, int or bool.</summary>
+            internal static TF_VARIANT FromObject(object value)
+            {
+                TF_VARIANT variant = default;
+
+                switch (value)
+                {
+                    case null:
+                        break;
+
+                    case int i:
+                        variant.vt = VT_I4;
+                        variant.data1 = (IntPtr)i;
+                        break;
+
+                    case bool b:
+                        variant.vt = VT_BOOL;
+                        variant.data1 = (IntPtr)(b ? -1 : 0);
+                        break;
+
+                    default:
+                        throw new ArgumentException("Unsupported VARIANT value type.", nameof(value));
+                }
+
+                return variant;
+            }
+
+            /// <summary>Converts to a managed value (null when empty or unsupported) and clears the VARIANT.</summary>
+            internal object ToObjectAndClear()
+            {
+                object result;
+
+                switch (vt)
+                {
+                    case VT_I4:
+                    case VT_INT:
+                        result = unchecked((int)data1.ToInt64());
+                        break;
+
+                    case VT_UI4:
+                    case VT_UINT:
+                        result = unchecked((uint)data1.ToInt64());
+                        break;
+
+                    case VT_I2:
+                        result = unchecked((short)data1.ToInt64());
+                        break;
+
+                    case VT_BOOL:
+                        result = unchecked((short)data1.ToInt64()) != 0;
+                        break;
+
+                    case VT_BSTR:
+                        result = (data1 == IntPtr.Zero) ? null : Marshal.PtrToStringBSTR(data1);
+                        break;
+
+                    default:
+                        result = null;
+                        break;
+                }
+
+                Clear();
+                return result;
+            }
+
+            /// <summary>Converts a VT_UNKNOWN/VT_DISPATCH value to the generated COM interface T (null if it is not one) and clears the VARIANT.</summary>
+            internal T ToComObjectAndClear<T>() where T : class
+            {
+                T result = null;
+
+                if ((vt == VT_UNKNOWN || vt == VT_DISPATCH) && data1 != IntPtr.Zero)
+                {
+                    Guid iid = typeof(T).GUID;
+                    if (Marshal.QueryInterface(data1, in iid, out IntPtr unknown) >= 0 && unknown != IntPtr.Zero)
+                    {
+                        result = ComObjects.Wrap<T>(unknown);
+                    }
+                }
+
+                Clear();
+                return result;
+            }
+
+            /// <summary>Releases anything the VARIANT owns (BSTR, interface pointers).</summary>
+            internal void Clear()
+            {
+                if (vt == VT_BSTR || vt == VT_UNKNOWN || vt == VT_DISPATCH)
+                {
+                    VariantClearNative(ref this);
+                }
+
+                this = default;
+            }
+        }
 
         #endregion Structs
 
@@ -914,18 +1142,17 @@ namespace MS.Win32
 
         #region Interfaces
 
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        // All interfaces below are source-generated COM ([GeneratedComInterface]) so TSF interop works without the
+        // built-in COM marshaller (NativeAOT). Conventions:
+        //  - IUnknown/IDataObject style "object" parameters are IntPtr (wrap with MS.Internal.Interop.ComObjects).
+        //  - VARIANTs are TF_VARIANT (blittable).
+        //  - Arrays are pointers (char*, Guid*, TS_*), or a single-element "out" for enumerator Next(1, ...).
+
+        [GeneratedComInterface]
         [Guid("8f1b8ad8-0b6b-4874-90c5-bd76011e8f7c")]
-        internal interface ITfMessagePump
+        internal partial interface ITfMessagePump
         {
-            //HRESULT PeekMessageA([out] LPMSG pMsg,
-            //                     [in] HWND hwnd,
-            //                     [in] UINT wMsgFilterMin,
-            //                     [in] UINT wMsgFilterMax,
-            //                     [in] UINT wRemoveMsg,
-            //                     [out] BOOL *pfResult);
-            /// <summary></summary>
+            //HRESULT PeekMessageA([out] LPMSG pMsg, [in] HWND hwnd, [in] UINT wMsgFilterMin, [in] UINT wMsgFilterMax, [in] UINT wRemoveMsg, [out] BOOL *pfResult);
             void PeekMessageA(ref System.Windows.Interop.MSG msg,
                 IntPtr hwnd,
                 int msgFilterMin,
@@ -933,25 +1160,14 @@ namespace MS.Win32
                 int removeMsg,
                 out int result);
 
-            //HRESULT GetMessageA([out] LPMSG pMsg,
-            //                    [in] HWND hwnd,
-            //                    [in] UINT wMsgFilterMin,
-            //                    [in] UINT wMsgFilterMax,
-            //                    [out] BOOL *pfResult);
-            /// <summary></summary>
+            //HRESULT GetMessageA([out] LPMSG pMsg, [in] HWND hwnd, [in] UINT wMsgFilterMin, [in] UINT wMsgFilterMax, [out] BOOL *pfResult);
             void GetMessageA(ref System.Windows.Interop.MSG msg,
                 IntPtr hwnd,
                 int msgFilterMin,
                 int msgFilterMax,
                 out int result);
 
-            //HRESULT PeekMessageW([out] LPMSG pMsg,
-            //                     [in] HWND hwnd,
-            //                     [in] UINT wMsgFilterMin,
-            //                     [in] UINT wMsgFilterMax,
-            //                     [in] UINT wRemoveMsg,
-            //                     [out] BOOL *pfResult);
-            /// <summary></summary>
+            //HRESULT PeekMessageW([out] LPMSG pMsg, [in] HWND hwnd, [in] UINT wMsgFilterMin, [in] UINT wMsgFilterMax, [in] UINT wRemoveMsg, [out] BOOL *pfResult);
             void PeekMessageW(ref System.Windows.Interop.MSG msg,
                 IntPtr hwnd,
                 int msgFilterMin,
@@ -959,12 +1175,7 @@ namespace MS.Win32
                 int removeMsg,
                 out int result);
 
-            //HRESULT GetMessageW([out] LPMSG pMsg,
-            //                    [in] HWND hwnd,
-            //                    [in] UINT wMsgFilterMin,
-            //                    [in] UINT wMsgFilterMax,
-            //                    [out] BOOL *pfResult);
-            /// <summary></summary>
+            //HRESULT GetMessageW([out] LPMSG pMsg, [in] HWND hwnd, [in] UINT wMsgFilterMin, [in] UINT wMsgFilterMax, [out] BOOL *pfResult);
             void GetMessageW(ref System.Windows.Interop.MSG msg,
                 IntPtr hwnd,
                 int msgFilterMin,
@@ -973,364 +1184,226 @@ namespace MS.Win32
         };
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("e2449660-9542-11d2-bf46-00105a2799b5")]
-        public interface ITfProperty /* : ITfReadOnlyProperty */
+        public partial interface ITfProperty /* : ITfReadOnlyProperty */
         {
-            /// <summary></summary>
             //HRESULT GetType([out] GUID *pguid);
             void GetType(out Guid type);
 
-            /// <summary></summary>
-            //HRESULT EnumRanges([in] TfEditCookie ec,
-            //                [out] IEnumTfRanges **ppEnum,
-            //                [in] ITfRange *pTargetRange);
+            //HRESULT EnumRanges([in] TfEditCookie ec, [out] IEnumTfRanges **ppEnum, [in] ITfRange *pTargetRange);
             [PreserveSig]
             int EnumRanges(int editcookie, out IEnumTfRanges ranges, ITfRange targetRange);
 
-            /// <summary></summary>
-            //HRESULT GetValue([in] TfEditCookie ec,
-            //                [in] ITfRange *pRange,
-            //                [out] VARIANT *pvarValue);
-            void GetValue(int editCookie, ITfRange range, out object value);
+            //HRESULT GetValue([in] TfEditCookie ec, [in] ITfRange *pRange, [out] VARIANT *pvarValue);
+            void GetValue(int editCookie, ITfRange range, out TF_VARIANT value);
 
-            /// <summary></summary>
             //HRESULT GetContext([out] ITfContext **ppContext);
             void GetContext(out ITfContext context);
 
-            /// <summary></summary>
-            //HRESULT FindRange([in] TfEditCookie ec,
-            //                [in] ITfRange *pRange,
-            //                [out] ITfRange **ppRange,
-            //                [in] TfAnchor aPos);
+            //HRESULT FindRange([in] TfEditCookie ec, [in] ITfRange *pRange, [out] ITfRange **ppRange, [in] TfAnchor aPos);
             void FindRange(int editCookie, ITfRange inRange, out ITfRange outRange, TfAnchor position);
 
-            /// <summary></summary>
-            //HRESULT SetValueStore([in] TfEditCookie ec,
-            //                    [in] ITfRange *pRange,
-            //                    [in] ITfPropertyStore *pPropStore);
+            //HRESULT SetValueStore([in] TfEditCookie ec, [in] ITfRange *pRange, [in] ITfPropertyStore *pPropStore);
             void stub_SetValueStore();
 
-            /// <summary></summary>
-            //HRESULT SetValue([in] TfEditCookie ec,
-            //                [in] ITfRange *pRange,
-            //                [in] const VARIANT *pvarValue);
-            void SetValue(int editCookie, ITfRange range, object value);
+            //HRESULT SetValue([in] TfEditCookie ec, [in] ITfRange *pRange, [in] const VARIANT *pvarValue);
+            void SetValue(int editCookie, ITfRange range, ref TF_VARIANT value);
 
-            /// <summary></summary>
-            //HRESULT Clear([in] TfEditCookie ec,
-            //            [in] ITfRange *pRange);
+            //HRESULT Clear([in] TfEditCookie ec, [in] ITfRange *pRange);
             void Clear(int editCookie, ITfRange range);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("aa80e7fd-2021-11d2-93e0-0060b067b86e")]
-        public interface ITfContext
+        public partial interface ITfContext
         {
-            //const DWORD TF_ES_ASYNCDONTCARE   = 0x0;
-            //const DWORD TF_ES_SYNC            = 0x1;
-            //const DWORD TF_ES_READ            = 0x2;
-            //const DWORD TF_ES_READWRITE       = 0x6;
-            //const DWORD TF_ES_ASYNC           = 0x8;
+            //HRESULT RequestEditSession([in] TfClientId tid, [in] ITfEditSession *pes, [in] DWORD dwFlags, [out] HRESULT *phrSession);
+            void stub_RequestEditSession();
 
-            /// <summary></summary>
-            //HRESULT RequestEditSession([in] TfClientId tid,
-            //                        [in] ITfEditSession *pes,
-            //                        [in] DWORD dwFlags,
-            //                        [out] HRESULT *phrSession);
-            int stub_RequestEditSession();
-
-            /// <summary></summary>
-            //HRESULT InWriteSession([in] TfClientId tid,
-            //                    [out] BOOL *pfWriteSession);
+            //HRESULT InWriteSession([in] TfClientId tid, [out] BOOL *pfWriteSession);
             void InWriteSession(int clientId, [MarshalAs(UnmanagedType.Bool)] out bool inWriteSession);
 
-            //typedef [uuid(1690be9b-d3e9-49f6-8d8b-51b905af4c43)] enum { TF_AE_NONE = 0, TF_AE_START = 1, TF_AE_END = 2 } TfActiveSelEnd;
-
-            //typedef [uuid(36ae42a4-6989-4bdc-b48a-6137b7bf2e42)] struct TF_SELECTIONSTYLE
-            //{
-            //    TfActiveSelEnd ase;
-            //    BOOL fInterimChar;
-            //} TF_SELECTIONSTYLE;
-
-            //typedef [uuid(75eb22f2-b0bf-46a8-8006-975a3b6efcf1)] struct TF_SELECTION
-            //{
-            //    ITfRange *range;
-            //    TF_SELECTIONSTYLE style;
-            //} TF_SELECTION;
-
-            //const ULONG TF_DEFAULT_SELECTION = TS_DEFAULT_SELECTION;
-
-            /// <summary></summary>
-            //HRESULT GetSelection([in] TfEditCookie ec,
-            //                    [in] ULONG ulIndex,
-            //                    [in] ULONG ulCount,
-            //                    [out, size_is(ulCount), length_is(*pcFetched)] TF_SELECTION *pSelection,
-            //                    [out] ULONG *pcFetched);
+            //HRESULT GetSelection([in] TfEditCookie ec, [in] ULONG ulIndex, [in] ULONG ulCount, [out, size_is(ulCount), length_is(*pcFetched)] TF_SELECTION *pSelection, [out] ULONG *pcFetched);
             void stub_GetSelection();
 
-            /// <summary></summary>
-            //HRESULT SetSelection([in] TfEditCookie ec, 
-            //                    [in] ULONG ulCount,
-            //                    [in, size_is(ulCount)] const TF_SELECTION *pSelection);
+            //HRESULT SetSelection([in] TfEditCookie ec, [in] ULONG ulCount, [in, size_is(ulCount)] const TF_SELECTION *pSelection);
             void stub_SetSelection();
 
-            //HRESULT GetStart([in] TfEditCookie ec,
-            //                [out] ITfRange **ppStart);
-            /// <summary></summary>
+            //HRESULT GetStart([in] TfEditCookie ec, [out] ITfRange **ppStart);
             void GetStart(int ec, out ITfRange range);
 
-            /// <summary></summary>
-            //HRESULT GetEnd([in] TfEditCookie ec,
-            //            [out] ITfRange **ppEnd);
+            //HRESULT GetEnd([in] TfEditCookie ec, [out] ITfRange **ppEnd);
             void stub_GetEnd();
 
-            // bit values for TF_STATUS's dwDynamicFlags field
-            //const DWORD TF_SD_READONLY        = TS_SD_READONLY;       // if set, document is read only; writes will fail
-            //const DWORD TF_SD_LOADING         = TS_SD_LOADING;        // if set, document is loading, expect additional inserts
-            // bit values for TF_STATUS's dwStaticFlags field
-            //const DWORD TF_SS_DISJOINTSEL     = TS_SS_DISJOINTSEL;    // if set, the document supports multiple selections
-            //const DWORD TF_SS_REGIONS         = TS_SS_REGIONS;        // if clear, the document will never contain multiple regions
-            //const DWORD TF_SS_TRANSITORY      = TS_SS_TRANSITORY;     // if set, the document is expected to have a short lifespan
-
-            //typedef [uuid(bc7d979a-846a-444d-afef-0a9bfa82b961)] TS_STATUS TF_STATUS;
-
-            /// <summary></summary>
             //HRESULT GetActiveView([out] ITfContextView **ppView);
             void stub_GetActiveView();
 
-            /// <summary></summary>
             //HRESULT EnumViews([out] IEnumTfContextViews **ppEnum);
             void stub_EnumViews();
-            
-            /// <summary></summary>
+
             //HRESULT GetStatus([out] TF_STATUS *pdcs);
             void stub_GetStatus();
 
-            //HRESULT GetProperty([in] REFGUID guidProp,
-            //                    [out] ITfProperty **ppProp);
+            //HRESULT GetProperty([in] REFGUID guidProp, [out] ITfProperty **ppProp);
             void GetProperty(ref Guid guid, out ITfProperty property);
 
-            /// <summary></summary>
-            //HRESULT GetAppProperty([in] REFGUID guidProp,
-            //                    [out] ITfReadOnlyProperty **ppProp);
+            //HRESULT GetAppProperty([in] REFGUID guidProp, [out] ITfReadOnlyProperty **ppProp);
             void stub_GetAppProperty();
 
-            /// <summary></summary>
-            //HRESULT TrackProperties([in, size_is(cProp)] const GUID **prgProp,
-            //                        [in] ULONG cProp,
-            //                        [in, size_is(cAppProp)] const GUID **prgAppProp,
-            //                        [in] ULONG cAppProp,   
-            //                        [out] ITfReadOnlyProperty **ppProperty);
+            //HRESULT TrackProperties(...);
             void stub_TrackProperties();
 
-            /// <summary></summary>
             //HRESULT EnumProperties([out] IEnumTfProperties **ppEnum);
             void stub_EnumProperties();
 
-            /// <summary></summary>
             //HRESULT GetDocumentMgr([out] ITfDocumentMgr **ppDm);
             void stub_GetDocumentMgr();
 
-            /// <summary></summary>
-            //HRESULT CreateRangeBackup([in] TfEditCookie ec,
-            //                        [in] ITfRange *pRange,
-            //                        [out] ITfRangeBackup **ppBackup);
+            //HRESULT CreateRangeBackup([in] TfEditCookie ec, [in] ITfRange *pRange, [out] ITfRangeBackup **ppBackup);
             void stub_CreateRangeBackup();
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("aa80e7f4-2021-11d2-93e0-0060b067b86e")]
-        public interface ITfDocumentMgr
+        public partial interface ITfDocumentMgr
         {
-            // <summary></summary>
-            //HRESULT CreateContext([in] TfClientId tidOwner,
-            //                      [in] DWORD dwFlags,
-            //                      [in, unique] IUnknown *punk,
-            //                      [out] ITfContext **ppic,
-            //                      [out] TfEditCookie *pecTextStore);
-            void CreateContext(int clientId, CreateContextFlags flags, [MarshalAs(UnmanagedType.Interface)] object obj, out ITfContext context, out int editCookie);
+            //HRESULT CreateContext([in] TfClientId tidOwner, [in] DWORD dwFlags, [in, unique] IUnknown *punk, [out] ITfContext **ppic, [out] TfEditCookie *pecTextStore);
+            // punk: native interface pointer of the managed text store (ComObjects.GetInterface); use UnsafeNativeMethods.CreateContext.
+            void CreateContext(int clientId, CreateContextFlags flags, IntPtr punk, out ITfContext context, out int editCookie);
 
-            // <summary></summary>
             //HRESULT Push([in] ITfContext *pic);
             void Push(ITfContext context);
 
-            // <summary></summary>
             //HRESULT Pop([in] DWORD dwFlags);
             void Pop(PopFlags flags);
 
-            /// <summary></summary>
             //HRESULT GetTop([out] ITfContext **ppic);
             void GetTop(out ITfContext context);
 
             //HRESULT GetBase([out] ITfContext **ppic);
-            /// <summary></summary>
             void GetBase(out ITfContext context);
 
-            /// <summary></summary>
             //HRESULT EnumContexts([out] IEnumTfContexts **ppEnum);
-            void EnumContexts([MarshalAs(UnmanagedType.Interface)] out /*IEnumTfContexts*/ object enumContexts);
+            void EnumContexts(out IntPtr /*IEnumTfContexts*/ enumContexts);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("aa80e808-2021-11d2-93e0-0060b067b86e")]
-        public interface IEnumTfDocumentMgrs
+        public partial interface IEnumTfDocumentMgrs
         {
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("101d6610-0990-11d3-8df0-00105a2799b5")]
-        public interface ITfFunctionProvider
+        public partial interface ITfFunctionProvider
         {
-            /// <summary></summary>
             //HRESULT GetType([out] GUID *pguid);
             void GetType(out Guid guid);
 
-            /// <summary></summary>
             //HRESULT GetDescription([out] BSTR *pbstrDesc);
             void GetDescription([MarshalAs(UnmanagedType.BStr)] out string desc);
 
-            // HRESULT GetFunction([in] REFGUID rguid,
-            //                    [in] REFIID riid,
-            //                    [out, iid_is(riid)] IUnknown **ppunk);
-            /// <summary></summary>
+            // HRESULT GetFunction([in] REFGUID rguid, [in] REFIID riid, [out, iid_is(riid)] IUnknown **ppunk);
+            // obj is the interface pointer for riid; wrap it with ComObjects.Wrap<T> (see UnsafeNativeMethods.GetFunction).
             [PreserveSig]
-            int GetFunction(ref Guid guid, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object obj);
+            int GetFunction(ref Guid guid, ref Guid riid, out IntPtr obj);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("db593490-098f-11d3-8df0-00105a2799b5")]
-        public interface ITfFunction
+        public partial interface ITfFunction
         {
-            /// <summary></summary>
             //HRESULT GetDisplayName([out] BSTR *pbstrName);
-            void GetDisplayName([MarshalAs(UnmanagedType.BStr)] out string funcName );
+            void GetDisplayName([MarshalAs(UnmanagedType.BStr)] out string funcName);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("581f317e-fd9d-443f-b972-ed00467c5d40")]
-        public interface ITfCandidateString
+        public partial interface ITfCandidateString
         {
             // HRESULT GetString([out] BSTR *pbstr);
-            /// <summary></summary>
-            void GetString([MarshalAs(UnmanagedType.BStr)] out string funcName );
+            void GetString([MarshalAs(UnmanagedType.BStr)] out string funcName);
 
-            /// <summary></summary>
             // HRESULT GetIndex([out] ULONG *pnIndex);
-            void GetIndex(out int nIndex );
+            void GetIndex(out int nIndex);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("a3ad50fb-9bdb-49e3-a843-6c76520fbf5d")]
-        public interface ITfCandidateList
+        public partial interface ITfCandidateList
         {
-            /// <summary></summary>
             // HRESULT EnumCandidates([out] IEnumTfCandidates **ppEnum);
-            void EnumCandidates(out object enumCand);
+            void EnumCandidates(out IntPtr enumCand);
 
-            // HRESULT GetCandidate([in] ULONG nIndex,
-            //                      [out] ITfCandidateString **ppCand);
-            /// <summary></summary>
+            // HRESULT GetCandidate([in] ULONG nIndex, [out] ITfCandidateString **ppCand);
             void GetCandidate(int nIndex, out ITfCandidateString candstring);
 
             // HRESULT GetCandidateNum([out] ULONG *pnCnt);
-            /// <summary></summary>
             void GetCandidateNum(out int nCount);
 
-
-            // HRESULT SetResult([in] ULONG nIndex,
-            //                   [in] TfCandidateResult imcr);
-            /// <summary></summary>
+            // HRESULT SetResult([in] ULONG nIndex, [in] TfCandidateResult imcr);
             void SetResult(int nIndex, TfCandidateResult result);
         }
 
-
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("4cea93c0-0a58-11d3-8df0-00105a2799b5")]
-        public interface ITfFnReconversion
+        public partial interface ITfFnReconversion
         {
-            /// <summary></summary>
             // HRESULT GetDisplayName([out] BSTR *pbstrName);
-            void GetDisplayName([MarshalAs(UnmanagedType.BStr)] out string funcName );
+            void GetDisplayName([MarshalAs(UnmanagedType.BStr)] out string funcName);
 
-            // HRESULT QueryRange([in] ITfRange *pRange,
-            //                    [in, out, unique] ITfRange **ppNewRange,
-            //                    [out] BOOL *pfConvertable);
-            /// <summary></summary>
+            // HRESULT QueryRange([in] ITfRange *pRange, [in, out, unique] ITfRange **ppNewRange, [out] BOOL *pfConvertable);
             [PreserveSig]
-            int QueryRange(ITfRange range, 
-                           out ITfRange newRange, 
+            int QueryRange(ITfRange range,
+                           out ITfRange newRange,
                            [MarshalAs(UnmanagedType.Bool)] out bool isConvertable);
 
-            // HRESULT GetReconversion([in] ITfRange *pRange,
-            //                         [out] ITfCandidateList **ppCandList);
-            /// <summary></summary>
+            // HRESULT GetReconversion([in] ITfRange *pRange, [out] ITfCandidateList **ppCandList);
             [PreserveSig]
             int GetReconversion(ITfRange range, out ITfCandidateList candList);
 
-            /// <summary></summary>
             /// HRESULT Reconvert([in] ITfRange *pRange);
             [PreserveSig]
             int Reconvert(ITfRange range);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("88f567c6-1757-49f8-a1b2-89234c1eeff9")]
-        public interface ITfFnConfigure
+        public partial interface ITfFnConfigure
         {
-            /// <summary></summary>
             // HRESULT GetDisplayName([out] BSTR *pbstrName);
-            void GetDisplayName([MarshalAs(UnmanagedType.BStr)] out string funcName );
+            void GetDisplayName([MarshalAs(UnmanagedType.BStr)] out string funcName);
 
-            /// <summary></summary>
-            // HRESULT Show([in] HWND hwndParent,
-            //              [in] LANGID langid,
-            //              [in] REFGUID rguidProfile);
+            // HRESULT Show([in] HWND hwndParent, [in] LANGID langid, [in] REFGUID rguidProfile);
             [PreserveSig]
             int Show(IntPtr hwndParent, short langid, ref Guid guidProfile);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("bb95808a-6d8f-4bca-8400-5390b586aedf")]
-        public interface ITfFnConfigureRegisterWord
+        public partial interface ITfFnConfigureRegisterWord
         {
-            /// <summary></summary>
             // HRESULT GetDisplayName([out] BSTR *pbstrName);
-            void GetDisplayName([MarshalAs(UnmanagedType.BStr)] out string funcName );
+            void GetDisplayName([MarshalAs(UnmanagedType.BStr)] out string funcName);
 
-            /// <summary></summary>
-            // HRESULT Show([in] HWND hwndParent,
-            //              [in] LANGID langid,
-            //              [in] REFGUID rguidProfile,
-            //              [in, unique] BSTR bstrRegistered);
+            // HRESULT Show([in] HWND hwndParent, [in] LANGID langid, [in] REFGUID rguidProfile, [in, unique] BSTR bstrRegistered);
             [PreserveSig]
-            int Show(IntPtr hwndParent, 
-                     short langid, 
+            int Show(IntPtr hwndParent,
+                     short langid,
                      ref Guid guidProfile,
-                     [MarshalAs(UnmanagedType.BStr)] string bstrRegistered );
+                     [MarshalAs(UnmanagedType.BStr)] string bstrRegistered);
         }
-
 
         #region SpeechCommands
 
@@ -1402,1507 +1475,920 @@ namespace MS.Win32
         #endregion SpeechCommands
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("e4b24db0-0990-11d3-8df0-00105a2799b5")]
-        public interface IEnumTfFunctionProviders
+        public partial interface IEnumTfFunctionProviders
         {
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("bb08f7a9-607a-4384-8623-056892b64371")]
-        public interface ITfCompartment
+        public partial interface ITfCompartment
         {
-            // <summary></summary>
-            //HRESULT SetValue([in] TfClientId tid,
-            //                 [in] const VARIANT *pvarValue);
+            //HRESULT SetValue([in] TfClientId tid, [in] const VARIANT *pvarValue);
             [PreserveSig]
-            int SetValue(int tid, ref object varValue);
-        
-            /// <summary></summary>
-            void GetValue(out object varValue);
+            int SetValue(int tid, ref TF_VARIANT varValue);
+
+            //HRESULT GetValue([out] VARIANT *pvarValue);
+            void GetValue(out TF_VARIANT varValue);
         }
-        
+
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("743abd5f-f26d-48df-8cc5-238492419b64")]
-        public interface ITfCompartmentEventSink
+        public partial interface ITfCompartmentEventSink
         {
-            /// <summary></summary>
             //HRESULT OnChange([in] REFGUID rguid);
             void OnChange(ref Guid rguid);
         }
-        
+
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("7dcf57ac-18ad-438b-824d-979bffb74b7c")]
-        public interface ITfCompartmentMgr
+        public partial interface ITfCompartmentMgr
         {
-            // <summary></summary>
-            //HRESULT GetCompartment([in] REFGUID rguid,
-            //                       [out] ITfCompartment **ppcomp);
+            //HRESULT GetCompartment([in] REFGUID rguid, [out] ITfCompartment **ppcomp);
             void GetCompartment(ref Guid guid, out ITfCompartment comp);
 
-            /// <summary></summary>
-            //HRESULT ClearCompartment([in] TfClientId tid,
-            //                        [in] REFGUID rguid);
-            void ClearCompartment(int tid, Guid guid);
+            //HRESULT ClearCompartment([in] TfClientId tid, [in] REFGUID rguid);
+            void ClearCompartment(int tid, ref Guid guid);
 
-            /// <summary></summary>
             //HRESULT EnumCompartments([out] IEnumGUID **ppEnum);
-            void EnumCompartments(out object /*IEnumGUID*/ enumGuid);
+            void EnumCompartments(out IntPtr /*IEnumGUID*/ enumGuid);
         }
+
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("aa80e801-2021-11d2-93e0-0060b067b86e")]
-        internal interface ITfThreadMgr
+        internal partial interface ITfThreadMgr
         {
-            // <summary></summary>
             //HRESULT Activate([out] TfClientId *ptid);
             void Activate(out int clientId);
 
-            // <summary></summary>
             //HRESULT Deactivate();
             void Deactivate();
 
-            // <summary></summary>
             //HRESULT CreateDocumentMgr([out] ITfDocumentMgr **ppdim);
             void CreateDocumentMgr(out ITfDocumentMgr docMgr);
 
-            /// <summary></summary>
             //HRESULT EnumDocumentMgrs([out] IEnumTfDocumentMgrs **ppEnum);
             void EnumDocumentMgrs(out IEnumTfDocumentMgrs enumDocMgrs);
 
-            /// <summary></summary>
             //HRESULT GetFocus([out] ITfDocumentMgr **ppdimFocus);
             void GetFocus(out ITfDocumentMgr docMgr);
 
-            // <summary></summary>
             //HRESULT SetFocus([in] ITfDocumentMgr *pdimFocus);
             void SetFocus(ITfDocumentMgr docMgr);
 
-            /// <summary></summary>
-            //HRESULT AssociateFocus([in] HWND hwnd,
-            //                       [in, unique] ITfDocumentMgr *pdimNew,
-            //                       [out] ITfDocumentMgr **ppdimPrev);
+            //HRESULT AssociateFocus([in] HWND hwnd, [in, unique] ITfDocumentMgr *pdimNew, [out] ITfDocumentMgr **ppdimPrev);
             void AssociateFocus(IntPtr hwnd, ITfDocumentMgr newDocMgr, out ITfDocumentMgr prevDocMgr);
 
-            /// <summary></summary>
             //HRESULT IsThreadFocus([out] BOOL *pfThreadFocus);
             void IsThreadFocus([MarshalAs(UnmanagedType.Bool)] out bool isFocus);
 
-            //HRESULT GetFunctionProvider([in] REFCLSID clsid,
-            //                            [out] ITfFunctionProvider **ppFuncProv);
-            /// <summary></summary>
+            //HRESULT GetFunctionProvider([in] REFCLSID clsid, [out] ITfFunctionProvider **ppFuncProv);
             [PreserveSig]
             int GetFunctionProvider(ref Guid classId, out ITfFunctionProvider funcProvider);
 
-            /// <summary></summary>
             //HRESULT EnumFunctionProviders([out] IEnumTfFunctionProviders **ppEnum);
             void EnumFunctionProviders(out IEnumTfFunctionProviders enumProviders);
 
             //HRESULT GetGlobalCompartment([out] ITfCompartmentMgr **ppCompMgr);
-            /// <summary></summary>
             void GetGlobalCompartment(out ITfCompartmentMgr compartmentMgr);
         }
 
-
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("28888fe3-c2a0-483a-a3ea-8cb1ce51ff3d")]
-        public interface ITextStoreACP
+        public partial interface ITextStoreACP
         {
-            /// <summary></summary>
-            //HRESULT AdviseSink([in] REFIID riid,
-            //                   [in, iid_is(riid)] IUnknown *punk,
-            //                   [in] DWORD dwMask);
-            void AdviseSink(ref Guid riid, [MarshalAs(UnmanagedType.Interface)] object obj, AdviseFlags flags);
+            //HRESULT AdviseSink([in] REFIID riid, [in, iid_is(riid)] IUnknown *punk, [in] DWORD dwMask);
+            void AdviseSink(ref Guid riid, IntPtr punk, AdviseFlags flags);
 
-            /// <summary></summary>
             //HRESULT UnadviseSink([in] IUnknown *punk);
-            void UnadviseSink([MarshalAs(UnmanagedType.Interface)] object obj);
-            
-            /// <summary></summary>
-            //HRESULT RequestLock([in] DWORD dwLockFlags,
-            //                    [out] HRESULT *phrSession);
+            void UnadviseSink(IntPtr punk);
+
+            //HRESULT RequestLock([in] DWORD dwLockFlags, [out] HRESULT *phrSession);
             void RequestLock(LockFlags flags, out int hrSession);
 
-            /// <summary></summary>
             //HRESULT GetStatus([out] TS_STATUS *pdcs);
             void GetStatus(out TS_STATUS status);
 
-            /// <summary></summary>
-            //HRESULT QueryInsert([in] LONG acpTestStart,
-            //                    [in] LONG acpTestEnd,
-            //                    [in] ULONG cch,
-            //                    [out] LONG *pacpResultStart,
-            //                    [out] LONG *pacpResultEnd);
+            //HRESULT QueryInsert([in] LONG acpTestStart, [in] LONG acpTestEnd, [in] ULONG cch, [out] LONG *pacpResultStart, [out] LONG *pacpResultEnd);
             void QueryInsert(int start, int end, int cch, out int startResult, out int endResult);
 
-            /// <summary></summary>
-            //HRESULT GetSelection([in] ULONG ulIndex,
-            //                     [in] ULONG ulCount,
-            //                     [out, size_is(ulCount), length_is(*pcFetched)] TS_SELECTION_ACP *pSelection,
-            //                     [out] ULONG *pcFetched);
-            void GetSelection(int index, int count, [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=1)] TS_SELECTION_ACP []selection, out int fetched);
+            //HRESULT GetSelection([in] ULONG ulIndex, [in] ULONG ulCount, [out, size_is(ulCount), length_is(*pcFetched)] TS_SELECTION_ACP *pSelection, [out] ULONG *pcFetched);
+            unsafe void GetSelection(int index, int count, TS_SELECTION_ACP* selection, out int fetched);
 
-            /// <summary></summary>
-            //HRESULT SetSelection([in] ULONG ulCount,
-            //                     [in, size_is(ulCount)] const TS_SELECTION_ACP *pSelection);
-            void SetSelection(int count, [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=0)] TS_SELECTION_ACP []selection);
+            //HRESULT SetSelection([in] ULONG ulCount, [in, size_is(ulCount)] const TS_SELECTION_ACP *pSelection);
+            unsafe void SetSelection(int count, TS_SELECTION_ACP* selection);
 
-            /// <summary></summary>
-            //HRESULT GetText([in] LONG acpStart,
-            //                [in] LONG acpEnd,
-            //                [out, size_is(cchPlainReq), length_is(*pcchPlainRet)] WCHAR *pchPlain,
-            //                [in] ULONG cchPlainReq,
-            //                [out] ULONG *pcchPlainRet,
-            //                [out, size_is(cRunInfoReq), length_is(*pcRunInfoRet)] TS_RUNINFO *prgRunInfo,
-            //                [in] ULONG cRunInfoReq,
-            //                [out] ULONG *pcRunInfoRet,
-            //                [out] LONG *pacpNext);
-            void GetText(int start, int end,
-                [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=3)] char []text,
-                int cchReq, out int charsCopied, 
-                [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=6)] TS_RUNINFO []runInfo,
+            //HRESULT GetText([in] LONG acpStart, [in] LONG acpEnd, [out, size_is(cchPlainReq), length_is(*pcchPlainRet)] WCHAR *pchPlain, [in] ULONG cchPlainReq, [out] ULONG *pcchPlainRet,
+            //                [out, size_is(cRunInfoReq), length_is(*pcRunInfoRet)] TS_RUNINFO *prgRunInfo, [in] ULONG cRunInfoReq, [out] ULONG *pcRunInfoRet, [out] LONG *pacpNext);
+            unsafe void GetText(int start, int end,
+                char* text,
+                int cchReq, out int charsCopied,
+                TS_RUNINFO* runInfo,
                 int cRunInfoReq, out int cRunInfoRcv,
                 out int nextCp);
 
-            /// <summary></summary>
-            //HRESULT SetText([in] DWORD dwFlags,
-            //                [in] LONG acpStart,
-            //                [in] LONG acpEnd,
-            //                [in, size_is(cch)] const WCHAR *pchText,
-            //                [in] ULONG cch,
-            //                [out] TS_TEXTCHANGE *pChange);
-            void SetText(SetTextFlags flags, int start, int end,
-                [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=4)] char []text,
+            //HRESULT SetText([in] DWORD dwFlags, [in] LONG acpStart, [in] LONG acpEnd, [in, size_is(cch)] const WCHAR *pchText, [in] ULONG cch, [out] TS_TEXTCHANGE *pChange);
+            unsafe void SetText(SetTextFlags flags, int start, int end,
+                char* text,
                 int cch, out TS_TEXTCHANGE change);
 
-            /// <summary></summary>
-            //HRESULT GetFormattedText([in] LONG acpStart,
-            //                         [in] LONG acpEnd,
-            //                         [out] IDataObject **ppDataObject);
-            void GetFormattedText(int start, int end, [MarshalAs(UnmanagedType.Interface)] out object obj);
+            //HRESULT GetFormattedText([in] LONG acpStart, [in] LONG acpEnd, [out] IDataObject **ppDataObject);
+            void GetFormattedText(int start, int end, out IntPtr /*IDataObject*/ obj);
 
-            /// <summary></summary>
-            //HRESULT GetEmbedded([in] LONG acpPos,
-            //                    [in] REFGUID rguidService,
-            //                    [in] REFIID riid,
-            //                    [out, iid_is(riid)] IUnknown **ppunk);
-            void GetEmbedded(int position, ref Guid guidService, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object obj);
+            //HRESULT GetEmbedded([in] LONG acpPos, [in] REFGUID rguidService, [in] REFIID riid, [out, iid_is(riid)] IUnknown **ppunk);
+            void GetEmbedded(int position, ref Guid guidService, ref Guid riid, out IntPtr obj);
 
-            /// <summary></summary>
-            //HRESULT QueryInsertEmbedded([in] const GUID *pguidService,
-            //                            [in] const FORMATETC *pFormatEtc,
-            //                            [out] BOOL *pfInsertable);
+            //HRESULT QueryInsertEmbedded([in] const GUID *pguidService, [in] const FORMATETC *pFormatEtc, [out] BOOL *pfInsertable);
             void QueryInsertEmbedded(ref Guid guidService, IntPtr /*ref Win32.FORMATETC*/ formatEtc, [MarshalAs(UnmanagedType.Bool)] out bool insertable);
 
-            /// <summary></summary>
-            //HRESULT InsertEmbedded([in] DWORD dwFlags,
-            //                       [in] LONG acpStart,
-            //                       [in] LONG acpEnd,
-            //                       [in] IDataObject *pDataObject,
-            //                       [out] TS_TEXTCHANGE *pChange);
-            void InsertEmbedded(InsertEmbeddedFlags flags, int start, int end, [MarshalAs(UnmanagedType.Interface)] object obj, out TS_TEXTCHANGE change);
+            //HRESULT InsertEmbedded([in] DWORD dwFlags, [in] LONG acpStart, [in] LONG acpEnd, [in] IDataObject *pDataObject, [out] TS_TEXTCHANGE *pChange);
+            void InsertEmbedded(InsertEmbeddedFlags flags, int start, int end, IntPtr /*IDataObject*/ obj, out TS_TEXTCHANGE change);
 
-            /// <summary></summary>
-            //HRESULT InsertTextAtSelection([in] DWORD dwFlags,
-            //                              [in, size_is(cch)] const WCHAR *pchText,
-            //                              [in] ULONG cch,
-            //                              [out] LONG *pacpStart,
-            //                              [out] LONG *pacpEnd,
-            //                              [out] TS_TEXTCHANGE *pChange);
-            void InsertTextAtSelection(InsertAtSelectionFlags flags,
-                [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=2)] char []text,
+            //HRESULT InsertTextAtSelection([in] DWORD dwFlags, [in, size_is(cch)] const WCHAR *pchText, [in] ULONG cch, [out] LONG *pacpStart, [out] LONG *pacpEnd, [out] TS_TEXTCHANGE *pChange);
+            unsafe void InsertTextAtSelection(InsertAtSelectionFlags flags,
+                char* text,
                 int cch,
                 out int start, out int end, out TS_TEXTCHANGE change);
 
-            /// <summary></summary>
-            //HRESULT InsertEmbeddedAtSelection([in] DWORD dwFlags,
-            //                                  [in] IDataObject *pDataObject,
-            //                                  [out] LONG *pacpStart,
-            //                                  [out] LONG *pacpEnd,
-            //                                  [out] TS_TEXTCHANGE *pChange);
-            void InsertEmbeddedAtSelection(InsertAtSelectionFlags flags, [MarshalAs(UnmanagedType.Interface)] object obj,
+            //HRESULT InsertEmbeddedAtSelection([in] DWORD dwFlags, [in] IDataObject *pDataObject, [out] LONG *pacpStart, [out] LONG *pacpEnd, [out] TS_TEXTCHANGE *pChange);
+            void InsertEmbeddedAtSelection(InsertAtSelectionFlags flags, IntPtr /*IDataObject*/ obj,
                                         out int start, out int end, out TS_TEXTCHANGE change);
 
-            /// <summary></summary>
-            //HRESULT RequestSupportedAttrs([in] DWORD dwFlags,
-            //                              [in] ULONG cFilterAttrs,
-            //                              [in, size_is(cFilterAttrs), unique] const TS_ATTRID *paFilterAttrs);
+            //HRESULT RequestSupportedAttrs([in] DWORD dwFlags, [in] ULONG cFilterAttrs, [in, size_is(cFilterAttrs), unique] const TS_ATTRID *paFilterAttrs);
             [PreserveSig]
-            int RequestSupportedAttrs(AttributeFlags flags, int count,
-                [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=1)] Guid []filterAttributes);
+            unsafe int RequestSupportedAttrs(AttributeFlags flags, int count,
+                Guid* filterAttributes);
 
-            /// <summary></summary>
-            //HRESULT RequestAttrsAtPosition([in] LONG acpPos,
-            //                               [in] ULONG cFilterAttrs,
-            //                               [in, size_is(cFilterAttrs), unique] const TS_ATTRID *paFilterAttrs,
-            //                               [in] DWORD dwFlags);
+            //HRESULT RequestAttrsAtPosition([in] LONG acpPos, [in] ULONG cFilterAttrs, [in, size_is(cFilterAttrs), unique] const TS_ATTRID *paFilterAttrs, [in] DWORD dwFlags);
             [PreserveSig]
-            int RequestAttrsAtPosition(int position, int count,
-                [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=1)] Guid []filterAttributes,
+            unsafe int RequestAttrsAtPosition(int position, int count,
+                Guid* filterAttributes,
                 AttributeFlags flags);
 
-            /// <summary></summary>
-            //HRESULT RequestAttrsTransitioningAtPosition([in] LONG acpPos,
-            //                                            [in] ULONG cFilterAttrs,
-            //                                            [in, size_is(cFilterAttrs), unique] const TS_ATTRID *paFilterAttrs,
-            //                                            [in] DWORD dwFlags);
-            void RequestAttrsTransitioningAtPosition(int position, int count,
-                [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=1)] Guid []filterAttributes,
+            //HRESULT RequestAttrsTransitioningAtPosition([in] LONG acpPos, [in] ULONG cFilterAttrs, [in, size_is(cFilterAttrs), unique] const TS_ATTRID *paFilterAttrs, [in] DWORD dwFlags);
+            unsafe void RequestAttrsTransitioningAtPosition(int position, int count,
+                Guid* filterAttributes,
                 AttributeFlags flags);
 
-            /// <summary></summary>
-            //HRESULT FindNextAttrTransition([in] LONG acpStart,
-            //                               [in] LONG acpHalt,
-            //                               [in] ULONG cFilterAttrs,
-            //                               [in, size_is(cFilterAttrs), unique] const TS_ATTRID *paFilterAttrs,
-            //                               [in] DWORD dwFlags,
-            //                               [out] LONG *pacpNext,
-            //                               [out] BOOL *pfFound,
-            //                               [out] LONG *plFoundOffset);
-            void FindNextAttrTransition(int start, int halt, int count,
-                [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=2)] Guid []filterAttributes,
+            //HRESULT FindNextAttrTransition([in] LONG acpStart, [in] LONG acpHalt, [in] ULONG cFilterAttrs, [in, size_is(cFilterAttrs), unique] const TS_ATTRID *paFilterAttrs,
+            //                               [in] DWORD dwFlags, [out] LONG *pacpNext, [out] BOOL *pfFound, [out] LONG *plFoundOffset);
+            unsafe void FindNextAttrTransition(int start, int halt, int count,
+                Guid* filterAttributes,
                 AttributeFlags flags, out int acpNext, [MarshalAs(UnmanagedType.Bool)] out bool found, out int foundOffset);
 
-            /// <summary></summary>
-            //HRESULT RetrieveRequestedAttrs([in] ULONG ulCount,
-            //                               [out, size_is(ulCount), length_is(*pcFetched)] TS_ATTRVAL *paAttrVals,
-            //                               [out] ULONG *pcFetched);
-            void RetrieveRequestedAttrs(int count,
-                [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=0)] TS_ATTRVAL []attributeVals,
+            //HRESULT RetrieveRequestedAttrs([in] ULONG ulCount, [out, size_is(ulCount), length_is(*pcFetched)] TS_ATTRVAL *paAttrVals, [out] ULONG *pcFetched);
+            unsafe void RetrieveRequestedAttrs(int count,
+                TS_ATTRVAL* attributeVals,
                 out int countFetched);
 
-            /// <summary></summary>
             //HRESULT GetEnd([out] LONG *pacp);
             void GetEnd(out int end);
 
-            /// <summary></summary>
             //HRESULT GetActiveView([out] TsViewCookie *pvcView);
             void GetActiveView(out int viewCookie);
 
-            /// <summary></summary>
-            //HRESULT GetACPFromPoint([in] TsViewCookie vcView,
-            //                        [in] const POINT *ptScreen,
-            //                        [in] DWORD dwFlags, [out] LONG *pacp);
+            //HRESULT GetACPFromPoint([in] TsViewCookie vcView, [in] const POINT *ptScreen, [in] DWORD dwFlags, [out] LONG *pacp);
             void GetACPFromPoint(int viewCookie, ref POINT point, GetPositionFromPointFlags flags, out int position);
 
-            /// <summary></summary>
-            //HRESULT GetTextExt([in] TsViewCookie vcView,
-            //                   [in] LONG acpStart,
-            //                   [in] LONG acpEnd,
-            //                   [out] RECT *prc,
-            //                   [out] BOOL *pfClipped);
+            //HRESULT GetTextExt([in] TsViewCookie vcView, [in] LONG acpStart, [in] LONG acpEnd, [out] RECT *prc, [out] BOOL *pfClipped);
             void GetTextExt(int viewCookie, int start, int end, out RECT rect, [MarshalAs(UnmanagedType.Bool)] out bool clipped);
 
-            /// <summary></summary>
-            //HRESULT GetScreenExt([in] TsViewCookie vcView,
-            //                     [out] RECT *prc);
+            //HRESULT GetScreenExt([in] TsViewCookie vcView, [out] RECT *prc);
             void GetScreenExt(int viewCookie, out RECT rect);
 
-            /// <summary></summary>
-            //HRESULT GetWnd([in] TsViewCookie vcView,
-            //               [out] HWND *phwnd);
+            //HRESULT GetWnd([in] TsViewCookie vcView, [out] HWND *phwnd);
             void GetWnd(int viewCookie, out IntPtr hwnd);
         };
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("22d44c94-a419-4542-a272-ae26093ececf")]
-        public interface ITextStoreACPSink
+        public partial interface ITextStoreACPSink
         {
-            /// <summary></summary>
-            //HRESULT OnTextChange([in] DWORD dwFlags,
-            //                     [in] const TS_TEXTCHANGE *pChange);
+            //HRESULT OnTextChange([in] DWORD dwFlags, [in] const TS_TEXTCHANGE *pChange);
             void OnTextChange(OnTextChangeFlags flags, ref TS_TEXTCHANGE change);
 
-            /// <summary></summary>
             //HRESULT OnSelectionChange();
             void OnSelectionChange();
 
-            /// <summary></summary>
             //HRESULT OnLayoutChange([in] TsLayoutCode lcode, [in] TsViewCookie vcView);
             void OnLayoutChange(TsLayoutCode lcode, int viewCookie);
 
-            /// <summary></summary>
             //HRESULT OnStatusChange([in] DWORD dwFlags);
             void OnStatusChange(DynamicStatusFlags flags);
 
-            /// <summary></summary>
-            //HRESULT OnAttrsChange([in] LONG acpStart,
-            //                      [in] LONG acpEnd,
-            //                      [in] ULONG cAttrs,
-            //                      [in, size_is(cAttrs)] const TS_ATTRID *paAttrs);
-            void OnAttrsChange(int start, int end, int count, Guid[] attributes);
+            //HRESULT OnAttrsChange([in] LONG acpStart, [in] LONG acpEnd, [in] ULONG cAttrs, [in, size_is(cAttrs)] const TS_ATTRID *paAttrs);
+            unsafe void OnAttrsChange(int start, int end, int count, Guid* attributes);
 
-            /// <summary></summary>
             //HRESULT OnLockGranted([in] DWORD dwLockFlags);
             [PreserveSig]
             int OnLockGranted(LockFlags flags);
 
-            /// <summary></summary>
             //HRESULT OnStartEditTransaction();
             void OnStartEditTransaction();
 
-            /// <summary></summary>
             //HRESULT OnEndEditTransaction();
             void OnEndEditTransaction();
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("c0f1db0c-3a20-405c-a303-96b6010a885f")]
-        public interface ITfThreadFocusSink
+        public partial interface ITfThreadFocusSink
         {
-            /// <summary></summary>
             //HRESULT OnSetThreadFocus();
             void OnSetThreadFocus();
 
-            /// <summary></summary>
             //HRESULT OnKillThreadFocus();
             void OnKillThreadFocus();
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("4ea48a35-60ae-446f-8fd6-e6a8d82459f7")]
-        public interface ITfSource
+        public partial interface ITfSource
         {
-            // <summary></summary>
-            //HRESULT AdviseSink([in] REFIID riid,
-            //                   [in, iid_is(riid)] IUnknown *punk,
-            //                   [out] DWORD *pdwCookie);
-            void AdviseSink(ref Guid riid, [MarshalAs(UnmanagedType.Interface)] object obj, out int cookie);
+            //HRESULT AdviseSink([in] REFIID riid, [in, iid_is(riid)] IUnknown *punk, [out] DWORD *pdwCookie);
+            // punk: native interface pointer of the managed sink (ComObjects.GetInterface); use UnsafeNativeMethods.AdviseSink.
+            void AdviseSink(ref Guid riid, IntPtr punk, out int cookie);
 
             //HRESULT UnadviseSink([in] DWORD dwCookie);
-            /// <summary></summary>
             void UnadviseSink(int cookie);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("aa80e7f0-2021-11d2-93e0-0060b067b86e")]
-        public interface ITfKeystrokeMgr
+        public partial interface ITfKeystrokeMgr
         {
-            /// <summary></summary>
-            //HRESULT AdviseKeyEventSink([in] TfClientId tid,
-            //                           [in] ITfKeyEventSink *pSink,
-            //                           [in] BOOL fForeground);
-            void AdviseKeyEventSink(int clientId, [MarshalAs(UnmanagedType.Interface)] object obj/*ITfKeyEventSink sink*/, [MarshalAs(UnmanagedType.Bool)] bool fForeground);
+            //HRESULT AdviseKeyEventSink([in] TfClientId tid, [in] ITfKeyEventSink *pSink, [in] BOOL fForeground);
+            void AdviseKeyEventSink(int clientId, IntPtr /*ITfKeyEventSink*/ sink, [MarshalAs(UnmanagedType.Bool)] bool fForeground);
 
-            /// <summary></summary>
             //HRESULT UnadviseKeyEventSink([in] TfClientId tid);
             void UnadviseKeyEventSink(int clientId);
 
-            /// <summary></summary>
             //HRESULT GetForeground([out] CLSID *pclsid);
             void GetForeground(out Guid clsid);
 
-            // <summary></summary>
-            //HRESULT TestKeyDown([in] WPARAM wParam,
-            //                    [in] LPARAM lParam,
-            //                    [out] BOOL *pfEaten);
+            //HRESULT TestKeyDown([in] WPARAM wParam, [in] LPARAM lParam, [out] BOOL *pfEaten);
             // int should be ok here, bit fields are well defined for this call as 32 bit, no pointers
             void TestKeyDown(int wParam, int lParam, [MarshalAs(UnmanagedType.Bool)] out bool eaten);
 
-            // <summary></summary>
-            //HRESULT TestKeyUp([in] WPARAM wParam,
-            //                  [in] LPARAM lParam,
-            //                  [out] BOOL *pfEaten);
-            // int should be ok here, bit fields are well defined for this call as 32 bit, no pointers
+            //HRESULT TestKeyUp([in] WPARAM wParam, [in] LPARAM lParam, [out] BOOL *pfEaten);
             void TestKeyUp(int wParam, int lParam, [MarshalAs(UnmanagedType.Bool)] out bool eaten);
 
-            // <summary></summary>
-            //HRESULT KeyDown([in] WPARAM wParam,
-            //                [in] LPARAM lParam,
-            //                [out] BOOL *pfEaten);
-            // int should be ok here, bit fields are well defined for this call as 32 bit, no pointers
+            //HRESULT KeyDown([in] WPARAM wParam, [in] LPARAM lParam, [out] BOOL *pfEaten);
             void KeyDown(int wParam, int lParam, [MarshalAs(UnmanagedType.Bool)] out bool eaten);
 
-            // <summary></summary>
-            //HRESULT KeyUp([in] WPARAM wParam,
-            //              [in] LPARAM lParam,
-            //              [out] BOOL *pfEaten);
-            // int should be ok here, bit fields are well defined for this call as 32 bit, no pointers
+            //HRESULT KeyUp([in] WPARAM wParam, [in] LPARAM lParam, [out] BOOL *pfEaten);
             void KeyUp(int wParam, int lParam, [MarshalAs(UnmanagedType.Bool)] out bool eaten);
 
-            /// <summary></summary>
-            //HRESULT GetPreservedKey([in] ITfContext *pic,
-            //                        [in] const TF_PRESERVEDKEY *pprekey,
-            //                        [out] GUID *pguid);
+            //HRESULT GetPreservedKey([in] ITfContext *pic, [in] const TF_PRESERVEDKEY *pprekey, [out] GUID *pguid);
             void GetPreservedKey(ITfContext context, ref TF_PRESERVEDKEY key, out Guid guid);
 
-            /// <summary></summary>
-            //HRESULT IsPreservedKey([in] REFGUID rguid,
-            //                       [in] const TF_PRESERVEDKEY *pprekey,
-            //                       [out] BOOL *pfRegistered);
+            //HRESULT IsPreservedKey([in] REFGUID rguid, [in] const TF_PRESERVEDKEY *pprekey, [out] BOOL *pfRegistered);
             void IsPreservedKey(ref Guid guid, ref TF_PRESERVEDKEY key, [MarshalAs(UnmanagedType.Bool)] out bool registered);
 
-            /// <summary></summary>
-            //HRESULT PreserveKey([in] TfClientId tid,
-            //                    [in] REFGUID rguid,
-            //                    [in] const TF_PRESERVEDKEY *prekey,
-            //                    [in, size_is(cchDesc)] const WCHAR *pchDesc,
-            //                    [in] ULONG cchDesc);
-            void PreserveKey(int clientId, ref Guid guid, ref TF_PRESERVEDKEY key,
-                            [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=4)] char []desc, int descCount);
+            //HRESULT PreserveKey([in] TfClientId tid, [in] REFGUID rguid, [in] const TF_PRESERVEDKEY *prekey, [in, size_is(cchDesc)] const WCHAR *pchDesc, [in] ULONG cchDesc);
+            unsafe void PreserveKey(int clientId, ref Guid guid, ref TF_PRESERVEDKEY key,
+                            char* desc, int descCount);
 
-            /// <summary></summary>
-            //HRESULT UnpreserveKey([in] REFGUID rguid, 
-            //                      [in] const TF_PRESERVEDKEY *pprekey);
+            //HRESULT UnpreserveKey([in] REFGUID rguid, [in] const TF_PRESERVEDKEY *pprekey);
             void UnpreserveKey(ref Guid guid, ref TF_PRESERVEDKEY key);
 
-            /// <summary></summary>
-            //HRESULT SetPreservedKeyDescription([in] REFGUID rguid,
-            //                                   [in, size_is(cchDesc)] const WCHAR *pchDesc,
-            //                                   [in] ULONG cchDesc);
-            void SetPreservedKeyDescription(ref Guid guid,
-                                            [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=2)] char []desc, int descCount);
+            //HRESULT SetPreservedKeyDescription([in] REFGUID rguid, [in, size_is(cchDesc)] const WCHAR *pchDesc, [in] ULONG cchDesc);
+            unsafe void SetPreservedKeyDescription(ref Guid guid,
+                                            char* desc, int descCount);
 
-            /// <summary></summary>
-            //HRESULT GetPreservedKeyDescription([in] REFGUID rguid,
-            //                                   [out] BSTR *pbstrDesc);
+            //HRESULT GetPreservedKeyDescription([in] REFGUID rguid, [out] BSTR *pbstrDesc);
             void GetPreservedKeyDescription(ref Guid guid, [MarshalAs(UnmanagedType.BStr)] out string desc);
 
-            /// <summary></summary>
-            //HRESULT SimulatePreservedKey([in] ITfContext *pic,
-            //                             [in] REFGUID rguid,
-            //                             [out] BOOL *pfEaten);
+            //HRESULT SimulatePreservedKey([in] ITfContext *pic, [in] REFGUID rguid, [out] BOOL *pfEaten);
             void SimulatePreservedKey(ITfContext context, ref Guid guid, [MarshalAs(UnmanagedType.Bool)] out bool eaten);
         };
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("aa80e7ff-2021-11d2-93e0-0060b067b86e")]
-        public interface ITfRange
+        public partial interface ITfRange
         {
-            //const DWORD TF_HF_OBJECT         = 1; // halt shift for TF_CHAR_EMBEDDED
-            //const DWORD TF_TF_MOVESTART      = 1; // update start anchor
-            //const DWORD TF_TF_IGNOREEND      = 2; // ignore the end anchor
-            //const DWORD TF_ST_CORRECTION     = 1; // the replacement is a transform of existing content (correction), not new content
-            //const DWORD TF_IE_CORRECTION     = 1;
-
-            //typedef [uuid(49930d51-7d93-448c-a48c-fea5dac192b1)] struct  TF_HALTCOND
-            //{
-            //  ITfRange *pHaltRange; // halt shift if anchor encountered
-            //  TfAnchor aHaltPos;    // ignored if pHaltRange == NULL
-            //  DWORD dwFlags;        // TF_HF_*
-            //} TF_HALTCOND;
-
-            //HRESULT GetText([in] TfEditCookie ec,
-            //                [in] DWORD dwFlags,
-            //                [out, size_is(cchMax), length_is(*pcch)] WCHAR *pchText,
-            //                [in] ULONG cchMax,
-            //                [out] ULONG *pcch);
-            /// <summary></summary>
-            void GetText(int ec, /*GetTextFlags*/int flags,
-                        [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=3)] char []text,
+            //HRESULT GetText([in] TfEditCookie ec, [in] DWORD dwFlags, [out, size_is(cchMax), length_is(*pcch)] WCHAR *pchText, [in] ULONG cchMax, [out] ULONG *pcch);
+            unsafe void GetText(int ec, /*GetTextFlags*/int flags,
+                        char* text,
                         int countMax, out int count);
 
-            //HRESULT SetText([in] TfEditCookie ec,
-            //                [in] DWORD dwFlags,
-            //                [in, size_is(cch), unique] const WCHAR *pchText,
-            //                [in] LONG cch);
-            /// <summary></summary>
-            void SetText(int ec, /*SetTextFlags*/ int flags,
-                        [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=3)] char []text,
+            //HRESULT SetText([in] TfEditCookie ec, [in] DWORD dwFlags, [in, size_is(cch), unique] const WCHAR *pchText, [in] LONG cch);
+            unsafe void SetText(int ec, /*SetTextFlags*/ int flags,
+                        char* text,
                         int count);
 
-            //HRESULT GetFormattedText([in] TfEditCookie ec,
-            //                         [out] IDataObject **ppDataObject);
-            /// <summary></summary>
-            void GetFormattedText(int ec, [MarshalAs(UnmanagedType.Interface)] out object data);
+            //HRESULT GetFormattedText([in] TfEditCookie ec, [out] IDataObject **ppDataObject);
+            void GetFormattedText(int ec, out IntPtr /*IDataObject*/ data);
 
-            //HRESULT GetEmbedded([in] TfEditCookie ec,
-            //                    [in] REFGUID rguidService,
-            //                    [in] REFIID riid,
-            //                    [out, iid_is(riid)] IUnknown **ppunk);
-            /// <summary></summary>
-            void GetEmbedded(int ec, ref Guid guidService, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out object obj);
+            //HRESULT GetEmbedded([in] TfEditCookie ec, [in] REFGUID rguidService, [in] REFIID riid, [out, iid_is(riid)] IUnknown **ppunk);
+            void GetEmbedded(int ec, ref Guid guidService, ref Guid iid, out IntPtr obj);
 
-            //HRESULT InsertEmbedded([in] TfEditCookie ec,
-            //                       [in] DWORD dwFlags,
-            //                       [in] IDataObject *pDataObject);
-            /// <summary></summary>
-            void InsertEmbedded(int ec, int flags, [MarshalAs(UnmanagedType.Interface)] object data);
+            //HRESULT InsertEmbedded([in] TfEditCookie ec, [in] DWORD dwFlags, [in] IDataObject *pDataObject);
+            void InsertEmbedded(int ec, int flags, IntPtr /*IDataObject*/ data);
 
-            //HRESULT ShiftStart([in] TfEditCookie ec,
-            //                   [in] LONG cchReq,
-            //                   [out] LONG *pcch,
-            //                   [in, unique] const TF_HALTCOND *pHalt);
-            /// <summary></summary>
+            //HRESULT ShiftStart([in] TfEditCookie ec, [in] LONG cchReq, [out] LONG *pcch, [in, unique] const TF_HALTCOND *pHalt);
             void ShiftStart(int ec, int count, out int result, IntPtr pHalt);
 
-            //HRESULT ShiftEnd([in] TfEditCookie ec,
-            //                 [in] LONG cchReq,
-            //                 [out] LONG *pcch,
-            //                 [in, unique] const TF_HALTCOND *pHalt);
-            /// <summary></summary>
+            //HRESULT ShiftEnd([in] TfEditCookie ec, [in] LONG cchReq, [out] LONG *pcch, [in, unique] const TF_HALTCOND *pHalt);
             void ShiftEnd(int ec, int count, out int result, IntPtr pHalt);
 
-            //HRESULT ShiftStartToRange([in] TfEditCookie ec,
-            //                          [in] ITfRange *pRange,
-            //                          [in] TfAnchor aPos);
-            /// <summary></summary>
+            //HRESULT ShiftStartToRange([in] TfEditCookie ec, [in] ITfRange *pRange, [in] TfAnchor aPos);
             void ShiftStartToRange(int ec, ITfRange range, TfAnchor position);
 
-            //HRESULT ShiftEndToRange([in] TfEditCookie ec,
-            //                        [in] ITfRange *pRange,
-            //                        [in] TfAnchor aPos);
-            /// <summary></summary>
+            //HRESULT ShiftEndToRange([in] TfEditCookie ec, [in] ITfRange *pRange, [in] TfAnchor aPos);
             void ShiftEndToRange(int ec, ITfRange range, TfAnchor position);
 
-            //HRESULT ShiftStartRegion([in] TfEditCookie ec,
-            //                         [in] TfShiftDir dir,
-            //                         [out] BOOL *pfNoRegion);
-            /// <summary></summary>
+            //HRESULT ShiftStartRegion([in] TfEditCookie ec, [in] TfShiftDir dir, [out] BOOL *pfNoRegion);
             void ShiftStartRegion(int ec, TfShiftDir dir, [MarshalAs(UnmanagedType.Bool)] out bool noRegion);
 
-            //HRESULT ShiftEndRegion([in] TfEditCookie ec,
-            //                       [in] TfShiftDir dir,
-            //                       [out] BOOL *pfNoRegion);
-            /// <summary></summary>
+            //HRESULT ShiftEndRegion([in] TfEditCookie ec, [in] TfShiftDir dir, [out] BOOL *pfNoRegion);
             void ShiftEndRegion(int ec, TfShiftDir dir, [MarshalAs(UnmanagedType.Bool)] out bool noRegion);
 
-            //HRESULT IsEmpty([in] TfEditCookie ec,
-            //                [out] BOOL *pfEmpty);
-            /// <summary></summary>
+            //HRESULT IsEmpty([in] TfEditCookie ec, [out] BOOL *pfEmpty);
             void IsEmpty(int ec, [MarshalAs(UnmanagedType.Bool)] out bool empty);
 
-            //HRESULT Collapse([in] TfEditCookie ec,
-            //                 [in] TfAnchor aPos);
-            /// <summary></summary>
+            //HRESULT Collapse([in] TfEditCookie ec, [in] TfAnchor aPos);
             void Collapse(int ec, TfAnchor position);
 
-            //HRESULT IsEqualStart([in] TfEditCookie ec,
-            //                     [in] ITfRange *pWith,
-            //                     [in] TfAnchor aPos,
-            //                     [out] BOOL *pfEqual);
-            /// <summary></summary>
+            //HRESULT IsEqualStart([in] TfEditCookie ec, [in] ITfRange *pWith, [in] TfAnchor aPos, [out] BOOL *pfEqual);
             void IsEqualStart(int ec, ITfRange with, TfAnchor position, [MarshalAs(UnmanagedType.Bool)] out bool equal);
 
-            //HRESULT IsEqualEnd([in] TfEditCookie ec,
-            //                   [in] ITfRange *pWith,
-            //                   [in] TfAnchor aPos,
-            //                   [out] BOOL *pfEqual);
-            /// <summary></summary>
+            //HRESULT IsEqualEnd([in] TfEditCookie ec, [in] ITfRange *pWith, [in] TfAnchor aPos, [out] BOOL *pfEqual);
             void IsEqualEnd(int ec, ITfRange with, TfAnchor position, [MarshalAs(UnmanagedType.Bool)] out bool equal);
 
-            //HRESULT CompareStart([in] TfEditCookie ec,
-            //                     [in] ITfRange *pWith,
-            //                     [in] TfAnchor aPos,
-            //                     [out] LONG *plResult);
-            /// <summary></summary>
+            //HRESULT CompareStart([in] TfEditCookie ec, [in] ITfRange *pWith, [in] TfAnchor aPos, [out] LONG *plResult);
             void CompareStart(int ec, ITfRange with, TfAnchor position, out int result);
 
-            //HRESULT CompareEnd([in] TfEditCookie ec,
-            //                   [in] ITfRange *pWith,
-            //                   [in] TfAnchor aPos,
-            //                   [out] LONG *plResult);
-            /// <summary></summary>
+            //HRESULT CompareEnd([in] TfEditCookie ec, [in] ITfRange *pWith, [in] TfAnchor aPos, [out] LONG *plResult);
             void CompareEnd(int ec, ITfRange with, TfAnchor position, out int result);
 
-            //HRESULT AdjustForInsert([in] TfEditCookie ec,
-            //                        [in] ULONG cchInsert,
-            //                        [out] BOOL *pfInsertOk);
-            /// <summary></summary>
+            //HRESULT AdjustForInsert([in] TfEditCookie ec, [in] ULONG cchInsert, [out] BOOL *pfInsertOk);
             void AdjustForInsert(int ec, int count, [MarshalAs(UnmanagedType.Bool)] out bool insertOk);
 
-            //HRESULT GetGravity([out] TfGravity *pgStart,
-            //                   [out] TfGravity *pgEnd);
-            /// <summary></summary>
+            //HRESULT GetGravity([out] TfGravity *pgStart, [out] TfGravity *pgEnd);
             void GetGravity(out TfGravity start, out TfGravity end);
 
-            //HRESULT SetGravity([in] TfEditCookie ec,
-            //                   [in] TfGravity gStart,
-            //                   [in] TfGravity gEnd);
-            /// <summary></summary>
+            //HRESULT SetGravity([in] TfEditCookie ec, [in] TfGravity gStart, [in] TfGravity gEnd);
             void SetGravity(int ec, TfGravity start, TfGravity end);
 
             //HRESULT Clone([out] ITfRange **ppClone);
-            /// <summary></summary>
             void Clone(out ITfRange clone);
 
             //HRESULT GetContext([out] ITfContext **ppContext);
-            /// <summary></summary>
             void GetContext(out ITfContext context);
         };
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("057a6296-029b-4154-b79a-0d461d4ea94c")]
-        public interface ITfRangeACP /*: ITfRange*/ // derivation isn't working, calls to GetExtent go to ITfRange::GetText/vtbl[0]
+        public partial interface ITfRangeACP /*: ITfRange*/ // derivation isn't working, calls to GetExtent go to ITfRange::GetText/vtbl[0]
         {
-            //HRESULT GetText([in] TfEditCookie ec,
-            //                [in] DWORD dwFlags,
-            //                [out, size_is(cchMax), length_is(*pcch)] WCHAR *pchText,
-            //                [in] ULONG cchMax,
-            //                [out] ULONG *pcch);
-            /// <summary></summary>
-            void GetText(int ec, /*GetTextFlags*/int flags,
-                [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=3)] char []text,
+            //HRESULT GetText([in] TfEditCookie ec, [in] DWORD dwFlags, [out, size_is(cchMax), length_is(*pcch)] WCHAR *pchText, [in] ULONG cchMax, [out] ULONG *pcch);
+            unsafe void GetText(int ec, /*GetTextFlags*/int flags,
+                char* text,
                 int countMax, out int count);
 
-            //HRESULT SetText([in] TfEditCookie ec,
-            //                [in] DWORD dwFlags,
-            //                [in, size_is(cch), unique] const WCHAR *pchText,
-            //                [in] LONG cch);
-            /// <summary></summary>
-            void SetText(int ec, /*SetTextFlags*/ int flags,
-                [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=3)] char []text,
+            //HRESULT SetText([in] TfEditCookie ec, [in] DWORD dwFlags, [in, size_is(cch), unique] const WCHAR *pchText, [in] LONG cch);
+            unsafe void SetText(int ec, /*SetTextFlags*/ int flags,
+                char* text,
                 int count);
 
-            //HRESULT GetFormattedText([in] TfEditCookie ec,
-            //                         [out] IDataObject **ppDataObject);
-            /// <summary></summary>
-            void GetFormattedText(int ec, [MarshalAs(UnmanagedType.Interface)] out object data);
+            //HRESULT GetFormattedText([in] TfEditCookie ec, [out] IDataObject **ppDataObject);
+            void GetFormattedText(int ec, out IntPtr /*IDataObject*/ data);
 
-            //HRESULT GetEmbedded([in] TfEditCookie ec,
-            //                    [in] REFGUID rguidService,
-            //                    [in] REFIID riid,
-            //                    [out, iid_is(riid)] IUnknown **ppunk);
-            /// <summary></summary>
-            void GetEmbedded(int ec, ref Guid guidService, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out object obj);
+            //HRESULT GetEmbedded([in] TfEditCookie ec, [in] REFGUID rguidService, [in] REFIID riid, [out, iid_is(riid)] IUnknown **ppunk);
+            void GetEmbedded(int ec, ref Guid guidService, ref Guid iid, out IntPtr obj);
 
-            //HRESULT InsertEmbedded([in] TfEditCookie ec,
-            //                       [in] DWORD dwFlags,
-            //                       [in] IDataObject *pDataObject);
-            /// <summary></summary>
-            void InsertEmbedded(int ec, int flags, [MarshalAs(UnmanagedType.Interface)] object data);
+            //HRESULT InsertEmbedded([in] TfEditCookie ec, [in] DWORD dwFlags, [in] IDataObject *pDataObject);
+            void InsertEmbedded(int ec, int flags, IntPtr /*IDataObject*/ data);
 
-            //HRESULT ShiftStart([in] TfEditCookie ec,
-            //                   [in] LONG cchReq,
-            //                   [out] LONG *pcch,
-            //                   [in, unique] const TF_HALTCOND *pHalt);
-            /// <summary></summary>
+            //HRESULT ShiftStart([in] TfEditCookie ec, [in] LONG cchReq, [out] LONG *pcch, [in, unique] const TF_HALTCOND *pHalt);
             void ShiftStart(int ec, int count, out int result, IntPtr pHalt);
 
-            //HRESULT ShiftEnd([in] TfEditCookie ec,
-            //                 [in] LONG cchReq,
-            //                 [out] LONG *pcch,
-            //                 [in, unique] const TF_HALTCOND *pHalt);
-            /// <summary></summary>
+            //HRESULT ShiftEnd([in] TfEditCookie ec, [in] LONG cchReq, [out] LONG *pcch, [in, unique] const TF_HALTCOND *pHalt);
             void ShiftEnd(int ec, int count, out int result, IntPtr pHalt);
 
-            //HRESULT ShiftStartToRange([in] TfEditCookie ec,
-            //                          [in] ITfRange *pRange,
-            //                          [in] TfAnchor aPos);
-            /// <summary></summary>
+            //HRESULT ShiftStartToRange([in] TfEditCookie ec, [in] ITfRange *pRange, [in] TfAnchor aPos);
             void ShiftStartToRange(int ec, ITfRange range, TfAnchor position);
 
-            //HRESULT ShiftEndToRange([in] TfEditCookie ec,
-            //                        [in] ITfRange *pRange,
-            //                        [in] TfAnchor aPos);
-            /// <summary></summary>
+            //HRESULT ShiftEndToRange([in] TfEditCookie ec, [in] ITfRange *pRange, [in] TfAnchor aPos);
             void ShiftEndToRange(int ec, ITfRange range, TfAnchor position);
 
-            //HRESULT ShiftStartRegion([in] TfEditCookie ec,
-            //                         [in] TfShiftDir dir,
-            //                         [out] BOOL *pfNoRegion);
-            /// <summary></summary>
+            //HRESULT ShiftStartRegion([in] TfEditCookie ec, [in] TfShiftDir dir, [out] BOOL *pfNoRegion);
             void ShiftStartRegion(int ec, TfShiftDir dir, [MarshalAs(UnmanagedType.Bool)] out bool noRegion);
 
-            //HRESULT ShiftEndRegion([in] TfEditCookie ec,
-            //                       [in] TfShiftDir dir,
-            //                       [out] BOOL *pfNoRegion);
-            /// <summary></summary>
+            //HRESULT ShiftEndRegion([in] TfEditCookie ec, [in] TfShiftDir dir, [out] BOOL *pfNoRegion);
             void ShiftEndRegion(int ec, TfShiftDir dir, [MarshalAs(UnmanagedType.Bool)] out bool noRegion);
 
-            //HRESULT IsEmpty([in] TfEditCookie ec,
-            //                [out] BOOL *pfEmpty);
-            /// <summary></summary>
+            //HRESULT IsEmpty([in] TfEditCookie ec, [out] BOOL *pfEmpty);
             void IsEmpty(int ec, [MarshalAs(UnmanagedType.Bool)] out bool empty);
 
-            //HRESULT Collapse([in] TfEditCookie ec,
-            //                 [in] TfAnchor aPos);
-            /// <summary></summary>
+            //HRESULT Collapse([in] TfEditCookie ec, [in] TfAnchor aPos);
             void Collapse(int ec, TfAnchor position);
 
-            //HRESULT IsEqualStart([in] TfEditCookie ec,
-            //                     [in] ITfRange *pWith,
-            //                     [in] TfAnchor aPos,
-            //                     [out] BOOL *pfEqual);
-            /// <summary></summary>
+            //HRESULT IsEqualStart([in] TfEditCookie ec, [in] ITfRange *pWith, [in] TfAnchor aPos, [out] BOOL *pfEqual);
             void IsEqualStart(int ec, ITfRange with, TfAnchor position, [MarshalAs(UnmanagedType.Bool)] out bool equal);
 
-            //HRESULT IsEqualEnd([in] TfEditCookie ec,
-            //                   [in] ITfRange *pWith,
-            //                   [in] TfAnchor aPos,
-            //                   [out] BOOL *pfEqual);
-            /// <summary></summary>
+            //HRESULT IsEqualEnd([in] TfEditCookie ec, [in] ITfRange *pWith, [in] TfAnchor aPos, [out] BOOL *pfEqual);
             void IsEqualEnd(int ec, ITfRange with, TfAnchor position, [MarshalAs(UnmanagedType.Bool)] out bool equal);
 
-            //HRESULT CompareStart([in] TfEditCookie ec,
-            //                     [in] ITfRange *pWith,
-            //                     [in] TfAnchor aPos,
-            //                     [out] LONG *plResult);
-            /// <summary></summary>
+            //HRESULT CompareStart([in] TfEditCookie ec, [in] ITfRange *pWith, [in] TfAnchor aPos, [out] LONG *plResult);
             void CompareStart(int ec, ITfRange with, TfAnchor position, out int result);
 
-            //HRESULT CompareEnd([in] TfEditCookie ec,
-            //                   [in] ITfRange *pWith,
-            //                   [in] TfAnchor aPos,
-            //                   [out] LONG *plResult);
-            /// <summary></summary>
+            //HRESULT CompareEnd([in] TfEditCookie ec, [in] ITfRange *pWith, [in] TfAnchor aPos, [out] LONG *plResult);
             void CompareEnd(int ec, ITfRange with, TfAnchor position, out int result);
 
-            //HRESULT AdjustForInsert([in] TfEditCookie ec,
-            //                        [in] ULONG cchInsert,
-            //                        [out] BOOL *pfInsertOk);
-            /// <summary></summary>
+            //HRESULT AdjustForInsert([in] TfEditCookie ec, [in] ULONG cchInsert, [out] BOOL *pfInsertOk);
             void AdjustForInsert(int ec, int count, [MarshalAs(UnmanagedType.Bool)] out bool insertOk);
 
-            //HRESULT GetGravity([out] TfGravity *pgStart,
-            //                   [out] TfGravity *pgEnd);
-            /// <summary></summary>
+            //HRESULT GetGravity([out] TfGravity *pgStart, [out] TfGravity *pgEnd);
             void GetGravity(out TfGravity start, out TfGravity end);
 
-            //HRESULT SetGravity([in] TfEditCookie ec,
-            //                   [in] TfGravity gStart,
-            //                   [in] TfGravity gEnd);
-            /// <summary></summary>
+            //HRESULT SetGravity([in] TfEditCookie ec, [in] TfGravity gStart, [in] TfGravity gEnd);
             void SetGravity(int ec, TfGravity start, TfGravity end);
 
             //HRESULT Clone([out] ITfRange **ppClone);
-            /// <summary></summary>
             void Clone(out ITfRange clone);
 
             //HRESULT GetContext([out] ITfContext **ppContext);
-            /// <summary></summary>
             void GetContext(out ITfContext context);
 
-            //HRESULT GetExtent([out] LONG *pacpAnchor,
-            //                  [out] LONG *pcch);
-            /// <summary></summary>
+            //HRESULT GetExtent([out] LONG *pacpAnchor, [out] LONG *pcch);
             void GetExtent(out int start, out int count);
 
-            //HRESULT SetExtent([in] LONG acpAnchor,
-            //                  [in] LONG cch);
-            /// <summary></summary>
+            //HRESULT SetExtent([in] LONG acpAnchor, [in] LONG cch);
             void SetExtent(int start, int count);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("D7540241-F9A1-4364-BEFC-DBCD2C4395B7")]
-        public interface ITfCompositionView
+        public partial interface ITfCompositionView
         {
             //HRESULT GetOwnerClsid([out] CLSID *pclsid);
-            /// <summary></summary>
             void GetOwnerClsid(out Guid clsid);
 
             //HRESULT GetRange([out] ITfRange **ppRange);
-            /// <summary></summary>
             void GetRange(out ITfRange range);
         };
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("5F20AA40-B57A-4F34-96AB-3576F377CC79")]
-        public interface ITfContextOwnerCompositionSink
+        public partial interface ITfContextOwnerCompositionSink
         {
-            /// <summary></summary>
-            //HRESULT OnStartComposition([in] ITfCompositionView *pComposition,
-            //                           [out] BOOL *pfOk);
+            //HRESULT OnStartComposition([in] ITfCompositionView *pComposition, [out] BOOL *pfOk);
             void OnStartComposition(ITfCompositionView view, [MarshalAs(UnmanagedType.Bool)] out bool ok);
 
-            /// <summary></summary>
-            //HRESULT OnUpdateComposition([in] ITfCompositionView *pComposition,
-            //                            [in] ITfRange *pRangeNew);
+            //HRESULT OnUpdateComposition([in] ITfCompositionView *pComposition, [in] ITfRange *pRangeNew);
             void OnUpdateComposition(ITfCompositionView view, ITfRange rangeNew);
 
-            /// <summary></summary>
             //HRESULT OnEndComposition([in] ITfCompositionView *pComposition);
             void OnEndComposition(ITfCompositionView view);
         };
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("D40C8AAE-AC92-4FC7-9A11-0EE0E23AA39B")]
-        public interface ITfContextComposition
+        public partial interface ITfContextComposition
         {
-            /// <summary></summary>
-            //HRESULT StartComposition([in] TfEditCookie ecWrite,
-            //                         [in] ITfRange *pCompositionRange,
-            //                         [in] ITfCompositionSink *pSink,
-            //                         [out] ITfComposition **ppComposition);
-            void StartComposition(int ecWrite, ITfRange range, [MarshalAs(UnmanagedType.Interface)] object /*ITfCompositionSink */sink, [MarshalAs(UnmanagedType.Interface)] out object /*ITfComposition */composition);
+            //HRESULT StartComposition([in] TfEditCookie ecWrite, [in] ITfRange *pCompositionRange, [in] ITfCompositionSink *pSink, [out] ITfComposition **ppComposition);
+            void StartComposition(int ecWrite, ITfRange range, IntPtr /*ITfCompositionSink */sink, out IntPtr /*ITfComposition */composition);
 
-            /// <summary></summary>
             //HRESULT EnumCompositions([out] IEnumITfCompositionView **ppEnum);
-            void EnumCompositions([MarshalAs(UnmanagedType.Interface)] out IEnumITfCompositionView enumView);
+            void EnumCompositions(out IEnumITfCompositionView enumView);
 
-            /// <summary></summary>
-            //HRESULT FindComposition([in] TfEditCookie ecRead,
-            //                        [in] ITfRange *pTestRange,
-            //                        [out] IEnumITfCompositionView **ppEnum);
-            void FindComposition(int ecRead, ITfRange testRange, [MarshalAs(UnmanagedType.Interface)] out object /*IEnumITfCompositionView*/ enumView);
+            //HRESULT FindComposition([in] TfEditCookie ecRead, [in] ITfRange *pTestRange, [out] IEnumITfCompositionView **ppEnum);
+            void FindComposition(int ecRead, ITfRange testRange, out IntPtr /*IEnumITfCompositionView*/ enumView);
 
-            /// <summary></summary>
-            //HRESULT TakeOwnership([in] TfEditCookie ecWrite,
-            //                      [in] ITfCompositionView *pComposition,
-            //                      [in] ITfCompositionSink *pSink,
-            //                      [out] ITfComposition **ppComposition);
-            void TakeOwnership(int ecWrite, ITfCompositionView view, [MarshalAs(UnmanagedType.Interface)] object /*ITfCompositionSink */ sink,
-                            [MarshalAs(UnmanagedType.Interface)] out object /*ITfComposition*/ composition);
+            //HRESULT TakeOwnership([in] TfEditCookie ecWrite, [in] ITfCompositionView *pComposition, [in] ITfCompositionSink *pSink, [out] ITfComposition **ppComposition);
+            void TakeOwnership(int ecWrite, ITfCompositionView view, IntPtr /*ITfCompositionSink */ sink,
+                            out IntPtr /*ITfComposition*/ composition);
         };
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("86462810-593B-4916-9764-19C08E9CE110")]
-        public interface ITfContextOwnerCompositionServices /*: ITfContextComposition*/
+        public partial interface ITfContextOwnerCompositionServices /*: ITfContextComposition*/
         {
-            /// <summary></summary>
-            //HRESULT StartComposition([in] TfEditCookie ecWrite,
-            //                         [in] ITfRange *pCompositionRange,
-            //                         [in] ITfCompositionSink *pSink,
-            //                         [out] ITfComposition **ppComposition);
-            void StartComposition(int ecWrite, ITfRange range, [MarshalAs(UnmanagedType.Interface)] object /*ITfCompositionSink */sink, [MarshalAs(UnmanagedType.Interface)] out object /*ITfComposition */composition);
+            //HRESULT StartComposition([in] TfEditCookie ecWrite, [in] ITfRange *pCompositionRange, [in] ITfCompositionSink *pSink, [out] ITfComposition **ppComposition);
+            void StartComposition(int ecWrite, ITfRange range, IntPtr /*ITfCompositionSink */sink, out IntPtr /*ITfComposition */composition);
 
-            /// <summary></summary>
             //HRESULT EnumCompositions([out] IEnumITfCompositionView **ppEnum);
-            void EnumCompositions([MarshalAs(UnmanagedType.Interface)] out object /*IEnumITfCompositionView*/ enumView);
+            void EnumCompositions(out IntPtr /*IEnumITfCompositionView*/ enumView);
 
-            /// <summary></summary>
-            //HRESULT FindComposition([in] TfEditCookie ecRead,
-            //                        [in] ITfRange *pTestRange,
-            //                        [out] IEnumITfCompositionView **ppEnum);
-            void FindComposition(int ecRead, ITfRange testRange, [MarshalAs(UnmanagedType.Interface)] out object /*IEnumITfCompositionView*/ enumView);
+            //HRESULT FindComposition([in] TfEditCookie ecRead, [in] ITfRange *pTestRange, [out] IEnumITfCompositionView **ppEnum);
+            void FindComposition(int ecRead, ITfRange testRange, out IntPtr /*IEnumITfCompositionView*/ enumView);
 
-            /// <summary></summary>
-            //HRESULT TakeOwnership([in] TfEditCookie ecWrite,
-            //                      [in] ITfCompositionView *pComposition,
-            //                      [in] ITfCompositionSink *pSink,
-            //                      [out] ITfComposition **ppComposition);
-            void TakeOwnership(int ecWrite, ITfCompositionView view, [MarshalAs(UnmanagedType.Interface)] object /*ITfCompositionSink */ sink,
-                            [MarshalAs(UnmanagedType.Interface)] out object /*ITfComposition*/ composition);
+            //HRESULT TakeOwnership([in] TfEditCookie ecWrite, [in] ITfCompositionView *pComposition, [in] ITfCompositionSink *pSink, [out] ITfComposition **ppComposition);
+            void TakeOwnership(int ecWrite, ITfCompositionView view, IntPtr /*ITfCompositionSink */ sink,
+                            out IntPtr /*ITfComposition*/ composition);
 
-            /// <summary></summary>
             //HRESULT TerminateComposition([in] ITfCompositionView *pComposition);
             [PreserveSig]
             int TerminateComposition(ITfCompositionView view);
         };
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("5EFD22BA-7838-46CB-88E2-CADB14124F8F")]
-        internal interface IEnumITfCompositionView
+        internal partial interface IEnumITfCompositionView
         {
-            /// <summary></summary>
             //HRESULT Clone([out] IEnumTfRanges **ppEnum);
             void Clone(out IEnumTfRanges ranges);
 
-            /// <summary></summary>
-            //HRESULT Next([in] ULONG ulCount,
-            //            [out, size_is(ulCount), length_is(*pcFetched)] ITfRange **ppRange,
-            //            [out] ULONG *pcFetched);
+            //HRESULT Next([in] ULONG ulCount, [out, size_is(ulCount), length_is(*pcFetched)] ITfRange **ppRange, [out] ULONG *pcFetched);
+            // The array is a single element (callers always ask for one item): pass count = 1.
             [PreserveSig]
-            unsafe int Next(int count, [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=2)] ITfCompositionView []compositionview, out int fetched);
+            int Next(int count, out ITfCompositionView compositionview, out int fetched);
 
-            /// <summary></summary>
             //HRESULT Reset();
             void Reset();
 
-            /// <summary></summary>
             //HRESULT Skip(ULONG ulCount);
             [PreserveSig]
             int Skip(int count);
         }
 
         /// <summary></summary>
-        /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("f99d3f40-8e32-11d2-bf46-00105a2799b5")]
-        public interface IEnumTfRanges
+        public partial interface IEnumTfRanges
         {
             //HRESULT Clone([out] IEnumTfRanges **ppEnum);
-            /// <summary></summary>
             void Clone(out IEnumTfRanges ranges);
 
-            //HRESULT Next([in] ULONG ulCount,
-            //            [out, size_is(ulCount), length_is(*pcFetched)] ITfRange **ppRange,
-            //            [out] ULONG *pcFetched);
-            /// <summary></summary>
+            //HRESULT Next([in] ULONG ulCount, [out, size_is(ulCount), length_is(*pcFetched)] ITfRange **ppRange, [out] ULONG *pcFetched);
+            // The array is a single element (callers always ask for one item): pass count = 1.
             [PreserveSig]
-            unsafe int Next(int count, [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=2)] ITfRange []ranges, out int fetched);
+            int Next(int count, out ITfRange ranges, out int fetched);
 
             //HRESULT Reset();
-            /// <summary></summary>
             void Reset();
 
             //HRESULT Skip(ULONG ulCount);
-            /// <summary></summary>
             [PreserveSig]
             int Skip(int count);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("42d4d099-7c1a-4a89-b836-6c6f22160df0")]
-        public interface ITfEditRecord
+        public partial interface ITfEditRecord
         {
-            //const DWORD TF_GTP_INCL_TEXT = 0x1;
-
-            /// <summary></summary>
             //HRESULT GetSelectionStatus([out] BOOL *pfChanged);
             void GetSelectionStatus([MarshalAs(UnmanagedType.Bool)] out bool selectionChanged);
 
-            /// <summary></summary>
-            //HRESULT GetTextAndPropertyUpdates([in] DWORD dwFlags,
-            //                                  [in, size_is(cProperties)] const GUID **prgProperties,
-            //                                  [in] ULONG cProperties,
-            //                                  [out] IEnumTfRanges **ppEnum);
-            //
+            //HRESULT GetTextAndPropertyUpdates([in] DWORD dwFlags, [in, size_is(cProperties)] const GUID **prgProperties, [in] ULONG cProperties, [out] IEnumTfRanges **ppEnum);
             //
             // Use "ref IntPtr" Temporarily.
             // See the comment in InputMethodProperty.GetPropertyUpdate().
-            //
-            unsafe void GetTextAndPropertyUpdates(int flags,
-                                                /*[In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=2)]*/ /*Guid ** */ ref IntPtr properties,
+            void GetTextAndPropertyUpdates(int flags,
+                                                /*Guid ** */ ref IntPtr properties,
                                                 int count,
                                                 out IEnumTfRanges ranges);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("8127d409-ccd3-4683-967a-b43d5b482bf7")]
-        public interface ITfTextEditSink
+        public partial interface ITfTextEditSink
         {
-            /// <summary></summary>
             //HRESULT OnEndEdit([in] ITfContext *pic, [in] TfEditCookie ecReadOnly, [in] ITfEditRecord *pEditRecord);
             void OnEndEdit(ITfContext context, int ecReadOnly, ITfEditRecord editRecord);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("8c03d21b-95a7-4ba0-ae1b-7fce12a72930")]
-        public interface IEnumTfRenderingMarkup
+        public partial interface IEnumTfRenderingMarkup
         {
-            /// <summary></summary>
             //HRESULT Clone([out] IEnumTfRenderingMarkup **ppClone);
             void Clone(out IEnumTfRenderingMarkup clone);
 
-            /// <summary></summary>
-            //HRESULT Next([in] ULONG ulCount,
-            //            [out, size_is(ulCount), length_is(*pcFetched)] TF_RENDERINGMARKUP *rgMarkup,
-            //            [out] ULONG *pcFetched);
+            //HRESULT Next([in] ULONG ulCount, [out, size_is(ulCount), length_is(*pcFetched)] TF_RENDERINGMARKUP *rgMarkup, [out] ULONG *pcFetched);
+            // The array is a single element (callers always ask for one item): pass count = 1.
             [PreserveSig]
-            int Next(int count, [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=2)] TF_RENDERINGMARKUP []markup, out int fetched);
+            int Next(int count, out TF_RENDERINGMARKUP markup, out int fetched);
 
-            /// <summary></summary>
             //HRESULT Reset();
             void Reset();
 
-            /// <summary></summary>
             //HRESULT Skip([in] ULONG ulCount);
             [PreserveSig]
             int Skip(int count);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("a305b1c0-c776-4523-bda0-7c5a2e0fef10")]
-        public interface ITfContextRenderingMarkup
+        public partial interface ITfContextRenderingMarkup
         {
-            /// <summary></summary>
-            //HRESULT GetRenderingMarkup([in] TfEditCookie ec,
-            //                        [in] DWORD dwFlags,
-            //                        [in] ITfRange *pRangeCover,
-            //                        [out] IEnumTfRenderingMarkup **ppEnum);
+            //HRESULT GetRenderingMarkup([in] TfEditCookie ec, [in] DWORD dwFlags, [in] ITfRange *pRangeCover, [out] IEnumTfRenderingMarkup **ppEnum);
             void GetRenderingMarkup(int editCookie, GetRenderingMarkupFlags flags, ITfRange range, out IEnumTfRenderingMarkup enumMarkup);
 
-            /// <summary></summary>
-            //HRESULT FindNextRenderingMarkup([in] TfEditCookie ec,
-            //                                [in] DWORD dwFlags,
-            //                                [in] ITfRange *pRangeQuery,
-            //                                [in] TfAnchor tfAnchorQuery,
-            //                                [out] ITfRange **ppRangeFound,
-            //                                [out] TF_RENDERINGMARKUP *ptfRenderingMarkup);
+            //HRESULT FindNextRenderingMarkup([in] TfEditCookie ec, [in] DWORD dwFlags, [in] ITfRange *pRangeQuery, [in] TfAnchor tfAnchorQuery, [out] ITfRange **ppRangeFound, [out] TF_RENDERINGMARKUP *ptfRenderingMarkup);
             void FindNextRenderingMarkup(int editCookie, FindRenderingMarkupFlags flags,
                                         ITfRange queryRange, TfAnchor queryAnchor,
                                         out ITfRange foundRange, out TF_RENDERINGMARKUP foundMarkup);
         }
 
         /// <summary></summary>
-        /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("1F02B6C5-7842-4EE6-8A0B-9A24183A95CA")]
-        public interface ITfInputProcessorProfiles
+        public partial interface ITfInputProcessorProfiles
         {
             // HRESULT Register([in] REFCLSID rclsid);
-            /// <summary></summary>
             void stub_Register();
 
             // HRESULT Unregister([in] REFCLSID rclsid);
-            /// <summary></summary>
             void stub_Unregister();
 
-            // HRESULT AddLanguageProfile([in] REFCLSID rclsid,
-            //                            [in] LANGID langid,
-            //                            [in] REFGUID guidProfile,
-            //                            [in, size_is(cchDesc)] const WCHAR *pchDesc,
-            //                            [in] ULONG cchDesc,
-            //                            [in, size_is(cchFile)] const WCHAR *pchIconFile,
-            //                            [in] ULONG cchFile,
-            //                            [in] ULONG uIconIndex);
-            /// <summary></summary>
+            // HRESULT AddLanguageProfile(...);
             void stub_AddLanguageProfile();
 
-            // HRESULT RemoveLanguageProfile([in] REFCLSID rclsid,
-            //                               [in] LANGID langid,
-            //                               [in] REFGUID guidProfile);
-            /// <summary></summary>
+            // HRESULT RemoveLanguageProfile([in] REFCLSID rclsid, [in] LANGID langid, [in] REFGUID guidProfile);
             void stub_RemoveLanguageProfile();
 
             // HRESULT EnumInputProcessorInfo([out] IEnumGUID **ppEnum);
-            /// <summary></summary>
             void stub_EnumInputProcessorInfo();
 
-            // HRESULT GetDefaultLanguageProfile([in] LANGID langid,
-            //                                  [in] REFGUID catid,
-            //                                  [out] CLSID *pclsid,
-            //                                  [out] GUID *pguidProfile);
-            /// <summary></summary>
+            // HRESULT GetDefaultLanguageProfile([in] LANGID langid, [in] REFGUID catid, [out] CLSID *pclsid, [out] GUID *pguidProfile);
             void stub_GetDefaultLanguageProfile();
 
-            // HRESULT SetDefaultLanguageProfile([in] LANGID langid,
-            //                                   [in] REFCLSID rclsid,
-            //                                   [in] REFGUID guidProfiles);
-            /// <summary></summary>
+            // HRESULT SetDefaultLanguageProfile([in] LANGID langid, [in] REFCLSID rclsid, [in] REFGUID guidProfiles);
             void stub_SetDefaultLanguageProfile();
 
-            // HRESULT ActivateLanguageProfile([in] REFCLSID rclsid,
-            //                                 [in] LANGID langid,
-            //                                 [in] REFGUID guidProfiles);
-            /// <summary></summary>
+            // HRESULT ActivateLanguageProfile([in] REFCLSID rclsid, [in] LANGID langid, [in] REFGUID guidProfiles);
             void ActivateLanguageProfile(ref Guid clsid, short langid, ref Guid guidProfile);
 
-            // HRESULT GetActiveLanguageProfile([in] REFCLSID rclsid,
-            //                                  [out] LANGID *plangid,
-            //                                  [out] GUID *pguidProfile);
-            /// <summary></summary>
+            // HRESULT GetActiveLanguageProfile([in] REFCLSID rclsid, [out] LANGID *plangid, [out] GUID *pguidProfile);
             [PreserveSig]
             int GetActiveLanguageProfile(ref Guid clsid, out short langid, out Guid profile);
-    
-            // HRESULT GetLanguageProfileDescription([in] REFCLSID rclsid,
-            //                                       [in] LANGID langid,
-            //                                       [in] REFGUID guidProfile,
-            //                                       [out] BSTR *pbstrProfile);
-            /// <summary></summary>
+
+            // HRESULT GetLanguageProfileDescription([in] REFCLSID rclsid, [in] LANGID langid, [in] REFGUID guidProfile, [out] BSTR *pbstrProfile);
             void stub_GetLanguageProfileDescription();
 
             // HRESULT GetCurrentLanguage([out] LANGID *plangid);
-            /// <summary></summary>
             void GetCurrentLanguage(out short langid);
 
             // HRESULT ChangeCurrentLanguage([in] LANGID langid);
-            /// <summary></summary>
             [PreserveSig]
             int ChangeCurrentLanguage(short langid);
-    
-            // HRESULT GetLanguageList([out] LANGID **ppLangId,
-            //                         [out] ULONG *pulCount);
-            /// <summary></summary>
+
+            // HRESULT GetLanguageList([out] LANGID **ppLangId, [out] ULONG *pulCount);
             [PreserveSig]
             int GetLanguageList(out IntPtr langids, out int count);
 
-    
-            // HRESULT EnumLanguageProfiles([in] LANGID langid,
-            //                              [out] IEnumTfLanguageProfiles **ppEnum);
-            /// <summary></summary>
+            // HRESULT EnumLanguageProfiles([in] LANGID langid, [out] IEnumTfLanguageProfiles **ppEnum);
             void EnumLanguageProfiles(short langid, out IEnumTfLanguageProfiles enumIPP);
 
-
-            // HRESULT EnableLanguageProfile([in] REFCLSID rclsid,
-            //                               [in] LANGID langid,
-            //                               [in] REFGUID guidProfile,
-            //                               [in] BOOL fEnable);
-            /// <summary></summary>
+            // HRESULT EnableLanguageProfile([in] REFCLSID rclsid, [in] LANGID langid, [in] REFGUID guidProfile, [in] BOOL fEnable);
             void stub_EnableLanguageProfile();
 
-            // HRESULT IsEnabledLanguageProfile([in] REFCLSID rclsid,
-            //                                  [in] LANGID langid,
-            //                                  [in] REFGUID guidProfile,
-            //                                  [out] BOOL *pfEnable);
-            /// <summary></summary>
+            // HRESULT IsEnabledLanguageProfile([in] REFCLSID rclsid, [in] LANGID langid, [in] REFGUID guidProfile, [out] BOOL *pfEnable);
             void stub_IsEnabledLanguageProfile();
 
-            // HRESULT EnableLanguageProfileByDefault([in] REFCLSID rclsid,
-            //                                        [in] LANGID langid,
-            //                                        [in] REFGUID guidProfile,
-            //                                        [in] BOOL fEnable);
-            /// <summary></summary>
+            // HRESULT EnableLanguageProfileByDefault([in] REFCLSID rclsid, [in] LANGID langid, [in] REFGUID guidProfile, [in] BOOL fEnable);
             void stub_EnableLanguageProfileByDefault();
 
-            // HRESULT SubstituteKeyboardLayout([in] REFCLSID rclsid,
-            //                                  [in] LANGID langid,
-            //                                  [in] REFGUID guidProfile,
-            //                                  [in] HKL hKL);
-            /// <summary></summary>
+            // HRESULT SubstituteKeyboardLayout([in] REFCLSID rclsid, [in] LANGID langid, [in] REFGUID guidProfile, [in] HKL hKL);
             void stub_SubstituteKeyboardLayout();
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("3d61bf11-ac5f-42c8-a4cb-931bcc28c744")]
-        internal interface IEnumTfLanguageProfiles
+        internal partial interface IEnumTfLanguageProfiles
         {
-            /// <summary></summary>
             // HRESULT Clone([out] IEnumTfLanguageProfiles **ppEnum);
             void Clone(out IEnumTfLanguageProfiles enumIPP);
 
-            /// <summary></summary>
-            // HRESULT Next([in] ULONG ulCount,
-            //              [out, size_is(ulCount), length_is(*pcFetch)] TF_LANGUAGEPROFILE *pProfile,
-            //              [out] ULONG *pcFetch);
+            // HRESULT Next([in] ULONG ulCount, [out, size_is(ulCount), length_is(*pcFetch)] TF_LANGUAGEPROFILE *pProfile, [out] ULONG *pcFetch);
+            // The array is a single element (callers always ask for one item): pass count = 1.
             [PreserveSig]
-            int Next(int count, [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=2)] TF_LANGUAGEPROFILE []profiles, out int fetched);
+            int Next(int count, out TF_LANGUAGEPROFILE profiles, out int fetched);
 
-            /// <summary></summary>
             // HRESULT Reset();
             void Reset();
 
-            /// <summary></summary>
             // HRESULT Skip([in] ULONG ulCount);
             void Skip(int count);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("43c9fe15-f494-4c17-9de2-b8a4ac350aa8")]
-        public interface ITfLanguageProfileNotifySink
+        public partial interface ITfLanguageProfileNotifySink
         {
-            /// <summary></summary>
-            // HRESULT OnLanguageChange([in] LANGID langid,
-            //                          [out] BOOL *pfAccept);
+            // HRESULT OnLanguageChange([in] LANGID langid, [out] BOOL *pfAccept);
             void OnLanguageChange(short langid, [MarshalAs(UnmanagedType.Bool)] out bool bAccept);
 
-            /// <summary></summary>
             // HRESULT OnLanguageChanged();
             void OnLanguageChanged();
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("8ded7393-5db1-475c-9e71-a39111b0ff67")]
-        public interface ITfDisplayAttributeMgr
+        public partial interface ITfDisplayAttributeMgr
         {
             // HRESULT OnUpdateInfo();
-            //
-            /// <summary></summary>
             void OnUpdateInfo();
 
             // HRESULT EnumDisplayAttributeInfo([out] IEnumTfDisplayAttributeInfo **ppEnum);
-            /// <summary></summary>
             void stub_EnumDisplayAttributeInfo();
 
-            // HRESULT GetDisplayAttributeInfo([in] REFGUID guid,
-            //                         [out] ITfDisplayAttributeInfo **ppInfo,
-            //                         [out] CLSID *pclsidOwner);
-            /// <summary></summary>
+            // HRESULT GetDisplayAttributeInfo([in] REFGUID guid, [out] ITfDisplayAttributeInfo **ppInfo, [out] CLSID *pclsidOwner);
             void GetDisplayAttributeInfo(ref Guid guid, out ITfDisplayAttributeInfo info, out Guid clsid);
-}
+        }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("70528852-2f26-4aea-8c96-215150578932")]
-        public interface ITfDisplayAttributeInfo
+        public partial interface ITfDisplayAttributeInfo
         {
             // HRESULT GetGUID([out] GUID *pguid);
-            /// <summary></summary>
             void stub_GetGUID();
 
             // HRESULT GetDescription([out] BSTR *pbstrDesc);
-            /// <summary></summary>
             void stub_GetDescription();
 
             // HRESULT GetAttributeInfo([out] TF_DISPLAYATTRIBUTE *pda);
-            /// <summary></summary>
             void GetAttributeInfo(out TF_DISPLAYATTRIBUTE attr);
 
             // HRESULT SetAttributeInfo([in] const TF_DISPLAYATTRIBUTE *pda);
-            /// <summary></summary>
             void stub_SetAttributeInfo();
 
             // HRESULT Reset();
-            /// <summary></summary>
             void stub_Reset();
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("c3acefb5-f69d-4905-938f-fcadcf4be830")]
-        public interface ITfCategoryMgr
+        public partial interface ITfCategoryMgr
         {
-            // HRESULT RegisterCategory([in] REFCLSID rclsid,
-            //                          [in] REFGUID rcatid,
-            //                          [in] REFGUID rguid);
-            /// <summary></summary>
+            // HRESULT RegisterCategory([in] REFCLSID rclsid, [in] REFGUID rcatid, [in] REFGUID rguid);
             void stub_RegisterCategory();
 
-            // HRESULT UnregisterCategory([in] REFCLSID rclsid,
-            //                            [in] REFGUID rcatid,
-            //                            [in] REFGUID rguid);
-            /// <summary></summary>
+            // HRESULT UnregisterCategory([in] REFCLSID rclsid, [in] REFGUID rcatid, [in] REFGUID rguid);
             void stub_UnregisterCategory();
 
-            // HRESULT EnumCategoriesInItem([in] REFGUID rguid,
-            //                              [out] IEnumGUID **ppEnum);
-            /// <summary></summary>
+            // HRESULT EnumCategoriesInItem([in] REFGUID rguid, [out] IEnumGUID **ppEnum);
             void stub_EnumCategoriesInItem();
 
-            // HRESULT EnumItemsInCategory([in] REFGUID rcatid,
-            //                             [out] IEnumGUID **ppEnum);
-            /// <summary></summary>
+            // HRESULT EnumItemsInCategory([in] REFGUID rcatid, [out] IEnumGUID **ppEnum);
             void stub_EnumItemsInCategory();
 
-            // HRESULT FindClosestCategory([in] REFGUID rguid,
-            //                             [out] GUID *pcatid,
-            //                             [in, size_is(ulCount)] const GUID **ppcatidList,
-            //                             [in] ULONG ulCount);
-            /// <summary></summary>
+            // HRESULT FindClosestCategory(...);
             void stub_FindClosestCategory();
 
-            // HRESULT RegisterGUIDDescription([in] REFCLSID rclsid,
-            //                                 [in] REFGUID rguid,
-            //                                 [in, size_is(cch)] const WCHAR *pchDesc,
-            //                                 [in] ULONG cch);
-            /// <summary></summary>
+            // HRESULT RegisterGUIDDescription(...);
             void stub_RegisterGUIDDescription();
 
-            // HRESULT UnregisterGUIDDescription([in] REFCLSID rclsid,
-            //                                   [in] REFGUID rguid);
-            /// <summary></summary>
+            // HRESULT UnregisterGUIDDescription([in] REFCLSID rclsid, [in] REFGUID rguid);
             void stub_UnregisterGUIDDescription();
 
-            // HRESULT GetGUIDDescription([in] REFGUID rguid,
-            //                            [out] BSTR *pbstrDesc);
-            /// <summary></summary>
+            // HRESULT GetGUIDDescription([in] REFGUID rguid, [out] BSTR *pbstrDesc);
             void stub_GetGUIDDescription();
 
-            // HRESULT RegisterGUIDDWORD([in] REFCLSID rclsid,
-            //                           [in] REFGUID rguid,
-            //                           [in] DWORD dw);
-            /// <summary></summary>
+            // HRESULT RegisterGUIDDWORD([in] REFCLSID rclsid, [in] REFGUID rguid, [in] DWORD dw);
             void stub_RegisterGUIDDWORD();
 
-            // HRESULT UnregisterGUIDDWORD([in] REFCLSID rclsid,
-            //                             [in] REFGUID rguid);
-            /// <summary></summary>
+            // HRESULT UnregisterGUIDDWORD([in] REFCLSID rclsid, [in] REFGUID rguid);
             void stub_UnregisterGUIDDWORD();
 
-            // HRESULT GetGUIDDWORD([in] REFGUID rguid,
-            //                      [out] DWORD *pdw);
-            /// <summary></summary>
+            // HRESULT GetGUIDDWORD([in] REFGUID rguid, [out] DWORD *pdw);
             void stub_GetGUIDDWORD();
 
-            // HRESULT RegisterGUID([in] REFGUID rguid,
-            //                      [out] TfGuidAtom *pguidatom);
-            /// <summary></summary>
+            // HRESULT RegisterGUID([in] REFGUID rguid, [out] TfGuidAtom *pguidatom);
             void stub_RegisterGUID();
 
-            // HRESULT GetGUID([in] TfGuidAtom guidatom,
-            //                 [out] GUID *pguid);
-            /// <summary></summary>
+            // HRESULT GetGUID([in] TfGuidAtom guidatom, [out] GUID *pguid);
             [PreserveSig]
             int GetGUID(Int32 guidatom, out Guid guid);
 
-            // HRESULT IsEqualTfGuidAtom([in] TfGuidAtom guidatom,
-            //                           [in] REFGUID rguid,
-            //                           [out] BOOL *pfEqual);
-            /// <summary></summary>
+            // HRESULT IsEqualTfGuidAtom([in] TfGuidAtom guidatom, [in] REFGUID rguid, [out] BOOL *pfEqual);
             void stub_IsEqualTfGuidAtom();
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("aa80e80c-2021-11d2-93e0-0060b067b86e")]
-        public interface ITfContextOwner
+        public partial interface ITfContextOwner
         {
-            /// <summary></summary>
-            // HRESULT GetACPFromPoint([in] const POINT *ptScreen,
-            //                         [in] DWORD dwFlags,
-            //                         [out] LONG *pacp);
+            // HRESULT GetACPFromPoint([in] const POINT *ptScreen, [in] DWORD dwFlags, [out] LONG *pacp);
             void GetACPFromPoint(ref POINT point, GetPositionFromPointFlags flags, out int position);
 
-            /// <summary></summary>
-            // HRESULT GetTextExt([in] LONG acpStart,
-            //                    [in] LONG acpEnd,
-            //                    [out] RECT *prc,
-            //                    [out] BOOL *pfClipped);
+            // HRESULT GetTextExt([in] LONG acpStart, [in] LONG acpEnd, [out] RECT *prc, [out] BOOL *pfClipped);
             void GetTextExt(int start, int end, out RECT rect, [MarshalAs(UnmanagedType.Bool)] out bool clipped);
 
-            /// <summary></summary>
             // HRESULT GetScreenExt([out] RECT *prc);
             void GetScreenExt(out RECT rect);
 
-            /// <summary></summary>
             // HRESULT GetStatus([out] TF_STATUS *pdcs);
             void GetStatus(out TS_STATUS status);
 
-            /// <summary></summary>
             // HRESULT GetWnd([out] HWND *phwnd);
             void GetWnd(out IntPtr hwnd);
 
-            /// <summary></summary>
             // HRESULT GetAttribute([in] REFGUID rguidAttribute, [out] VARIANT *pvarValue);
-            void GetValue(ref Guid guidAttribute, out object varValue);
+            void GetValue(ref Guid guidAttribute, out TF_VARIANT varValue);
         }
 
-
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("b23eb630-3e1c-11d3-a745-0050040ab407")]
-        public interface ITfContextOwnerServices
+        public partial interface ITfContextOwnerServices
         {
-            /// <summary></summary>
             // HRESULT OnLayoutChange();
             void stub_OnLayoutChange();
 
-            /// <summary></summary>
             // HRESULT OnStatusChange([in] DWORD dwFlags);
             void stub_OnStatusChange();
 
-            /// <summary></summary>
             // HRESULT OnAttributeChange([in] REFGUID rguidAttribute);
             void stub_OnAttributeChange();
 
-            /// <summary></summary>
-            // HRESULT Serialize([in] ITfProperty *pProp,
-            //                   [in] ITfRange *pRange,
-            //                   [out] TF_PERSISTENT_PROPERTY_HEADER_ACP *pHdr,
-            //                   [in] IStream *pStream);
+            // HRESULT Serialize(...);
             void stub_Serialize();
 
-            /// <summary></summary>
-            // HRESULT Unserialize([in] ITfProperty *pProp,
-            //                     [in] const TF_PERSISTENT_PROPERTY_HEADER_ACP *pHdr,
-            //                     [in] IStream *pStream,
-            //                     [in] ITfPersistentPropertyLoaderACP *pLoader);
+            // HRESULT Unserialize(...);
             void stub_Unserialize();
-        
-            /// <summary></summary>
+
             // HRESULT ForceLoadProperty([in] ITfProperty *pProp);
             void stub_ForceLoadProperty();
 
-            /// <summary></summary>
-            // HRESULT CreateRange([in] LONG acpStart,
-            //                     [in] LONG acpEnd,
-            //                     [out] ITfRangeACP **ppRange);
+            // HRESULT CreateRange([in] LONG acpStart, [in] LONG acpEnd, [out] ITfRangeACP **ppRange);
             void CreateRange(Int32 acpStart, Int32 acpEnd, out ITfRangeACP range);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("a615096f-1c57-4813-8a15-55ee6e5a839c")]
-        public interface ITfTransitoryExtensionSink
+        public partial interface ITfTransitoryExtensionSink
         {
-            /// <summary></summary>
-            // HRESULT OnTransitoryExtensionUpdated([in] ITfContext *pic,
-            //                                      [in] TfEditCookie ecReadOnly,
-            //                                      [in] ITfRange *pResultRange,
-            //                                      [in] ITfRange *pCompositionRange,
-            //                                      [out] BOOL *pfDeleteResultRange);
+            // HRESULT OnTransitoryExtensionUpdated([in] ITfContext *pic, [in] TfEditCookie ecReadOnly, [in] ITfRange *pResultRange, [in] ITfRange *pCompositionRange, [out] BOOL *pfDeleteResultRange);
             void OnTransitoryExtensionUpdated(ITfContext context, int ecReadOnly, ITfRange rangeResult, ITfRange rangeComposition, [MarshalAs(UnmanagedType.Bool)] out bool fDeleteResultRange);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("fde1eaee-6924-4cdf-91e7-da38cff5559d")]
-        public interface ITfInputScope
+        public partial interface ITfInputScope
         {
-            /// <summary></summary>
-            // HRESULT GetInputScopes([out] InputScope **pprgInputScopes,
-            //                        [out] UINT *pcCount);
+            // HRESULT GetInputScopes([out] InputScope **pprgInputScopes, [out] UINT *pcCount);
             void GetInputScopes(out IntPtr ppinputscopes, out int count);
 
-            /// <summary></summary>
-            // HRESULT GetPhrase([out] BSTR **ppbstrPhrases,
-            //                   [out] UINT *pcCount);
+            // HRESULT GetPhrase([out] BSTR **ppbstrPhrases, [out] UINT *pcCount);
             [PreserveSig]
             int GetPhrase(out IntPtr ppbstrPhrases, out int count);
-        
-            /// <summary></summary>
+
             // HRESULT GetRegularExpression([out] BSTR *pbstrRegExp);
             [PreserveSig]
-            int GetRegularExpression([Out, MarshalAs(UnmanagedType.BStr)] out string desc);
+            int GetRegularExpression([MarshalAs(UnmanagedType.BStr)] out string desc);
 
-            /// <summary></summary>
             // HRESULT GetSRGS([out] BSTR *pbstrSRGS);
             [PreserveSig]
-            int GetSRGC([Out, MarshalAs(UnmanagedType.BStr)] out string desc);
+            int GetSRGC([MarshalAs(UnmanagedType.BStr)] out string desc);
 
-            /// <summary></summary>
             // HRESULT GetXML([out] BSTR *pbstrXML);
             [PreserveSig]
-            int GetXML([Out, MarshalAs(UnmanagedType.BStr)] out string desc);
+            int GetXML([MarshalAs(UnmanagedType.BStr)] out string desc);
         }
 
-
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("3bdd78e2-c16e-47fd-b883-ce6facc1a208")]
-        public interface ITfMouseTrackerACP
+        public partial interface ITfMouseTrackerACP
         {
-            /// <summary></summary>
-            // HRESULT AdviseMouseSink([in] ITfRangeACP *range,
-            //                         [in] ITfMouseSink *pSink,
-            //                         [out] DWORD *pdwCookie);
+            // HRESULT AdviseMouseSink([in] ITfRangeACP *range, [in] ITfMouseSink *pSink, [out] DWORD *pdwCookie);
             [PreserveSig]
             int AdviceMouseSink(ITfRangeACP range, ITfMouseSink sink, out int dwCookie);
 
-            /// <summary></summary>
             // HRESULT UnadviseMouseSink([in] DWORD dwCookie);
             [PreserveSig]
             int UnadviceMouseSink(int dwCookie);
         }
 
         /// <summary></summary>
-        [ComImport]
-        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [GeneratedComInterface]
         [Guid("a1adaaa2-3a24-449d-ac96-5183e7f5c217")]
-        public interface ITfMouseSink
+        public partial interface ITfMouseSink
         {
-            // HRESULT OnMouseEvent([in] ULONG uEdge,
-            //                      [in] ULONG uQuadrant,
-            //                      [in] DWORD dwBtnStatus,
-            //                      [out] BOOL *pfEaten);
-            /// <summary></summary>
+            // HRESULT OnMouseEvent([in] ULONG uEdge, [in] ULONG uQuadrant, [in] DWORD dwBtnStatus, [out] BOOL *pfEaten);
             [PreserveSig]
             int OnMouseEvent(int edge, int quadrant, int btnStatus, [MarshalAs(UnmanagedType.Bool)] out bool eaten);
         }

@@ -4,10 +4,10 @@ Process-external UIA audit for a running Windows application. It mirrors
 `tools/CocoaAccessibilityAudit`: the same severity model and exit codes, but
 walks the UIA raw tree instead of the AppKit AX tree.
 
-> Status: code-only verification (C). The tool compiles for
-> `net10.0-windows` with Windows targeting, but no Narrator/UIA run has been
-> executed in this repository's macOS development environment. Add a Windows
-> job before treating a PASS as release evidence.
+> Status: the tool compiles and its classification logic is unit-tested, but a UIA run
+> against a LibreWPF window has not been observed yet. `eng/progpu-wpf-windows-accessibility.ps1`
+> runs it against the Showcase in CI (advisory until `PROGPU_WPF_A11Y_ENFORCE=1`); treat a PASS
+> there as the first release evidence, and a failure as a product finding.
 
 ## Usage
 
@@ -15,13 +15,14 @@ walks the UIA raw tree instead of the AppKit AX tree.
 dotnet build tools/WindowsAccessibilityAudit -c Debug
 
 # by process name (exact first, then substring) or pid
-dotnet artifacts\bin\WindowsAccessibilityAudit\Debug\net10.0-windows\WindowsAccessibilityAudit.dll <pid|name> [--strict] [--verbose]
+dotnet artifacts\bin\WindowsAccessibilityAudit\Debug\net10.0-windows\WindowsAccessibilityAudit.dll <pid|name> [--tabs] [--strict] [--verbose]
 ```
 
 Options:
 
 | Option | Meaning |
 | --- | --- |
+| `--tabs` | Select every `TabItem` through the SelectionItem pattern and audit the windows after each switch. Fails if no tab is exposed or none can be selected. |
 | `--strict` | Treat warnings as failures (exit 1). |
 | `--verbose` | Print every visited UIA element (control type, AutomationId, name). |
 

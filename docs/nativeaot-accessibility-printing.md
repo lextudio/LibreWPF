@@ -14,7 +14,7 @@ Implementation and application qualification remain tracked in
 | --- | --- |
 | ProGPU native renderer | ProGPU's Build/release workflows publish and execute explicit NativeAOT package consumers. Those consumers exercise their recorded renderer/interop scenarios, not the complete WPF application stack. |
 | LibreWPF application | Full XAML, binding, resources, controls, platform services and third-party application NativeAOT compatibility remain unqualified. Switching to `LibreWPF.Sdk` does not make these paths AOT-compatible automatically. |
-| Accessibility | Managed automation assemblies and peer metadata exist. They do not qualify OS accessibility-provider publication, events, text patterns, focus or screen-reader behavior through a portable window host. |
+| Accessibility | macOS: the portable Cocoa host publishes the WPF automation peer tree through AppKit (`NSAccessibility`): roles, actions, values, focus, selection, expansion, tables/outlines, tabs, popups, menus, ToolTips and change notifications. An out-of-process `AXUIElement` audit covers it (see below). Windows: a `WM_GETOBJECT` route reaches the source-built UIA providers, with a UIA audit lane in CI whose results are advisory until hosted evidence exists. Neither is qualified with a real screen reader (VoiceOver, Narrator); text/IME ranges, virtualized lists, `AXColumns`/`AXHeader`, and Linux are not covered. |
 | Printing | Public printing signatures remain available, with an incomplete portable runtime surface. Non-Windows `PrintDialog.ShowDialog()` returns `false`; `PrintVisual` and `PrintDocument` reject unsupported execution. |
 
 ## COM migration
@@ -50,6 +50,20 @@ provider code. Portable host and popup paths need their own native accessibility
 integration; peer properties tested inside a managed process are only one part
 of that contract. Current rendering/input or Showcase tests do not establish
 Narrator, VoiceOver or Linux screen-reader compatibility.
+
+### What is verified today
+
+| Check | macOS | Windows |
+| --- | --- | --- |
+| In-process peer-to-platform contract | `tools/CocoaPeerAdapterSpike`, ProGPU `CocoaAccessibility` tests | `tools/WindowsAccessibilityAudit.Tests` (classification only) |
+| Real external client over the running Showcase | `tools/CocoaAccessibilityAudit`: tree, every tab, table/outline rows, context menu, menu bar with a nested submenu, ToolTip | `tools/WindowsAccessibilityAudit`: tree and every tab (menus, popups and ToolTips are not yet audited) |
+| CI | `eng/progpu-wpf-macos-accessibility.sh` in the `sdk-smoke` job | `eng/progpu-wpf-windows-accessibility.ps1` in the Windows native MIL Showcase job |
+
+In CI these audits are advisory (a warning or a non-blocking step) until the repository
+variable `PROGPU_WPF_A11Y_ENFORCE` is set to `1`; hosted runners may withhold the macOS
+Accessibility permission, and the Windows UIA path has not yet run on a hosted runner.
+The audits check the mechanical platform contract. They do not hear speech, rotor order
+or verbosity, which still need a manual assistive-technology pass.
 
 Qualification must cover a real external client observing the provider tree,
 stable element identity, focus and structure/property events, actions and text

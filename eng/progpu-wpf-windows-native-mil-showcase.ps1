@@ -6,7 +6,13 @@ param(
     [switch] $AllowEmulatedX64,
     [switch] $ValidatePassiveIdle,
     [switch] $CaptureIdleCrashDump,
-    [string] $IdleNativeDebugger = ""
+    [string] $IdleNativeDebugger = "",
+    # Audit the running Showcase through UI Automation (eng/progpu-wpf-windows-accessibility.ps1).
+    [switch] $ValidateAccessibility,
+    # Report accessibility failures as warnings and keep running the remaining checks. Used until
+    # hosted-runner evidence exists; without it a failed audit fails this script.
+    [switch] $AccessibilityAdvisory,
+    [string] $AccessibilityOutput = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -292,6 +298,27 @@ function Invoke-ShowcaseIdleCheck {
     }
 }
 
+function Invoke-ShowcaseAccessibilityCheck {
+    param(
+        [string] $AppHost,
+        [string] $OutputDirectory,
+        [switch] $Advisory
+    )
+
+    $script = Join-Path $repoRoot "eng/progpu-wpf-windows-accessibility.ps1"
+    try {
+        & pwsh -NoProfile -File $script -AppHost $AppHost -OutputDirectory $OutputDirectory
+        if ($LASTEXITCODE -ne 0) {
+            throw "Windows UI Automation accessibility audit exited $LASTEXITCODE; logs: $OutputDirectory."
+        }
+        Write-Host "Windows UI Automation accessibility audit passed; logs: $OutputDirectory."
+    }
+    catch {
+        if (!$Advisory) { throw }
+        Write-Host "::warning::Windows UI Automation accessibility audit is advisory and reported: $($_.Exception.Message)"
+    }
+}
+
 function Invoke-TextLayoutCheck {
     param(
         [string] $Name,
@@ -499,6 +526,13 @@ if ($clipboardResult.ExitCode -ne 0 -or
 
 Invoke-ShowcaseCheck "pre-display" "ProGPU WPF Showcase validation succeeded." $appHost $smokeRoot
 Invoke-ShowcaseCheck "displayed" "ProGPU WPF Showcase Application.Run validation succeeded." $appHost $smokeRoot
+
+if ($ValidateAccessibility) {
+    if ([string]::IsNullOrWhiteSpace($AccessibilityOutput)) {
+        $AccessibilityOutput = Join-Path $repoRoot "artifacts/accessibility/windows-$targetRid"
+    }
+    Invoke-ShowcaseAccessibilityCheck $appHost $AccessibilityOutput -Advisory:$AccessibilityAdvisory
+}
 
 if ($ValidatePassiveIdle) {
     Invoke-ShowcaseIdleCheck $appHost (Join-Path $repoRoot "artifacts/showcase-native-idle/$targetRid") -CaptureCrashDump:$CaptureIdleCrashDump -NativeDebugger $IdleNativeDebugger

@@ -15,6 +15,10 @@ permissions:
 
 env:
   PROGPU_WPF_QUALIFIED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+  # Accessibility audits (macOS AXUIElement, Windows UI Automation) are advisory until a hosted
+  # run has shown they are reliable there. Set the repository variable PROGPU_WPF_A11Y_ENFORCE=1
+  # to make a failed audit fail the job. Step-level continue-on-error reads vars directly.
+  PROGPU_WPF_A11Y_ENFORCE: ${{ vars.PROGPU_WPF_A11Y_ENFORCE }}
 
 jobs:
   sdk-bootstrap:
@@ -315,6 +319,41 @@ jobs:
       - name: Validate macOS CJK physical font fallback
         run: bash ./eng/progpu-wpf-cjk-fallback-source.sh --macos-fonts
 
+      - name: Verify the WPF-to-Cocoa accessibility contract in-process
+        id: a11y-contract
+        # Advisory unless PROGPU_WPF_A11Y_ENFORCE=1; no OS permission is needed here.
+        continue-on-error: ${{ vars.PROGPU_WPF_A11Y_ENFORCE != '1' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The repository's Arcade targets build the local PresentationBuildTasks project.
+          dotnet restore src/Microsoft.DotNet.Wpf/src/PresentationBuildTasks/PresentationBuildTasks.csproj \
+            -p:TargetFramework=net10.0 -v:minimal
+          dotnet build tools/CocoaPeerAdapterSpike/CocoaPeerAdapterSpike.csproj -c Debug -v:minimal
+          DOTNET_ROLL_FORWARD=LatestMajor dotnet \
+            artifacts/bin/CocoaPeerAdapterSpike/Debug/net10.0/CocoaPeerAdapterSpike.dll
+          dotnet test external/ProGPU/src/ProGPU.Tests/ProGPU.Tests.csproj -c Debug \
+            --filter "FullyQualifiedName~CocoaAccessibility"
+
+      - name: Audit macOS accessibility through AXUIElement (out of process)
+        id: a11y-audit
+        # Drives the built Showcase with real pointer events through the API VoiceOver uses:
+        # tree, every tab, context menu, menu bar with a nested submenu, and a hover ToolTip.
+        # It needs the Accessibility permission, which --grant-tcc tries to grant on the runner.
+        continue-on-error: ${{ vars.PROGPU_WPF_A11Y_ENFORCE != '1' }}
+        shell: bash
+        run: |
+          ./eng/progpu-wpf-macos-accessibility.sh --grant-tcc \
+            --output "${GITHUB_WORKSPACE}/artifacts/accessibility/macos"
+
+      - name: Upload macOS accessibility audit logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: accessibility-macos-${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}
+          path: artifacts/accessibility/macos/**
+          if-no-files-found: warn
+
       - name: Preserve failed Showcase app closure
         if: ${{ failure() && steps.sdk-gate.outcome == 'failure' }}
         timeout-minutes: 2
@@ -495,7 +534,30 @@ jobs:
 
       - name: Run package-only x64 native MIL Showcase
         shell: pwsh
-        run: ./eng/progpu-wpf-windows-native-mil-showcase.ps1 -ValidatePassiveIdle -CaptureIdleCrashDump -IdleNativeDebugger (Join-Path $env:RUNNER_TEMP "showcase-native-debugger/ShowcaseNativeDebugger.exe")
+        run: |
+          # The UI Automation audit of the running Showcase is advisory (a warning, remaining
+          # checks continue) unless PROGPU_WPF_A11Y_ENFORCE=1.
+          # A hashtable splat binds these as named switches; an array splat would pass them
+          # positionally to the first parameter of the script.
+          $a11y = @{ ValidateAccessibility = $true }
+          if ($env:PROGPU_WPF_A11Y_ENFORCE -ne "1") { $a11y.AccessibilityAdvisory = $true }
+          ./eng/progpu-wpf-windows-native-mil-showcase.ps1 -ValidatePassiveIdle -CaptureIdleCrashDump `
+            -IdleNativeDebugger (Join-Path $env:RUNNER_TEMP "showcase-native-debugger/ShowcaseNativeDebugger.exe") @a11y
+
+      - name: Run the Windows accessibility audit unit checks
+        continue-on-error: ${{ vars.PROGPU_WPF_A11Y_ENFORCE != '1' }}
+        shell: pwsh
+        run: |
+          dotnet restore src/Microsoft.DotNet.Wpf/src/PresentationBuildTasks/PresentationBuildTasks.csproj -p:TargetFramework=net10.0 -v:minimal
+          dotnet run -c Debug --project tools/WindowsAccessibilityAudit.Tests/WindowsAccessibilityAudit.Tests.csproj
+
+      - name: Upload x64 Windows accessibility audit logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: accessibility-windows-x64-${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}
+          path: artifacts/accessibility/windows-win-x64/**
+          if-no-files-found: warn
 
       - name: Upload x64 passive native idle evidence
         if: always()

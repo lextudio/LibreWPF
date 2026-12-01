@@ -12,6 +12,7 @@
 
 using MS.Win32;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Windows.Threading;
 using MS.Internal;
 using System.Windows.Input;
@@ -457,10 +458,18 @@ namespace System.Windows
                 OleDropTarget oleDropTarget = new OleDropTarget(windowHandle);
 
                 // Call OLE RegisterDragDrop and it will get the drop target events during drag-and-drop
-                // operation on the drop target window.
-                OleServicesContext.CurrentOleServicesContext.OleRegisterDragDrop(
-                    new HandleRef(null, windowHandle),
-                    (UnsafeNativeMethods.IOleDropTarget)oleDropTarget);
+                // operation on the drop target window. OLE keeps its own reference to the native drop target.
+                IntPtr pDropTarget = MS.Internal.Interop.ComObjects.GetInterface<UnsafeNativeMethods.IOleDropTarget>(oleDropTarget);
+                try
+                {
+                    OleServicesContext.CurrentOleServicesContext.OleRegisterDragDrop(
+                        new HandleRef(null, windowHandle),
+                        pDropTarget);
+                }
+                finally
+                {
+                    Marshal.Release(pDropTarget);
+                }
             }
         }
 
@@ -654,7 +663,7 @@ namespace System.Windows
             // We don't need to check the error return since PreserveSig attribute is defined as "false"
             // which will pops up the exception automatically.
             OleServicesContext.CurrentOleServicesContext.OleDoDragDrop(
-                (IComDataObject)dataObject,
+                new OleDataObjectAdapter(dataObject),
                 (UnsafeNativeMethods.IOleDropSource)oleDragSource,
                 (int)allowedEffects,
                 dwEffect);
@@ -674,7 +683,8 @@ namespace System.Windows
     /// <summary>
     /// OleDragSource that handle ole QueryContinueDrag and GiveFeedback.
     /// </summary>
-    internal class OleDragSource : UnsafeNativeMethods.IOleDropSource
+    [GeneratedComClass]
+    internal partial class OleDragSource : UnsafeNativeMethods.IOleDropSource
     {
         //------------------------------------------------------
         //
@@ -706,6 +716,18 @@ namespace System.Windows
         /// Query the source to know the drag continue or not.
         /// </summary>
         int UnsafeNativeMethods.IOleDropSource.OleQueryContinueDrag(int escapeKey, int grfkeyState)
+        {
+            try
+            {
+                return OleQueryContinueDragCore(escapeKey, grfkeyState);
+            }
+            catch (Exception e)
+            {
+                return Marshal.GetHRForException(e);
+            }
+        }
+
+        private int OleQueryContinueDragCore(int escapeKey, int grfkeyState)
         {
             bool escapePressed;
             QueryContinueDragEventArgs args;
@@ -744,6 +766,18 @@ namespace System.Windows
         /// Give feedback from the source whether use the default cursor or not.
         /// </summary>
         int UnsafeNativeMethods.IOleDropSource.OleGiveFeedback(int effect)
+        {
+            try
+            {
+                return OleGiveFeedbackCore(effect);
+            }
+            catch (Exception e)
+            {
+                return Marshal.GetHRForException(e);
+            }
+        }
+
+        private int OleGiveFeedbackCore(int effect)
         {
             GiveFeedbackEventArgs args;
 
@@ -952,7 +986,8 @@ namespace System.Windows
     /// <summary>
     /// OleDropTarget that handle ole DragEnter DragOver DragLeave and DragDrop.
     /// </summary>
-    internal class OleDropTarget : DispatcherObject, UnsafeNativeMethods.IOleDropTarget
+    [GeneratedComClass]
+    internal partial class OleDropTarget : DispatcherObject, UnsafeNativeMethods.IOleDropTarget
     {
         //------------------------------------------------------
         //
@@ -988,7 +1023,19 @@ namespace System.Windows
         /// <summary>
         /// OleDragEnter - check the data object and notify DragEnter to the target element.
         /// </summary>
-        int UnsafeNativeMethods.IOleDropTarget.OleDragEnter(object data, int dragDropKeyStates, long point, ref int effects)
+        int UnsafeNativeMethods.IOleDropTarget.OleDragEnter(UnsafeNativeMethods.IOleDataObject data, int dragDropKeyStates, long point, ref int effects)
+        {
+            try
+            {
+                return OleDragEnterCore(data, dragDropKeyStates, point, ref effects);
+            }
+            catch (Exception e)
+            {
+                return Marshal.GetHRForException(e);
+            }
+        }
+
+        private int OleDragEnterCore(UnsafeNativeMethods.IOleDataObject data, int dragDropKeyStates, long point, ref int effects)
         {
             DependencyObject target;
             Point targetPoint;
@@ -1032,6 +1079,18 @@ namespace System.Windows
         /// OleDragOver - get the drop effect from the target element.
         /// </summary>
         int UnsafeNativeMethods.IOleDropTarget.OleDragOver(int dragDropKeyStates, long point, ref int effects)
+        {
+            try
+            {
+                return OleDragOverCore(dragDropKeyStates, point, ref effects);
+            }
+            catch (Exception e)
+            {
+                return Marshal.GetHRForException(e);
+            }
+        }
+
+        private int OleDragOverCore(int dragDropKeyStates, long point, ref int effects)
         {
             DependencyObject target;
             Point targetPoint;
@@ -1118,6 +1177,18 @@ namespace System.Windows
         /// </summary>
         int UnsafeNativeMethods.IOleDropTarget.OleDragLeave()
         {
+            try
+            {
+                return OleDragLeaveCore();
+            }
+            catch (Exception e)
+            {
+                return Marshal.GetHRForException(e);
+            }
+        }
+
+        private int OleDragLeaveCore()
+        {
             if (_lastTarget != null)
             {
                 int effects;
@@ -1149,7 +1220,19 @@ namespace System.Windows
         /// <summary>
         /// OleDrop - drop the object to the target element.
         /// </summary>
-        int UnsafeNativeMethods.IOleDropTarget.OleDrop(object data, int dragDropKeyStates, long point, ref int effects)
+        int UnsafeNativeMethods.IOleDropTarget.OleDrop(UnsafeNativeMethods.IOleDataObject data, int dragDropKeyStates, long point, ref int effects)
+        {
+            try
+            {
+                return OleDropCore(data, dragDropKeyStates, point, ref effects);
+            }
+            catch (Exception e)
+            {
+                return Marshal.GetHRForException(e);
+            }
+        }
+
+        private int OleDropCore(UnsafeNativeMethods.IOleDataObject data, int dragDropKeyStates, long point, ref int effects)
         {
             IDataObject dataObject;
             DependencyObject target;
@@ -1462,7 +1545,7 @@ namespace System.Windows
         /// <summary>
         /// Get the data object.
         /// </summary>
-        private IDataObject GetDataObject(object data)
+        private IDataObject GetDataObject(UnsafeNativeMethods.IOleDataObject data)
         {
             IDataObject dataObject;
 
@@ -1471,13 +1554,23 @@ namespace System.Windows
             // We see if data is available on the data object.
             if (data != null)
             {
-                if (data is DataObject)
+                if (data is OleDataObjectAdapter adapter)
                 {
-                    dataObject = (DataObject)data;
+                    // The drag started in this process: hand back the original managed data object.
+                    dataObject = adapter.Data;
                 }
                 else
                 {
-                    dataObject = new DataObject((IComDataObject)data);
+                    // A native data object from another source: wrap its native interface pointer.
+                    IntPtr pDataObject = MS.Internal.Interop.ComObjects.GetInterface(data);
+                    try
+                    {
+                        dataObject = DataObject.FromNativePointer(pDataObject);
+                    }
+                    finally
+                    {
+                        Marshal.Release(pDataObject);
+                    }
                 }
             }
 

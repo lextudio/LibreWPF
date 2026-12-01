@@ -81,7 +81,7 @@ internal class OleServicesContext
     ///  Call OLE Interop DoDragDrop().  Initiate OLE DragDrop.
     /// </summary>
     internal void OleDoDragDrop(
-        IComDataObject dataObject,
+        UnsafeNativeMethods.IOleDataObject dataObject,
         UnsafeNativeMethods.IOleDropSource dropSource,
         int allowedEffects,
         int[] finalEffect)
@@ -96,7 +96,27 @@ internal class OleServicesContext
 
         try
         {
-            UnsafeNativeMethods.DoDragDrop(dataObject, dropSource, allowedEffects, finalEffect);
+            // OLE needs native interface pointers for the managed data object adapter and drop source.
+            IntPtr pDataObject = MS.Internal.Interop.ComObjects.GetInterface(dataObject);
+            IntPtr pDropSource = IntPtr.Zero;
+            try
+            {
+                pDropSource = MS.Internal.Interop.ComObjects.GetInterface(dropSource);
+
+                // DoDragDrop used to be declared with PreserveSig = false, i.e. a failed HRESULT throws.
+                int hr = UnsafeNativeMethods.DoDragDrop(pDataObject, pDropSource, allowedEffects, out int effect);
+                Marshal.ThrowExceptionForHR(hr);
+                finalEffect[0] = effect;
+            }
+            finally
+            {
+                if (pDropSource != IntPtr.Zero)
+                {
+                    Marshal.Release(pDropSource);
+                }
+
+                Marshal.Release(pDataObject);
+            }
         }
         finally
         {
@@ -107,7 +127,7 @@ internal class OleServicesContext
     /// <summary>
     ///  Call OLE Interop RegisterDragDrop()
     /// </summary>
-    internal int OleRegisterDragDrop(HandleRef windowHandle, UnsafeNativeMethods.IOleDropTarget dropTarget)
+    internal int OleRegisterDragDrop(HandleRef windowHandle, IntPtr dropTarget)
     {
         if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
         {

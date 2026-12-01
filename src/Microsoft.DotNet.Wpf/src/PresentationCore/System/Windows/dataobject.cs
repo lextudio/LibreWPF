@@ -125,6 +125,11 @@ public sealed unsafe partial class DataObject :
     ///   This method will add a reference to the <paramref name="data"/> pointer.
     ///  </para>
     /// </remarks>
+    /// <summary>
+    ///  Wraps a native IDataObject interface pointer (a reference is added; the caller keeps its own).
+    /// </summary>
+    internal static DataObject FromNativePointer(IntPtr dataObject) => new((Com.IDataObject*)dataObject);
+
     /// <inheritdoc cref="DataObject(object)"/>
     internal DataObject(Com.IDataObject* data)
     {
@@ -787,5 +792,101 @@ public sealed unsafe partial class DataObject :
         }
 
         InnerData.SetDataAsJson<T, DataObject>(data, format);
+    }
+}
+
+/// <summary>
+///  Exposes a managed <see cref="DataObject"/> to native OLE (DoDragDrop, ...) as a native IDataObject. Every call is forwarded,
+///  pointers untouched, to the DataObject's raw <see cref="Com.IDataObject.Interface"/> implementation.
+/// </summary>
+[System.Runtime.InteropServices.Marshalling.GeneratedComClass]
+internal sealed unsafe partial class OleDataObjectAdapter : MS.Win32.UnsafeNativeMethods.IOleDataObject
+{
+    internal OleDataObjectAdapter(DataObject data)
+    {
+        Data = data ?? throw new ArgumentNullException(nameof(data));
+    }
+
+    /// <summary>The managed data object this adapter exposes.</summary>
+    internal DataObject Data { get; }
+
+    private Com.IDataObject.Interface Inner => (Com.IDataObject.Interface)Data;
+
+    // These methods are [PreserveSig]: generated COM does not turn a managed exception into an HRESULT for them, so an exception
+    // thrown by a user's IDataObject (a bad format, a failing SetData) would reach native frames and end the process. Every
+    // method therefore catches and returns the exception's HRESULT, which is what the built-in marshaller did.
+    public int GetData(IntPtr pformatetcIn, IntPtr pmedium)
+    {
+        try { return Inner.GetData((Com.FORMATETC*)pformatetcIn, (Com.STGMEDIUM*)pmedium).Value; }
+        catch (Exception e) { return System.Runtime.InteropServices.Marshal.GetHRForException(e); }
+    }
+
+    public int GetDataHere(IntPtr pformatetc, IntPtr pmedium)
+    {
+        try { return Inner.GetDataHere((Com.FORMATETC*)pformatetc, (Com.STGMEDIUM*)pmedium).Value; }
+        catch (Exception e) { return System.Runtime.InteropServices.Marshal.GetHRForException(e); }
+    }
+
+    public int QueryGetData(IntPtr pformatetc)
+    {
+        try { return Inner.QueryGetData((Com.FORMATETC*)pformatetc).Value; }
+        catch (Exception e) { return System.Runtime.InteropServices.Marshal.GetHRForException(e); }
+    }
+
+    public int GetCanonicalFormatEtc(IntPtr pformatectIn, IntPtr pformatetcOut)
+    {
+        try { return Inner.GetCanonicalFormatEtc((Com.FORMATETC*)pformatectIn, (Com.FORMATETC*)pformatetcOut).Value; }
+        catch (Exception e) { return System.Runtime.InteropServices.Marshal.GetHRForException(e); }
+    }
+
+    public int SetData(IntPtr pformatetc, IntPtr pmedium, int fRelease)
+    {
+        try { return Inner.SetData((Com.FORMATETC*)pformatetc, (Com.STGMEDIUM*)pmedium, (BOOL)(fRelease != 0)).Value; }
+        catch (Exception e) { return System.Runtime.InteropServices.Marshal.GetHRForException(e); }
+    }
+
+    public int EnumFormatEtc(int dwDirection, out IntPtr ppenumFormatEtc)
+    {
+        ppenumFormatEtc = IntPtr.Zero;
+        try
+        {
+            Com.IEnumFORMATETC* enumerator = null;
+            HRESULT hr = Inner.EnumFormatEtc((uint)dwDirection, &enumerator);
+            ppenumFormatEtc = (IntPtr)enumerator;
+            return hr.Value;
+        }
+        catch (Exception e) { return System.Runtime.InteropServices.Marshal.GetHRForException(e); }
+    }
+
+    public int DAdvise(IntPtr pformatetc, int advf, IntPtr pAdvSink, out int pdwConnection)
+    {
+        pdwConnection = 0;
+        try
+        {
+            uint connection = 0;
+            HRESULT hr = Inner.DAdvise((Com.FORMATETC*)pformatetc, (uint)advf, (Com.IAdviseSink*)pAdvSink, &connection);
+            pdwConnection = (int)connection;
+            return hr.Value;
+        }
+        catch (Exception e) { return System.Runtime.InteropServices.Marshal.GetHRForException(e); }
+    }
+
+    public int DUnadvise(int dwConnection)
+    {
+        try { return Inner.DUnadvise((uint)dwConnection).Value; }
+        catch (Exception e) { return System.Runtime.InteropServices.Marshal.GetHRForException(e); }
+    }
+
+    public int EnumDAdvise(out IntPtr ppenumAdvise)
+    {
+        ppenumAdvise = IntPtr.Zero;
+        try
+        {
+            Com.IEnumSTATDATA* enumerator = null;
+            HRESULT hr = Inner.EnumDAdvise(&enumerator);
+            ppenumAdvise = (IntPtr)enumerator;
+            return hr.Value;
+        }
+        catch (Exception e) { return System.Runtime.InteropServices.Marshal.GetHRForException(e); }
     }
 }

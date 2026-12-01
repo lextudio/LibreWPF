@@ -134,12 +134,12 @@ namespace MS.Internal.Controls
             return NativeMethods.E_NOTIMPL;
         }
 
-        int UnsafeNativeMethods.IDocHostUIHandler.GetDropTarget(UnsafeNativeMethods.IOleDropTarget pDropTarget, out UnsafeNativeMethods.IOleDropTarget ppDropTarget)
+        int UnsafeNativeMethods.IDocHostUIHandler.GetDropTarget(IntPtr pDropTarget, out IntPtr ppDropTarget)
         {
             //
             // Set to null no matter what we return, to prevent the marshaller
             // from behaving erroneously if the pointer points to random stuff.
-            ppDropTarget = null;
+            ppDropTarget = IntPtr.Zero;
             return NativeMethods.E_NOTIMPL;
         }
 

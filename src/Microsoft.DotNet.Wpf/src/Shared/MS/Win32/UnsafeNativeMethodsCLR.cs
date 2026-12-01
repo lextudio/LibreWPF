@@ -6,6 +6,7 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
+using System.Runtime.InteropServices.Marshalling;
 using System.Text;
 using System.ComponentModel;
 #if !DRT && !UIAUTOMATIONTYPES
@@ -346,8 +347,10 @@ namespace MS.Win32
         [DllImport(ExternDll.User32, ExactSpelling = true, CharSet = CharSet.Auto)]
         public static extern short GetKeyState(int keyCode);
 
-        [DllImport(ExternDll.Ole32, ExactSpelling = true, CharSet = CharSet.Auto, PreserveSig = false)]
-        public static extern void DoDragDrop(IComDataObject dataObject, IOleDropSource dropSource, int allowedEffects, int[] finalEffect);
+        // dataObject and dropSource are native interface pointers (see MS.Internal.Interop.ComObjects.GetInterface). The HRESULT is returned
+        // to the caller, which throws on failure; DRAGDROP_S_DROP / DRAGDROP_S_CANCEL are success codes.
+        [DllImport(ExternDll.Ole32, ExactSpelling = true)]
+        public static extern int DoDragDrop(IntPtr dataObject, IntPtr dropSource, int allowedEffects, out int finalEffect);
 
         [DllImport(ExternDll.User32, ExactSpelling = true, CharSet = CharSet.Auto)]
         public static extern bool InvalidateRect(HandleRef hWnd, IntPtr rect, bool erase);
@@ -790,8 +793,9 @@ namespace MS.Win32
         [DllImport(ExternDll.User32, ExactSpelling = true, CharSet = CharSet.Auto)]
         public static extern IntPtr GetForegroundWindow();
 
-        [DllImport(ExternDll.Ole32, ExactSpelling = true, CharSet = CharSet.Auto)]
-        public static extern int RegisterDragDrop(HandleRef hwnd, IOleDropTarget target);
+        // target is a native IOleDropTarget pointer (see MS.Internal.Interop.ComObjects.GetInterface); OLE adds its own reference.
+        [DllImport(ExternDll.Ole32, ExactSpelling = true)]
+        public static extern int RegisterDragDrop(HandleRef hwnd, IntPtr target);
 
         [DllImport(ExternDll.Ole32, ExactSpelling = true, CharSet = CharSet.Auto)]
         public static extern int RevokeDragDrop(HandleRef hwnd);
@@ -1081,27 +1085,20 @@ namespace MS.Win32
         [DllImport(ExternDll.User32)]
         internal static extern bool UnhookWinEvent(IntPtr winEventHook);
 
-        [ComImport(), Guid("00000122-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        public interface IOleDropTarget
+        [GeneratedComInterface, Guid("00000122-0000-0000-C000-000000000046")]
+        public partial interface IOleDropTarget
         {
             [PreserveSig]
             int OleDragEnter(
-                [In, MarshalAs(UnmanagedType.Interface)]
-                object pDataObj,
-                [In, MarshalAs(UnmanagedType.U4)]
+                IOleDataObject pDataObj,
                 int grfKeyState,
-                [In, MarshalAs(UnmanagedType.U8)]
                 long pt,
-                [In, Out]
                 ref int pdwEffect);
 
             [PreserveSig]
             int OleDragOver(
-                [In, MarshalAs(UnmanagedType.U4)]
                 int grfKeyState,
-                [In, MarshalAs(UnmanagedType.U8)]
                 long pt,
-                [In, Out]
                 ref int pdwEffect);
 
             [PreserveSig]
@@ -1109,29 +1106,58 @@ namespace MS.Win32
 
             [PreserveSig]
             int OleDrop(
-                [In, MarshalAs(UnmanagedType.Interface)]
-                object pDataObj,
-                [In, MarshalAs(UnmanagedType.U4)]
+                IOleDataObject pDataObj,
                 int grfKeyState,
-                [In, MarshalAs(UnmanagedType.U8)]
                 long pt,
-                [In, Out]
                 ref int pdwEffect);
         }
 
-        [ComImport(), Guid("00000121-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        public interface IOleDropSource
+        [GeneratedComInterface, Guid("00000121-0000-0000-C000-000000000046")]
+        public partial interface IOleDropSource
         {
             [PreserveSig]
             int OleQueryContinueDrag(
                 int fEscapePressed,
-                [In, MarshalAs(UnmanagedType.U4)]
                 int grfKeyState);
 
             [PreserveSig]
             int OleGiveFeedback(
-                [In, MarshalAs(UnmanagedType.U4)]
                 int dwEffect);
+        }
+
+        /// <summary>
+        /// The native IDataObject (IID_IDataObject) as a generated COM interface. The FORMATETC / STGMEDIUM / IEnumFORMATETC /
+        /// IAdviseSink parameters are raw native pointers, which are passed through untouched to (or from) the real implementation.
+        /// </summary>
+        [GeneratedComInterface, Guid("0000010E-0000-0000-C000-000000000046")]
+        public partial interface IOleDataObject
+        {
+            [PreserveSig]
+            int GetData(IntPtr pformatetcIn, IntPtr pmedium);
+
+            [PreserveSig]
+            int GetDataHere(IntPtr pformatetc, IntPtr pmedium);
+
+            [PreserveSig]
+            int QueryGetData(IntPtr pformatetc);
+
+            [PreserveSig]
+            int GetCanonicalFormatEtc(IntPtr pformatectIn, IntPtr pformatetcOut);
+
+            [PreserveSig]
+            int SetData(IntPtr pformatetc, IntPtr pmedium, int fRelease);
+
+            [PreserveSig]
+            int EnumFormatEtc(int dwDirection, out IntPtr ppenumFormatEtc);
+
+            [PreserveSig]
+            int DAdvise(IntPtr pformatetc, int advf, IntPtr pAdvSink, out int pdwConnection);
+
+            [PreserveSig]
+            int DUnadvise(int dwConnection);
+
+            [PreserveSig]
+            int EnumDAdvise(out IntPtr ppenumAdvise);
         }
 
         [
@@ -2347,10 +2373,10 @@ namespace MS.Win32
             [return: MarshalAs(UnmanagedType.I4)]
             [PreserveSig]
             int GetDropTarget(
-                [In, MarshalAs(UnmanagedType.Interface)]
-                IOleDropTarget pDropTarget,
-                [Out, MarshalAs(UnmanagedType.Interface)]
-                out IOleDropTarget ppDropTarget);
+                // Native IOleDropTarget pointers; IOleDropTarget is a generated COM interface, which the built-in marshaller
+                // used by this [ComImport] interface cannot handle.
+                IntPtr pDropTarget,
+                out IntPtr ppDropTarget);
 
             [return: MarshalAs(UnmanagedType.I4)]
             [PreserveSig]

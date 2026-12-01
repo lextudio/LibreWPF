@@ -5261,7 +5261,9 @@ internal static class ShowcaseSelfTest
         var progressSlider = Require<Slider>(window.FindName("ProgressSlider"), "progress Slider");
         Require<ComboBox>(window.FindName("CategoryCombo"), "category ComboBox");
         AssertEqual(4, mainMenu.Items.Count, "main menu item count");
-        AssertEqual(5, fileMenuItem.Items.Count, "file menu item count");
+        AssertEqual(7, fileMenuItem.Items.Count, "file menu item count");
+        var recentMenuItem = Require<MenuItem>(window.FindName("RecentMenuItem"), "recent submenu MenuItem");
+        AssertEqual(2, recentMenuItem.Items.Count, "recent submenu item count");
         AssertEqual(3, viewMenuItem.Items.Count, "view menu item count");
         AssertEqual(5, windowMenuItem.Items.Count, "window menu item count");
         AssertEqual(viewModel.AddItemCommand, addMenuItem.Command, "add menu command binding");

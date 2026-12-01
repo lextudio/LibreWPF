@@ -25,7 +25,9 @@ Options:
 | `--menus` | Also audit `AXMenuBar`. Off by default because AppKit-owned menu items use action-method identifiers and separators that are warning noise for a WPF tree. |
 | `--tabs` | Press every tab of every tab group in turn (AXPress) and audit the window after each switch. |
 | `--context-menu` | Right-click the first `AXList` with real pointer events, require a popup window with an `AXMenu` to open, audit every window including the popup, then press Escape and warn if it stays open. Needs a list that has a `ContextMenu`. |
-| `--menu-bar` | Press each top-level item of the in-window WPF `AXMenuBar`, require a popup window with an `AXMenu`, audit every window including the popup, then press Escape. |
+| `--menu-bar` | Press each top-level item of the in-window WPF `AXMenuBar`, require a popup window with an `AXMenu`, audit every window including the popup, then collapse. Every top-level item is pressed, so the bar must hold menus, not direct commands. |
+| `--submenu <label>` | With `--menu-bar`: inside the popup that holds a menu item with that label, press it, require a second popup window with its own `AXMenu`, audit it, and collapse. Named explicitly because every `AXMenuItem` reports `AXExpanded` through AppKit, so a submenu parent cannot be told from a command. |
+| `--tooltip <label>` | Hover the first `AXButton` with that label (switching tabs to find it) with a real pointer, require a tooltip popup window with text, audit every window, move away and warn if it stays. |
 | `--strict` | Treat warnings as failures (exit 1). |
 | `--verbose` | Print every visited element (role, identifier, label). |
 
@@ -37,6 +39,12 @@ Exit codes:
 | `1` | contract failures (or warnings under `--strict`); also used when the AX tree is empty/unreadable |
 | `2` | usage error or process not found |
 | `3` | AX query failed (permission/TCC, no window, unreadable menu bar) |
+
+Environment:
+
+| Variable | Meaning |
+| --- | --- |
+| `AUDIT_SHOT_DIR` | Directory for a diagnostic screenshot (`tooltip-missing.png`) saved when a tooltip popup does not appear, to see why (wrong tab, pointer position, nothing rendered). |
 
 ## What fails
 

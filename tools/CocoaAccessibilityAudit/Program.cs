@@ -8,7 +8,7 @@ namespace CocoaAccessibilityAudit;
 /// Process-external accessibility audit. Connects to a running macOS application through the
 /// same AX API VoiceOver consumes and checks the invariants an assistive client relies on:
 /// element identity, parent links, labels, role actions, secure fields and frames.
-/// Usage: CocoaAccessibilityAudit &lt;pid|process-name&gt; [--menus] [--tabs] [--context-menu] [--menu-bar] [--strict] [--verbose]
+/// Usage: CocoaAccessibilityAudit &lt;pid|process-name&gt; [--menus] [--tabs] [--context-menu] [--menu-bar] [--submenu <label>] [--tooltip <label>] [--strict] [--verbose]
 /// </summary>
 internal static unsafe partial class Program
 {
@@ -43,6 +43,8 @@ internal static unsafe partial class Program
     private static int s_warningCount;
     private static readonly HashSet<string> s_ids = new(StringComparer.Ordinal);
     private static readonly SortedDictionary<string, int> s_roles = new(StringComparer.Ordinal);
+    private static string? s_submenuLabel;
+    private static bool s_submenuPressed;
     private static int s_elements;
     private static int s_maxDepth;
 
@@ -51,7 +53,7 @@ internal static unsafe partial class Program
         if (args.Length == 0)
         {
             Console.Error.WriteLine(
-                "usage: CocoaAccessibilityAudit <pid|process-name> [--menus] [--tabs] [--context-menu] [--menu-bar] [--strict] [--verbose]");
+                "usage: CocoaAccessibilityAudit <pid|process-name> [--menus] [--tabs] [--context-menu] [--menu-bar] [--submenu <label>] [--tooltip <label>] [--strict] [--verbose]");
             return 2;
         }
 
@@ -61,6 +63,10 @@ internal static unsafe partial class Program
         bool allTabs = args.Contains("--tabs");
         bool contextMenu = args.Contains("--context-menu");
         bool menuBarPopups = args.Contains("--menu-bar");
+        int submenuIndex = Array.IndexOf(args, "--submenu");
+        s_submenuLabel = submenuIndex >= 0 && submenuIndex + 1 < args.Length ? args[submenuIndex + 1] : null;
+        int tooltipIndex = Array.IndexOf(args, "--tooltip");
+        string? tooltipLabel = tooltipIndex >= 0 && tooltipIndex + 1 < args.Length ? args[tooltipIndex + 1] : null;
 
         if (!OperatingSystem.IsMacOS())
         {
@@ -131,12 +137,22 @@ internal static unsafe partial class Program
 
         for (int i = 0; i < windowCount; i++)
             AuditElement(CFArrayGetValueAtIndex(windows, i), depth: 0, requireFrame: true, verbose);
+        if (contextMenu || menuBarPopups || tooltipLabel != null)
+            BringToFront(pid);
         if (allTabs)
             AuditTabs(windows, windowCount, verbose);
         if (contextMenu)
             AuditContextMenu(application, windowCount, verbose);
+        if (s_submenuLabel != null && !menuBarPopups)
+            Fail("--submenu needs --menu-bar (the item is looked up in the popups it opens)");
         if (menuBarPopups)
+        {
             AuditMenuBar(application, windowCount, verbose);
+            if (s_submenuLabel != null && !s_submenuPressed)
+                Fail($"--submenu '{s_submenuLabel}': no open menu popup contained an item with that label");
+        }
+        if (tooltipLabel != null)
+            AuditToolTip(application, tooltipLabel, verbose);
         if (menuBar != 0)
             AuditElement(menuBar, depth: 0, requireFrame: false, verbose);
 
@@ -327,16 +343,9 @@ internal static unsafe partial class Program
     {
         {
             string name = AttributeString(item, "AXTitle") ?? AttributeString(item, "AXDescription") ?? "?";
-            // Only an item with a submenu exposes AXExpanded; pressing a direct command would
-            // run it instead of opening a menu, so those are skipped.
-            nint expanded = CopyAttribute(item, "AXExpanded");
-            if (expanded == 0)
-            {
-                Console.Error.WriteLine($"[audit] menu bar item '{name}' has no submenu; not pressed");
-                return;
-            }
+            // Every top-level item is pressed and must open a menu; a bar that holds a direct
+            // command is not a valid target for this mode.
 
-            CFRelease(expanded);
             // Compare against the count at this press: a popup that survived an earlier
             // dismissal must not make a later press look as if it opened one.
             int windowsAtPress = WindowCount(application);
@@ -370,6 +379,7 @@ internal static unsafe partial class Program
             }
 
             if (!sawMenu) Fail($"menu bar item '{name}': popup window has no AXMenu");
+            AuditNestedSubmenu(application, after, windowsAfter, name, verbose);
             CFRelease(after);
             // Opened through AXPress, so close the same way (no key focus is guaranteed),
             // then fall back to Escape.
@@ -382,11 +392,283 @@ internal static unsafe partial class Program
         }
     }
 
+    // Presses the menu item named by --submenu inside the popup that is already open, requires a
+    // further popup window with an AXMenu of its own, audits it and closes it. The item is named
+    // rather than detected: every AXMenuItem reports AXExpanded through AppKit's BOOL getter
+    // fallback, so that attribute cannot tell a submenu parent from a command, and guessing
+    // would press (run) a command.
+    private static void AuditNestedSubmenu(nint application, nint windows, int windowCount, string parentName,
+        bool verbose)
+    {
+        if (s_submenuLabel == null) return;
+        nint nested = 0;
+        for (int i = 0; i < windowCount && nested == 0; i++)
+        {
+            nint window = CFArrayGetValueAtIndex(windows, i);
+            if (AttributeString(window, "AXSubrole") == "AXStandardWindow") continue;
+            nested = FindMenuItemByLabel(window, s_submenuLabel, 0);
+        }
+
+        // Only the popup of the menu that holds the labelled item has it; other menus skip.
+        if (nested == 0) return;
+        try
+        {
+            string name = AttributeString(nested, "AXTitle") ?? AttributeString(nested, "AXDescription") ?? "?";
+            int atPress = WindowCount(application);
+            int menusBefore = CountMenuWindows(application);
+            nint action = CreateCFString("AXPress");
+            int error = AXUIElementPerformAction(nested, action);
+            CFRelease(action);
+            if (error != 0)
+            {
+                // The item was asked for by name, so failing to press it is a failure.
+                Fail($"submenu '{parentName}' > '{name}' could not be pressed: {ErrorName(error)}");
+                return;
+            }
+
+            s_submenuPressed = true;
+
+            Thread.Sleep(1000);
+            nint after = CopyAttribute(application, "AXWindows");
+            int windowsAfter = after != 0 ? (int)CFArrayGetCount(after) : 0;
+            if (windowsAfter <= atPress)
+            {
+                Fail($"submenu '{parentName}' > '{name}' did not open a popup window");
+                if (after != 0) CFRelease(after);
+                return;
+            }
+
+            Console.Error.WriteLine($"[audit] submenu '{parentName}' > '{name}' opened (windows {atPress} -> {windowsAfter})");
+            s_ids.Clear();
+            int menus = 0;
+            for (int i = 0; i < windowsAfter; i++)
+            {
+                nint window = CFArrayGetValueAtIndex(after, i);
+                if (ReleaseIfFound(FindFirstRole(window, "AXMenu", 0))) menus++;
+                AuditElement(window, depth: 0, requireFrame: true, verbose);
+            }
+
+            // The parent popup's AXMenu was already there; the new popup needs one of its own.
+            if (menus <= menusBefore)
+                Fail($"submenu '{parentName}' > '{name}': nested popup has no AXMenu of its own " +
+                     $"(menu windows {menusBefore} -> {menus})");
+            CFRelease(after);
+            nint toggle = CreateCFString("AXPress");
+            _ = AXUIElementPerformAction(nested, toggle);
+            CFRelease(toggle);
+            Thread.Sleep(800);
+        }
+        finally
+        {
+            CFRelease(nested);
+        }
+    }
+
+    private static nint FindMenuItemByLabel(nint element, string label, int depth)
+    {
+        if (element == 0 || depth > MaxDepth) return 0;
+        if (AttributeString(element, "AXRole") == "AXMenuItem" &&
+            (AttributeString(element, "AXDescription") ?? AttributeString(element, "AXTitle")) == label)
+        {
+            CFRetain(element);
+            return element;
+        }
+
+        nint children = CopyAttribute(element, "AXChildren");
+        if (children == 0) return 0;
+        nint found = 0;
+        long count = CFArrayGetCount(children);
+        for (long i = 0; i < count && found == 0; i++)
+            found = FindMenuItemByLabel(CFArrayGetValueAtIndex(children, i), label, depth + 1);
+        CFRelease(children);
+        return found;
+    }
+
+    // Hovers the first button with the given label (switching tabs to find it if needed) with a
+    // real pointer, requires a tooltip popup window, audits every window, then moves away and
+    // warns if the tooltip stays.
+    private static void AuditToolTip(nint application, string label, bool verbose)
+    {
+        nint button = FindButtonByLabel(application, label);
+        if (button == 0)
+        {
+            Fail($"tooltip: no AXButton labelled '{label}' in the main window or any tab");
+            return;
+        }
+
+        CGPoint position = default;
+        CGSize size = default;
+        bool framed = TryGetPosition(button, out position) && TryGetSize(button, out size);
+        CFRelease(button);
+        if (!framed)
+        {
+            Fail($"tooltip: '{label}' has no frame");
+            return;
+        }
+
+        var center = new CGPoint(position.X + size.Width / 2, position.Y + size.Height / 2);
+        var away = new CGPoint(position.X + size.Width / 2, position.Y - 40);
+        int atHover = WindowCount(application);
+        MouseEvent(5, away, 0);
+        Thread.Sleep(300);
+        MouseEvent(5, center, 0);
+        Thread.Sleep(150);
+        MouseEvent(5, new CGPoint(center.X + 1, center.Y + 1), 0);
+        Thread.Sleep(2200);
+
+        nint after = CopyAttribute(application, "AXWindows");
+        int windowsAfter = after != 0 ? (int)CFArrayGetCount(after) : 0;
+        if (windowsAfter <= atHover)
+        {
+            Fail($"tooltip: hovering '{label}' did not open a popup window");
+            CaptureScreenshot("tooltip-missing");
+            if (after != 0) CFRelease(after);
+            return;
+        }
+
+        Console.Error.WriteLine($"[audit] tooltip for '{label}' opened (windows {atHover} -> {windowsAfter})");
+        s_ids.Clear();
+        bool sawText = false;
+        for (int i = 0; i < windowsAfter; i++)
+        {
+            nint window = CFArrayGetValueAtIndex(after, i);
+            if (AttributeString(window, "AXSubrole") != "AXStandardWindow")
+                sawText |= ReleaseIfFound(FindFirstRole(window, "AXStaticText", 0));
+            AuditElement(window, depth: 0, requireFrame: true, verbose);
+        }
+
+        if (!sawText) Fail($"tooltip for '{label}': popup exposes no AXStaticText");
+        CFRelease(after);
+
+        MouseEvent(5, away, 0);
+        Thread.Sleep(1500);
+        if (WindowCount(application) > atHover)
+            Warn($"tooltip for '{label}': popup still present after the pointer left");
+    }
+
+    private static nint FindButtonByLabel(nint application, string label)
+    {
+        nint found = FindLabelledButtonInMainWindow(application, label);
+        if (found != 0) return found;
+
+        // Not on the current page: try each tab until the button shows up.
+        nint tabGroup = FindInMainWindow(application, "AXTabGroup");
+        if (tabGroup == 0) return 0;
+        nint children = CopyAttribute(tabGroup, "AXChildren");
+        if (children != 0)
+        {
+            long count = CFArrayGetCount(children);
+            for (long i = 0; i < count && found == 0; i++)
+            {
+                nint tab = CFArrayGetValueAtIndex(children, i);
+                if (AttributeString(tab, "AXRole") != "AXRadioButton") continue;
+                nint action = CreateCFString("AXPress");
+                _ = AXUIElementPerformAction(tab, action);
+                CFRelease(action);
+                Thread.Sleep(700);
+                found = FindLabelledButtonInMainWindow(application, label);
+            }
+
+            CFRelease(children);
+        }
+
+        CFRelease(tabGroup);
+        return found;
+    }
+
+    private static nint FindLabelledButtonInMainWindow(nint application, string label)
+    {
+        nint main = FindInMainWindow(application, "AXWindow");
+        if (main == 0) return 0;
+        nint found = FindButton(main, label, 0);
+        CFRelease(main);
+        return found;
+    }
+
+    private static nint FindButton(nint element, string label, int depth)
+    {
+        if (element == 0 || depth > MaxDepth) return 0;
+        if (AttributeString(element, "AXRole") == "AXButton" &&
+            (AttributeString(element, "AXDescription") ?? AttributeString(element, "AXTitle")) == label)
+        {
+            CFRetain(element);
+            return element;
+        }
+
+        nint children = CopyAttribute(element, "AXChildren");
+        if (children == 0) return 0;
+        nint found = 0;
+        long count = CFArrayGetCount(children);
+        for (long i = 0; i < count && found == 0; i++)
+            found = FindButton(CFArrayGetValueAtIndex(children, i), label, depth + 1);
+        CFRelease(children);
+        return found;
+    }
+
+    // Pointer and key events go to whatever is on screen, so an interactive mode first makes the
+    // audited process frontmost; without it events hit another application's window.
+    private static void BringToFront(int pid)
+    {
+        try
+        {
+            using var process = Process.Start("osascript",
+                ["-e", $"tell application \"System Events\" to set frontmost of (first process whose unix id is {pid}) to true"]);
+            if (process == null || !process.WaitForExit(5000) || process.ExitCode != 0)
+            {
+                // Typically System Events lacks the Accessibility permission; the events that
+                // follow would hit whatever window is in front, so say so up front.
+                Warn("could not bring the app to the front (osascript failed or timed out); " +
+                     "later 'did not open a popup' failures may be caused by that");
+                return;
+            }
+
+            Thread.Sleep(700);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException
+                                              or System.ComponentModel.Win32Exception)
+        {
+            Console.Error.WriteLine($"[audit] could not bring the app to the front: {exception.Message}");
+        }
+    }
+
+    // Optional diagnostic: when AUDIT_SHOT_DIR is set, a failed popup expectation saves the screen
+    // so the cause (wrong tab, pointer position, nothing rendered) can be seen afterwards.
+    private static void CaptureScreenshot(string name)
+    {
+        string? directory = Environment.GetEnvironmentVariable("AUDIT_SHOT_DIR");
+        if (string.IsNullOrEmpty(directory)) return;
+        try
+        {
+            using var process = Process.Start("screencapture", ["-x", Path.Combine(directory, name + ".png")]);
+            process?.WaitForExit(5000);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException
+                                              or System.ComponentModel.Win32Exception)
+        {
+            Console.Error.WriteLine($"[audit] screenshot failed: {exception.Message}");
+        }
+    }
+
     private static bool ReleaseIfFound(nint element)
     {
         if (element == 0) return false;
         CFRelease(element);
         return true;
+    }
+
+    private static int CountMenuWindows(nint application)
+    {
+        nint windows = CopyAttribute(application, "AXWindows");
+        if (windows == 0) return 0;
+        int menus = 0;
+        long count = CFArrayGetCount(windows);
+        for (long i = 0; i < count; i++)
+        {
+            if (ReleaseIfFound(FindFirstRole(CFArrayGetValueAtIndex(windows, i), "AXMenu", 0))) menus++;
+        }
+
+        CFRelease(windows);
+        return menus;
     }
 
     private static int WindowCount(nint application)

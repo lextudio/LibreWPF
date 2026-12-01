@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using ISpellChecker = System.Windows.Documents.MsSpellCheckLib.RCW.ISpellChecker;
 using ISpellCheckerChangedEventHandler = System.Windows.Documents.MsSpellCheckLib.RCW.ISpellCheckerChangedEventHandler;
 
@@ -22,7 +24,8 @@ namespace System.Windows.Documents
             /// <summary>
             /// Implements RCW.ISpellCheckerChangedEventHandler
             /// </summary>
-            private class SpellCheckerChangedEventHandler : ISpellCheckerChangedEventHandler
+            [GeneratedComClass]
+            private partial class SpellCheckerChangedEventHandler : ISpellCheckerChangedEventHandler
             {
                 #region Fields 
 
@@ -48,13 +51,71 @@ namespace System.Windows.Documents
                 /// <param name="sender"></param>
                 public void Invoke(ISpellChecker sender)
                 {
-                    if (sender == _spellChecker?._speller?.Value)
+                    if (IsSameComObject(sender, _spellChecker?._speller?.Value))
                     {
                         _spellChecker?.OnChanged(_eventArgs);
                     }
                 }
 
                 #endregion // ISpellCheckerChangedEventHandler methods
+
+                /// <summary>
+                /// With source-generated COM, the sender can arrive as a different managed wrapper than the one
+                /// held by the SpellChecker, so compare COM identity (the IUnknown pointer) rather than references.
+                /// </summary>
+                private static bool IsSameComObject(object a, object b)
+                {
+                    if (ReferenceEquals(a, b))
+                    {
+                        return true;
+                    }
+
+                    if (a == null || b == null
+                        || !ComWrappers.TryGetComInstance(a, out IntPtr unknownA))
+                    {
+                        return false;
+                    }
+
+                    try
+                    {
+                        if (!ComWrappers.TryGetComInstance(b, out IntPtr unknownB))
+                        {
+                            return false;
+                        }
+
+                        try
+                        {
+                            Guid iidUnknown = new Guid("00000000-0000-0000-C000-000000000046");
+                            if (Marshal.QueryInterface(unknownA, in iidUnknown, out IntPtr identityA) != 0)
+                            {
+                                return false;
+                            }
+
+                            try
+                            {
+                                if (Marshal.QueryInterface(unknownB, in iidUnknown, out IntPtr identityB) != 0)
+                                {
+                                    return false;
+                                }
+
+                                Marshal.Release(identityB);
+                                return identityA == identityB;
+                            }
+                            finally
+                            {
+                                Marshal.Release(identityA);
+                            }
+                        }
+                        finally
+                        {
+                            Marshal.Release(unknownB);
+                        }
+                    }
+                    finally
+                    {
+                        Marshal.Release(unknownA);
+                    }
+                }
             }
         }
     }

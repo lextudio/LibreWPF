@@ -56,7 +56,7 @@ namespace System.Windows.Documents.MsSpellCheckLib
             {
                 if (shouldReleaseCOMObject)
                 {
-                    Marshal.ReleaseComObject(enumString);
+                    MS.Internal.Interop.ComObjects.Release(enumString);
                 }
             }
 
@@ -103,7 +103,7 @@ namespace System.Windows.Documents.MsSpellCheckLib
             {
                 if (shouldReleaseCOMObject)
                 {
-                    Marshal.ReleaseComObject(spellingErrors);
+                    MS.Internal.Interop.ComObjects.Release(spellingErrors);
                 }
             }
 
@@ -157,11 +157,11 @@ namespace System.Windows.Documents.MsSpellCheckLib
                         break;
                     }
 
-                    if ((CorrectiveAction)iSpellingError.CorrectiveAction != CorrectiveAction.None)
+                    if ((CorrectiveAction)iSpellingError.GetCorrectiveAction() != CorrectiveAction.None)
                     {
                         result = true;
                     }
-                    Marshal.ReleaseComObject(iSpellingError);
+                    MS.Internal.Interop.ComObjects.Release(iSpellingError);
                 }
             }
             catch (COMException) when (shouldSuppressCOMExceptions)
@@ -173,7 +173,7 @@ namespace System.Windows.Documents.MsSpellCheckLib
             {
                 if (shouldReleaseCOMObject)
                 {
-                    Marshal.ReleaseComObject(spellingErrors);
+                    MS.Internal.Interop.ComObjects.Release(spellingErrors);
                 }
             }
 

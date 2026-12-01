@@ -71,10 +71,10 @@ namespace System.Windows.Documents.MsSpellCheckLib
             {
                 ArgumentNullException.ThrowIfNull(error);
 
-                StartIndex = error.StartIndex;
-                Length = error.Length;
-                CorrectiveAction = (CorrectiveAction)error.CorrectiveAction;
-                Replacement = error.Replacement;
+                StartIndex = error.GetStartIndex();
+                Length = error.GetLength();
+                CorrectiveAction = (CorrectiveAction)error.GetCorrectiveAction();
+                Replacement = error.GetReplacement();
 
                 PopulateSuggestions(error, spellChecker, text, shouldSuppressCOMExceptions, shouldReleaseCOMObject);
             }
@@ -101,7 +101,7 @@ namespace System.Windows.Documents.MsSpellCheckLib
                 {
                     if (shouldReleaseCOMObject)
                     {
-                        Marshal.ReleaseComObject(error);
+                        MS.Internal.Interop.ComObjects.Release(error);
                     }
                 }
             }           

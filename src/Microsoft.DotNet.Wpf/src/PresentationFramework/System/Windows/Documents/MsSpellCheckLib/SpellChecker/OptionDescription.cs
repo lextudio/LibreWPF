@@ -59,11 +59,11 @@ namespace System.Windows.Documents.MsSpellCheckLib
             {
                 ArgumentNullException.ThrowIfNull(optionDescription);
 
-                var od = new OptionDescription(optionDescription.Id, optionDescription.Heading, optionDescription.Description);
+                var od = new OptionDescription(optionDescription.GetId(), optionDescription.GetHeading(), optionDescription.GetDescription());
 
                 try
                 {
-                    od._labels = optionDescription.Labels.ToList();
+                    od._labels = optionDescription.GetLabels().ToList();
                 }
                 catch (COMException) when (shouldSuppressCOMExceptions)
                 {
@@ -73,7 +73,7 @@ namespace System.Windows.Documents.MsSpellCheckLib
                 {
                     if (shouldReleaseCOMObject)
                     {
-                        Marshal.ReleaseComObject(optionDescription);
+                        MS.Internal.Interop.ComObjects.Release(optionDescription);
                     }
                 }
 

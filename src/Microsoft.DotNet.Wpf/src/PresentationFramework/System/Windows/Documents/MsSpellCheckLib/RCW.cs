@@ -2,21 +2,16 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 //
-// Description: RCW for ISpellChecker and related COM types.
+// Description: Source-generated COM definitions for ISpellChecker and related COM types.
 //
 
 using System.Runtime.InteropServices;
-using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices.Marshalling;
 
 /// <summary>
-/// RCW for spellcheck.idl found in Windows SDK
-/// This is generated code with minor manual edits. 
-/// i.  Generate TLB
-///      MIDL /TLB MsSpellCheckLib.tlb SpellCheck.IDL //SpellCheck.IDL found in Windows SDK
-/// ii. Generate RCW in a DLL
-///      TLBIMP MsSpellCheckLib.tlb // Generates MsSpellCheckLib.dll
-/// iii.Decompile the DLL and copy out the RCW by hand.
-///      ILDASM MsSpellCheckLib.dll
+/// COM definitions for spellcheck.idl found in Windows SDK, using source-generated COM
+/// ([GeneratedComInterface]) so that they work without the built-in COM marshaller (NativeAOT).
+/// Properties of the original RCW are exposed as Get* methods, in the same vtable order.
 /// </summary>
 
 
@@ -24,7 +19,7 @@ namespace System.Windows.Documents
 {
     namespace MsSpellCheckLib
     {
-        internal class RCW
+        internal partial class RCW
         {
             #region WORDLIST_TYPE
 
@@ -53,53 +48,40 @@ namespace System.Windows.Documents
 
             #endregion // CORRECTIVE_ACTION
 
+            #region SpellCheckerFactory CLSID
+
+            // CLSID of the SpellCheckerFactory coclass (create with ComObjects.CreateInstance<ISpellCheckerFactory>).
+            internal static readonly Guid SpellCheckerFactoryClsid = new Guid("7AB36653-1796-484B-BDFA-E74F1DB7C1DC");
+
+            #endregion // SpellCheckerFactory CLSID
+
             #region ISpellingError
 
             // This interface represents a spelling error - you can get information like the range that comprises the error, or the suggestions for that misspelled word
             // Should be implemented by any spell check provider (someone who provides a spell checking engine), and used by clients of spell checking
             // It is obtained through IEnumSpellingError::Next
-            [ComImport]
+            [GeneratedComInterface]
             [Guid("B7C82D61-FBE8-4B47-9B27-6C0D2E0DE0A3")]
-            [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-            internal interface ISpellingError
+            internal partial interface ISpellingError
             {
-                uint StartIndex
-                {
-                    [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                    get;
-                }
+                uint GetStartIndex();
 
-                uint Length
-                {
-                    [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                    get;
-                }
+                uint GetLength();
 
-                CORRECTIVE_ACTION CorrectiveAction
-                {
-                    [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                    get;
-                }
+                CORRECTIVE_ACTION GetCorrectiveAction();
 
-                string Replacement
-                {
-                    [return: MarshalAs(UnmanagedType.LPWStr)]
-                    [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                    get;
-                }
+                [return: MarshalAs(UnmanagedType.LPWStr)]
+                string GetReplacement();
             }
 
             #endregion //ISpellingError
 
             #region IEnumSpellingError
 
-            [ComImport]
-            [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+            [GeneratedComInterface]
             [Guid("803E3BD4-2828-4410-8290-418D1D73C762")]
-            internal interface IEnumSpellingError
+            internal partial interface IEnumSpellingError
             {
-                [return: MarshalAs(UnmanagedType.Interface)]
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
                 ISpellingError Next();
             }
 
@@ -107,230 +89,119 @@ namespace System.Windows.Documents
 
             #region IEnumString
 
-            [ComImport]
-            [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+            [GeneratedComInterface]
             [Guid("00000101-0000-0000-C000-000000000046")]
-            internal interface IEnumString
+            internal partial interface IEnumString
             {
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                void RemoteNext([In] uint celt, [MarshalAs(UnmanagedType.LPWStr)] out string rgelt, out uint pceltFetched);
+                void RemoteNext(uint celt, [MarshalAs(UnmanagedType.LPWStr)] out string rgelt, out uint pceltFetched);
 
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                void Skip([In] uint celt);
+                void Skip(uint celt);
 
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
                 void Reset();
 
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                void Clone([MarshalAs(UnmanagedType.Interface)] out IEnumString ppenum);
+                void Clone(out IEnumString ppenum);
             }
 
             #endregion // IEnumString
 
             #region IOptionDescription
 
-            [ComImport]
+            [GeneratedComInterface]
             [Guid("432E5F85-35CF-4606-A801-6F70277E1D7A")]
-            [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-            internal interface IOptionDescription
+            internal partial interface IOptionDescription
             {
-                string Id
-                {
-                    [return: MarshalAs(UnmanagedType.LPWStr)]
-                    [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                    get;
-                }
+                [return: MarshalAs(UnmanagedType.LPWStr)]
+                string GetId();
 
-                string Heading
-                {
-                    [return: MarshalAs(UnmanagedType.LPWStr)]
-                    [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                    get;
-                }
+                [return: MarshalAs(UnmanagedType.LPWStr)]
+                string GetHeading();
 
-                string Description
-                {
-                    [return: MarshalAs(UnmanagedType.LPWStr)]
-                    [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                    get;
-                }
+                [return: MarshalAs(UnmanagedType.LPWStr)]
+                string GetDescription();
 
-                IEnumString Labels
-                {
-                    [return: MarshalAs(UnmanagedType.Interface)]
-                    [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                    get;
-                }
+                IEnumString GetLabels();
             }
 
             #endregion // IOptionDescription
 
             #region ISpellCheckerChangedEventHandler
 
-            [ComImport]
+            [GeneratedComInterface]
             [Guid("0B83A5B0-792F-4EAB-9799-ACF52C5ED08A")]
-            [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-            internal interface ISpellCheckerChangedEventHandler
+            internal partial interface ISpellCheckerChangedEventHandler
             {
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                void Invoke([In, MarshalAs(UnmanagedType.Interface)] ISpellChecker sender);
+                void Invoke(ISpellChecker sender);
             }
 
             #endregion // #region ISpellCheckerChangedEventHandler
 
             #region ISpellChecker
 
-            [ComImport]
-            [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+            [GeneratedComInterface]
             [Guid("B6FD0B71-E2BC-4653-8D05-F197E412770B")]
-            internal interface ISpellChecker
+            internal partial interface ISpellChecker
             {
-                string languageTag
-                {
-                    [return: MarshalAs(UnmanagedType.LPWStr)]
-                    [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                    get;
-                }
+                [return: MarshalAs(UnmanagedType.LPWStr)]
+                string GetLanguageTag();
 
-                [return: MarshalAs(UnmanagedType.Interface)]
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                IEnumSpellingError Check([In, MarshalAs(UnmanagedType.LPWStr)] string text);
+                IEnumSpellingError Check([MarshalAs(UnmanagedType.LPWStr)] string text);
 
-                [return: MarshalAs(UnmanagedType.Interface)]
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                IEnumString Suggest([In, MarshalAs(UnmanagedType.LPWStr)] string word);
+                IEnumString Suggest([MarshalAs(UnmanagedType.LPWStr)] string word);
 
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                void Add([In, MarshalAs(UnmanagedType.LPWStr)] string word);
+                void Add([MarshalAs(UnmanagedType.LPWStr)] string word);
 
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                void Ignore([In, MarshalAs(UnmanagedType.LPWStr)] string word);
+                void Ignore([MarshalAs(UnmanagedType.LPWStr)] string word);
 
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                void AutoCorrect([In, MarshalAs(UnmanagedType.LPWStr)] string from, [In, MarshalAs(UnmanagedType.LPWStr)] string to);
+                void AutoCorrect([MarshalAs(UnmanagedType.LPWStr)] string from, [MarshalAs(UnmanagedType.LPWStr)] string to);
 
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                byte GetOptionValue([In, MarshalAs(UnmanagedType.LPWStr)] string optionId);
+                byte GetOptionValue([MarshalAs(UnmanagedType.LPWStr)] string optionId);
 
-                IEnumString OptionIds
-                {
-                    [return: MarshalAs(UnmanagedType.Interface)]
-                    [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                    get;
-                }
+                IEnumString GetOptionIds();
 
-                string Id
-                {
-                    [return: MarshalAs(UnmanagedType.LPWStr)]
-                    [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                    get;
-                }
+                [return: MarshalAs(UnmanagedType.LPWStr)]
+                string GetId();
 
-                string LocalizedName
-                {
-                    [return: MarshalAs(UnmanagedType.LPWStr)]
-                    [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                    get;
-                }
+                [return: MarshalAs(UnmanagedType.LPWStr)]
+                string GetLocalizedName();
 
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                uint add_SpellCheckerChanged([In, MarshalAs(UnmanagedType.Interface)] ISpellCheckerChangedEventHandler handler);
+                uint add_SpellCheckerChanged(ISpellCheckerChangedEventHandler handler);
 
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                void remove_SpellCheckerChanged([In] uint eventCookie);
+                void remove_SpellCheckerChanged(uint eventCookie);
 
-                [return: MarshalAs(UnmanagedType.Interface)]
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                IOptionDescription GetOptionDescription([In, MarshalAs(UnmanagedType.LPWStr)] string optionId);
+                IOptionDescription GetOptionDescription([MarshalAs(UnmanagedType.LPWStr)] string optionId);
 
-                [return: MarshalAs(UnmanagedType.Interface)]
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                IEnumSpellingError ComprehensiveCheck([In, MarshalAs(UnmanagedType.LPWStr)] string text);
+                IEnumSpellingError ComprehensiveCheck([MarshalAs(UnmanagedType.LPWStr)] string text);
             }
 
             #endregion // ISpellChecker
 
             #region ISpellCheckerFactory
 
-            [ComImport]
+            [GeneratedComInterface]
             [Guid("8E018A9D-2415-4677-BF08-794EA61F94BB")]
-            [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-            internal interface ISpellCheckerFactory
+            internal partial interface ISpellCheckerFactory
             {
-                IEnumString SupportedLanguages
-                {
-                    [return: MarshalAs(UnmanagedType.Interface)]
-                    [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                    get;
-                }
+                IEnumString GetSupportedLanguages();
 
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                int IsSupported([In, MarshalAs(UnmanagedType.LPWStr)] string languageTag);
+                int IsSupported([MarshalAs(UnmanagedType.LPWStr)] string languageTag);
 
-                [return: MarshalAs(UnmanagedType.Interface)]
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                ISpellChecker CreateSpellChecker([In, MarshalAs(UnmanagedType.LPWStr)] string languageTag);
+                ISpellChecker CreateSpellChecker([MarshalAs(UnmanagedType.LPWStr)] string languageTag);
             }
 
             #endregion // ISpellCheckerFactory
 
             #region IUserDictionariesRegistrar
 
-            [ComImport]
+            [GeneratedComInterface]
             [Guid("AA176B85-0E12-4844-8E1A-EEF1DA77F586")]
-            [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-            internal interface IUserDictionariesRegistrar
+            internal partial interface IUserDictionariesRegistrar
             {
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                void RegisterUserDictionary([In, MarshalAs(UnmanagedType.LPWStr)] string dictionaryPath, [In, MarshalAs(UnmanagedType.LPWStr)] string languageTag);
+                void RegisterUserDictionary([MarshalAs(UnmanagedType.LPWStr)] string dictionaryPath, [MarshalAs(UnmanagedType.LPWStr)] string languageTag);
 
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                void UnregisterUserDictionary([In, MarshalAs(UnmanagedType.LPWStr)] string dictionaryPath, [In, MarshalAs(UnmanagedType.LPWStr)] string languageTag);
+                void UnregisterUserDictionary([MarshalAs(UnmanagedType.LPWStr)] string dictionaryPath, [MarshalAs(UnmanagedType.LPWStr)] string languageTag);
             }
 
             #endregion // IUserDictionariesRegistrar
-
-            #region SpellCheckerFactoryCoClass
-
-            [ComImport]
-            [Guid("7AB36653-1796-484B-BDFA-E74F1DB7C1DC")]
-            [TypeLibType(TypeLibTypeFlags.FCanCreate)]
-            [ClassInterface(ClassInterfaceType.None)]
-            internal class SpellCheckerFactoryCoClass : ISpellCheckerFactory, SpellCheckerFactoryClass, IUserDictionariesRegistrar
-            {
-                [return: MarshalAs(UnmanagedType.Interface)]
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                public extern virtual ISpellChecker CreateSpellChecker([In, MarshalAs(UnmanagedType.LPWStr)] string languageTag);
-
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                public extern virtual int IsSupported([In, MarshalAs(UnmanagedType.LPWStr)] string languageTag);
-
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                public extern virtual void RegisterUserDictionary([In, MarshalAs(UnmanagedType.LPWStr)] string dictionaryPath, [In, MarshalAs(UnmanagedType.LPWStr)] string languageTag);
-
-                [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                public extern virtual void UnregisterUserDictionary([In, MarshalAs(UnmanagedType.LPWStr)] string dictionaryPath, [In, MarshalAs(UnmanagedType.LPWStr)] string languageTag);
-
-                public extern virtual IEnumString SupportedLanguages
-                {
-                    [return: MarshalAs(UnmanagedType.Interface)]
-                    [MethodImpl(MethodImplOptions.InternalCall, MethodCodeType = MethodCodeType.Runtime)]
-                    get;
-                }
-            }
-
-            #endregion // SpellCheckerFactoryCoClass
-
-            #region SpellCheckerFactoryClass
-
-            [ComImport]
-            [CoClass(typeof(SpellCheckerFactoryCoClass))]
-            [Guid("8E018A9D-2415-4677-BF08-794EA61F94BB")]
-            internal interface SpellCheckerFactoryClass : ISpellCheckerFactory
-            {
-            }
-
-            #endregion // SpellCheckerFactory
         }
     }
 }

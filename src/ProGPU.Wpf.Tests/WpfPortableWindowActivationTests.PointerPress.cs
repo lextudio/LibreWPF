@@ -75,10 +75,26 @@ public sealed partial class WpfPortableWindowActivationTests
 
         Action release = () => RaiseHostInputEvent(host,
             new WpfInputEventArgs(WpfInputEventKind.MouseUp, button: WpfMouseButton.Left));
-        if (throwAfterPress)
+        if (throwAfterPress && !queued)
+        {
+            // No window dispatcher takes the report, so the failure unwinds into the native caller.
             Assert.Same(failure, Assert.Throws<TargetInvocationException>(release).InnerException);
+        }
         else
+        {
             release();
+        }
+
+        if (throwAfterPress && queued)
+        {
+            // With a window dispatcher (the designer unhandled-exception handler) the failure is not
+            // rethrown to the native caller: it is queued as an input operation that rethrows the
+            // original exception when the dispatcher runs it.
+            Action reported = service.LastBeginInvokeInputCallback!;
+            Assert.NotNull(reported);
+            service.LastBeginInvokeInputCallback = null;
+            Assert.Same(failure, Assert.Throws<ApplicationException>(reported));
+        }
 
         // An owner-thread callback queued during a flush now belongs to a real
         // Input operation. Advance that modeled dispatcher turn explicitly.

@@ -243,8 +243,12 @@ public sealed partial class WpfPortableWindowActivationTests
         service.Callbacks!.SetOwner!(childActivation!, owner);
         Assert.Same(ownerHost, Assert.Single(owners));
         accepted = false;
-        Assert.Throws<PlatformNotSupportedException>(() => service.Callbacks.SetOwner(childActivation!, owner));
-        Assert.Throws<PlatformNotSupportedException>(() => service.Callbacks.SetOwner(childActivation!, null));
+        // A native refusal is not fatal: a dialog raised from Window.Closing is given the closing window
+        // as owner, which the native host rejects. The managed owner is kept and the window stays unowned
+        // natively, so the call returns instead of throwing.
+        service.Callbacks.SetOwner(childActivation!, owner);
+        service.Callbacks.SetOwner(childActivation!, null);
+        Assert.Equal(3, owners.Count);
         accepted = true;
         service.Callbacks.SetOwner(childActivation!, null);
         Assert.Equal(4, owners.Count); // Rejected setting/clearing did not erase the retained relation.
@@ -3217,7 +3221,7 @@ public sealed partial class WpfPortableWindowActivationTests
 
         public object? LastBeginInvokeInputWindow { get; private set; }
 
-        public Action? LastBeginInvokeInputCallback { get; private set; }
+        public Action? LastBeginInvokeInputCallback { get; set; }
 
         public List<string> InputDispatchLog { get; } = new List<string>();
 

@@ -432,6 +432,11 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
     private bool PerformPressCore(string id)
     {
         if (!_elements.TryGetValue(id, out var element)) return false;
+        if (element is TabItem tabItem)
+        {
+            tabItem.IsSelected = true;
+            return tabItem.IsSelected;
+        }
         AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(element);
         if (peer == null) return false;
         if (peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke)
@@ -671,6 +676,12 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
             return;
         }
 
+        if (IsDecorativePart(frameworkElement))
+        {
+            WalkChildren(element, parentId, nodes, depth + 1, focusedElement);
+            return;
+        }
+
         string? nodeId = null;
         AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(frameworkElement);
         if (peer != null)
@@ -720,10 +731,54 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
         WalkChildren(element, nodeId ?? parentId, nodes, depth + 1, focusedElement);
     }
 
+    // Template parts that render as empty buttons (calendar cells awaiting content, the
+    // DataGrid filler/row header) carry no meaning; publishing them yields unnamed buttons.
+    private static bool IsDecorativePart(FrameworkElement element) => element switch
+    {
+        DataGridColumnHeader { Name: "PART_FillerColumnHeader" } => true,
+        DataGridRowHeader { Content: null } => true,
+        GridViewColumnHeader { Role: GridViewColumnHeaderRole.Padding } => true,
+        CalendarButton { Content: null or "" } => true,
+        CalendarDayButton { Content: null or "" } => true,
+        _ => false,
+    };
+
     private void WalkChildren(UIElement element, string? parentId,
         List<PortableAccessibilityNode> nodes, int depth, FrameworkElement? focusedElement)
     {
         int count = VisualTreeHelper.GetChildrenCount(element);
+        // The header row of a GridView keeps its headers in reverse visual order; read them
+        // left to right like they appear.
+        if (element is GridViewHeaderRowPresenter && count > 1)
+        {
+            var ordered = new List<(double X, UIElement Child)>(count);
+            for (int i = 0; i < count; i++)
+            {
+                if (VisualTreeHelper.GetChild(element, i) is not UIElement child) continue;
+                double x = double.MaxValue;
+                try { x = child.TranslatePoint(new Point(0, 0), element).X; }
+                catch (InvalidOperationException) { }
+                ordered.Add((x, child));
+            }
+            ordered.Sort(static (l, r) => l.X.CompareTo(r.X));
+            foreach (var (_, child) in ordered)
+                Walk(child, parentId, nodes, depth, focusedElement);
+            return;
+        }
+
+        // Panel visual children are ordered by ZIndex (a selected tab moves last); assistive
+        // clients read in logical order, so walk the panel's own child order instead.
+        if (element is Panel panel && panel.Children.Count == count)
+        {
+            UIElementCollection logical = panel.Children;
+            for (int i = 0; i < logical.Count; i++)
+            {
+                if (logical[i] is { } child)
+                    Walk(child, parentId, nodes, depth, focusedElement);
+            }
+            return;
+        }
+
         for (int i = 0; i < count; i++)
         {
             if (VisualTreeHelper.GetChild(element, i) is UIElement child)
@@ -799,6 +854,8 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
         // ComboBox items and context menus are popup menus to assistive clients.
         if (element is ComboBoxItem) return PortableAccessibilityRole.MenuItem;
         if (element is ContextMenu) return PortableAccessibilityRole.Menu;
+        // The wrapper peer reports Custom; a tab header is a selectable tab to clients.
+        if (element is TabItem) return PortableAccessibilityRole.TabItem;
 
         if (peer.GetHeadingLevel() != AutomationHeadingLevel.None)
             return PortableAccessibilityRole.Header;
@@ -928,6 +985,7 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
         ListBoxItem listBoxItem => listBoxItem.IsSelected,
         TreeViewItem treeViewItem => treeViewItem.IsSelected,
         DataGridCell dataGridCell => dataGridCell.IsSelected,
+        TabItem tabItem => tabItem.IsSelected,
         _ => false,
     };
 
@@ -962,6 +1020,13 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
                 dataGridCell.IsSelected = selected;
                 BumpRevision();
                 return true;
+            case TabItem tabItem:
+                // A tab group always keeps one tab selected; deselecting is not a request
+                // an assistive client can make.
+                if (!selected) return false;
+                tabItem.IsSelected = true;
+                BumpRevision();
+                return tabItem.IsSelected;
         }
         AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(element);
         if (peer?.GetPattern(PatternInterface.SelectionItem) is not ISelectionItemProvider item) return false;

@@ -766,6 +766,7 @@
                             Text="{Binding BindingTransferText, NotifyOnTargetUpdated=True}" />
                         <TextBox
                             x:Name="BindingSourceUpdatedTextBox"
+                            AutomationProperties.Name="Source updated text"
                             Margin="0,0,0,8"
                             Binding.SourceUpdated="OnShowcaseBindingSourceUpdated"
                             Text="{Binding BindingTransferText, Mode=TwoWay, UpdateSourceTrigger=Explicit, NotifyOnSourceUpdated=True}" />
@@ -1038,6 +1039,7 @@
                                 Target="{Binding ElementName=KeyboardNavigationFirstBox}" />
                             <TextBox
                                 x:Name="KeyboardNavigationFirstBox"
+                                AutomationProperties.Name="First focus target field"
                                 TabIndex="0"
                                 Text="First focus target" />
                             <Button
@@ -1047,6 +1049,7 @@
                                 TabIndex="1" />
                             <TextBox
                                 x:Name="KeyboardNavigationThirdBox"
+                                AutomationProperties.Name="Third focus target field"
                                 Margin="0,8,0,0"
                                 TabIndex="2"
                                 Text="Third focus target" />
@@ -1647,6 +1650,7 @@
                             Text="Validated form field" />
                         <TextBox
                             x:Name="ValidationTextBox"
+                            AutomationProperties.Name="Validated form field"
                             Validation.ErrorTemplate="{StaticResource ShowcaseValidationErrorTemplate}">
                             <TextBox.Text>
                                 <Binding
@@ -1669,7 +1673,8 @@
                             Margin="0,16,0,8"
                             FontWeight="SemiBold"
                             Text="Source-side validation" />
-                        <TextBox x:Name="DataErrorTextBox">
+                        <TextBox x:Name="DataErrorTextBox"
+                            AutomationProperties.Name="Source-side validation field">
                             <TextBox.Text>
                                 <Binding
                                     Mode="TwoWay"
@@ -1686,6 +1691,7 @@
                             TextWrapping="Wrap" />
                         <TextBox
                             x:Name="NotifyDataErrorTextBox"
+                            AutomationProperties.Name="Notify data error field"
                             Margin="0,12,0,0">
                             <TextBox.Text>
                                 <Binding
@@ -1719,9 +1725,11 @@
                             </StackPanel.BindingGroup>
                             <TextBox
                                 x:Name="BindingGroupFirstBox"
+                                AutomationProperties.Name="First name"
                                 Text="{Binding BindingGroupFirstName, UpdateSourceTrigger=Explicit}" />
                             <TextBox
                                 x:Name="BindingGroupLastBox"
+                                AutomationProperties.Name="Last name"
                                 Margin="0,8,0,0"
                                 Text="{Binding BindingGroupLastName, UpdateSourceTrigger=Explicit}" />
                             <Button
@@ -1940,6 +1948,7 @@
                             Text="Password entry" />
                         <PasswordBox
                             x:Name="EditorPasswordBox"
+                            AutomationProperties.Name="Password"
                             MaxLength="16"
                             PasswordChanged="OnEditorPasswordChanged"
                             PasswordChar="*" />
@@ -1949,6 +1958,7 @@
                             Text="Data transfer" />
                         <TextBox
                             x:Name="DataObjectPayloadTextBox"
+                            AutomationProperties.Name="Data object payload"
                             Text="data object payload" />
                         <Button
                             x:Name="DataObjectRoundTripButton"

@@ -1337,11 +1337,11 @@ namespace System.Windows.Input
         /// <summary>
         ///    TextServicesCompartmentEventSink forwards OnChange evennt here.
         /// </summary> 
-        internal void OnChange(ref Guid rguid)
+        internal void OnChange(in Guid rguid)
         {
             if (_StateChanged != null)
             {
-                InputMethodStateType imtype = InputMethodEventTypeInfo.ToType(ref rguid);
+                InputMethodStateType imtype = InputMethodEventTypeInfo.ToType(in rguid);
 
                 // Stability Review: Task#32415
                 //   - No state to be restored even exception happens while this callback.

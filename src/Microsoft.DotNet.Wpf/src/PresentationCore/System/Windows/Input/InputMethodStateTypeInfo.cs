@@ -78,7 +78,7 @@ namespace System.Windows.Input
         /// <summary>
         ///    This converts from GUID for ITfCompartment to InputMethodStateType.
         /// </summary>
-        internal static InputMethodStateType ToType(ref Guid rguid)
+        internal static InputMethodStateType ToType(in Guid rguid)
         {
              for (int i = 0; i < _iminfo.Length; i++)
              {

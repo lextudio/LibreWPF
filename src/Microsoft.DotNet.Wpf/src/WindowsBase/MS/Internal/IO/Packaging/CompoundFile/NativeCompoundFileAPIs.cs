@@ -9,12 +9,13 @@
 //  used in several IStorage methods is just ignored.
 
 using System.IO;
+using System.Runtime.InteropServices;
 
 using CultureInfo = System.Globalization.CultureInfo;
 
 namespace MS.Internal.IO.Packaging.CompoundFile
 {
-    internal static class SafeNativeCompoundFileMethods
+    internal static unsafe class SafeNativeCompoundFileMethods
     {
         /// <summary>
         /// Utility function to update a grfMode value based on FileAccess.
@@ -58,18 +59,27 @@ namespace MS.Internal.IO.Packaging.CompoundFile
 
             Invariant.Assert(s != null, "s cannot be null");
 
-            UnsafeNativeCompoundFileMethods.UnsafeNativeIStorage storage;
             UnsafeNativeCompoundFileMethods.UnsafeLockBytesOnStream lockByteStream = new UnsafeNativeCompoundFileMethods.UnsafeLockBytesOnStream(s);
             int result;
+            IntPtr storagePtr;
 
-            result = UnsafeNativeCompoundFileMethods.StgCreateDocfileOnILockBytes(
-                (UnsafeNativeCompoundFileMethods.UnsafeNativeILockBytes) lockByteStream,
-                grfMode,
-                0, // Must be zero
-                out storage);
+            // The storage takes its own reference to the lock bytes; ours is released after the call.
+            IntPtr lockBytesPtr = MS.Internal.Interop.ComObjects.GetInterface<UnsafeNativeCompoundFileMethods.UnsafeNativeILockBytes>(lockByteStream);
+            try
+            {
+                result = UnsafeNativeCompoundFileMethods.StgCreateDocfileOnILockBytes(
+                    lockBytesPtr,
+                    grfMode,
+                    0, // Must be zero
+                    out storagePtr);
+            }
+            finally
+            {
+                Marshal.Release(lockBytesPtr);
+            }
 
             if (result == SafeNativeCompoundFileConstants.S_OK)
-                ppstgOpen = new SafeIStorageImplementation(storage, lockByteStream);
+                ppstgOpen = new SafeIStorageImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIStorage>(storagePtr), lockByteStream);
             else
             {
                 ppstgOpen = null;
@@ -88,20 +98,29 @@ namespace MS.Internal.IO.Packaging.CompoundFile
 
             Invariant.Assert(s != null, "s cannot be null");
 
-            UnsafeNativeCompoundFileMethods.UnsafeNativeIStorage storage;
             UnsafeNativeCompoundFileMethods.UnsafeLockBytesOnStream lockByteStream = new UnsafeNativeCompoundFileMethods.UnsafeLockBytesOnStream(s);
             int result;
+            IntPtr storagePtr;
 
-            result = UnsafeNativeCompoundFileMethods.StgOpenStorageOnILockBytes(
-                (UnsafeNativeCompoundFileMethods.UnsafeNativeILockBytes) lockByteStream,
-                null,
-                grfMode,
-                new IntPtr(0), // Pointer to SNB struct, not marshalled, must be null.
-                0,
-                out storage);
+            // The storage takes its own reference to the lock bytes; ours is released after the call.
+            IntPtr lockBytesPtr = MS.Internal.Interop.ComObjects.GetInterface<UnsafeNativeCompoundFileMethods.UnsafeNativeILockBytes>(lockByteStream);
+            try
+            {
+                result = UnsafeNativeCompoundFileMethods.StgOpenStorageOnILockBytes(
+                    lockBytesPtr,
+                    IntPtr.Zero,
+                    grfMode,
+                    new IntPtr(0), // Pointer to SNB struct, not marshalled, must be null.
+                    0,
+                    out storagePtr);
+            }
+            finally
+            {
+                Marshal.Release(lockBytesPtr);
+            }
 
             if (result == SafeNativeCompoundFileConstants.S_OK)
-                ppstgOpen = new SafeIStorageImplementation(storage);
+                ppstgOpen = new SafeIStorageImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIStorage>(storagePtr));
             else
             {
                 ppstgOpen = null;
@@ -123,7 +142,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
             )
         {
 
-            UnsafeNativeCompoundFileMethods.UnsafeNativeIStorage storage;
+            IntPtr storage;
             int result;
 
             result = UnsafeNativeCompoundFileMethods.StgCreateStorageEx(
@@ -137,7 +156,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 out storage);
 
             if (result == SafeNativeCompoundFileConstants.S_OK)
-                ppObjectOpen = new SafeIStorageImplementation(storage);
+                ppObjectOpen = new SafeIStorageImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIStorage>(storage));
             else
                 ppObjectOpen = null;
 
@@ -156,7 +175,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
             )    
         {
 
-            UnsafeNativeCompoundFileMethods.UnsafeNativeIStorage storage;
+            IntPtr storage;
             int result;
 
             result = UnsafeNativeCompoundFileMethods.StgOpenStorageEx(
@@ -170,7 +189,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 out storage);
 
             if (result == SafeNativeCompoundFileConstants.S_OK)
-                ppObjectOpen = new SafeIStorageImplementation(storage);
+                ppObjectOpen = new SafeIStorageImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIStorage>(storage));
             else
                 ppObjectOpen = null;
 
@@ -197,7 +216,9 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 ArgumentNullException.ThrowIfNull(storage);
 
                 _unsafeStorage = storage;
-                _unsafePropertySetStorage = (UnsafeNativeCompoundFileMethods.UnsafeNativeIPropertySetStorage) _unsafeStorage;
+                // A NEW owned wrapper for the IPropertySetStorage view (a plain cast would keep its own native reference until the finalizer ran,
+                // so the docfile could stay open after Dispose), released together with the storage in Dispose.
+                _unsafePropertySetStorage = MS.Internal.Interop.ComObjects.QueryWrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIPropertySetStorage>(_unsafeStorage);
                 _unsafeLockByteStream = lockBytesStream;
             }
 
@@ -219,9 +240,10 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 {
                     if (disposing && (_unsafeStorage != null))
                     {
-                        // We only need to release IStorage only not IPropertySetStorage
-                        //  since it shares once instance of RCW
-                        MS.Win32.UnsafeNativeMethods.SafeReleaseComObject((object) _unsafeStorage);
+                        // The IPropertySetStorage view is a separate wrapper with its own native reference (see the constructor), so
+                        //  both are released now; the docfile stays open while any of them is still alive.
+                        MS.Internal.Interop.ComObjects.Release(_unsafePropertySetStorage);
+                        MS.Internal.Interop.ComObjects.Release(_unsafeStorage);
 
                         // If the storage was originally opened on lockbyte implementation
                         //  we need to dispose it as well
@@ -248,7 +270,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 out IStream ppstm )
             {
 
-                UnsafeNativeCompoundFileMethods.UnsafeNativeIStream stream;
+                IntPtr streamPointer;
                 int result;
 
                 result = _unsafeStorage.CreateStream( 
@@ -256,11 +278,11 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                     grfMode, 
                     reserved1, 
                     reserved2,
-                    out stream);
+                    out streamPointer);
 
                 if (result == SafeNativeCompoundFileConstants.S_OK)
                 {
-                    ppstm = new SafeIStreamImplementation(stream);
+                    ppstm = new SafeIStreamImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIStream>(streamPointer));
                 }
                 else
                 {
@@ -278,7 +300,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 out IStream ppstm )
             {
 
-                UnsafeNativeCompoundFileMethods.UnsafeNativeIStream stream;
+                IntPtr streamPointer;
                 int result;
 
                 result = _unsafeStorage.OpenStream(
@@ -286,11 +308,11 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                     reserved1,
                     grfMode,
                     reserved2,
-                    out stream);
+                    out streamPointer);
 
                 if (result == SafeNativeCompoundFileConstants.S_OK)
                 {
-                    ppstm = new SafeIStreamImplementation(stream);
+                    ppstm = new SafeIStreamImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIStream>(streamPointer));
                 }
                 else
                 {
@@ -308,7 +330,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 out IStorage ppstg )
             {
 
-                UnsafeNativeCompoundFileMethods.UnsafeNativeIStorage storage;
+                IntPtr storagePointer;
                 int result;
 
                 result = _unsafeStorage.CreateStorage(
@@ -316,11 +338,11 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                     grfMode,
                     reserved1,
                     reserved2,
-                    out storage);
+                    out storagePointer);
 
                 if (result == SafeNativeCompoundFileConstants.S_OK)
                 {
-                    ppstg = new SafeIStorageImplementation(storage);
+                    ppstg = new SafeIStorageImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIStorage>(storagePointer));
                 }
                 else
                 {
@@ -339,7 +361,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 out IStorage ppstg )
             {
 
-                UnsafeNativeCompoundFileMethods.UnsafeNativeIStorage storage;
+                IntPtr storagePointer;
                 int result;
 
                 result = _unsafeStorage.OpenStorage(
@@ -348,11 +370,11 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                     grfMode,
                     snbExclude,
                     reserved,
-                    out storage);
+                    out storagePointer);
 
                 if (result == SafeNativeCompoundFileConstants.S_OK)
                 {
-                    ppstg = new SafeIStorageImplementation(storage);
+                    ppstg = new SafeIStorageImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIStorage>(storagePointer));
                 }
                 else
                 {
@@ -371,11 +393,14 @@ namespace MS.Internal.IO.Packaging.CompoundFile
 
                 Invariant.Assert(ppstg != null, "ppstg cannot be null");
 
-                _unsafeStorage.CopyTo(
-                    ciidExclude,
-                    rgiidExclude,
-                    snbExclude,
-                    ((SafeIStorageImplementation) ppstg)._unsafeStorage);
+                fixed (Guid* pIidExclude = rgiidExclude)
+                {
+                    _unsafeStorage.CopyTo(
+                        ciidExclude,
+                        pIidExclude,
+                        snbExclude,
+                        ((SafeIStorageImplementation) ppstg)._unsafeStorage);
+                }
             }
 
             void IStorage.MoveElementTo(
@@ -415,16 +440,16 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 out IEnumSTATSTG ppEnum )
             {
 
-                UnsafeNativeCompoundFileMethods.UnsafeNativeIEnumSTATSTG enumSTATSTG;
+                IntPtr enumSTATSTGPointer;
 
                 _unsafeStorage.EnumElements(
                     reserved1,
                     reserved2,
                     reserved3,
-                    out enumSTATSTG);
+                    out enumSTATSTGPointer);
 
-                if (enumSTATSTG != null)
-                    ppEnum = new SafeIEnumSTATSTGImplementation(enumSTATSTG);
+                if (enumSTATSTGPointer != IntPtr.Zero)
+                    ppEnum = new SafeIEnumSTATSTGImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIEnumSTATSTG>(enumSTATSTGPointer));
                 else
                     ppEnum = null;
             }
@@ -485,8 +510,10 @@ namespace MS.Internal.IO.Packaging.CompoundFile
             {
 
                 _unsafeStorage.Stat(
-                    out pstatstg,
+                    out UnsafeNativeCompoundFileMethods.NativeSTATSTG nativeStatstg,
                     grfStatFlag);
+
+                pstatstg = nativeStatstg.ToManaged();
             }
 
             void IPropertySetStorage.Create(
@@ -498,18 +525,18 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                     )
             {
 
-                UnsafeNativeCompoundFileMethods.UnsafeNativeIPropertyStorage propertyStorage;
+                IntPtr propertyStoragePointer;
 
                 _unsafePropertySetStorage.Create(
                     ref rfmtid,
                     ref pclsid,
                     grfFlags,
                     grfMode,
-                    out propertyStorage
+                    out propertyStoragePointer
                     );
 
-                if (propertyStorage != null)
-                    ppprstg = new SafeIPropertyStorageImplementation(propertyStorage);
+                if (propertyStoragePointer != IntPtr.Zero)
+                    ppprstg = new SafeIPropertyStorageImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIPropertyStorage>(propertyStoragePointer));
                 else
                     ppprstg = null;
             }
@@ -521,16 +548,16 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                     )
             {
                 
-                UnsafeNativeCompoundFileMethods.UnsafeNativeIPropertyStorage propertyStorage;
+                IntPtr propertyStoragePointer;
 
                 int hr = _unsafePropertySetStorage.Open(
                     ref rfmtid,
                     grfMode,
-                    out propertyStorage
+                    out propertyStoragePointer
                     );
 
-                if (propertyStorage != null)
-                    ppprstg = new SafeIPropertyStorageImplementation(propertyStorage);
+                if (propertyStoragePointer != IntPtr.Zero)
+                    ppprstg = new SafeIPropertyStorageImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIPropertyStorage>(propertyStoragePointer));
                 else
                     ppprstg = null;
 
@@ -552,14 +579,14 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                     )
             {
 
-                UnsafeNativeCompoundFileMethods.UnsafeNativeIEnumSTATPROPSETSTG enumSTATPROPSETSTG;
+                IntPtr enumSTATPROPSETSTGPointer;
                 
                 _unsafePropertySetStorage.Enum(
-                    out enumSTATPROPSETSTG
+                    out enumSTATPROPSETSTGPointer
                     );
 
-                if (enumSTATPROPSETSTG != null)
-                    ppenum = new SafeIEnumSTATPROPSETSTGImplementation(enumSTATPROPSETSTG);
+                if (enumSTATPROPSETSTGPointer != IntPtr.Zero)
+                    ppenum = new SafeIEnumSTATPROPSETSTGImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIEnumSTATPROPSETSTG>(enumSTATPROPSETSTGPointer));
                 else
                     ppenum = null;
             }
@@ -590,7 +617,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 {
                     if (disposing && (_unsafeStream != null))
                     {
-                        MS.Win32.UnsafeNativeMethods.SafeReleaseComObject((object) _unsafeStream);
+                        MS.Internal.Interop.ComObjects.Release(_unsafeStream);
                     }
                 }
                 finally
@@ -610,7 +637,10 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                     throw new ArgumentException(SR.Format(SR.InvalidArgumentValue, "cb", cb.ToString(CultureInfo.InvariantCulture)));
                 }
 
-                _unsafeStream.Read(pv, cb, out pcbRead);
+                fixed (byte* pBuffer = pv)
+                {
+                    _unsafeStream.Read(pBuffer, cb, out pcbRead);
+                }
             }
 
             void IStream.Write(Byte[] pv, int cb, out int pcbWritten)
@@ -621,7 +651,10 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                     throw new ArgumentException(SR.Format(SR.InvalidArgumentValue, "cb", cb.ToString(CultureInfo.InvariantCulture)));
                 }
 
-                _unsafeStream.Write(pv, cb, out pcbWritten);
+                fixed (byte* pBuffer = pv)
+                {
+                    _unsafeStream.Write(pBuffer, cb, out pcbWritten);
+                }
             }
 
 
@@ -711,19 +744,21 @@ namespace MS.Internal.IO.Packaging.CompoundFile
             void IStream.Stat(out System.Runtime.InteropServices.ComTypes.STATSTG pstatstg, int grfStatFlag)
             {
 
-                _unsafeStream.Stat(out pstatstg, grfStatFlag);
+                _unsafeStream.Stat(out UnsafeNativeCompoundFileMethods.NativeSTATSTG nativeStatstg, grfStatFlag);
+
+                pstatstg = nativeStatstg.ToManaged();
             }
 
             void IStream.Clone(out IStream ppstm)
             {
 
-                UnsafeNativeCompoundFileMethods.UnsafeNativeIStream stream;
+                IntPtr streamPointer;
 
-                _unsafeStream.Clone(out stream);
+                _unsafeStream.Clone(out streamPointer);
 
-                if (stream != null)
+                if (streamPointer != IntPtr.Zero)
                 {
-                    ppstm = new SafeIStreamImplementation(stream);
+                    ppstm = new SafeIStreamImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIStream>(streamPointer));
                 }
                 else
                 {
@@ -759,7 +794,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 {
                     if (disposing && (_unsafeEnumSTATPROPSETSTG != null))
                     {
-                        MS.Win32.UnsafeNativeMethods.SafeReleaseComObject((object) _unsafeEnumSTATPROPSETSTG);
+                        MS.Internal.Interop.ComObjects.Release(_unsafeEnumSTATPROPSETSTG);
                     }
                 }
                 finally
@@ -783,9 +818,11 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 )
             {
 
+                // rgelt is passed by value by the managed interface (the original marshalling could not
+                // return it either), so the native call fills a local copy.
                 return _unsafeEnumSTATPROPSETSTG.Next(
                     celt,
-                    rgelt,
+                    &rgelt,
                     out pceltFetched
                     );
             }
@@ -805,12 +842,12 @@ namespace MS.Internal.IO.Packaging.CompoundFile
             void IEnumSTATPROPSETSTG.Clone(out IEnumSTATPROPSETSTG ppenum)
             {
 
-                UnsafeNativeCompoundFileMethods.UnsafeNativeIEnumSTATPROPSETSTG enumSTATPROPSETSTG;
+                IntPtr enumSTATPROPSETSTGPointer;
 
-                _unsafeEnumSTATPROPSETSTG.Clone(out enumSTATPROPSETSTG);
+                _unsafeEnumSTATPROPSETSTG.Clone(out enumSTATPROPSETSTGPointer);
 
-                if (enumSTATPROPSETSTG != null)
-                    ppenum = new SafeIEnumSTATPROPSETSTGImplementation(enumSTATPROPSETSTG);
+                if (enumSTATPROPSETSTGPointer != IntPtr.Zero)
+                    ppenum = new SafeIEnumSTATPROPSETSTGImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIEnumSTATPROPSETSTG>(enumSTATPROPSETSTGPointer));
                 else
                     ppenum = null;
             }
@@ -843,7 +880,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 {
                     if (disposing && (_unsafePropertyStorage != null))
                     {
-                        MS.Win32.UnsafeNativeMethods.SafeReleaseComObject((object) _unsafePropertyStorage);
+                        MS.Internal.Interop.ComObjects.Release(_unsafePropertyStorage);
                     }
                 }
                 finally
@@ -864,11 +901,15 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 )
             {
 
-                return _unsafePropertyStorage.ReadMultiple(
-                    cpspec,
-                    rgpspec,
-                    rgpropvar
-                    );
+                fixed (PROPSPEC* pSpecs = rgpspec)
+                fixed (PROPVARIANT* pVariants = rgpropvar)
+                {
+                    return _unsafePropertyStorage.ReadMultiple(
+                        cpspec,
+                        pSpecs,
+                        pVariants
+                        );
+                }
             }
 
             void IPropertyStorage.WriteMultiple(
@@ -879,12 +920,16 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 )
             {
 
-                _unsafePropertyStorage.WriteMultiple(
-                    cpspec,
-                    rgpspec,
-                    rgpropvar,
-                    propidNameFirst
-                    );
+                fixed (PROPSPEC* pSpecs = rgpspec)
+                fixed (PROPVARIANT* pVariants = rgpropvar)
+                {
+                    _unsafePropertyStorage.WriteMultiple(
+                        cpspec,
+                        pSpecs,
+                        pVariants,
+                        propidNameFirst
+                        );
+                }
             }
 
             void IPropertyStorage.DeleteMultiple(
@@ -893,10 +938,13 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 )
             {
 
-                _unsafePropertyStorage.DeleteMultiple(
-                    cpspec,
-                    rgpspec
-                    );
+                fixed (PROPSPEC* pSpecs = rgpspec)
+                {
+                    _unsafePropertyStorage.DeleteMultiple(
+                        cpspec,
+                        pSpecs
+                        );
+                }
             }
 
             void IPropertyStorage.ReadPropertyNames(
@@ -906,11 +954,35 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 )
             {
 
-                _unsafePropertyStorage.ReadPropertyNames(
-                    cpropid,
-                    rgpropid,
-                    rglpwstrName
-                    );
+                // The callee allocates each returned name with CoTaskMemAlloc.
+                IntPtr[] names = new IntPtr[cpropid];
+                try
+                {
+                    fixed (UInt32* pPropIds = rgpropid)
+                    fixed (IntPtr* pNames = names)
+                    {
+                        _unsafePropertyStorage.ReadPropertyNames(
+                            cpropid,
+                            pPropIds,
+                            pNames
+                            );
+                    }
+
+                    for (int i = 0; i < names.Length && i < rglpwstrName.Length; i++)
+                    {
+                        rglpwstrName[i] = names[i] == IntPtr.Zero ? null : Marshal.PtrToStringUni(names[i]);
+                    }
+                }
+                finally
+                {
+                    foreach (IntPtr name in names)
+                    {
+                        if (name != IntPtr.Zero)
+                        {
+                            Marshal.FreeCoTaskMem(name);
+                        }
+                    }
+                }
             }
 
             void IPropertyStorage.WritePropertyNames(
@@ -920,11 +992,34 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 )
             {
 
-                _unsafePropertyStorage.WritePropertyNames(
-                    cpropid,
-                    rgpropid,
-                    rglpwstrName
-                    );
+                IntPtr[] names = new IntPtr[cpropid];
+                try
+                {
+                    for (int i = 0; i < names.Length; i++)
+                    {
+                        names[i] = Marshal.StringToCoTaskMemUni(rglpwstrName[i]);
+                    }
+
+                    fixed (UInt32* pPropIds = rgpropid)
+                    fixed (IntPtr* pNames = names)
+                    {
+                        _unsafePropertyStorage.WritePropertyNames(
+                            cpropid,
+                            pPropIds,
+                            pNames
+                            );
+                    }
+                }
+                finally
+                {
+                    foreach (IntPtr name in names)
+                    {
+                        if (name != IntPtr.Zero)
+                        {
+                            Marshal.FreeCoTaskMem(name);
+                        }
+                    }
+                }
             }
 
             void IPropertyStorage.DeletePropertyNames(
@@ -933,10 +1028,13 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 )
             {
 
-                _unsafePropertyStorage.DeletePropertyNames(
-                    cpropid,
-                    rgpropid
-                    );
+                fixed (UInt32* pPropIds = rgpropid)
+                {
+                    _unsafePropertyStorage.DeletePropertyNames(
+                        cpropid,
+                        pPropIds
+                        );
+                }
             }
 
             void IPropertyStorage.Commit(
@@ -962,14 +1060,14 @@ namespace MS.Internal.IO.Packaging.CompoundFile
 
 #if Using_SafeIPropertyStorageImplementation_Enum                
 
-                UnsafeNativeCompoundFileMethods.UnsafeNativeIEnumSTATPROPSTG unsafeEnumSTATPROPSTG;
+                IntPtr unsafeEnumSTATPROPSTGPointer;
 
                 _unsafePropertyStorage.Enum(
-                    out unsafeEnumSTATPROPSTG
+                    out unsafeEnumSTATPROPSTGPointer
                     );
 
-                if (unsafeEnumSTATPROPSTG != null)
-                    ppenum = new SafeIEnumSTATPROPSTGImplementation(unsafeEnumSTATPROPSTG);
+                if (unsafeEnumSTATPROPSTGPointer != IntPtr.Zero)
+                    ppenum = new SafeIEnumSTATPROPSTGImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIEnumSTATPROPSTG>(unsafeEnumSTATPROPSTGPointer));
                 else
 #endif                    
                     ppenum = null;
@@ -982,10 +1080,11 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 )
             {
 
+                UnsafeNativeCompoundFileMethods.NativeFileTime creation = pctime, access = patime, modification = pmtime;
                 _unsafePropertyStorage.SetTimes(
-                    ref pctime,
-                    ref patime,
-                    ref pmtime
+                    ref creation,
+                    ref access,
+                    ref modification
                     );
             }
 
@@ -1038,7 +1137,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 {
                     if (disposing && (_unsafeEnumSTATPROPSTG != null))
                     {
-                        MS.Win32.UnsafeNativeMethods.SafeReleaseComObject((object) _unsafeEnumSTATPROPSTG);
+                        MS.Internal.Interop.ComObjects.Release(_unsafeEnumSTATPROPSTG);
                     }
                 }
                 finally
@@ -1084,12 +1183,12 @@ namespace MS.Internal.IO.Packaging.CompoundFile
             void IEnumSTATPROPSTG.Clone(out IEnumSTATPROPSTG ppenum)
             {
 
-                UnsafeNativeCompoundFileMethods.UnsafeNativeIEnumSTATPROPSTG enumSTATPROPSTG;
+                IntPtr enumSTATPROPSTGPointer;
 
-                _unsafeEnumSTATPROPSTG.Clone(out enumSTATPROPSTG);
+                _unsafeEnumSTATPROPSTG.Clone(out enumSTATPROPSTGPointer);
 
                 if (enumSTATPROPSTG != null)
-                    ppenum = new SafeIEnumSTATPROPSTGImplementation(enumSTATPROPSTG);
+                    ppenum = new SafeIEnumSTATPROPSTGImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIEnumSTATPROPSTG>(enumSTATPROPSTGPointer));
                 else
                     ppenum = null;
             }
@@ -1123,7 +1222,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 {
                     if (disposing && (_unsafeEnumSTATSTG != null))
                     {
-                        MS.Win32.UnsafeNativeMethods.SafeReleaseComObject((object) _unsafeEnumSTATSTG);
+                        MS.Internal.Interop.ComObjects.Release(_unsafeEnumSTATSTG);
                     }
                 }
                 finally
@@ -1146,8 +1245,10 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 
                 _unsafeEnumSTATSTG.Next(
                     celt,
-                    out rgelt,
+                    out UnsafeNativeCompoundFileMethods.NativeSTATSTG nativeStatstg,
                     out pceltFetched );
+
+                rgelt = nativeStatstg.ToManaged();
             }
 
             void IEnumSTATSTG.Skip(
@@ -1168,13 +1269,13 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 out IEnumSTATSTG ppenum )
             {
 
-                UnsafeNativeCompoundFileMethods.UnsafeNativeIEnumSTATSTG enumSTATSTG;
+                IntPtr enumSTATSTGPointer;
 
                 _unsafeEnumSTATSTG.Clone(
-                    out enumSTATSTG );
+                    out enumSTATSTGPointer );
 
-                if (enumSTATSTG != null)
-                    ppenum = new SafeIEnumSTATSTGImplementation(enumSTATSTG);
+                if (enumSTATSTGPointer != IntPtr.Zero)
+                    ppenum = new SafeIEnumSTATSTGImplementation(MS.Internal.Interop.ComObjects.Wrap<UnsafeNativeCompoundFileMethods.UnsafeNativeIEnumSTATSTG>(enumSTATSTGPointer));
                 else
                     ppenum = null;
             }

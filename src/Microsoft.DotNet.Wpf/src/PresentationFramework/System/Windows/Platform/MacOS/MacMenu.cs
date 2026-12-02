@@ -484,8 +484,16 @@ namespace System.Windows.Platform.MacOS
             private readonly Action _changed;
             private readonly List<IList> _collections = new List<IList>();
             private readonly List<MenuItem> _items = new List<MenuItem>();
+            private static readonly DependencyProperty[] s_imageProperties =
+            {
+                Image.SourceProperty, Image.StretchProperty, UIElement.VisibilityProperty,
+                UIElement.OpacityProperty, UIElement.OpacityMaskProperty,
+            };
+            private readonly List<Image> _images = new List<Image>();
+            private readonly List<Freezable> _imageSources = new List<Freezable>();
             private readonly List<UIElement> _separators = new List<UIElement>();
             private readonly EventHandler _onPropertyChanged;
+            private readonly EventHandler _onImageSourceChanged;
             private readonly NotifyCollectionChangedEventHandler _onCollectionChanged;
 
             internal MenuWatch(IList root, Action changed)
@@ -493,6 +501,12 @@ namespace System.Windows.Platform.MacOS
                 _root = root;
                 _changed = changed;
                 _onPropertyChanged = (sender, e) => _changed();
+                _onImageSourceChanged = (sender, e) =>
+                {
+                    Detach();
+                    Attach();
+                    _changed();
+                };
                 _onCollectionChanged = (sender, e) =>
                 {
                     Detach();
@@ -515,11 +529,24 @@ namespace System.Windows.Platform.MacOS
 
                 foreach (MenuItem item in _items)
                 {
+                    DependencyPropertyDescriptor.FromProperty(MenuItem.IconProperty, typeof(MenuItem))?.RemoveValueChanged(item, _onImageSourceChanged);
                     foreach (DependencyProperty property in s_itemProperties)
                     {
                         DependencyPropertyDescriptor.FromProperty(property, typeof(MenuItem))?.RemoveValueChanged(item, _onPropertyChanged);
                     }
                 }
+
+                foreach (Image image in _images)
+                {
+                    foreach (DependencyProperty property in s_imageProperties)
+                        DependencyPropertyDescriptor.FromProperty(property, typeof(Image))?.RemoveValueChanged(image, _onImageSourceChanged);
+                }
+                foreach (Freezable source in _imageSources)
+                {
+                    source.Changed -= _onPropertyChanged;
+                }
+                _images.Clear();
+                _imageSources.Clear();
 
                 foreach (UIElement separator in _separators)
                 {
@@ -544,7 +571,24 @@ namespace System.Windows.Platform.MacOS
                             DependencyPropertyDescriptor.FromProperty(property, typeof(MenuItem))?.AddValueChanged(item, _onPropertyChanged);
                         }
 
+                        DependencyPropertyDescriptor.FromProperty(MenuItem.IconProperty, typeof(MenuItem))?.AddValueChanged(item, _onImageSourceChanged);
                         _items.Add(item);
+                        if (item.Icon is Image image)
+                        {
+                            foreach (DependencyProperty property in s_imageProperties)
+                                DependencyPropertyDescriptor.FromProperty(property, typeof(Image))?.AddValueChanged(image, _onImageSourceChanged);
+                            _images.Add(image);
+                            if (image.Source is Freezable source && !source.IsFrozen)
+                            {
+                                source.Changed += _onPropertyChanged;
+                                _imageSources.Add(source);
+                            }
+                            if (image.OpacityMask is Freezable mask && !mask.IsFrozen)
+                            {
+                                mask.Changed += _onPropertyChanged;
+                                _imageSources.Add(mask);
+                            }
+                        }
                         Walk(item.Items);
                     }
                     else if (items[i] is Separator separator)

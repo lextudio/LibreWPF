@@ -43,6 +43,12 @@ public static class Program
             string presentationFrameworkPath = FindRealAssembly(repoRoot, "PresentationFramework");
             string presentationCorePath = FindRealAssembly(repoRoot, "PresentationCore");
 
+            if (args.Contains("--mac-menu-icon", StringComparer.Ordinal))
+            {
+                RunMacMenuIconSmoke(repoRoot, presentationFrameworkPath, presentationCorePath);
+                return 0;
+            }
+
             if (args.Contains("--text-properties-only", StringComparer.Ordinal))
             {
                 RunNativeMilHostHarness(repoRoot, presentationFrameworkPath, presentationCorePath,
@@ -78,6 +84,48 @@ public static class Program
             Console.Error.WriteLine(ex);
             return 1;
         }
+    }
+
+    private static void RunMacMenuIconSmoke(string repoRoot, string frameworkPath, string corePath)
+    {
+        ProGpuWpfNativeMediaServices.Initialize();
+        var context = new WpfAssemblyLoadContext(repoRoot, frameworkPath, corePath, isCollectible: false);
+        Assembly core = context.LoadFromAssemblyPath(corePath);
+        Assembly windowsBase = context.LoadFromAssemblyName(new AssemblyName("WindowsBase"));
+        Assembly? Resolve(AssemblyLoadContext _, AssemblyName name) => name.Name switch
+        {
+            "PresentationCore" => core,
+            "WindowsBase" => windowsBase,
+            _ => null,
+        };
+        AssemblyLoadContext.Default.Resolving += Resolve;
+        try
+        {
+            Assembly framework = context.LoadFromAssemblyPath(frameworkPath);
+            Type Media(string name) => core.GetType("System.Windows.Media." + name, true)!;
+            object geometry = Media("Geometry").GetMethod("Parse", [typeof(string)])!.Invoke(null, ["M 0,0 L 16,0 16,16 0,16 Z"])!;
+            object brush = Media("Brushes").GetProperty("Red")!.GetValue(null)!;
+            object drawing = Activator.CreateInstance(Media("GeometryDrawing"), brush, null, geometry)!;
+            object source = Activator.CreateInstance(Media("DrawingImage"), drawing)!;
+            Type imageType = framework.GetType("System.Windows.Controls.Image", true)!;
+            object image = Activator.CreateInstance(imageType)!;
+            imageType.GetProperty("Source")!.SetValue(image, source);
+            Type itemType = framework.GetType("System.Windows.Controls.MenuItem", true)!;
+            object item = Activator.CreateInstance(itemType)!;
+            itemType.GetProperty("Header")!.SetValue(item, "Red");
+            itemType.GetProperty("Icon")!.SetValue(item, image);
+            Type menuType = framework.GetType("System.Windows.Controls.Menu", true)!;
+            object menu = Activator.CreateInstance(menuType)!;
+            object items = menuType.GetProperty("Items")!.GetValue(menu)!;
+            items.GetType().GetMethod("Add", [typeof(object)])!.Invoke(items, [item]);
+            Type mapperType = framework.GetType("System.Windows.Platform.MacOS.MacMenuMapper", true)!;
+            object mapper = Activator.CreateInstance(mapperType, nonPublic: true)!;
+            var model = (PortableMenuItem[])mapperType.GetMethod("Map", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(mapper, [menu])!;
+            if (model.Length != 1 || model[0].Image is not { } icon || !icon.Pixels.Where((_, i) => i % 4 == 3).Any(a => a != 0))
+                throw new InvalidOperationException("Real DrawingImage did not produce a visible native menu image.");
+            Console.WriteLine("Real DrawingImage menu icon rasterization passed.");
+        }
+        finally { AssemblyLoadContext.Default.Resolving -= Resolve; }
     }
 
     private static void RunNativeMilHostHarness(

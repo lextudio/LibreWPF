@@ -41,6 +41,76 @@ public class MacMenuMapperTests
     }
 
     [Fact]
+    public void ImageSourceIsRasterizedIntoMenuModel()
+    {
+        RunInUiApartment(() =>
+        {
+            var rasterizer = new TestRasterizer();
+            using var registration = PortableWpfServiceRegistry.RegisterVisualRasterizer(rasterizer);
+            var source = new System.Windows.Media.DrawingImage();
+            var image = new System.Windows.Controls.Image { Source = source };
+            var menu = new Menu();
+            menu.Items.Add(new MenuItem { Header = "Item", Icon = image });
+            PortableMenuImage result = new MacMenuMapper().Map(menu)[0].Image;
+            Assert.NotNull(result);
+            Assert.Equal(32, result.Width);
+            Assert.Equal(16, result.PointWidth);
+            Assert.Equal(32 * 32 * 4, result.Pixels.Length);
+            Assert.Equal(123, result.Pixels[0]);
+            Assert.Same(image, ((MenuItem)menu.Items[0]).Icon);
+            new MacMenuMapper().Map(menu);
+            Assert.Equal(1, rasterizer.Calls);
+            source.Drawing = new System.Windows.Media.GeometryDrawing();
+            new MacMenuMapper().Map(menu);
+            Assert.Equal(2, rasterizer.Calls);
+            image.Opacity = 0.5;
+            rasterizer.ExpectedOpacity = 0.5;
+            Assert.NotNull(new MacMenuMapper().Map(menu)[0].Image);
+            Assert.Equal(3, rasterizer.Calls);
+            image.Visibility = Visibility.Collapsed;
+            Assert.Null(new MacMenuMapper().Map(menu)[0].Image);
+            Assert.Equal(3, rasterizer.Calls);
+        });
+    }
+
+    [Fact]
+    public void IconFailureDoesNotPreventMenuMapping()
+    {
+        RunInUiApartment(() =>
+        {
+            using var registration = PortableWpfServiceRegistry.RegisterVisualRasterizer(new FailingRasterizer());
+            var menu = new Menu();
+            menu.Items.Add(new MenuItem { Header = "Visible", Icon = new Image { Source = new System.Windows.Media.DrawingImage() } });
+            var mapped = new MacMenuMapper().Map(menu);
+            Assert.Equal("Visible", mapped[0].Title);
+            Assert.Null(mapped[0].Image);
+        });
+    }
+
+    private sealed class FailingRasterizer : IPortableVisualRasterizer
+    {
+        public byte[] Rasterize(object visual, int width, int height, double dpiX, double dpiY) =>
+            throw new System.IO.IOException("Device readback failed");
+    }
+
+    private sealed class TestRasterizer : IPortableVisualRasterizer
+    {
+        public int Calls { get; private set; }
+        public double ExpectedOpacity { get; set; } = 1;
+
+        public byte[] Rasterize(object visual, int pixelWidth, int pixelHeight, double dpiX, double dpiY)
+        {
+            Calls++;
+            var copy = Assert.IsType<System.Windows.Controls.Image>(visual);
+            Assert.Equal(ExpectedOpacity, copy.Opacity);
+            Assert.Equal(192, dpiX);
+            var result = new byte[pixelWidth * pixelHeight * 4];
+            result[0] = 123;
+            return result;
+        }
+    }
+
+    [Fact]
     public void TreeMapsTitlesStatesGesturesAndRoles()
     {
         RunInUiApartment(() =>
@@ -238,6 +308,8 @@ public class MacMenuMapperTests
     {
         RunInUiApartment(() =>
         {
+            var rasterizer = new TestRasterizer();
+            using var registration = PortableWpfServiceRegistry.RegisterVisualRasterizer(rasterizer);
             PortableMenuItem[]? model = null;
             int installs = 0;
             PortableWindowActivationService.Register(
@@ -272,6 +344,20 @@ public class MacMenuMapperTests
                 Assert.NotNull(model);
                 int baseline = installs;
                 Assert.Equal(3, model![0].Children.Length);
+
+                var source = new System.Windows.Media.DrawingImage();
+                var icon = new System.Windows.Controls.Image { Source = source };
+                vitals.Icon = icon;
+                Flush();
+                Assert.NotNull(model![0].Children[0].Image);
+                int beforeSourceChange = installs;
+                source.Drawing = new System.Windows.Media.GeometryDrawing();
+                Flush();
+                Assert.True(installs > beforeSourceChange);
+                int beforeReplacement = installs;
+                icon.Source = new System.Windows.Media.DrawingImage();
+                Flush();
+                Assert.True(installs > beforeReplacement);
 
                 vitals.Header = "_Overview";
                 Flush();

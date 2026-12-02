@@ -80,6 +80,7 @@ internal static unsafe partial class WpfMacMenuHost
             AddChildren(submenu, item.Children, target);
             nint header = AddSubmenuItem(bar, submenu, item.Title);
             SendVoidBool(header, Selector("setEnabled:"), item.IsEnabled);
+            SetImage(header, item.Image);
             if (item.Role == 2 || item.Role == 3)
             {
                 nint shared = SendObject(GetClass("NSApplication"), Selector("sharedApplication"));
@@ -221,6 +222,7 @@ internal static unsafe partial class WpfMacMenuHost
                 SendVoidObject(item, Selector("setAction:"), Selector("menuAction:"));
                 SendVoidLong(item, Selector("setTag:"), child.Id);
                 SendVoidBool(item, Selector("setEnabled:"), child.IsEnabled);
+                SetImage(item, child.Image);
             }
             else
             {
@@ -233,10 +235,65 @@ internal static unsafe partial class WpfMacMenuHost
                     child.Id,
                     target);
                 SendVoidBool(item, Selector("setEnabled:"), child.IsEnabled);
+                SetImage(item, child.Image);
                 SendVoidLong(item, Selector("setState:"), child.IsChecked ? 1 : 0);
             }
         }
     }
+
+    private static void SetImage(nint item, PortableMenuImage? image)
+    {
+        if (image == null || image.Width <= 0 || image.Height <= 0 ||
+            (long)image.Width * image.Height * 4 != image.Pixels.Length ||
+            !double.IsFinite(image.PointWidth) || image.PointWidth <= 0 ||
+            !double.IsFinite(image.PointHeight) || image.PointHeight <= 0)
+        {
+            return;
+        }
+
+        nint rep = SendBitmapInit(SendObject(GetClass("NSBitmapImageRep"), Selector("alloc")),
+            Selector("initWithBitmapDataPlanes:pixelsWide:pixelsHigh:bitsPerSample:samplesPerPixel:hasAlpha:isPlanar:colorSpaceName:bytesPerRow:bitsPerPixel:"),
+            0, image.Width, image.Height, 8, 4, true, false, NsString("NSDeviceRGBColorSpace"), image.Width * 4L, 32);
+        if (rep == 0) return;
+        try
+        {
+            nint destination = SendObject(rep, Selector("bitmapData"));
+            if (destination == 0) return;
+            byte* dst = (byte*)destination;
+            for (int i = 0; i < image.Pixels.Length; i += 4)
+            {
+                // AppKit template images use black and alpha only. AppKit supplies the
+                // menu's foreground for the current system appearance and item state.
+                dst[i] = 0;
+                dst[i + 1] = 0;
+                dst[i + 2] = 0;
+                dst[i + 3] = image.Pixels[i + 3];
+            }
+
+            nint nativeImage = SendSizeInit(SendObject(GetClass("NSImage"), Selector("alloc")),
+                Selector("initWithSize:"), new NativeSize(image.PointWidth, image.PointHeight));
+            if (nativeImage == 0) return;
+            try
+            {
+                SendVoidObject(nativeImage, Selector("addRepresentation:"), rep);
+                SendVoidBool(nativeImage, Selector("setTemplate:"), true);
+                SendVoidObject(item, Selector("setImage:"), nativeImage);
+            }
+            finally { SendVoid(nativeImage, Selector("release")); }
+        }
+        finally { SendVoid(rep, Selector("release")); }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct NativeSize(double Width, double Height);
+
+    [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
+    private static partial nint SendSizeInit(nint receiver, nint selector, NativeSize size);
+
+    [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
+    private static partial nint SendBitmapInit(nint receiver, nint selector, nint planes, long width, long height,
+        long bitsPerSample, long samplesPerPixel, [MarshalAs(UnmanagedType.U1)] bool hasAlpha,
+        [MarshalAs(UnmanagedType.U1)] bool planar, nint colorSpace, long bytesPerRow, long bitsPerPixel);
 
     private static nint AddItem(nint menu, string title, string action, string key, ulong mask, int tag, nint? target)
     {

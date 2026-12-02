@@ -339,7 +339,7 @@ namespace System.Windows.Input
                     // Balance calls in PenThreadWorker.GetTabletInfoHelper and CPimcTablet::Init.
                     PenThread.WorkerReleaseTabletLocks(tablet, _tabletInfo.WispTabletKey);
                     
-                    Marshal.ReleaseComObject(tablet);
+                    MS.Internal.Interop.ComObjects.Release(tablet);
                 }
 
                 StylusDeviceCollection styluses = _stylusDeviceCollection;

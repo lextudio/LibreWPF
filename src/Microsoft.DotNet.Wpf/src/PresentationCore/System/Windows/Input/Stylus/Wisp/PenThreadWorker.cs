@@ -138,7 +138,8 @@ namespace System.Windows.Input
                     for ( uint iTablet = 0; iTablet < cTablets; iTablet++ )
                     {
                         MS.Win32.Penimc.IPimcTablet3 pimcTablet;
-                        pimcManager.GetTablet(iTablet, out pimcTablet);
+                        pimcManager.GetTablet(iTablet, out IntPtr pimcTabletPointer);
+                        pimcTablet = MS.Internal.Interop.ComObjects.Wrap<MS.Win32.Penimc.IPimcTablet3>(pimcTabletPointer);
 
                         tablets[iTablet] = PenThreadWorker.GetTabletInfoHelper(pimcTablet);
                     }
@@ -182,7 +183,8 @@ namespace System.Windows.Input
 
                 try
                 {
-                    _pimcTablet.CreateContext(_hwnd, true, 250, out pimcContext, out id, out commHandle);
+                    _pimcTablet.CreateContext(_hwnd, true, 250, out IntPtr pimcContextPointer, out id, out commHandle);
+                    pimcContext = MS.Internal.Interop.ComObjects.Wrap<IPimcContext3>(pimcContextPointer);
                     // Set result data and signal we are done.
                     PenContextInfo result;
                     result.ContextId = id;
@@ -345,7 +347,8 @@ namespace System.Windows.Input
                     // create new collection of tablets
                     MS.Win32.Penimc.IPimcManager3 pimcManager = MS.Win32.Penimc.UnsafeNativeMethods.PimcManager;
                     MS.Win32.Penimc.IPimcTablet3 pimcTablet;
-                    pimcManager.GetTablet(_index, out pimcTablet);
+                    pimcManager.GetTablet(_index, out IntPtr pimcTabletPointer);
+                    pimcTablet = MS.Internal.Interop.ComObjects.Wrap<MS.Win32.Penimc.IPimcTablet3>(pimcTabletPointer);
 
                     // Set result data and signal we are done.
                     _tabletDeviceInfo = PenThreadWorker.GetTabletInfoHelper(pimcTablet);
@@ -1117,7 +1120,7 @@ namespace System.Windows.Input
                 
                 // Release the PenIMC object only when we are assured that the
                 // context was removed from the list of waiting handles.
-                Marshal.ReleaseComObject(penContext._pimcContext);
+                MS.Internal.Interop.ComObjects.Release(penContext._pimcContext);
             }
 
             return removed;

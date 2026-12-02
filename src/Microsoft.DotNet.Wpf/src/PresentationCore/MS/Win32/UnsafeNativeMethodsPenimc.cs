@@ -155,12 +155,8 @@ namespace MS.Win32.Penimc
             // Note: Normally WPF is not supported for immersive processes
             // but designer is an exception.
             Guid clsid = Guid.Parse(PimcConstants.PimcManager3CLSID);
-            Guid iid = Guid.Parse(PimcConstants.IPimcManager3IID);
-            object pimcManagerObj = CoCreateInstance(ref clsid,
-                                                     null,
-                                                     0x1, /*CLSCTX_INPROC_SERVER*/
-                                                     ref iid);
-            return ((IPimcManager3)pimcManagerObj);
+            // (the IID is that of IPimcManager3: ComObjects.CreateInstance queries for it)
+            return MS.Internal.Interop.ComObjects.CreateInstance<IPimcManager3>(clsid, 0x1 /*CLSCTX_INPROC_SERVER*/);
         }
 
         #region COM Locking/Unlocking Functions
@@ -211,8 +207,8 @@ namespace MS.Win32.Penimc
         /// <param name="manager">The manager to release the lock for.</param>'
         private static void ReleaseManagerExternalLockImpl(IPimcManager3 manager)
         {
-            IPimcTablet3 unused = null;
-            manager.GetTablet(ReleaseManagerExt, out unused);
+            manager.GetTablet(ReleaseManagerExt, out IntPtr unused);
+            if (unused != IntPtr.Zero) { System.Runtime.InteropServices.Marshal.Release(unused); }
         }
 
         /// <summary>
@@ -596,25 +592,6 @@ namespace MS.Win32.Penimc
         [DllImport(ExternDll.Penimc, CharSet = CharSet.Auto)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool UnlockWispObjectFromGit(UInt32 gitKey);
-
-        /// <summary>
-        /// Managed wrapper for CoCreateInstance
-        /// </summary>
-        /// <param name="clsid">CLSID of the COM class to be instantiated</param>
-        /// <param name="punkOuter">Aggregate object</param>
-        /// <param name="context">Context in which the newly created object will run</param>
-        /// <param name="iid">Identifier of the Interface</param>
-        /// <returns>Returns the COM object created by CoCreateInstance</returns>
-        [return: MarshalAs(UnmanagedType.Interface)]
-        [DllImport(ExternDll.Ole32, ExactSpelling = true, PreserveSig = false)]
-        private static extern object CoCreateInstance(
-            [In]
-            ref Guid clsid,
-            [MarshalAs(UnmanagedType.Interface)]
-            object punkOuter,
-            int context,
-            [In]
-            ref Guid iid);
 
         /// <summary>
         /// Deactivates the specified Activation Context.

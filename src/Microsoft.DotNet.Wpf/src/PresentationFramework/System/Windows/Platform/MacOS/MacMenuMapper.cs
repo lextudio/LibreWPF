@@ -4,8 +4,10 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
+using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using ProGPU.Wpf.Interop;
 
 namespace System.Windows.Platform.MacOS
@@ -164,7 +166,62 @@ namespace System.Windows.Platform.MacOS
                 ItemEnabled(item),
                 item.IsCheckable && item.IsChecked,
                 role,
-                children);
+                children,
+                MapImage(item.Icon));
+        }
+
+        private static readonly ConditionalWeakTable<ImageSource, ImageCache> s_images = new ConditionalWeakTable<ImageSource, ImageCache>();
+
+        private sealed class ImageCache
+        {
+            private readonly Dictionary<Stretch, PortableMenuImage> _images = new Dictionary<Stretch, PortableMenuImage>();
+
+            internal ImageCache(ImageSource source)
+            {
+                if (!source.IsFrozen)
+                {
+                    source.Changed += (_, _) => _images.Clear();
+                }
+            }
+
+            internal bool TryGet(Stretch stretch, out PortableMenuImage image) => _images.TryGetValue(stretch, out image);
+            internal void Put(Stretch stretch, PortableMenuImage image) => _images[stretch] = image;
+        }
+
+        // OpenDevelop supplies an Image whose source can be a DrawingImage as well as a bitmap.
+        // Render a detached copy so that converting a menu never reparents its original icon.
+        private static PortableMenuImage MapImage(object icon)
+        {
+            if (icon is not Image image || image.Source == null || image.Visibility != Visibility.Visible || image.Opacity <= 0 ||
+                !PortableWpfServiceRegistry.TryGetVisualRasterizer(out IPortableVisualRasterizer rasterizer))
+            {
+                return null;
+            }
+
+            ImageCache cache = s_images.GetValue(image.Source, source => new ImageCache(source));
+            if (image.Opacity == 1 && image.OpacityMask == null && cache.TryGet(image.Stretch, out PortableMenuImage cached))
+            {
+                return cached;
+            }
+
+            try
+            {
+                const int pixels = 32;
+                const double points = 16;
+                var copy = new Image { Source = image.Source, Width = points, Height = points, Stretch = image.Stretch,
+                    Opacity = image.Opacity, OpacityMask = image.OpacityMask };
+                copy.Measure(new Size(points, points));
+                copy.Arrange(new Rect(0, 0, points, points));
+                byte[] data = rasterizer.Rasterize(copy, pixels, pixels, 192, 192);
+                if (data.Length != pixels * pixels * 4) return null;
+                var result = new PortableMenuImage(pixels, pixels, data, points, points);
+                if (image.Opacity == 1 && image.OpacityMask == null) cache.Put(image.Stretch, result);
+                return result;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         private static readonly (string Title, RoutedCommand Command, string Key, int Modifiers)[] s_editItems =

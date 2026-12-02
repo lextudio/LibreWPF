@@ -89,6 +89,25 @@ public sealed class WpfMacMenuHostTests
         Assert.Equal(new[] { 2, WpfMacMenuHost.QuitId }, activated);
     }
 
+    [Fact]
+    public void ModelImageIsInstalledOnNativeMenuItem()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        var image = new PortableMenuImage(1, 1, new byte[] { 0, 0, 255, 255 }, 16, 16);
+        var child = new PortableMenuItem(2, "Red", "", 0, false, true, false, 0, Array.Empty<PortableMenuItem>(), image);
+        var menu = new PortableMenuItem(1, "View", "", 0, false, true, false, 0, new[] { child });
+        nint bar = WpfMacMenuHost.BuildMenuBar(Application("Test"), new[] { menu }, new PortableMenuCallbacks(_ => { }, _ => true));
+        nint nativeImage = SendObject(Item(Submenu(bar, 1), 0), Sel("image"));
+        Assert.NotEqual(0, nativeImage);
+        Assert.NotEqual(0, SendLong(nativeImage, Sel("isTemplate")));
+        nint representations = SendObject(nativeImage, Sel("representations"));
+        nint rep = SendObjectLong(representations, Sel("objectAtIndex:"), 0);
+        Assert.Equal(1, SendLong(rep, Sel("pixelsWide")));
+        Assert.Equal(1, SendLong(rep, Sel("pixelsHigh")));
+        nint data = SendObject(rep, Sel("bitmapData"));
+        Assert.Equal(new byte[] { 0, 0, 0, 255 }, new[] { Marshal.ReadByte(data), Marshal.ReadByte(data, 1), Marshal.ReadByte(data, 2), Marshal.ReadByte(data, 3) });
+    }
+
     private static PortableApplicationMenu Application(
         string name,
         bool customAbout = false,

@@ -15,7 +15,11 @@ public sealed record PortableMenuItem(
     bool IsEnabled,
     bool IsChecked,
     int Role,
-    PortableMenuItem[] Children);
+    PortableMenuItem[] Children,
+    PortableMenuImage? Image = null);
+
+/// <summary>Premultiplied BGRA pixels and the image size in points.</summary>
+public sealed record PortableMenuImage(int Width, int Height, byte[] Pixels, double PointWidth, double PointHeight);
 
 /// <summary>
 /// The application-level parts of the menu bar around the mapped items. HasCustomAbout selects who

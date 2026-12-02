@@ -218,7 +218,7 @@ invoke, and tests must pump the dispatcher before asserting. There is no handler
 | `IsCheckable`/`IsChecked` | `state` on/off; `GroupName` radio behaviour is the app's, as in WPF |
 | `Command.InputGestures` or `InputGestureText` key gesture | key equivalent; `ModifierKeys.Windows` is Command, `Control` stays Control, `Alt` is Option |
 | `Separator` | separator |
-| `Icon` | ignored in the first cut |
+| `Icon` | `Image` with an `ImageSource` is rendered at 2x as a monochrome AppKit template, so the system controls its appearance; other icon content is omitted |
 | nested `MenuItem` | submenu |
 | `Visibility.Collapsed` | omitted; `IsEnabled=false` greyed |
 

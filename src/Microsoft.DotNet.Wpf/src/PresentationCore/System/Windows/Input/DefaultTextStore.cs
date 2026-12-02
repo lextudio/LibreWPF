@@ -58,7 +58,7 @@ namespace System.Windows.Input
         //  ITfContextOwner implementation for Cicero's default text store.
         //  
         // These methods may need to return real values.
-        public void GetACPFromPoint(ref UnsafeNativeMethods.POINT point, UnsafeNativeMethods.GetPositionFromPointFlags flags, out int position)
+        public void GetACPFromPoint(in UnsafeNativeMethods.POINT point, UnsafeNativeMethods.GetPositionFromPointFlags flags, out int position)
         {
             position = 0;
         }
@@ -84,7 +84,7 @@ namespace System.Windows.Input
             hwnd = IntPtr.Zero;
         }
 
-        public void GetValue(ref Guid guidAttribute, out UnsafeNativeMethods.TF_VARIANT varValue)
+        public void GetValue(in Guid guidAttribute, out UnsafeNativeMethods.TF_VARIANT varValue)
         {
             varValue = default;
         }

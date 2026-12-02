@@ -72,7 +72,7 @@ namespace System.Windows.Documents
         #region ITextStoreACP
 
         // See msdn's ITextStoreACP documentation for a full description.
-        void UnsafeNativeMethods.ITextStoreACP.AdviseSink(ref Guid riid, IntPtr punk, UnsafeNativeMethods.AdviseFlags flags)
+        void UnsafeNativeMethods.ITextStoreACP.AdviseSink(in Guid riid, IntPtr punk, UnsafeNativeMethods.AdviseFlags flags)
         {
             UnsafeNativeMethods.ITextStoreACPSink sink = null;
             IntPtr identity = IntPtr.Zero;
@@ -598,7 +598,7 @@ namespace System.Windows.Documents
         }
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public void GetEmbedded(int index, ref Guid guidService, ref Guid riid, out IntPtr obj)
+        public void GetEmbedded(int index, in Guid guidService, in Guid riid, out IntPtr obj)
         {
             obj = IntPtr.Zero;
 
@@ -626,7 +626,7 @@ namespace System.Windows.Documents
         }
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public void QueryInsertEmbedded(ref Guid guidService, IntPtr formatEtc, out bool insertable)
+        public void QueryInsertEmbedded(in Guid guidService, IntPtr formatEtc, out bool insertable)
         {
 #if true
             //
@@ -999,7 +999,7 @@ namespace System.Windows.Documents
         }
 
         // See msdn's ITextStoreACP documentation for a full description.
-        public void GetACPFromPoint(int viewCookie, ref UnsafeNativeMethods.POINT tsfPoint, UnsafeNativeMethods.GetPositionFromPointFlags flags, out int positionCP)
+        public void GetACPFromPoint(int viewCookie, in UnsafeNativeMethods.POINT tsfPoint, UnsafeNativeMethods.GetPositionFromPointFlags flags, out int positionCP)
         {
 
             PresentationSource source;

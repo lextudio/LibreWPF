@@ -1247,7 +1247,7 @@ namespace MS.Win32
             void stub_GetStatus();
 
             //HRESULT GetProperty([in] REFGUID guidProp, [out] ITfProperty **ppProp);
-            void GetProperty(ref Guid guid, out ITfProperty property);
+            void GetProperty(in Guid guid, out ITfProperty property);
 
             //HRESULT GetAppProperty([in] REFGUID guidProp, [out] ITfReadOnlyProperty **ppProp);
             void stub_GetAppProperty();
@@ -1311,7 +1311,7 @@ namespace MS.Win32
             // HRESULT GetFunction([in] REFGUID rguid, [in] REFIID riid, [out, iid_is(riid)] IUnknown **ppunk);
             // obj is the interface pointer for riid; wrap it with ComObjects.Wrap<T> (see UnsafeNativeMethods.GetFunction).
             [PreserveSig]
-            int GetFunction(ref Guid guid, ref Guid riid, out IntPtr obj);
+            int GetFunction(in Guid guid, in Guid riid, out IntPtr obj);
         }
 
         /// <summary></summary>
@@ -1386,7 +1386,7 @@ namespace MS.Win32
 
             // HRESULT Show([in] HWND hwndParent, [in] LANGID langid, [in] REFGUID rguidProfile);
             [PreserveSig]
-            int Show(IntPtr hwndParent, short langid, ref Guid guidProfile);
+            int Show(IntPtr hwndParent, short langid, in Guid guidProfile);
         }
 
         /// <summary></summary>
@@ -1401,7 +1401,7 @@ namespace MS.Win32
             [PreserveSig]
             int Show(IntPtr hwndParent,
                      short langid,
-                     ref Guid guidProfile,
+                     in Guid guidProfile,
                      [MarshalAs(UnmanagedType.BStr)] string bstrRegistered);
         }
 
@@ -1500,7 +1500,7 @@ namespace MS.Win32
         public partial interface ITfCompartmentEventSink
         {
             //HRESULT OnChange([in] REFGUID rguid);
-            void OnChange(ref Guid rguid);
+            void OnChange(in Guid rguid);
         }
 
         /// <summary></summary>
@@ -1509,10 +1509,10 @@ namespace MS.Win32
         public partial interface ITfCompartmentMgr
         {
             //HRESULT GetCompartment([in] REFGUID rguid, [out] ITfCompartment **ppcomp);
-            void GetCompartment(ref Guid guid, out ITfCompartment comp);
+            void GetCompartment(in Guid guid, out ITfCompartment comp);
 
             //HRESULT ClearCompartment([in] TfClientId tid, [in] REFGUID rguid);
-            void ClearCompartment(int tid, ref Guid guid);
+            void ClearCompartment(int tid, in Guid guid);
 
             //HRESULT EnumCompartments([out] IEnumGUID **ppEnum);
             void EnumCompartments(out IntPtr /*IEnumGUID*/ enumGuid);
@@ -1549,7 +1549,7 @@ namespace MS.Win32
 
             //HRESULT GetFunctionProvider([in] REFCLSID clsid, [out] ITfFunctionProvider **ppFuncProv);
             [PreserveSig]
-            int GetFunctionProvider(ref Guid classId, out ITfFunctionProvider funcProvider);
+            int GetFunctionProvider(in Guid classId, out ITfFunctionProvider funcProvider);
 
             //HRESULT EnumFunctionProviders([out] IEnumTfFunctionProviders **ppEnum);
             void EnumFunctionProviders(out IEnumTfFunctionProviders enumProviders);
@@ -1564,7 +1564,7 @@ namespace MS.Win32
         public partial interface ITextStoreACP
         {
             //HRESULT AdviseSink([in] REFIID riid, [in, iid_is(riid)] IUnknown *punk, [in] DWORD dwMask);
-            void AdviseSink(ref Guid riid, IntPtr punk, AdviseFlags flags);
+            void AdviseSink(in Guid riid, IntPtr punk, AdviseFlags flags);
 
             //HRESULT UnadviseSink([in] IUnknown *punk);
             void UnadviseSink(IntPtr punk);
@@ -1602,10 +1602,10 @@ namespace MS.Win32
             void GetFormattedText(int start, int end, out IntPtr /*IDataObject*/ obj);
 
             //HRESULT GetEmbedded([in] LONG acpPos, [in] REFGUID rguidService, [in] REFIID riid, [out, iid_is(riid)] IUnknown **ppunk);
-            void GetEmbedded(int position, ref Guid guidService, ref Guid riid, out IntPtr obj);
+            void GetEmbedded(int position, in Guid guidService, in Guid riid, out IntPtr obj);
 
             //HRESULT QueryInsertEmbedded([in] const GUID *pguidService, [in] const FORMATETC *pFormatEtc, [out] BOOL *pfInsertable);
-            void QueryInsertEmbedded(ref Guid guidService, IntPtr /*ref Win32.FORMATETC*/ formatEtc, [MarshalAs(UnmanagedType.Bool)] out bool insertable);
+            void QueryInsertEmbedded(in Guid guidService, IntPtr /*ref Win32.FORMATETC*/ formatEtc, [MarshalAs(UnmanagedType.Bool)] out bool insertable);
 
             //HRESULT InsertEmbedded([in] DWORD dwFlags, [in] LONG acpStart, [in] LONG acpEnd, [in] IDataObject *pDataObject, [out] TS_TEXTCHANGE *pChange);
             void InsertEmbedded(InsertEmbeddedFlags flags, int start, int end, IntPtr /*IDataObject*/ obj, out TS_TEXTCHANGE change);
@@ -1654,7 +1654,7 @@ namespace MS.Win32
             void GetActiveView(out int viewCookie);
 
             //HRESULT GetACPFromPoint([in] TsViewCookie vcView, [in] const POINT *ptScreen, [in] DWORD dwFlags, [out] LONG *pacp);
-            void GetACPFromPoint(int viewCookie, ref POINT point, GetPositionFromPointFlags flags, out int position);
+            void GetACPFromPoint(int viewCookie, in POINT point, GetPositionFromPointFlags flags, out int position);
 
             //HRESULT GetTextExt([in] TsViewCookie vcView, [in] LONG acpStart, [in] LONG acpEnd, [out] RECT *prc, [out] BOOL *pfClipped);
             void GetTextExt(int viewCookie, int start, int end, out RECT rect, [MarshalAs(UnmanagedType.Bool)] out bool clipped);
@@ -1716,7 +1716,7 @@ namespace MS.Win32
         {
             //HRESULT AdviseSink([in] REFIID riid, [in, iid_is(riid)] IUnknown *punk, [out] DWORD *pdwCookie);
             // punk: native interface pointer of the managed sink (ComObjects.GetInterface); use UnsafeNativeMethods.AdviseSink.
-            void AdviseSink(ref Guid riid, IntPtr punk, out int cookie);
+            void AdviseSink(in Guid riid, IntPtr punk, out int cookie);
 
             //HRESULT UnadviseSink([in] DWORD dwCookie);
             void UnadviseSink(int cookie);
@@ -1753,24 +1753,24 @@ namespace MS.Win32
             void GetPreservedKey(ITfContext context, ref TF_PRESERVEDKEY key, out Guid guid);
 
             //HRESULT IsPreservedKey([in] REFGUID rguid, [in] const TF_PRESERVEDKEY *pprekey, [out] BOOL *pfRegistered);
-            void IsPreservedKey(ref Guid guid, ref TF_PRESERVEDKEY key, [MarshalAs(UnmanagedType.Bool)] out bool registered);
+            void IsPreservedKey(in Guid guid, ref TF_PRESERVEDKEY key, [MarshalAs(UnmanagedType.Bool)] out bool registered);
 
             //HRESULT PreserveKey([in] TfClientId tid, [in] REFGUID rguid, [in] const TF_PRESERVEDKEY *prekey, [in, size_is(cchDesc)] const WCHAR *pchDesc, [in] ULONG cchDesc);
-            unsafe void PreserveKey(int clientId, ref Guid guid, ref TF_PRESERVEDKEY key,
+            unsafe void PreserveKey(int clientId, in Guid guid, ref TF_PRESERVEDKEY key,
                             char* desc, int descCount);
 
             //HRESULT UnpreserveKey([in] REFGUID rguid, [in] const TF_PRESERVEDKEY *pprekey);
-            void UnpreserveKey(ref Guid guid, ref TF_PRESERVEDKEY key);
+            void UnpreserveKey(in Guid guid, ref TF_PRESERVEDKEY key);
 
             //HRESULT SetPreservedKeyDescription([in] REFGUID rguid, [in, size_is(cchDesc)] const WCHAR *pchDesc, [in] ULONG cchDesc);
-            unsafe void SetPreservedKeyDescription(ref Guid guid,
+            unsafe void SetPreservedKeyDescription(in Guid guid,
                                             char* desc, int descCount);
 
             //HRESULT GetPreservedKeyDescription([in] REFGUID rguid, [out] BSTR *pbstrDesc);
-            void GetPreservedKeyDescription(ref Guid guid, [MarshalAs(UnmanagedType.BStr)] out string desc);
+            void GetPreservedKeyDescription(in Guid guid, [MarshalAs(UnmanagedType.BStr)] out string desc);
 
             //HRESULT SimulatePreservedKey([in] ITfContext *pic, [in] REFGUID rguid, [out] BOOL *pfEaten);
-            void SimulatePreservedKey(ITfContext context, ref Guid guid, [MarshalAs(UnmanagedType.Bool)] out bool eaten);
+            void SimulatePreservedKey(ITfContext context, in Guid guid, [MarshalAs(UnmanagedType.Bool)] out bool eaten);
         };
 
         /// <summary></summary>
@@ -1792,7 +1792,7 @@ namespace MS.Win32
             void GetFormattedText(int ec, out IntPtr /*IDataObject*/ data);
 
             //HRESULT GetEmbedded([in] TfEditCookie ec, [in] REFGUID rguidService, [in] REFIID riid, [out, iid_is(riid)] IUnknown **ppunk);
-            void GetEmbedded(int ec, ref Guid guidService, ref Guid iid, out IntPtr obj);
+            void GetEmbedded(int ec, in Guid guidService, in Guid iid, out IntPtr obj);
 
             //HRESULT InsertEmbedded([in] TfEditCookie ec, [in] DWORD dwFlags, [in] IDataObject *pDataObject);
             void InsertEmbedded(int ec, int flags, IntPtr /*IDataObject*/ data);
@@ -1868,7 +1868,7 @@ namespace MS.Win32
             void GetFormattedText(int ec, out IntPtr /*IDataObject*/ data);
 
             //HRESULT GetEmbedded([in] TfEditCookie ec, [in] REFGUID rguidService, [in] REFIID riid, [out, iid_is(riid)] IUnknown **ppunk);
-            void GetEmbedded(int ec, ref Guid guidService, ref Guid iid, out IntPtr obj);
+            void GetEmbedded(int ec, in Guid guidService, in Guid iid, out IntPtr obj);
 
             //HRESULT InsertEmbedded([in] TfEditCookie ec, [in] DWORD dwFlags, [in] IDataObject *pDataObject);
             void InsertEmbedded(int ec, int flags, IntPtr /*IDataObject*/ data);
@@ -2131,11 +2131,11 @@ namespace MS.Win32
             void stub_SetDefaultLanguageProfile();
 
             // HRESULT ActivateLanguageProfile([in] REFCLSID rclsid, [in] LANGID langid, [in] REFGUID guidProfiles);
-            void ActivateLanguageProfile(ref Guid clsid, short langid, ref Guid guidProfile);
+            void ActivateLanguageProfile(in Guid clsid, short langid, in Guid guidProfile);
 
             // HRESULT GetActiveLanguageProfile([in] REFCLSID rclsid, [out] LANGID *plangid, [out] GUID *pguidProfile);
             [PreserveSig]
-            int GetActiveLanguageProfile(ref Guid clsid, out short langid, out Guid profile);
+            int GetActiveLanguageProfile(in Guid clsid, out short langid, out Guid profile);
 
             // HRESULT GetLanguageProfileDescription([in] REFCLSID rclsid, [in] LANGID langid, [in] REFGUID guidProfile, [out] BSTR *pbstrProfile);
             void stub_GetLanguageProfileDescription();
@@ -2211,7 +2211,7 @@ namespace MS.Win32
             void stub_EnumDisplayAttributeInfo();
 
             // HRESULT GetDisplayAttributeInfo([in] REFGUID guid, [out] ITfDisplayAttributeInfo **ppInfo, [out] CLSID *pclsidOwner);
-            void GetDisplayAttributeInfo(ref Guid guid, out ITfDisplayAttributeInfo info, out Guid clsid);
+            void GetDisplayAttributeInfo(in Guid guid, out ITfDisplayAttributeInfo info, out Guid clsid);
         }
 
         /// <summary></summary>
@@ -2290,7 +2290,7 @@ namespace MS.Win32
         public partial interface ITfContextOwner
         {
             // HRESULT GetACPFromPoint([in] const POINT *ptScreen, [in] DWORD dwFlags, [out] LONG *pacp);
-            void GetACPFromPoint(ref POINT point, GetPositionFromPointFlags flags, out int position);
+            void GetACPFromPoint(in POINT point, GetPositionFromPointFlags flags, out int position);
 
             // HRESULT GetTextExt([in] LONG acpStart, [in] LONG acpEnd, [out] RECT *prc, [out] BOOL *pfClipped);
             void GetTextExt(int start, int end, out RECT rect, [MarshalAs(UnmanagedType.Bool)] out bool clipped);
@@ -2305,7 +2305,7 @@ namespace MS.Win32
             void GetWnd(out IntPtr hwnd);
 
             // HRESULT GetAttribute([in] REFGUID rguidAttribute, [out] VARIANT *pvarValue);
-            void GetValue(ref Guid guidAttribute, out TF_VARIANT varValue);
+            void GetValue(in Guid guidAttribute, out TF_VARIANT varValue);
         }
 
         /// <summary></summary>

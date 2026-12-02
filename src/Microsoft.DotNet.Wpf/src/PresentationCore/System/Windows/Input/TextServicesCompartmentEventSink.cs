@@ -44,9 +44,9 @@ namespace System.Windows.Input
         /// <summary>
         ///  This is OnChange method of ITfCompartmentEventSink internface.
         /// </summary> 
-        public void OnChange(ref Guid rguid)
+        public void OnChange(in Guid rguid)
         {
-            _inputmethod.OnChange(ref rguid);
+            _inputmethod.OnChange(in rguid);
         }
 
         //------------------------------------------------------

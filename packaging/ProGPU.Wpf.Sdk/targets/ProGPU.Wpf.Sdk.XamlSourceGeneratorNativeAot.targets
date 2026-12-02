@@ -40,4 +40,27 @@
     </ItemGroup>
   </Target>
 
+  <!--
+    The in-box theme assemblies are XSG-built and register their dictionaries from a module initializer, but nothing in the app references them:
+    WPF finds a theme by assembly name at run time (SystemResources), so NativeAOT would leave them out and the app would start unstyled. Every
+    theme the app references is rooted, since the theme in use depends on the machine (OS version, high contrast, ThemeMode).
+    LibreWpfXsgRootThemes=false leaves them to the app (for example to root only the one theme it forces).
+  -->
+  <PropertyGroup>
+    <_LibreWpfXsgThemeAssemblyNames>;PresentationFramework.Aero;PresentationFramework.Aero2;PresentationFramework.AeroLite;PresentationFramework.Classic;PresentationFramework.Fluent;PresentationFramework.Luna;PresentationFramework.Royale;</_LibreWpfXsgThemeAssemblyNames>
+  </PropertyGroup>
+
+  <Target Name="_LibreWpfXsgRootThemeAssemblies"
+          BeforeTargets="WriteIlcRspFileForCompilation"
+          Condition="'$(UseLibreWpfXamlSourceGenerator)' == 'true' And '$(PublishAot)' == 'true' And '$(LibreWpfXsgRootThemes)' != 'false'">
+    <!-- ILC's own inputs (IlcReference), not only ReferencePath: _LibreWpfXsgDropDuplicateThemeReferences takes Aero2, AeroLite, Luna, Royale and
+         Classic out of ReferencePath before compiling (CS0433), but they are still compiled into the image and still need their roots. -->
+    <ItemGroup>
+      <_LibreWpfXsgCandidateTheme Include="@(IlcReference);@(ReferencePath)" />
+      <_LibreWpfXsgReferencedTheme Include="@(_LibreWpfXsgCandidateTheme->'%(Filename)')"
+                                   Condition="$(_LibreWpfXsgThemeAssemblyNames.Contains(';%(_LibreWpfXsgCandidateTheme.Filename);'))" />
+      <TrimmerRootAssembly Include="@(_LibreWpfXsgReferencedTheme->Distinct())" />
+    </ItemGroup>
+  </Target>
+
 </Project>

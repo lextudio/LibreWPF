@@ -76,17 +76,28 @@ let private initializeWpf (enableNativeModalSessions: bool) : unit =
     System.Windows.Media.ProGPU.WpfPortableWindowActivation.TryRegisterPresentationCoreClipboardService() |> ignore
 #endif
 
+#if PROGPU_WPF_BOOTSTRAP_WPF && !PROGPU_WPF_NATIVE_MIL
+[<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+let private registerGlyphOutlines () : unit =
+    System.Windows.Media.ProGPU.ProGpuWpfGlyphOutlines.Register()
+#endif
+
 let mutable private started = false
 let mutable private starting = false
 let private startLock = obj ()
 
 let private initialize () : unit =
     // An executable can also be a project reference of a server or test host: only the entry assembly owns automatic desktop startup.
-    if obj.ReferenceEquals(System.Reflection.Assembly.GetEntryAssembly(), typeof<Marker>.Assembly) then
+    // NativeAOT has no entry assembly (GetEntryAssembly() is null): the one executable is the app.
+    let entryAssembly = System.Reflection.Assembly.GetEntryAssembly()
+    if isNull entryAssembly || obj.ReferenceEquals(entryAssembly, typeof<Marker>.Assembly) then
 #if PROGPU_WPF_BOOTSTRAP_WPF
         let enableNativeModalSessions = readWpfStartupOptions ()
 #if !PROGPU_WPF_NATIVE_MIL
+        // On Windows the real MIL draws the window.
+        // MIL has no DirectWrite face for a portable font, so it draws glyph runs as outline geometry from this provider.
         if System.OperatingSystem.IsWindows() then
+            registerGlyphOutlines ()
             initializeWindowsForms enableNativeModalSessions
         else
             initializeWpf enableNativeModalSessions

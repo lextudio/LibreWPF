@@ -637,6 +637,32 @@ public sealed class WpfManagedProjectGraphTests
     }
 
     [Fact]
+    public void SdkBootstrapStartsWithoutEntryAssemblyAndRegistersGlyphOutlinesOnWindowsMil()
+    {
+        string bootstrap = File.ReadAllText(FindRepoPath("packaging", "ProGPU.Wpf.Sdk", "targets", "ProGPU.Wpf.Sdk.PortableBootstrap.cs"));
+        string fsharp = File.ReadAllText(FindRepoPath("packaging", "ProGPU.Wpf.Sdk", "targets", "ProGPU.Wpf.Sdk.PortableBootstrap.fs"));
+        string targets = File.ReadAllText(FindRepoPath("packaging", "ProGPU.Wpf.Sdk", "targets", "ProGPU.Wpf.Sdk.targets"));
+
+        // NativeAOT has no entry assembly: null starts the platform, another entry assembly (a host) does not.
+        Assert.Contains("global::System.Reflection.Assembly.GetEntryAssembly() is { } entryAssembly &&", bootstrap, StringComparison.Ordinal);
+        Assert.Contains("entryAssembly != typeof(ProGpuWpfSdkPortableBootstrap).Assembly)", bootstrap, StringComparison.Ordinal);
+        Assert.Contains("if isNull entryAssembly || obj.ReferenceEquals(entryAssembly, typeof<Marker>.Assembly) then", fsharp, StringComparison.Ordinal);
+
+        // The Windows MIL lane registers the outline provider before WinForms starts.
+        string csWindows = bootstrap[bootstrap.IndexOf("if (global::System.OperatingSystem.IsWindows())", StringComparison.Ordinal)..];
+        AssertGuardBefore(csWindows, "RegisterGlyphOutlines();", "InitializeWindowsForms(enableNativeModalSessions);");
+        string fsWindows = fsharp[fsharp.IndexOf("if System.OperatingSystem.IsWindows() then", StringComparison.Ordinal)..];
+        AssertGuardBefore(fsWindows, "registerGlyphOutlines ()", "initializeWindowsForms enableNativeModalSessions");
+        Assert.Contains("global::System.Windows.Media.ProGPU.ProGpuWpfGlyphOutlines.Register()", bootstrap, StringComparison.Ordinal);
+        Assert.Contains("System.Windows.Media.ProGPU.ProGpuWpfGlyphOutlines.Register()", fsharp, StringComparison.Ordinal);
+        const string helperCondition = "#if PROGPU_WPF_BOOTSTRAP_WPF && !PROGPU_WPF_NATIVE_MIL\n";
+        Assert.Contains(helperCondition, bootstrap.Replace("\r\n", "\n"), StringComparison.Ordinal);
+        Assert.Contains(helperCondition, fsharp.Replace("\r\n", "\n"), StringComparison.Ordinal);
+        // Windows keeps the MIL renderer: no host-selection switch.
+        Assert.DoesNotContain("PORTABLE_HOST", bootstrap + fsharp + targets, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NativeSdkInitializesSourceServicesBeforeModulesAndHostCreation()
     {
         string bootstrap = File.ReadAllText(FindRepoPath("packaging", "ProGPU.Wpf.Sdk", "targets", "ProGPU.Wpf.Sdk.PortableBootstrap.cs"));
@@ -15975,7 +16001,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("typeof(global::System.Windows.Clipboard).Module.ModuleHandle", portableBootstrap, StringComparison.Ordinal);
         Assert.Contains("global::System.Windows.Media.ProGPU.WpfPortableWindowActivation.TryRegisterPresentationFrameworkActivation()", portableBootstrap, StringComparison.Ordinal);
         Assert.Contains("global::System.Windows.Media.ProGPU.WpfPortableWindowActivation.TryRegisterPresentationCoreClipboardService()", portableBootstrap, StringComparison.Ordinal);
-        Assert.Contains("System.Reflection.Assembly.GetEntryAssembly() != typeof(ProGpuWpfSdkPortableBootstrap).Assembly", portableBootstrap, StringComparison.Ordinal);
+        Assert.Contains("entryAssembly != typeof(ProGpuWpfSdkPortableBootstrap).Assembly)", portableBootstrap, StringComparison.Ordinal);
         Assert.DoesNotContain("GetTypes(", portableBootstrap, StringComparison.Ordinal);
         Assert.DoesNotContain("GetMethod(", portableBootstrap, StringComparison.Ordinal);
         Assert.DoesNotContain("Activator", portableBootstrap, StringComparison.Ordinal);

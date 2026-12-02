@@ -29,7 +29,12 @@ Set `ProGpuWpfEnablePortableBootstrap=false` to own startup explicitly. Explicit
 `NativeMilWgpu` selection requires a WPF executable with the bootstrap enabled.
 
 The bootstrap checks exact entry-assembly identity once, before any desktop
-dependency is used. Separate non-inlined methods keep WPF framework type
+dependency is used. A NativeAOT executable has no entry assembly
+(`Assembly.GetEntryAssembly()` returns null); the bootstrap then treats the
+executable as the application and starts. On Windows, before the platform starts,
+it also registers the portable glyph-outline provider, so the Windows renderer can
+draw fonts that have no DirectWrite face (fonts outside the system collection) as
+outline geometry. Separate non-inlined methods keep WPF framework type
 resolution behind platform selection; the existing startup-option parser still
 validates requested modal policy before startup. This identity check does not
 scan types or invoke application members.

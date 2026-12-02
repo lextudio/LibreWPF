@@ -8,14 +8,19 @@ internal static class ProGpuWpfSdkPortableBootstrap
         // An executable can also be a project reference of a server or test
         // host. Only the actual entry assembly owns automatic desktop startup.
         // This identity query does not inspect or invoke application members.
-        if (global::System.Reflection.Assembly.GetEntryAssembly() != typeof(ProGpuWpfSdkPortableBootstrap).Assembly)
+        // NativeAOT has no entry assembly (GetEntryAssembly() is null): the one executable is the app.
+        if (global::System.Reflection.Assembly.GetEntryAssembly() is { } entryAssembly &&
+            entryAssembly != typeof(ProGpuWpfSdkPortableBootstrap).Assembly)
             return;
 
 #if PROGPU_WPF_BOOTSTRAP_WPF
         bool enableNativeModalSessions = ReadWpfStartupOptions();
 #if !PROGPU_WPF_NATIVE_MIL
+        // On Windows the real MIL draws the window.
+        // MIL has no DirectWrite face for a portable font, so it draws glyph runs as outline geometry from this provider.
         if (global::System.OperatingSystem.IsWindows())
         {
+            RegisterGlyphOutlines();
             InitializeWindowsForms(enableNativeModalSessions);
             return;
         }
@@ -25,6 +30,12 @@ internal static class ProGpuWpfSdkPortableBootstrap
         InitializeFormsOnly();
 #endif
     }
+
+#if PROGPU_WPF_BOOTSTRAP_WPF && !PROGPU_WPF_NATIVE_MIL
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void RegisterGlyphOutlines()
+        => global::System.Windows.Media.ProGPU.ProGpuWpfGlyphOutlines.Register();
+#endif
 
 #if PROGPU_WPF_USE_LIBREWINFORMS || PROGPU_WPF_BOOTSTRAP_WPF
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]

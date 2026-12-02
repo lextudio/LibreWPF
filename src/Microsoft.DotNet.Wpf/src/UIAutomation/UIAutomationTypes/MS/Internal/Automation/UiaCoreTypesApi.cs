@@ -6,6 +6,7 @@
 
 using System;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using MS.Internal.UIAutomationTypes;
 using MS.Win32;
 
@@ -65,6 +66,12 @@ namespace MS.Internal.Automation
                 return s_reservedNotSupportedValue;
             }
 
+            if (!BuiltInComSupported)
+            {
+                CheckError(RawUiaGetReservedNotSupportedValuePtr(out IntPtr notSupportedPtr));
+                return WrapReservedValue(notSupportedPtr);
+            }
+
             object notSupportedValue;
             CheckError(RawUiaGetReservedNotSupportedValue(out notSupportedValue));
             return notSupportedValue;
@@ -77,9 +84,36 @@ namespace MS.Internal.Automation
                 return s_reservedMixedAttributeValue;
             }
 
+            if (!BuiltInComSupported)
+            {
+                CheckError(RawUiaGetReservedMixedAttributeValuePtr(out IntPtr mixedAttributePtr));
+                return WrapReservedValue(mixedAttributePtr);
+            }
+
             object mixedAttributeValue;
             CheckError(RawUiaGetReservedMixedAttributeValue(out mixedAttributeValue));
             return mixedAttributeValue;
+        }
+
+        // Where the built-in COM marshaller is switched off (NativeAOT) the reserved values are taken as raw pointers
+        // and wrapped by a ComWrappers; the same pointer always yields the same managed object, so they still work as
+        // identity sentinels.
+        private static bool BuiltInComSupported =>
+            !AppContext.TryGetSwitch("System.Runtime.InteropServices.BuiltInComInterop.IsSupported", out bool supported) || supported;
+
+        private static readonly StrategyBasedComWrappers s_comWrappers = new StrategyBasedComWrappers();
+
+        private static object WrapReservedValue(IntPtr unknown)
+        {
+            try
+            {
+                return s_comWrappers.GetOrCreateObjectForComInstance(unknown, CreateObjectFlags.None);
+            }
+            finally
+            {
+                // The wrapper holds its own reference; drop the one UI Automation handed out.
+                Marshal.Release(unknown);
+            }
         }
 
         internal static bool SupportsWin7Identifiers()
@@ -130,6 +164,12 @@ namespace MS.Internal.Automation
 
         [DllImport(DllImport.UIAutomationCore, EntryPoint = "UiaGetReservedMixedAttributeValue", CharSet = CharSet.Unicode)]
         private static extern int RawUiaGetReservedMixedAttributeValue([MarshalAs(UnmanagedType.IUnknown)] out object mixedAttributeValue);
+
+        [DllImport(DllImport.UIAutomationCore, EntryPoint = "UiaGetReservedNotSupportedValue", CharSet = CharSet.Unicode)]
+        private static extern int RawUiaGetReservedNotSupportedValuePtr(out IntPtr notSupportedValue);
+
+        [DllImport(DllImport.UIAutomationCore, EntryPoint = "UiaGetReservedMixedAttributeValue", CharSet = CharSet.Unicode)]
+        private static extern int RawUiaGetReservedMixedAttributeValuePtr(out IntPtr mixedAttributeValue);
 
         #endregion Private Methods
 

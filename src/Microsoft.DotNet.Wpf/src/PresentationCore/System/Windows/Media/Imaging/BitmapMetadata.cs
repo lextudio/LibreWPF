@@ -8,6 +8,7 @@ using MS.Internal;
 using MS.Win32.PresentationCore;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Text;
 
 namespace System.Windows.Media.Imaging
@@ -26,10 +27,9 @@ namespace System.Windows.Media.Imaging
         //*************************************************************
 
         // Guid: IID_IWICMetadataBlockReader
-        [ComImport(),
-         Guid("FEAA2A8D-B3F3-43E4-B25C-D1DE990A1AE1"),
-         InterfaceTypeAttribute(ComInterfaceType.InterfaceIsIUnknown)]
-        internal interface IWICMetadataBlockReader
+        [GeneratedComInterface,
+         Guid("FEAA2A8D-B3F3-43E4-B25C-D1DE990A1AE1")]
+        internal partial interface IWICMetadataBlockReader
         {
             [PreserveSig]
             int GetContainerFormat(
@@ -60,32 +60,11 @@ namespace System.Windows.Media.Imaging
         //*************************************************************
 
         // Guid: IID_IWICMetadataBlockWriter
-        [ComImport(),
-         Guid("08FB9676-B444-41E8-8DBE-6A53A542BFF1"),
-         InterfaceTypeAttribute(ComInterfaceType.InterfaceIsIUnknown)]
-        internal interface IWICMetadataBlockWriter : IWICMetadataBlockReader
+        // The inherited IWICMetadataBlockReader methods are not redeclared (generated COM inheritance).
+        [GeneratedComInterface,
+         Guid("08FB9676-B444-41E8-8DBE-6A53A542BFF1")]
+        internal partial interface IWICMetadataBlockWriter : IWICMetadataBlockReader
         {
-            [PreserveSig]
-            new int GetContainerFormat(
-                out Guid containerFormat
-            );
-
-            [PreserveSig]
-            new int GetCount(
-                out UInt32 count
-            );
-
-            [PreserveSig]
-            new int GetReaderByIndex(
-                UInt32 index,
-                out IntPtr /* IWICMetadataReader */ ppIMetadataReader
-            );
-
-            [PreserveSig]
-            new int GetEnumerator(
-                out IntPtr /* IEnumUnknown */ pIEnumMetadata
-            );
-
             [PreserveSig]
             int InitializeFromBlockReader(
                 IntPtr /* IWICMetadataBlockReader */ pIBlockReader
@@ -120,8 +99,8 @@ namespace System.Windows.Media.Imaging
         //
         //*************************************************************
 
-        [ClassInterface(ClassInterfaceType.None)]
-        internal sealed class BitmapMetadataBlockWriter :
+        [GeneratedComClass]
+        internal sealed partial class BitmapMetadataBlockWriter :
             IWICMetadataBlockWriter,
             IWICMetadataBlockReader
         {
@@ -181,18 +160,36 @@ namespace System.Windows.Media.Imaging
                 out Guid containerFormat
             )
             {
-                containerFormat = _containerFormat;
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
+                {
+                    containerFormat = _containerFormat;
 
-                return MS.Win32.NativeMethods.S_OK;
+                    return MS.Win32.NativeMethods.S_OK;
+                }
+                catch (Exception e)
+                {
+                    containerFormat = default;
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
+                }
             }
 
             public int GetCount(
                 out UInt32 count
             )
             {
-                count = (UInt32)_metadataBlocks.Count;
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
+                {
+                    count = (UInt32)_metadataBlocks.Count;
 
-                return MS.Win32.NativeMethods.S_OK;
+                    return MS.Win32.NativeMethods.S_OK;
+                }
+                catch (Exception e)
+                {
+                    count = default;
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
+                }
             }
 
             /// <summary>
@@ -204,19 +201,28 @@ namespace System.Windows.Media.Imaging
                 out IntPtr /* IWICMetadataReader */ pIMetadataReader
             )
             {
-                if (index >= _metadataBlocks.Count)
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
                 {
-                    pIMetadataReader = IntPtr.Zero;
-                    return (int) WinCodecErrors.WINCODEC_ERR_PROPERTYNOTFOUND;
+                    if (index >= _metadataBlocks.Count)
+                    {
+                        pIMetadataReader = IntPtr.Zero;
+                        return (int) WinCodecErrors.WINCODEC_ERR_PROPERTYNOTFOUND;
+                    }
+
+                    SafeMILHandle metadataReader = _metadataBlocks[(int)index];
+
+                    Guid wicMetadataReader = MILGuidData.IID_IWICMetadataReader;
+                    return UnsafeNativeMethods.MILUnknown.QueryInterface(
+                        metadataReader,
+                        ref wicMetadataReader,
+                        out pIMetadataReader);
                 }
-
-                SafeMILHandle metadataReader = _metadataBlocks[(int)index];
-
-                Guid wicMetadataReader = MILGuidData.IID_IWICMetadataReader;
-                return UnsafeNativeMethods.MILUnknown.QueryInterface(
-                    metadataReader,
-                    ref wicMetadataReader,
-                    out pIMetadataReader);
+                catch (Exception e)
+                {
+                    pIMetadataReader = default;
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
+                }
             }
 
             /// <summary>
@@ -227,15 +233,23 @@ namespace System.Windows.Media.Imaging
                 out IntPtr /* IEnumUnknown */ pIEnumMetadata
             )
             {
-                BitmapMetadataBlockWriterEnumerator blockEnumerator;
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
+                {
+                    BitmapMetadataBlockWriterEnumerator blockEnumerator;
 
-                blockEnumerator = new BitmapMetadataBlockWriterEnumerator(this);
+                    blockEnumerator = new BitmapMetadataBlockWriterEnumerator(this);
 
-                pIEnumMetadata = Marshal.GetComInterfaceForObject(
-                    blockEnumerator,
-                    typeof(System.Windows.Media.Imaging.BitmapMetadata.IEnumUnknown));
+                    pIEnumMetadata = MS.Internal.Interop.ComObjects.GetInterface<System.Windows.Media.Imaging.BitmapMetadata.IEnumUnknown>(
+                        blockEnumerator);
 
-                return MS.Win32.NativeMethods.S_OK;
+                    return MS.Win32.NativeMethods.S_OK;
+                }
+                catch (Exception e)
+                {
+                    pIEnumMetadata = default;
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
+                }
             }
 
             /// <summary>
@@ -246,77 +260,85 @@ namespace System.Windows.Media.Imaging
                 IntPtr /* IWICMetadataBlockReader */ pIBlockReader
             )
             {
-                Invariant.Assert(pIBlockReader != IntPtr.Zero);
-
-                int hr = MS.Win32.NativeMethods.S_OK;
-
-                UInt32 count = 0;
-
-                Guid guidVendor = new Guid(MILGuidData.GUID_VendorMicrosoft);
-
-                List<SafeMILHandle> metadataBlocks = new();
-
-                hr = UnsafeNativeMethods.WICMetadataBlockReader.GetCount(
-                    pIBlockReader,
-                    out count
-                );
-
-                if (HRESULT.Succeeded(hr))
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
                 {
-                    using (FactoryMaker factoryMaker = new FactoryMaker())
+                    Invariant.Assert(pIBlockReader != IntPtr.Zero);
+
+                    int hr = MS.Win32.NativeMethods.S_OK;
+
+                    UInt32 count = 0;
+
+                    Guid guidVendor = new Guid(MILGuidData.GUID_VendorMicrosoft);
+
+                    List<SafeMILHandle> metadataBlocks = new();
+
+                    hr = UnsafeNativeMethods.WICMetadataBlockReader.GetCount(
+                        pIBlockReader,
+                        out count
+                    );
+
+                    if (HRESULT.Succeeded(hr))
                     {
-                        for (UInt32 i=0; i<count; i++)
+                        using (FactoryMaker factoryMaker = new FactoryMaker())
                         {
-                            SafeMILHandle pIMetadataReader = null;
-                            IntPtr pIMetadataWriter = IntPtr.Zero;
-
-                            try
+                            for (UInt32 i=0; i<count; i++)
                             {
-                                hr = UnsafeNativeMethods.WICMetadataBlockReader.GetReaderByIndex(
-                                    pIBlockReader,
-                                    i,
-                                    out pIMetadataReader
-                                );
+                                SafeMILHandle pIMetadataReader = null;
+                                IntPtr pIMetadataWriter = IntPtr.Zero;
 
-                                if (HRESULT.Failed(hr))
+                                try
                                 {
-                                    break;
+                                    hr = UnsafeNativeMethods.WICMetadataBlockReader.GetReaderByIndex(
+                                        pIBlockReader,
+                                        i,
+                                        out pIMetadataReader
+                                    );
+
+                                    if (HRESULT.Failed(hr))
+                                    {
+                                        break;
+                                    }
+
+                                    hr = UnsafeNativeMethods.WICComponentFactory.CreateMetadataWriterFromReader(
+                                        factoryMaker.ImagingFactoryPtr,
+                                        pIMetadataReader,
+                                        ref guidVendor,
+                                        out pIMetadataWriter
+                                    );
+
+                                    if (HRESULT.Failed(hr))
+                                    {
+                                        break;
+                                    }
+
+                                    // pIMetadataWriter already has an active reference, give it to the safe handle.
+                                    SafeMILHandle metadataWriter = new SafeMILHandle(pIMetadataWriter);
+                                    pIMetadataWriter = IntPtr.Zero;
+
+                                    metadataBlocks.Add(metadataWriter);
                                 }
-
-                                hr = UnsafeNativeMethods.WICComponentFactory.CreateMetadataWriterFromReader(
-                                    factoryMaker.ImagingFactoryPtr,
-                                    pIMetadataReader,
-                                    ref guidVendor,
-                                    out pIMetadataWriter
-                                );
-
-                                if (HRESULT.Failed(hr))
+                                finally
                                 {
-                                    break;
-                                }
-
-                                // pIMetadataWriter already has an active reference, give it to the safe handle.
-                                SafeMILHandle metadataWriter = new SafeMILHandle(pIMetadataWriter);
-                                pIMetadataWriter = IntPtr.Zero;
-
-                                metadataBlocks.Add(metadataWriter);
-                            }
-                            finally
-                            {
-                                pIMetadataReader?.Dispose();
-                                if (pIMetadataWriter != IntPtr.Zero)
-                                {
-                                    // Return value ignored on purpose.
-                                    UnsafeNativeMethods.MILUnknown.Release(pIMetadataWriter);
+                                    pIMetadataReader?.Dispose();
+                                    if (pIMetadataWriter != IntPtr.Zero)
+                                    {
+                                        // Return value ignored on purpose.
+                                        UnsafeNativeMethods.MILUnknown.Release(pIMetadataWriter);
+                                    }
                                 }
                             }
                         }
+
+                        _metadataBlocks = metadataBlocks;
                     }
 
-                    _metadataBlocks = metadataBlocks;
+                    return hr;
                 }
-
-                return hr;
+                catch (Exception e)
+                {
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
+                }
             }
 
             /// <summary>
@@ -328,19 +350,28 @@ namespace System.Windows.Media.Imaging
                 out IntPtr  /* IWICMetadataWriter */ pIMetadataWriter
             )
             {
-                if (index >= _metadataBlocks.Count)
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
                 {
-                    pIMetadataWriter = IntPtr.Zero;
-                    return (int) WinCodecErrors.WINCODEC_ERR_PROPERTYNOTFOUND;
+                    if (index >= _metadataBlocks.Count)
+                    {
+                        pIMetadataWriter = IntPtr.Zero;
+                        return (int) WinCodecErrors.WINCODEC_ERR_PROPERTYNOTFOUND;
+                    }
+
+                    SafeMILHandle metadataWriter = _metadataBlocks[(int)index];
+
+                    Guid wicMetadataWriter = MILGuidData.IID_IWICMetadataWriter;
+                    return UnsafeNativeMethods.MILUnknown.QueryInterface(
+                        metadataWriter,
+                        ref wicMetadataWriter,
+                        out pIMetadataWriter);
                 }
-
-                SafeMILHandle metadataWriter = _metadataBlocks[(int)index];
-
-                Guid wicMetadataWriter = MILGuidData.IID_IWICMetadataWriter;
-                return UnsafeNativeMethods.MILUnknown.QueryInterface(
-                    metadataWriter,
-                    ref wicMetadataWriter,
-                    out pIMetadataWriter);
+                catch (Exception e)
+                {
+                    pIMetadataWriter = default;
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
+                }
             }
 
             /// <summary>
@@ -351,23 +382,31 @@ namespace System.Windows.Media.Imaging
                 IntPtr /* IWICMetadataWriter */ pIMetadataWriter
             )
             {
-                if (pIMetadataWriter == IntPtr.Zero)
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
                 {
-                    return (int) WinCodecErrors.WINCODEC_ERR_INVALIDPARAMETER;
-                }
+                    if (pIMetadataWriter == IntPtr.Zero)
+                    {
+                        return (int) WinCodecErrors.WINCODEC_ERR_INVALIDPARAMETER;
+                    }
 
-                if (_fixedSize && _metadataBlocks.Count>0)
+                    if (_fixedSize && _metadataBlocks.Count>0)
+                    {
+                        return (int) WinCodecErrors.WINCODEC_ERR_UNSUPPORTEDOPERATION;
+                    }
+
+                    SafeMILHandle metadataWriter = new SafeMILHandle(pIMetadataWriter);
+
+                    UnsafeNativeMethods.MILUnknown.AddRef(metadataWriter);
+
+                    _metadataBlocks.Add(metadataWriter);
+
+                    return MS.Win32.NativeMethods.S_OK;
+                }
+                catch (Exception e)
                 {
-                    return (int) WinCodecErrors.WINCODEC_ERR_UNSUPPORTEDOPERATION;
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
                 }
-
-                SafeMILHandle metadataWriter = new SafeMILHandle(pIMetadataWriter);
-
-                UnsafeNativeMethods.MILUnknown.AddRef(metadataWriter);
-
-                _metadataBlocks.Add(metadataWriter);
-
-                return MS.Win32.NativeMethods.S_OK;
             }
 
             /// <summary>
@@ -379,47 +418,63 @@ namespace System.Windows.Media.Imaging
                 IntPtr /* IWICMetadataWriter */ pIMetadataWriter
             )
             {
-                if (index >= _metadataBlocks.Count)
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
                 {
-                    return (int) WinCodecErrors.WINCODEC_ERR_PROPERTYNOTFOUND;
-                }
+                    if (index >= _metadataBlocks.Count)
+                    {
+                        return (int) WinCodecErrors.WINCODEC_ERR_PROPERTYNOTFOUND;
+                    }
 
-                if (pIMetadataWriter == IntPtr.Zero)
+                    if (pIMetadataWriter == IntPtr.Zero)
+                    {
+                        return (int) WinCodecErrors.WINCODEC_ERR_INVALIDPARAMETER;
+                    }
+
+                    if (_fixedSize)
+                    {
+                        return (int) WinCodecErrors.WINCODEC_ERR_UNSUPPORTEDOPERATION;
+                    }
+
+                    SafeMILHandle metadataWriter = new SafeMILHandle(pIMetadataWriter);
+
+                    UnsafeNativeMethods.MILUnknown.AddRef(metadataWriter);
+
+                    _metadataBlocks[(int)index] = metadataWriter;
+
+                    return MS.Win32.NativeMethods.S_OK;
+                }
+                catch (Exception e)
                 {
-                    return (int) WinCodecErrors.WINCODEC_ERR_INVALIDPARAMETER;
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
                 }
-
-                if (_fixedSize)
-                {
-                    return (int) WinCodecErrors.WINCODEC_ERR_UNSUPPORTEDOPERATION;
-                }
-
-                SafeMILHandle metadataWriter = new SafeMILHandle(pIMetadataWriter);
-
-                UnsafeNativeMethods.MILUnknown.AddRef(metadataWriter);
-
-                _metadataBlocks[(int)index] = metadataWriter;
-
-                return MS.Win32.NativeMethods.S_OK;
             }
 
             public int RemoveWriterByIndex(
                 UInt32 index
             )
             {
-                if (index >= _metadataBlocks.Count)
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
                 {
-                    return (int) WinCodecErrors.WINCODEC_ERR_PROPERTYNOTFOUND;
-                }
+                    if (index >= _metadataBlocks.Count)
+                    {
+                        return (int) WinCodecErrors.WINCODEC_ERR_PROPERTYNOTFOUND;
+                    }
 
-                if (_fixedSize)
+                    if (_fixedSize)
+                    {
+                        return (int) WinCodecErrors.WINCODEC_ERR_UNSUPPORTEDOPERATION;
+                    }
+
+                    _metadataBlocks.RemoveAt((int)index);
+
+                    return MS.Win32.NativeMethods.S_OK;
+                }
+                catch (Exception e)
                 {
-                    return (int) WinCodecErrors.WINCODEC_ERR_UNSUPPORTEDOPERATION;
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
                 }
-
-                _metadataBlocks.RemoveAt((int)index);
-
-                return MS.Win32.NativeMethods.S_OK;
             }
 
             internal List<SafeMILHandle> MetadataBlocks
@@ -442,10 +497,9 @@ namespace System.Windows.Media.Imaging
         //*************************************************************
 
         // Guid: IID_IEnumUnknown
-        [ComImport(),
-         Guid("00000100-0000-0000-C000-000000000046"),
-         InterfaceTypeAttribute(ComInterfaceType.InterfaceIsIUnknown)]
-        internal interface IEnumUnknown
+        [GeneratedComInterface,
+         Guid("00000100-0000-0000-C000-000000000046")]
+        internal partial interface IEnumUnknown
         {
             [PreserveSig]
             int Next(
@@ -474,8 +528,8 @@ namespace System.Windows.Media.Imaging
         //
         //*************************************************************
 
-        [ClassInterface(ClassInterfaceType.None)]
-        internal sealed class BitmapMetadataBlockWriterEnumerator : IEnumUnknown
+        [GeneratedComClass]
+        internal sealed partial class BitmapMetadataBlockWriterEnumerator : IEnumUnknown
         {
             internal BitmapMetadataBlockWriterEnumerator(
                 BitmapMetadataBlockWriter blockWriter
@@ -498,37 +552,46 @@ namespace System.Windows.Media.Imaging
                 ref UInt32 pceltFetched
             )
             {
-                // This implementation only supports single enumeration.
-                if (celt > 1)
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
                 {
-                    rgelt = IntPtr.Zero;
-                    pceltFetched = 0;
-                    return (int) WinCodecErrors.WINCODEC_ERR_UNSUPPORTEDOPERATION;
-                }
-
-                if (_index >= _metadataBlocks.Count || celt == 0)
-                {
-                    rgelt = IntPtr.Zero;
-                    pceltFetched = 0;
-                    return MS.Win32.NativeMethods.S_FALSE;
-                }
-                else
-                {
-                    SafeMILHandle metadataHandle = _metadataBlocks[(int)_index];
-
-                    Guid wicMetadataReader = MILGuidData.IID_IWICMetadataReader;
-                    int hr = UnsafeNativeMethods.MILUnknown.QueryInterface(
-                        metadataHandle,
-                        ref wicMetadataReader,
-                        out rgelt);
-
-                    if (HRESULT.Succeeded(hr))
+                    // This implementation only supports single enumeration.
+                    if (celt > 1)
                     {
-                        pceltFetched = 1;
-                        _index++;
+                        rgelt = IntPtr.Zero;
+                        pceltFetched = 0;
+                        return (int) WinCodecErrors.WINCODEC_ERR_UNSUPPORTEDOPERATION;
                     }
 
-                    return hr;
+                    if (_index >= _metadataBlocks.Count || celt == 0)
+                    {
+                        rgelt = IntPtr.Zero;
+                        pceltFetched = 0;
+                        return MS.Win32.NativeMethods.S_FALSE;
+                    }
+                    else
+                    {
+                        SafeMILHandle metadataHandle = _metadataBlocks[(int)_index];
+
+                        Guid wicMetadataReader = MILGuidData.IID_IWICMetadataReader;
+                        int hr = UnsafeNativeMethods.MILUnknown.QueryInterface(
+                            metadataHandle,
+                            ref wicMetadataReader,
+                            out rgelt);
+
+                        if (HRESULT.Succeeded(hr))
+                        {
+                            pceltFetched = 1;
+                            _index++;
+                        }
+
+                        return hr;
+                    }
+                }
+                catch (Exception e)
+                {
+                    rgelt = default;
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
                 }
             }
 
@@ -536,24 +599,40 @@ namespace System.Windows.Media.Imaging
                 UInt32 celt
             )
             {
-                UInt32 newIndex = _index + celt;
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
+                {
+                    UInt32 newIndex = _index + celt;
 
-                if (newIndex > _metadataBlocks.Count)
-                {
-                    _index = (uint)_metadataBlocks.Count;
-                    return MS.Win32.NativeMethods.S_FALSE;
+                    if (newIndex > _metadataBlocks.Count)
+                    {
+                        _index = (uint)_metadataBlocks.Count;
+                        return MS.Win32.NativeMethods.S_FALSE;
+                    }
+                    else
+                    {
+                        _index += celt;
+                        return MS.Win32.NativeMethods.S_OK;
+                    }
                 }
-                else
+                catch (Exception e)
                 {
-                    _index += celt;
-                    return MS.Win32.NativeMethods.S_OK;
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
                 }
             }
 
             public int Reset()
             {
-                _index = 0;
-                return MS.Win32.NativeMethods.S_OK;
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
+                {
+                    _index = 0;
+                    return MS.Win32.NativeMethods.S_OK;
+                }
+                catch (Exception e)
+                {
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
+                }
             }
 
             /// <summary>
@@ -564,8 +643,16 @@ namespace System.Windows.Media.Imaging
                 ref IntPtr /* IEnumUnknown ** */ ppEnum
             )
             {
-                ppEnum = IntPtr.Zero;
-                return (int) WinCodecErrors.WINCODEC_ERR_UNSUPPORTEDOPERATION;
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
+                {
+                    ppEnum = IntPtr.Zero;
+                    return (int) WinCodecErrors.WINCODEC_ERR_UNSUPPORTEDOPERATION;
+                }
+                catch (Exception e)
+                {
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
+                }
             }
 
             private readonly List<SafeMILHandle> _metadataBlocks;
@@ -700,9 +787,8 @@ namespace System.Windows.Media.Imaging
                     // Otherwise, simulate a metadata block writer for this imaging container format.
                     _blockWriter = new BitmapMetadataBlockWriter(containerFormat, fixedSize);
 
-                    blockWriter = Marshal.GetComInterfaceForObject(
-                        _blockWriter,
-                        typeof(System.Windows.Media.Imaging.BitmapMetadata.IWICMetadataBlockWriter));
+                    blockWriter = MS.Internal.Interop.ComObjects.GetInterface<System.Windows.Media.Imaging.BitmapMetadata.IWICMetadataBlockWriter>(
+                        _blockWriter);
 
                     HRESULT.Check(UnsafeNativeMethods.WICComponentFactory.CreateQueryWriterFromBlockWriter(
                         factoryMaker.ImagingFactoryPtr,
@@ -749,9 +835,8 @@ namespace System.Windows.Media.Imaging
                     // Otherwise, simulate a metadata block writer for this imaging container format.
                     _blockWriter = new BitmapMetadataBlockWriter(sourceBlockWriter, syncObject);
 
-                    blockWriter = Marshal.GetComInterfaceForObject(
-                        _blockWriter,
-                        typeof(System.Windows.Media.Imaging.BitmapMetadata.IWICMetadataBlockWriter));
+                    blockWriter = MS.Internal.Interop.ComObjects.GetInterface<System.Windows.Media.Imaging.BitmapMetadata.IWICMetadataBlockWriter>(
+                        _blockWriter);
 
                     HRESULT.Check(UnsafeNativeMethods.WICComponentFactory.CreateQueryWriterFromBlockWriter(
                         factoryMaker.ImagingFactoryPtr,

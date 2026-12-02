@@ -7,32 +7,102 @@
 //
 //  Note that not everything is properly ported, for example the SNB type
 //  used in several IStorage methods is just ignored.
+//
+//  The COM interfaces are source-generated ([GeneratedComInterface]) so they work
+//  without the built-in COM marshaller. Arrays are passed as pointers, interface
+//  pointers coming back from the OLE32 entry points are IntPtr (wrapped by the
+//  caller with MS.Internal.Interop.ComObjects.Wrap), and the STATSTG structure is
+//  mirrored by a blittable struct (NativeSTATSTG) that owns the name pointer.
 
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 
 using CultureInfo = System.Globalization.CultureInfo;
 
 namespace MS.Internal.IO.Packaging.CompoundFile
 {
-    internal static class UnsafeNativeCompoundFileMethods
+    internal static unsafe partial class UnsafeNativeCompoundFileMethods
     {
+        /// <summary>A blittable FILETIME (System.Runtime.InteropServices.ComTypes.FILETIME is not accepted by the COM interface generator).</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct NativeFileTime
+        {
+            internal int dwLowDateTime;
+            internal int dwHighDateTime;
+
+            public static implicit operator NativeFileTime(System.Runtime.InteropServices.ComTypes.FILETIME value) =>
+                new NativeFileTime { dwLowDateTime = value.dwLowDateTime, dwHighDateTime = value.dwHighDateTime };
+
+            public static implicit operator System.Runtime.InteropServices.ComTypes.FILETIME(NativeFileTime value) =>
+                new System.Runtime.InteropServices.ComTypes.FILETIME { dwLowDateTime = value.dwLowDateTime, dwHighDateTime = value.dwHighDateTime };
+        }
+
+        /// <summary>
+        /// Blittable mirror of System.Runtime.InteropServices.ComTypes.STATSTG
+        /// (the managed one has a string field which source-generated COM cannot marshal).
+        /// </summary>
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct NativeSTATSTG
+        {
+            internal IntPtr pwcsName;
+            internal int type;
+            internal long cbSize;
+            internal NativeFileTime mtime;
+            internal NativeFileTime ctime;
+            internal NativeFileTime atime;
+            internal int grfMode;
+            internal int grfLocksSupported;
+            internal Guid clsid;
+            internal int grfStateBits;
+            internal int reserved;
+
+            /// <summary>Convert to the managed structure; the native name string (CoTaskMem) is freed.</summary>
+            internal System.Runtime.InteropServices.ComTypes.STATSTG ToManaged()
+            {
+                var result = new System.Runtime.InteropServices.ComTypes.STATSTG
+                {
+                    pwcsName = pwcsName == IntPtr.Zero ? null : Marshal.PtrToStringUni(pwcsName),
+                    type = type,
+                    cbSize = cbSize,
+                    mtime = mtime,
+                    ctime = ctime,
+                    atime = atime,
+                    grfMode = grfMode,
+                    grfLocksSupported = grfLocksSupported,
+                    clsid = clsid,
+                    grfStateBits = grfStateBits,
+                    reserved = reserved
+                };
+
+                if (pwcsName != IntPtr.Zero)
+                {
+                    Marshal.FreeCoTaskMem(pwcsName);
+                    pwcsName = IntPtr.Zero;
+                }
+
+                return result;
+            }
+        }
+
+        // The interface pointers are raw: the caller wraps ppstgOpen with ComObjects.Wrap<UnsafeNativeIStorage>
+        // and releases its own reference to plkbyt/pStgPriority after the call.
         [DllImport("ole32.dll")]
         internal static extern int StgCreateDocfileOnILockBytes(
-            UnsafeNativeILockBytes plkbyt,
+            IntPtr plkbyt,
             int grfMode,
             int reserved, // Must be zero
-            out UnsafeNativeIStorage ppstgOpen
+            out IntPtr ppstgOpen
             );
-        
+
         [DllImport("ole32.dll")]
         internal static extern int StgOpenStorageOnILockBytes(
-            UnsafeNativeILockBytes plkbyt,
-            UnsafeNativeIStorage pStgPriority, // Most often NULL
+            IntPtr plkbyt,
+            IntPtr pStgPriority, // Most often NULL
             int grfMode,
             IntPtr snbExclude, // Pointer to SNB struct, not marshalled, must be null.
             int reserved, // Must be zero
-            out UnsafeNativeIStorage ppstgOpen
+            out IntPtr ppstgOpen
             );
 
         [DllImport("ole32.dll")]
@@ -44,7 +114,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
             IntPtr pStgOptions,// Pointer to STGOPTIONS, not marshalled, must use NULL.
             IntPtr reserved2,  // Reserved; must be null
             ref Guid riid,     // Specifies the GUID of the interface pointer
-            out UnsafeNativeIStorage ppObjectOpen       //Pointer to an interface pointer
+            out IntPtr ppObjectOpen       //Pointer to an interface pointer
             );
 
         [DllImport("ole32.dll")]
@@ -56,13 +126,14 @@ namespace MS.Internal.IO.Packaging.CompoundFile
             IntPtr pStgOptions,// Pointer to STGOPTIONS, not marshalled, must use NULL.
             IntPtr reserved2,  // Reserved; must be null
             ref Guid riid,     // Specifies the GUID of the interface pointer
-            out UnsafeNativeIStorage ppObjectOpen       //Pointer to an interface pointer
-            );    
+            out IntPtr ppObjectOpen       //Pointer to an interface pointer
+            );
 
         [DllImport("ole32.dll")]
         internal static extern int PropVariantClear(ref PROPVARIANT pvar);
 
-        internal class UnsafeLockBytesOnStream : UnsafeNativeILockBytes, IDisposable
+        [GeneratedComClass]
+        internal partial class UnsafeLockBytesOnStream : UnsafeNativeILockBytes, IDisposable
         {
             internal UnsafeLockBytesOnStream( Stream underlyingStream )
             {
@@ -74,9 +145,9 @@ namespace MS.Internal.IO.Packaging.CompoundFile
 
                 _baseStream = underlyingStream;
             }
-            
+
             public void Dispose()
-            {              
+            {
                 Dispose(true);
                 GC.SuppressFinalize(this);
             }
@@ -91,7 +162,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 {
                     // We only set the _baseStream to null without closing it,
                     // because _baseStream is a reference of an outside stream,
-                    // and was set when this class was constructed. We didn't open 
+                    // and was set when this class was constructed. We didn't open
                     // the stream and should leave the original owner of the stream
                     // to close it.
                     _baseStream = null;
@@ -108,24 +179,24 @@ namespace MS.Internal.IO.Packaging.CompoundFile
 
             void UnsafeNativeILockBytes.ReadAt (
                 UInt64 offset,
-                [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2), Out] Byte[] pv,
+                byte* pv,
                 int cb,
                 out int pcbRead)
             {
                 CheckDisposed();
                 checked { _baseStream.Seek( (long)offset, SeekOrigin.Begin ); }
-                pcbRead = _baseStream.Read( pv, 0, cb );
+                pcbRead = _baseStream.Read( new Span<byte>(pv, cb) );
             }
 
             void UnsafeNativeILockBytes.WriteAt(
                 UInt64 offset,
-                [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] Byte[] pv,
+                byte* pv,
                 int cb,
                 out int pcbWritten)
             {
                 CheckDisposed();
                 checked { _baseStream.Seek( (long)offset, SeekOrigin.Begin ); }
-                _baseStream.Write( pv, 0, cb );
+                _baseStream.Write( new ReadOnlySpan<byte>(pv, cb) );
 
                 // System.IO.Stream.Write does not return the number of bytes
                 //  written.  Presumably this means an exception will be thrown
@@ -166,19 +237,19 @@ namespace MS.Internal.IO.Packaging.CompoundFile
 
 
             void UnsafeNativeILockBytes.Stat(
-                out System.Runtime.InteropServices.ComTypes.STATSTG pstatstg,
+                out NativeSTATSTG pstatstg,
                 int grfStatFlag )
             {
                 CheckDisposed();
 
-                if ((grfStatFlag & ~(SafeNativeCompoundFileConstants.STATFLAG_NONAME | 
+                if ((grfStatFlag & ~(SafeNativeCompoundFileConstants.STATFLAG_NONAME |
                                      SafeNativeCompoundFileConstants.STATFLAG_NOOPEN  )) != 0)
                 {
                     // validate grfStatFlag's value
                     throw new ArgumentException(SR.Format(SR.InvalidArgumentValue, "grfStatFlag", grfStatFlag.ToString(CultureInfo.InvariantCulture)));
                 }
 
-                System.Runtime.InteropServices.ComTypes.STATSTG returnValue = new System.Runtime.InteropServices.ComTypes.STATSTG
+                NativeSTATSTG returnValue = new NativeSTATSTG
                 {
                     grfLocksSupported = 0, // No lock supported
 
@@ -195,20 +266,19 @@ namespace MS.Internal.IO.Packaging.CompoundFile
         /////////////////////////////////////////////////////
         // Security Suppressed Private Interfaces
         /////////////////////////////////////////////////////
-        
+
         [Guid("0000000a-0000-0000-C000-000000000046")]
-        [InterfaceTypeAttribute(ComInterfaceType.InterfaceIsIUnknown)]
-        [ComImport]
-        internal interface UnsafeNativeILockBytes
+        [GeneratedComInterface]
+        internal unsafe partial interface UnsafeNativeILockBytes
         {
             void ReadAt (
                 UInt64 offset,
-                [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2), Out] Byte[] pv,
+                byte* pv,
                 int cb,
                 out int pcbRead);
             void WriteAt(
                 UInt64 offset,
-                [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] Byte[] pv,
+                byte* pv,
                 int cb,
                 out int pcbWritten);
             void Flush();
@@ -222,54 +292,53 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 UInt64 cb,
                 int dwLockType );
             void Stat(
-                out System.Runtime.InteropServices.ComTypes.STATSTG pstatstg,
+                out NativeSTATSTG pstatstg,
                 int grfStatFlag );
         }
 
         // Partial interface definition for existing IStorage
         [Guid("0000000b-0000-0000-C000-000000000046")]
-        [InterfaceTypeAttribute(ComInterfaceType.InterfaceIsIUnknown)]
-        [ComImport]
-        internal interface UnsafeNativeIStorage
+        [GeneratedComInterface]
+        internal unsafe partial interface UnsafeNativeIStorage
         {
             [PreserveSig]
-            int CreateStream( 
-                [In, MarshalAs( UnmanagedType.LPWStr )] string pwcsName,
-                int grfMode, 
-                int reserved1, 
+            int CreateStream(
+                [MarshalAs( UnmanagedType.LPWStr )] string pwcsName,
+                int grfMode,
+                int reserved1,
                 int reserved2,
-                out UnsafeNativeIStream ppstm );
+                out IntPtr ppstm );
             [PreserveSig]
             int OpenStream(
-                [In, MarshalAs( UnmanagedType.LPWStr )] string pwcsName,
+                [MarshalAs( UnmanagedType.LPWStr )] string pwcsName,
                 int reserved1,
                 int grfMode,
                 int reserved2,
-                out UnsafeNativeIStream ppstm );
+                out IntPtr ppstm );
             [PreserveSig]
             int CreateStorage(
-                [In, MarshalAs( UnmanagedType.LPWStr )] string pwcsName,
+                [MarshalAs( UnmanagedType.LPWStr )] string pwcsName,
                 int grfMode,
                 int reserved1,
                 int reserved2,
-                out UnsafeNativeIStorage ppstg );
+                out IntPtr ppstg );
             [PreserveSig]
             int OpenStorage(
-                [In, MarshalAs( UnmanagedType.LPWStr )] string pwcsName,
+                [MarshalAs( UnmanagedType.LPWStr )] string pwcsName,
                 UnsafeNativeIStorage pstgPriority,
                 int grfMode,
                 IntPtr snbExclude,// Not properly translated, must be NULL anyway
                 int reserved,
-                out UnsafeNativeIStorage ppstg );
+                out IntPtr ppstg );
             void CopyTo(
                 int ciidExclude,
-                [MarshalAs(UnmanagedType.LPArray, SizeParamIndex=0)] Guid[] rgiidExclude,
+                Guid* rgiidExclude, // array of ciidExclude GUIDs (may be null when ciidExclude is 0)
                 IntPtr snbExclude,// Not properly translated, use NULL to avoid `blow-up
                 UnsafeNativeIStorage ppstg );
             void MoveElementTo(
-                [In, MarshalAs( UnmanagedType.LPWStr )] string pwcsName,
+                [MarshalAs( UnmanagedType.LPWStr )] string pwcsName,
                 UnsafeNativeIStorage pstgDest,
-                [In, MarshalAs( UnmanagedType.LPWStr )] string pwcsNewName,
+                [MarshalAs( UnmanagedType.LPWStr )] string pwcsNewName,
                 int grfFlags );
             void Commit(
                 int grfCommitFlags );
@@ -278,35 +347,34 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 int reserved1,
                 IntPtr reserved2,
                 int reserved3,
-                out UnsafeNativeIEnumSTATSTG ppEnum );
+                out IntPtr ppEnum );
             void DestroyElement(
-                [In, MarshalAs( UnmanagedType.LPWStr )] string pwcsName );
+                [MarshalAs( UnmanagedType.LPWStr )] string pwcsName );
             void RenameElement(
-                [In, MarshalAs( UnmanagedType.LPWStr )] string pwcsOldName,
-                [In, MarshalAs( UnmanagedType.LPWStr )] string pwcsNewName );
+                [MarshalAs( UnmanagedType.LPWStr )] string pwcsOldName,
+                [MarshalAs( UnmanagedType.LPWStr )] string pwcsNewName );
             void SetElementTimes(
-                [In, MarshalAs( UnmanagedType.LPWStr )] string pwcsName,
-                System.Runtime.InteropServices.ComTypes.FILETIME pctime,
-                System.Runtime.InteropServices.ComTypes.FILETIME patime,
-                System.Runtime.InteropServices.ComTypes.FILETIME pmtime );
+                [MarshalAs( UnmanagedType.LPWStr )] string pwcsName,
+                NativeFileTime pctime,
+                NativeFileTime patime,
+                NativeFileTime pmtime );
             void SetClass(
-                ref Guid clsid ); // Hopefully "ref" is how I tell it to use a pointer 
+                ref Guid clsid ); // Hopefully "ref" is how I tell it to use a pointer
             void SetStateBits(
                 int grfStateBits,
                 int grfMask );
             void Stat(
-                out System.Runtime.InteropServices.ComTypes.STATSTG pstatstg,
+                out NativeSTATSTG pstatstg,
                 int grfStatFlag );
         }
 
         [Guid("0000000c-0000-0000-C000-000000000046")]
-        [InterfaceTypeAttribute(ComInterfaceType.InterfaceIsIUnknown)]
-        [ComImport]
-        internal interface UnsafeNativeIStream
+        [GeneratedComInterface]
+        internal unsafe partial interface UnsafeNativeIStream
         {
             // ISequentialStream portion
-            void Read([MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1), Out] Byte[] pv, int cb, out int pcbRead);
-            void Write([MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] Byte[] pv, int cb, out int pcbWritten);
+            void Read(byte* pv, int cb, out int pcbRead);
+            void Write(byte* pv, int cb, out int pcbWritten);
 
             // IStream portion
             void Seek(long dlibMove, int dwOrigin, out long plibNewPosition);
@@ -316,28 +384,27 @@ namespace MS.Internal.IO.Packaging.CompoundFile
             void Revert();
             void LockRegion(long libOffset, long cb, int dwLockType);
             void UnlockRegion(long libOffset, long cb, int dwLockType);
-            void Stat(out System.Runtime.InteropServices.ComTypes.STATSTG pstatstg, int grfStatFlag);
-            void Clone(out UnsafeNativeIStream ppstm);
+            void Stat(out NativeSTATSTG pstatstg, int grfStatFlag);
+            void Clone(out IntPtr ppstm);
         }
 
-        [ComImport]
         [Guid("0000013A-0000-0000-C000-000000000046")]
-        [InterfaceTypeAttribute(ComInterfaceType.InterfaceIsIUnknown)]
-        internal interface UnsafeNativeIPropertySetStorage
+        [GeneratedComInterface]
+        internal unsafe partial interface UnsafeNativeIPropertySetStorage
         {
             void Create(
                     ref Guid rfmtid,
                     ref Guid pclsid,
                     UInt32 grfFlags,
                     UInt32 grfMode,
-                    out UnsafeNativeIPropertyStorage ppprstg
+                    out IntPtr ppprstg
                     );
 
             [PreserveSig]
             int Open(
                     ref Guid rfmtid,
                     UInt32 grfMode,
-                    out UnsafeNativeIPropertyStorage ppprstg
+                    out IntPtr ppprstg
                     );
 
             void Delete(
@@ -345,14 +412,13 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                     );
 
             void Enum(
-                    out UnsafeNativeIEnumSTATPROPSETSTG ppenum
+                    out IntPtr ppenum
                     );
         }
 
-        [ComImport]
         [Guid("0000013B-0000-0000-C000-000000000046")]
-        [InterfaceTypeAttribute(ComInterfaceType.InterfaceIsIUnknown)]
-        internal interface UnsafeNativeIEnumSTATPROPSETSTG
+        [GeneratedComInterface]
+        internal unsafe partial interface UnsafeNativeIEnumSTATPROPSETSTG
         {
             //
             // The caller must allocate an array of celt STATPROPSETSTG structures
@@ -365,8 +431,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
             int
             Next(
                 UInt32 celt,
-                [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=0)]
-                STATPROPSETSTG rgelt,
+                STATPROPSETSTG* rgelt,
                 out UInt32 pceltFetched
                 );
 
@@ -374,13 +439,12 @@ namespace MS.Internal.IO.Packaging.CompoundFile
 
             void Reset();
 
-            void Clone(out UnsafeNativeIEnumSTATPROPSETSTG ppenum);
+            void Clone(out IntPtr ppenum);
         }
 
-        [ComImport]
         [Guid("00000138-0000-0000-C000-000000000046")]
-        [InterfaceTypeAttribute(ComInterfaceType.InterfaceIsIUnknown)]
-        internal interface UnsafeNativeIPropertyStorage
+        [GeneratedComInterface]
+        internal unsafe partial interface UnsafeNativeIPropertyStorage
         {
             //
             // We preserve the HRESULT on this method because we need to distinguish
@@ -391,51 +455,38 @@ namespace MS.Internal.IO.Packaging.CompoundFile
             int
             ReadMultiple(
                 UInt32 cpspec,
-                [In,  MarshalAs(UnmanagedType.LPArray, SizeParamIndex=0)]
-                PROPSPEC[] rgpspec,
-                [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=0)]
-                PROPVARIANT[] rgpropvar
+                PROPSPEC* rgpspec,
+                PROPVARIANT* rgpropvar
                 );
 
             void WriteMultiple(
                 UInt32 cpspec,
-                [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=0)]
-                PROPSPEC[] rgpspec,
-                [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=0)]
-                PROPVARIANT[] rgpropvar,
+                PROPSPEC* rgpspec,
+                PROPVARIANT* rgpropvar,
                 uint propidNameFirst
                 );
 
             void DeleteMultiple(
                 UInt32 cpspec,
-                [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=0)]
-                PROPSPEC[] rgpspec
+                PROPSPEC* rgpspec
                 );
 
+            // rglpwstrName: array of cpropid CoTaskMem LPWSTR pointers
             void ReadPropertyNames(
                 UInt32 cpropid,
-                [In,  MarshalAs(UnmanagedType.LPArray, SizeParamIndex=0)]
-                UInt32[] rgpropid,
-                [Out, MarshalAs(UnmanagedType.LPArray,
-                                ArraySubType=UnmanagedType.LPWStr,
-                                SizeParamIndex=0)]
-                string[] rglpwstrName
+                UInt32* rgpropid,
+                IntPtr* rglpwstrName
                 );
 
             void WritePropertyNames(
                 UInt32 cpropid,
-                [In,  MarshalAs(UnmanagedType.LPArray, SizeParamIndex=0)]
-                UInt32[] rgpropid,
-                [In,  MarshalAs(UnmanagedType.LPArray,
-                                ArraySubType=UnmanagedType.LPWStr,
-                                SizeParamIndex=0)]
-                string[] rglpwstrName
+                UInt32* rgpropid,
+                IntPtr* rglpwstrName
                 );
 
             void DeletePropertyNames(
                 UInt32 cpropid,
-                [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=0)]
-                UInt32[] rgpropid
+                UInt32* rgpropid
                 );
 
             void Commit(
@@ -445,13 +496,13 @@ namespace MS.Internal.IO.Packaging.CompoundFile
             void Revert();
 
             void Enum(
-                out UnsafeNativeIEnumSTATPROPSTG ppenum
+                out IntPtr ppenum
                 );
 
             void SetTimes(
-                ref System.Runtime.InteropServices.ComTypes.FILETIME pctime,
-                ref System.Runtime.InteropServices.ComTypes.FILETIME patime,
-                ref System.Runtime.InteropServices.ComTypes.FILETIME pmtime
+                ref NativeFileTime pctime,
+                ref NativeFileTime patime,
+                ref NativeFileTime pmtime
                 );
 
             void SetClass(
@@ -463,14 +514,14 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 );
         }
 
-        [ComImport]
         [Guid("00000139-0000-0000-C000-000000000046")]
-        [InterfaceTypeAttribute(ComInterfaceType.InterfaceIsIUnknown)]
-        internal interface UnsafeNativeIEnumSTATPROPSTG
+        [GeneratedComInterface]
+        internal unsafe partial interface UnsafeNativeIEnumSTATPROPSTG
             {
                 //
                 // The caller must allocate an array of celt STATPROPSTG structures
-                // to receive the results.
+                // to receive the results (rgelt is that buffer; STATPROPSTG has a string
+                // field so it cannot be marshalled here).
                 //
                 // This method is PreserveSig because it can return a non-0 success
                 // code; S_FALSE => fewer than celt elements were returned.
@@ -479,8 +530,7 @@ namespace MS.Internal.IO.Packaging.CompoundFile
                 int
             Next(
                     UInt32 celt,
-                    [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=0)]
-                    STATPROPSTG rgelt,
+                    IntPtr rgelt,
                     out UInt32 pceltFetched
                     );
 
@@ -488,25 +538,24 @@ namespace MS.Internal.IO.Packaging.CompoundFile
 
             void Reset();
 
-            void Clone(out UnsafeNativeIEnumSTATPROPSTG ppenum);
+            void Clone(out IntPtr ppenum);
         }
 
 
         [Guid("0000000d-0000-0000-C000-000000000046")]
-        [InterfaceTypeAttribute(ComInterfaceType.InterfaceIsIUnknown)]
-        [ComImport]
-        internal interface UnsafeNativeIEnumSTATSTG
+        [GeneratedComInterface]
+        internal unsafe partial interface UnsafeNativeIEnumSTATSTG
         {
             void Next(
                 UInt32 celt,
-                out System.Runtime.InteropServices.ComTypes.STATSTG rgelt, // This should really be array, but we're OK if we stick with one item at a time.
+                out NativeSTATSTG rgelt, // This should really be array, but we're OK if we stick with one item at a time.
                     // Because marshalling an array of structs that have pointers to strings are troublesome.
                 out UInt32 pceltFetched );
             void Skip(
                 UInt32 celt );
             void Reset();
             void Clone(
-                out UnsafeNativeIEnumSTATSTG ppenum );
+                out IntPtr ppenum );
         }
     }
 }

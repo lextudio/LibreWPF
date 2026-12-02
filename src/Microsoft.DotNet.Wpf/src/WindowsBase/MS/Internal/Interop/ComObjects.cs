@@ -58,6 +58,36 @@ namespace MS.Internal.Interop
         internal static T? WrapOrNull<T>(IntPtr unknown) where T : class => unknown == IntPtr.Zero ? null : Wrap<T>(unknown);
 
         /// <summary>
+        /// QueryInterface for the generated interface <typeparamref name="T"/> on a generated COM object and return the result as a NEW
+        /// wrapper that this class owns (so <see cref="Release"/> finishes it). Unlike a plain cast, which yields a view that holds its own
+        /// native reference until the finalizer runs, the reference taken here can be released deterministically.
+        /// </summary>
+        /// <exception cref="InvalidCastException">The object is not a generated COM wrapper, or does not support the interface.</exception>
+        internal static T QueryWrap<T>(object comObject) where T : class
+        {
+            // TryGetComInstance hands back a pointer that has been AddRef'd for the caller (see the remarks on ShellUtil.GetUnknown).
+            if (!ComWrappers.TryGetComInstance(comObject, out IntPtr unknown))
+            {
+                throw new InvalidCastException();
+            }
+
+            try
+            {
+                Guid iid = typeof(T).GUID;
+                if (Marshal.QueryInterface(unknown, in iid, out IntPtr queried) != 0)
+                {
+                    throw new InvalidCastException();
+                }
+
+                return Wrap<T>(queried);
+            }
+            finally
+            {
+                Marshal.Release(unknown);
+            }
+        }
+
+        /// <summary>
         /// The native interface pointer (AddRef'd: release it with Marshal.Release) of a managed object that implements the generated interface
         /// <typeparamref name="T"/> (the class must carry [GeneratedComClass]). The equivalent of Marshal.GetComInterfaceForObject.
         /// </summary>

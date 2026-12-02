@@ -20,9 +20,9 @@ namespace MS.Internal.IO.Packaging
         private Guid fmtid;
         private Guid clsid;
         private UInt32 grfFlags;
-        private System.Runtime.InteropServices.ComTypes.FILETIME mtime;
-        private System.Runtime.InteropServices.ComTypes.FILETIME ctime;
-        private System.Runtime.InteropServices.ComTypes.FILETIME atime;
+        private int mtimeLow, mtimeHigh;   // FILETIME (as two ints: ComTypes.FILETIME is not accepted by the COM interface generator)
+        private int ctimeLow, ctimeHigh;
+        private int atimeLow, atimeHigh;
         private UInt32 dwOSVersion;
     }
 

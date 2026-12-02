@@ -5,9 +5,10 @@ Process-external UIA audit for a running Windows application. It mirrors
 walks the UIA raw tree instead of the AppKit AX tree.
 
 > Status: the tool compiles and its classification logic is unit-tested, but a UIA run
-> against a LibreWPF window has not been observed yet. `eng/progpu-wpf-windows-accessibility.ps1`
-> runs it against the Showcase in CI (advisory until `PROGPU_WPF_A11Y_ENFORCE=1`); treat a PASS
-> there as the first release evidence, and a failure as a product finding.
+> against a LibreWPF window has not been observed yet. The branch Showcase audit in CI is advisory
+> until `PROGPU_WPF_A11Y_ENFORCE=1`. The published-package audit script is available for Windows;
+> its OpenAvalon workflow integration is pending. Treat the first PASS as release evidence and a
+> failure as a product finding.
 
 ## Usage
 

@@ -978,11 +978,33 @@ namespace MS.Win32
             return hBitmap;
         }
 
-        [DllImport(ExternDll.User32, SetLastError = true, ExactSpelling = true, CharSet = CharSet.Auto, EntryPoint = "CreateIconIndirect")]
-        private static extern NativeMethods.IconHandle PrivateCreateIconIndirect([In, MarshalAs(UnmanagedType.LPStruct)] NativeMethods.ICONINFO iconInfo);
-        internal static NativeMethods.IconHandle CreateIconIndirect([In, MarshalAs(UnmanagedType.LPStruct)] NativeMethods.ICONINFO iconInfo)
+        // A blittable copy of ICONINFO (BOOL as int, handles as raw pointers): a class holding SafeHandles cannot be
+        // marshalled by a NativeAOT P/Invoke stub.
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ICONINFO_NATIVE
         {
-            NativeMethods.IconHandle hIcon = PrivateCreateIconIndirect(iconInfo);
+            public int fIcon;
+            public int xHotspot;
+            public int yHotspot;
+            public IntPtr hbmMask;
+            public IntPtr hbmColor;
+        }
+
+        [DllImport(ExternDll.User32, SetLastError = true, ExactSpelling = true, CharSet = CharSet.Auto, EntryPoint = "CreateIconIndirect")]
+        private static extern NativeMethods.IconHandle PrivateCreateIconIndirect(in ICONINFO_NATIVE iconInfo);
+        internal static NativeMethods.IconHandle CreateIconIndirect(NativeMethods.ICONINFO iconInfo)
+        {
+            ICONINFO_NATIVE native = new ICONINFO_NATIVE
+            {
+                fIcon = iconInfo.fIcon ? 1 : 0,
+                xHotspot = iconInfo.xHotspot,
+                yHotspot = iconInfo.yHotspot,
+                hbmMask = iconInfo.hbmMask?.DangerousGetHandle() ?? IntPtr.Zero,
+                hbmColor = iconInfo.hbmColor?.DangerousGetHandle() ?? IntPtr.Zero,
+            };
+
+            NativeMethods.IconHandle hIcon = PrivateCreateIconIndirect(in native);
+            GC.KeepAlive(iconInfo);
             int error = Marshal.GetLastWin32Error();
 
             if (hIcon.IsInvalid)

@@ -865,8 +865,6 @@ namespace MS.Internal.FontCache
                 return;
             }
 
-            NativeMethods.SECURITY_ATTRIBUTES sa = new NativeMethods.SECURITY_ATTRIBUTES();
-            try
             {
                 unsafe
                 {
@@ -895,9 +893,11 @@ namespace MS.Internal.FontCache
                         if (size == 0)
                             throw new FileFormatException(new Uri(fileName));
 
+                        // Default security attributes (no descriptor, not inheritable), the same as the empty
+                        // SECURITY_ATTRIBUTES this passed before.
                         _mappingHandle = UnsafeNativeMethods.CreateFileMapping(
                             fileHandle,
-                            sa,
+                            IntPtr.Zero,
                             UnsafeNativeMethods.PAGE_READONLY,
                             0,
                             0,
@@ -913,11 +913,6 @@ namespace MS.Internal.FontCache
 
                     Initialize((byte*)_viewHandle.Memory, size, size, FileAccess.Read);
                 }
-            }
-            finally
-            {
-                sa.Release();
-                sa = null;
             }
         }
 

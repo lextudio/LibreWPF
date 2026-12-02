@@ -43,6 +43,32 @@ namespace System.Windows.Media
             return _renderData;
         }
 
+        // The Windows MIL renderer cannot draw a glyph run of a portable font (it has no DirectWrite face, so the run is
+        // sent with a null glyph handle and nothing appears). On that backend the run is recorded as its outline
+        // geometry instead, filled with the foreground brush. Other backends replay the glyph run itself. Hinted runs
+        // (whose geometry is only available through the portable replay) and sideways runs (no rotated outlines) are left
+        // to the normal path, as before.
+        private bool TryDrawPortableGlyphRunAsGeometry(Brush foregroundBrush, GlyphRun glyphRun)
+        {
+            if (glyphRun.HasDWriteFont ||
+                glyphRun.HasPortableHintedGlyphRun ||
+                glyphRun.IsSideways ||
+                PortableWpfRuntime.GetMediaBackendAndFreeze() != PortableWpfMediaBackend.WindowsMil)
+            {
+                return false;
+            }
+
+            // Without outlines (no provider registered, or only blank glyphs) the run is recorded as a glyph run, as before.
+            Geometry outline = glyphRun.BuildGeometry();
+            if (outline == null || outline.IsEmpty())
+            {
+                return false;
+            }
+
+            DrawGeometry(foregroundBrush, null, outline);
+            return true;
+        }
+
         /// <summary>
         /// Closes the DrawingContext and flushes the content.
         /// Afterwards the DrawingContext can not be used anymore.

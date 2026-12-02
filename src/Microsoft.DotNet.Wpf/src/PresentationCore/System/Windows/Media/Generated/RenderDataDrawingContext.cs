@@ -889,6 +889,11 @@ namespace System.Windows.Media
                 return;
             }
 
+            if (TryDrawPortableGlyphRunAsGeometry(foregroundBrush, glyphRun))
+            {
+                return;
+            }
+
             unsafe
             {
                 EnsureRenderData();

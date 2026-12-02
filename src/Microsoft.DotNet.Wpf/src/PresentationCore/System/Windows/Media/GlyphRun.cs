@@ -1550,6 +1550,9 @@ namespace System.Windows.Media
                 );
         }
 
+        // True for an original hinted run, whose geometry is consumed only through the portable replay (BuildGeometry throws).
+        internal bool HasPortableHintedGlyphRun => _portableHintedGlyphRun != null;
+
         /// <summary>
         /// Obtains geometry for the glyph run.
         /// </summary>

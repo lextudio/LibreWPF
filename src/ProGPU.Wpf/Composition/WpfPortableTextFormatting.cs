@@ -22,6 +22,7 @@ internal sealed partial class WpfPortableTextFormatting : IPortableFloatingTextF
     internal static void EnsureRegistered()
     {
         PortableWpfServiceRegistry.EnsureTextFormatting(Default);
+        PortableWpfServiceRegistry.EnsureGlyphOutlineProvider(Default);
         WpfVariableFontInstancer.EnsureRegistered();
     }
 

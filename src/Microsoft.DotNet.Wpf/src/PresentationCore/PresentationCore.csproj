@@ -235,6 +235,7 @@
     <Compile Include="MS\internal\Interop\DWrite\DWRITE_FONT_FACE_TYPE.cs" />
     <Compile Include="MS\internal\Interop\DWrite\DWRITE_FONT_SIMULATIONS.cs" />
     <Compile Include="MS\internal\Interop\DWrite\IDWriteFactory.cs" />
+    <Compile Include="MS\internal\Interop\DWrite\IDWriteFont.cs" />
     <Compile Include="MS\internal\Interop\DWrite\IDWriteFontCollection.cs" />
     <Compile Include="MS\internal\Interop\DWrite\IDWriteFontCollectionLoader.cs" />
     <Compile Include="MS\internal\Interop\DWrite\IDWriteFontFace.cs" />
@@ -320,6 +321,8 @@
     <Compile Include="MS\internal\Text\TextInterface\PortableTextInterface.cs"
              Condition="'$(LibreWpfUseCppCli)' != 'true'" />
     <Compile Include="MS\internal\Text\TextInterface\PortableOpenTypeShaping.cs"
+             Condition="'$(LibreWpfUseCppCli)' != 'true'" />
+    <Compile Include="MS\internal\Text\TextInterface\PortableDWriteFonts.cs"
              Condition="'$(LibreWpfUseCppCli)' != 'true'" />
     <Compile Include="MS\internal\Text\TextInterface\VariableFontInstancer.cs"
              Condition="'$(LibreWpfUseCppCli)' != 'true'" />

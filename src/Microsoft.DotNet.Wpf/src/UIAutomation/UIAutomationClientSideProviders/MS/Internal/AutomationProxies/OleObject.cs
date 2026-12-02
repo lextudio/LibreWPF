@@ -20,6 +20,7 @@
 
 using System;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using MS.Win32;
 
 
@@ -33,8 +34,8 @@ namespace MS.Internal.AutomationProxies
 
     #region IOleObject
 
-    [ComImport, Guid("00000112-0000-0000-C000-000000000046"), InterfaceTypeAttribute(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IOleObject
+    [GeneratedComInterface, Guid("00000112-0000-0000-C000-000000000046")]
+    internal partial interface IOleObject
     {
         void Placeholder_SetClientSite();
         void Placeholder_GetClientSite();
@@ -69,10 +70,10 @@ namespace MS.Internal.AutomationProxies
 
     #region IDataObject
 
-    [ComImport, Guid("0000010E-0000-0000-C000-000000000046"), InterfaceTypeAttribute(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IDataObject 
+    [GeneratedComInterface, Guid("0000010E-0000-0000-C000-000000000046")]
+    internal partial interface IDataObject
     {
-        [PreserveSig]int GetData(ref UnsafeNativeMethods.FORMATETC pFormatetc, [In, Out]ref UnsafeNativeMethods.STGMEDIUM pMedium);
+        [PreserveSig]int GetData(ref UnsafeNativeMethods.FORMATETC pFormatetc, ref UnsafeNativeMethods.STGMEDIUM pMedium);
         void Placeholder_GetDataHere();
         void Placeholder_QueryGetData();
         void Placeholder_GetCanonicalFormatEtc();

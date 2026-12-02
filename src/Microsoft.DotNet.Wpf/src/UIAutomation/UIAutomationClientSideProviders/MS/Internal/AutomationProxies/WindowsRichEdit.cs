@@ -478,9 +478,10 @@ namespace MS.Internal.AutomationProxies
             // with object id asking for the native OM.
             if (_document == null)
             {
-                object obj = null;
+                IntPtr unknown;
 
-                if (UnsafeNativeMethods.AccessibleObjectFromWindow(WindowHandle, NativeMethods.OBJID_NATIVEOM, ref UnsafeNativeMethods.IID_IDispatch, ref obj) != NativeMethods.S_OK)
+                if (AccessibleObjectFromWindowPtr(WindowHandle, NativeMethods.OBJID_NATIVEOM, ref UnsafeNativeMethods.IID_IDispatch, out unknown) != NativeMethods.S_OK
+                    || unknown == IntPtr.Zero)
                 {
                     throw new System.NotImplementedException(SR.NoITextDocumentFromRichEdit);
                 }
@@ -488,7 +489,8 @@ namespace MS.Internal.AutomationProxies
                 // This is temp solution which will prevent exception in the case
                 // when we cannot obtain the ITextDocument from a RichEdit control
                 // The direct cast does not work for RichEdit20w controls used in MS Office
-                _document = obj as ITextDocument;
+                // (the document wrapper takes over the reference to the interface pointer)
+                _document = TomTextDocument.FromUnknown(unknown);
                 if (_document == null)
                 {
                     throw new System.NotImplementedException(SR.NoITextDocumentFromRichEdit);
@@ -561,11 +563,43 @@ namespace MS.Internal.AutomationProxies
             }
         }
 
+        // Same as UnsafeNativeMethods.AccessibleObjectFromWindow, but returns the raw interface pointer (the caller owns the
+        // reference) so it can be wrapped as a source-generated COM object.
+        [System.Runtime.InteropServices.DllImport("oleacc.dll", EntryPoint = "AccessibleObjectFromWindow")]
+        private static extern int AccessibleObjectFromWindowPtr(IntPtr hwnd, int idObject, ref Guid iid, out IntPtr ppvObject);
+
+        // The embedded objects arrive as source-generated COM wrappers, which cannot be cast to the classic [ComImport]
+        // Accessibility.IAccessible. Where the built-in COM marshaller exists, get a classic RCW for the same native object.
+        private static IAccessible AsAccessible(object embeddedObject)
+        {
+            if (embeddedObject is System.Runtime.InteropServices.Marshalling.ComObject)
+            {
+                IntPtr unknown = IntPtr.Zero;
+                // The built-in COM marshaller is off under NativeAOT (feature switch System.Runtime.InteropServices.BuiltInComInterop.IsSupported).
+                if (!(AppContext.TryGetSwitch("System.Runtime.InteropServices.BuiltInComInterop.IsSupported", out bool builtInCom) ? builtInCom : true)
+                    || !System.Runtime.InteropServices.ComWrappers.TryGetComInstance(embeddedObject, out unknown))
+                {
+                    return null;
+                }
+
+                try
+                {
+                    return System.Runtime.InteropServices.Marshal.GetObjectForIUnknown(unknown) as IAccessible;
+                }
+                finally
+                {
+                    System.Runtime.InteropServices.Marshal.Release(unknown);
+                }
+            }
+
+            return embeddedObject as IAccessible;
+        }
+
         private void GetEmbeddedObjectText(object embeddedObject, StringBuilder sbText)
         {
             string text;
 
-            IAccessible acc = embeddedObject as IAccessible;
+            IAccessible acc = AsAccessible(embeddedObject);
             if (acc != null)
             {
                 text = acc.get_accName(NativeMethods.CHILD_SELF);

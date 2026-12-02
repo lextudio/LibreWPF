@@ -4,6 +4,7 @@
     <Platforms>x86;x64;arm64</Platforms>
 
     <EnableDefaultItems>false</EnableDefaultItems>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
     <DefineConstants>$(DefineConstants);PRESENTATIONUI</DefineConstants>
     <NoWarn>$(NoWarn);0618</NoWarn>

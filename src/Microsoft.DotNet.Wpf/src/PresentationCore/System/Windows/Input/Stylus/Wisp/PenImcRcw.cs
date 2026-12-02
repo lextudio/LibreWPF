@@ -2,15 +2,15 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 
 namespace MS.Win32.Penimc
 {
     [
-    ComImport,
-    Guid("75C6AAEE-2BA4-4008-B523-4F1E033FF049"),
-    InterfaceType(ComInterfaceType.InterfaceIsIUnknown)
+    GeneratedComInterface,
+    Guid("75C6AAEE-2BA4-4008-B523-4F1E033FF049")
     ]
-    internal interface IPimcContext3
+    internal partial interface IPimcContext3
     {
         void ShutdownComm();
         void GetPacketDescriptionInfo(out int cProps, out int cButtons);
@@ -20,11 +20,10 @@ namespace MS.Win32.Penimc
     }
 
     [
-    ComImport,
-    Guid("CEB1EF24-BB4E-498B-9DF7-12887ED0EB24"),
-    InterfaceType(ComInterfaceType.InterfaceIsIUnknown)
+    GeneratedComInterface,
+    Guid("CEB1EF24-BB4E-498B-9DF7-12887ED0EB24")
     ]
-    internal interface IPimcTablet3
+    internal partial interface IPimcTablet3
     {
         void GetKey(out Int32 key);
         void GetName([MarshalAs(UnmanagedType.LPWStr)] out string name);
@@ -40,21 +39,20 @@ namespace MS.Win32.Penimc
         void IsPropertySupported(Guid guid, [MarshalAs(UnmanagedType.Bool)] out bool fSupported);
         void GetPropertyInfo(Guid guid, out int min, out int max, out int units, out float resolution);
         void CreateContext(IntPtr handle, [MarshalAs(UnmanagedType.Bool)] bool fEnable, uint timeout,
-                                out IPimcContext3 IPimcContext, out Int32 key, out Int64 commHandle);
+                                out IntPtr IPimcContext, out Int32 key, out Int64 commHandle);
         void GetPacketDescriptionInfo(out int cProps, out int cButtons);
         void GetPacketPropertyInfo(int iProp, out Guid guid, out int iMin, out int iMax, out int iUnits, out float flResolution);
         void GetPacketButtonInfo(int iButton, out Guid guid);
     }
 
     [
-    ComImport,
-    Guid(PimcConstants.IPimcManager3IID),
-    InterfaceType(ComInterfaceType.InterfaceIsIUnknown)
+    GeneratedComInterface,
+    Guid(PimcConstants.IPimcManager3IID)
     ]
-    internal interface IPimcManager3
+    internal partial interface IPimcManager3
     {
         void GetTabletCount(out UInt32 count);
-        void GetTablet(UInt32 tablet, out IPimcTablet3 IPimcTablet);
+        void GetTablet(UInt32 tablet, out IntPtr IPimcTablet);
     }
 
     internal static class PimcConstants

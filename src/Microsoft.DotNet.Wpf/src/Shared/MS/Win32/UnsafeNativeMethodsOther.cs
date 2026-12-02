@@ -326,7 +326,9 @@ namespace MS.Win32
         }
 
         [DllImport(ExternDll.Kernel32, SetLastError = true, CharSet = CharSet.Auto, BestFitMapping = false, ThrowOnUnmappableChar = true)]
-        internal static extern unsafe SafeFileMappingHandle CreateFileMapping(SafeFileHandle hFile, NativeMethods.SECURITY_ATTRIBUTES lpFileMappingAttributes, int flProtect, uint dwMaximumSizeHigh, uint dwMaximumSizeLow, string lpName);
+        // lpFileMappingAttributes is a raw pointer (IntPtr.Zero for the default attributes): a SECURITY_ATTRIBUTES class
+        // parameter needs a marshalling stub that NativeAOT cannot generate.
+        internal static extern unsafe SafeFileMappingHandle CreateFileMapping(SafeFileHandle hFile, IntPtr lpFileMappingAttributes, int flProtect, uint dwMaximumSizeHigh, uint dwMaximumSizeLow, string lpName);
 
         [DllImport(ExternDll.Kernel32, SetLastError = true)]
         internal static extern SafeViewOfFileHandle MapViewOfFileEx(SafeFileMappingHandle hFileMappingObject, int dwDesiredAccess, int dwFileOffsetHigh, int dwFileOffsetLow, IntPtr dwNumberOfBytesToMap, IntPtr lpBaseAddress);
@@ -570,16 +572,18 @@ namespace MS.Win32
         }
 
         [DllImport(ExternDll.User32, EntryPoint = "GetIconInfo", CharSet = CharSet.Auto, SetLastError = true)]
-        private static extern bool GetIconInfoImpl(HandleRef hIcon, [Out] ICONINFO_IMPL piconinfo);
+        private static extern bool GetIconInfoImpl(HandleRef hIcon, out ICONINFO_IMPL piconinfo);
 
+        // A blittable struct (BOOL as int), so the call needs no runtime marshalling stub, which NativeAOT cannot
+        // generate for a class with a bool field.
         [StructLayout(LayoutKind.Sequential)]
-        internal class ICONINFO_IMPL
+        internal struct ICONINFO_IMPL
         {
-            public bool fIcon = false;
-            public int xHotspot = 0;
-            public int yHotspot = 0;
-            public IntPtr hbmMask = IntPtr.Zero;
-            public IntPtr hbmColor = IntPtr.Zero;
+            public int fIcon;
+            public int xHotspot;
+            public int yHotspot;
+            public IntPtr hbmMask;
+            public IntPtr hbmColor;
         }
 
         // FOR REVIEW
@@ -591,7 +595,7 @@ namespace MS.Win32
             bool success = false;
             int error = 0;
             piconinfo = new NativeMethods.ICONINFO();
-            ICONINFO_IMPL iconInfoImpl = new ICONINFO_IMPL();
+            ICONINFO_IMPL iconInfoImpl;
 
             try
             {
@@ -600,14 +604,14 @@ namespace MS.Win32
             finally
             {
                 // This block won't be interrupted by certain runtime induced failures or thread abort
-                success = GetIconInfoImpl(hIcon, iconInfoImpl);
+                success = GetIconInfoImpl(hIcon, out iconInfoImpl);
                 error = Marshal.GetLastWin32Error();
 
                 if (success)
                 {
                     piconinfo.hbmMask = NativeMethods.BitmapHandle.CreateFromHandle(iconInfoImpl.hbmMask);
                     piconinfo.hbmColor = NativeMethods.BitmapHandle.CreateFromHandle(iconInfoImpl.hbmColor);
-                    piconinfo.fIcon = iconInfoImpl.fIcon;
+                    piconinfo.fIcon = iconInfoImpl.fIcon != 0;
                     piconinfo.xHotspot = iconInfoImpl.xHotspot;
                     piconinfo.yHotspot = iconInfoImpl.yHotspot;
                 }

@@ -266,8 +266,9 @@ namespace LibreWPF.Xaml.SourceGenerator
                 // {ComponentResourceKey TypeInTargetAssembly={x:Type T}, ResourceId=Id}, or the two as positional arguments
                 var body = key.Substring("{ComponentResourceKey".Length).TrimEnd('}').Trim();
                 var named = ParseBinding("{Binding " + body + "}");   // the same "a, b=c" argument syntax
-                var type = named.TryGetValue("TypeInTargetAssembly", out var t) ? t : named.TryGetValue("Path", out var first) ? first : null;
-                var id = named.TryGetValue("ResourceId", out var r) ? r : null;
+                var positional = SplitTopLevel(body).Where(part => IndexOfTopLevel(part, '=') < 0).Select(part => part.Trim()).ToArray();
+                var type = named.TryGetValue("TypeInTargetAssembly", out var t) ? t : positional.FirstOrDefault();
+                var id = named.TryGetValue("ResourceId", out var r) ? r : positional.Skip(1).FirstOrDefault();
                 if (type is not null && id is not null)
                 {
                     return $"new global::System.Windows.ComponentResourceKey(typeof(global::{ResolveTypeNameInScope(StripXType(type), scope, defaultNs)}), {ResourceKeyCode(id, scope, defaultNs)})";
@@ -446,7 +447,7 @@ namespace LibreWPF.Xaml.SourceGenerator
                 case "System.Windows.Media.Imaging.BitmapSource":
                 case "System.Windows.Media.Imaging.BitmapImage":
                     // ImageSourceConverter at build time: an image file addressed by a (pack) URI, read when it is first needed.
-                    return $"new global::System.Windows.Media.Imaging.BitmapImage(new global::System.Uri(\"{EscapeString(value)}\", global::System.UriKind.RelativeOrAbsolute))";
+                    return BitmapImageCode(value);
                 case "System.Uri":
                     return $"new global::System.Uri(\"{EscapeString(value)}\", global::System.UriKind.RelativeOrAbsolute)";
                 case "System.Windows.PropertyPath":
@@ -723,11 +724,28 @@ namespace LibreWPF.Xaml.SourceGenerator
             return v;
         }
 
-        /// <summary>A Setter (or EventSetter-free Setter) added to <paramref name="collection"/>.</summary>
+        /// <summary>A Setter or EventSetter added to <paramref name="collection"/>.</summary>
         private static void EmitSetter(StringBuilder sb, string collection, XElement setter, string targetType, Dictionary<string, string>? namedTypes,
             string defaultNs, string sourcePath, int indent, ref int localId)
         {
             var pad = new string(' ', indent);
+            if (setter.Name.LocalName == "EventSetter")
+            {
+                var eventName = setter.Attribute("Event")?.Value;
+                var handler = setter.Attribute("Handler")?.Value;
+                var dot = eventName?.LastIndexOf('.') ?? -1;
+                var owner = dot > 0 ? ResolveTypeNameInScope(eventName!.Substring(0, dot), setter, defaultNs) : targetType;
+                var routed = eventName is null ? null : FindRoutedEvent(TypeSymbol(owner), eventName.Substring(dot + 1));
+                if (eventName is null || handler is null || routed is null || s_context?.Within is null)
+                {
+                    ReportNotGenerated(setter, "an EventSetter without a routed Event and a code-behind Handler");
+                    return;
+                }
+
+                sb.AppendLine($"{pad}{collection}.Add(new global::System.Windows.EventSetter({RoutedEventCode(eventName, setter, defaultNs, targetType)}, new {routed.Value.Delegate.ToDisplayString(s_typeFormat)}(this.{handler})));");
+                return;
+            }
+
             if (setter.Name.LocalName != "Setter")
             {
                 sb.AppendLine($"{pad}// {setter.Name.LocalName} is not generated yet");
@@ -1250,6 +1268,31 @@ namespace LibreWPF.Xaml.SourceGenerator
             }
 
             return null;
+        }
+
+        private static string BitmapImageCode(string value)
+        {
+            // A BitmapImage created from generated C# has no XAML BaseUri. Resolve a
+            // relative image URI against this XAML resource now, as the BAML loader does.
+            var imageUri = value.Trim();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(imageUri, @"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+                && !(imageUri.StartsWith("/", StringComparison.Ordinal)
+                    && imageUri.IndexOf(";component/", StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                var (assembly, path) = ResolveResourceUri(imageUri, s_context!.ResourcePath);
+                if (assembly is not null)
+                {
+                    // Keep the explicitly named component, including any version and key qualifiers.
+                    imageUri = "/" + imageUri.TrimStart('/', '\\');
+                }
+                else
+                {
+                    var assemblyName = s_context.Features.ResourceAssemblyName ?? s_context.Compilation.AssemblyName ?? string.Empty;
+                    var escapedPath = string.Join("/", path.Split('/').Select(segment => Uri.EscapeDataString(Uri.UnescapeDataString(segment))));
+                    imageUri = "/" + assemblyName + ";component/" + escapedPath;
+                }
+            }
+            return $"new global::System.Windows.Media.Imaging.BitmapImage(new global::System.Uri(\"{EscapeString(imageUri)}\", global::System.UriKind.RelativeOrAbsolute))";
         }
 
         private static bool HasTypeConverter(ITypeSymbol type)

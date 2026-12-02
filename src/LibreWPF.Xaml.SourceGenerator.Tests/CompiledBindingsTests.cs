@@ -38,6 +38,7 @@ public class CompiledBindingsTests
                 public Person Person { get; set; } = new Person();
                 public System.Collections.Generic.List<Person> People { get; } = new();
             }
+            public static class StaticCulture { public static System.Globalization.CultureInfo Invariant => System.Globalization.CultureInfo.InvariantCulture; }
         }
         """;
 
@@ -177,6 +178,8 @@ public class CompiledBindingsTests
     private const string WpfStandIns = """
         namespace System.Windows.Markup
         {
+            public abstract class MarkupExtension { public abstract object ProvideValue(System.IServiceProvider serviceProvider); }
+            public interface IProvideValueTarget { object TargetObject { get; } object TargetProperty { get; } }
             public static class XamlSourceGeneratedResources
             {
                 public static void RegisterComponent(string assemblyName, string resourcePath, System.Func<object> factory) { }
@@ -203,6 +206,7 @@ public class CompiledBindingsTests
         }
         namespace System.Windows.Data
         {
+            public interface IValueConverter { }
             public enum BindingMode { TwoWay, OneWay, OneTime, OneWayToSource, Default }
             public abstract class BindingBase { }
             public class Binding : BindingBase
@@ -211,6 +215,7 @@ public class CompiledBindingsTests
                 public Binding(string path) { Path = new System.Windows.PropertyPath(path); }
                 public System.Windows.PropertyPath Path { get; set; }
                 public BindingMode Mode { get; set; }
+                public IValueConverter Converter { get; set; }
                 public System.Collections.Generic.List<object> ValidationRules { get; } = new();
             }
             public static class BindingOperations
@@ -226,9 +231,12 @@ public class CompiledBindingsTests
         {
             public class Panel : FrameworkElement { public System.Collections.Generic.List<object> Children { get; } = new(); }
             public class Grid : Panel { }
+            public class Image : FrameworkElement { public System.Windows.Media.ImageSource Source { get; set; } }
             public class TextBlock : FrameworkElement { public static readonly DependencyProperty TextProperty = new(); }
             public class TextBox : FrameworkElement { public static readonly DependencyProperty TextProperty = new(); public string Text { get; set; } }
         }
+        namespace System.Windows.Media { public class ImageSource { } }
+        namespace System.Windows.Media.Imaging { public class BitmapImage : System.Windows.Media.ImageSource { public BitmapImage(System.Uri uri) { } } }
         namespace Sample
         {
             public class Rule { }
@@ -728,6 +736,38 @@ public class CompiledBindingsTests
     }
 
     [Fact]
+    public void AStaticConverterCulture_IsGenerated()
+    {
+        var (code, diagnostics) = Generate(WindowWith("{Binding Person.Age, ConverterCulture={x:Static vm:StaticCulture.Invariant}}"));
+
+        Assert.Contains("ConverterCulture = global::Sample.Vm.StaticCulture.Invariant", code);
+        Assert.DoesNotContain(diagnostics, d => d.Id == "LWXSG0008");
+    }
+
+    [Theory]
+    [InlineData("../Resources/banner.gif", ";component/resources/banner.gif")]
+    [InlineData("../Resources/banner #50%.gif", ";component/resources/banner%20%2350%25.gif")]
+    [InlineData("/Icons/banner.gif", ";component/icons/banner.gif")]
+    [InlineData("\\Icons\\banner.gif", ";component/icons/banner.gif")]
+    [InlineData("/Other;component/Images/Banner.gif", "/Other;component/Images/Banner.gif")]
+    [InlineData("https://example.com/Banner.gif", "https://example.com/Banner.gif")]
+    [InlineData("Icons;v1.0;component/Images/Banner.gif", "/Icons;v1.0;component/Images/Banner.gif")]
+    [InlineData("pack://application:,,,/Icons;v1.0;component/Banner.gif", "pack://application:,,,/Icons;v1.0;component/Banner.gif")]
+    public void ImageSource_PreservesExplicitUrisAndResolvesRelativeResources(string source, string expected)
+    {
+        var xaml = $"""
+            <Window x:Class="Sample.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <Image Source="{source}" />
+            </Window>
+            """;
+        var (code, diagnostics) = Generate(xaml, "/src/Project/Src/Page.xaml", [("MSBuildProjectDirectory", "/src/Project")], extraSource: WpfStandIns);
+
+        Assert.DoesNotContain(diagnostics, d => d.Id == "LWXSG0008");
+        Assert.Contains(expected + "\", global::System.UriKind.RelativeOrAbsolute)", code);
+        Assert.NotEmpty(Compile(xaml, WpfStandIns, "/src/Project/Src/Page.xaml", ("MSBuildProjectDirectory", "/src/Project")));
+    }
+
+    [Fact]
     public void ALiteralBindingSource_IsTheStringItself()
     {
         var (code, diagnostics) = Generate(WindowWith("{Binding Source=abc, Converter={x:Static vm:Conv.Instance}}"));
@@ -758,6 +798,24 @@ public class CompiledBindingsTests
     }
 
     [Fact]
+    public void ACustomMarkupExtensionConverter_UsesItsProvidedValue()
+    {
+        var (code, diagnostics) = Generate(WindowWith("{Binding Person.Name, Converter={vm:ConverterExtension}}"),
+            "/src/MainWindow.xaml", extraSource: WpfStandIns + """
+            namespace Sample.Vm
+            {
+                public sealed class ConverterExtension : System.Windows.Markup.MarkupExtension, System.Windows.Data.IValueConverter
+                {
+                    public override object ProvideValue(System.IServiceProvider serviceProvider) => this;
+                }
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Id == "LWXSG0008");
+        Assert.Contains("Converter = (global::System.Windows.Data.IValueConverter)__XsgProvideValue(new global::Sample.Vm.ConverterExtension())", code);
+    }
+
+    [Fact]
     public void ARelativeSourceWithAKnownAncestorType_IsCompiledAgainstThatType()
     {
         var (code, diagnostics) = Generate(WindowWith("{Binding Name, RelativeSource={RelativeSource AncestorType={x:Type vm:Person}}}"));
@@ -784,10 +842,10 @@ public class CompiledBindingsTests
         Generate(xaml, "/src/MainWindow.xaml", properties, []);
 
     private static (string Code, ImmutableArray<Diagnostic> Diagnostics) Generate(string xaml, string path,
-        (string Name, string Value)[]? properties = null, (string Name, string Value)[]? fileProperties = null)
+        (string Name, string Value)[]? properties = null, (string Name, string Value)[]? fileProperties = null, string? extraSource = null)
     {
         var compilation = CSharpCompilation.Create("Sample",
-            [CSharpSyntaxTree.ParseText(ViewModels), CSharpSyntaxTree.ParseText("namespace Sample { public partial class MainWindow { } }")],
+            [CSharpSyntaxTree.ParseText(ViewModels), CSharpSyntaxTree.ParseText(extraSource ?? "namespace Sample { public partial class MainWindow { } }")],
             References(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var result = CreateDriver(xaml, path, properties ?? [], fileProperties ?? []).RunGenerators(compilation).GetRunResult();
         return (string.Join("\n", result.GeneratedTrees.Select(t => t.ToString())), result.Diagnostics);

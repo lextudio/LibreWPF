@@ -378,11 +378,23 @@ namespace LibreWPF.Xaml.SourceGenerator
         {
             // {x:Static Type.Member} for what is an object, a converter or a relative source in code.
             if (owner is not null && value.TrimStart().StartsWith("{x:Static", StringComparison.Ordinal)
-                && name is "Source" or "RelativeSource" or "Converter" or "ConverterParameter" or "FallbackValue" or "TargetNullValue")
+                && name is "Source" or "RelativeSource" or "Converter" or "ConverterParameter" or "ConverterCulture" or "FallbackValue" or "TargetNullValue")
             {
                 var staticNs = owner.GetDefaultNamespace().NamespaceName;
                 var staticCode = StaticCode(value.Trim().Substring("{x:Static".Length).TrimEnd('}').Trim(), owner, staticNs.Length == 0 ? PresentationNamespace : staticNs);
                 return name == "Converter" ? $"Converter = (global::System.Windows.Data.IValueConverter){staticCode}" : $"{name} = {staticCode}";
+            }
+
+            // A project/reference markup extension in a binding initializer needs the value it
+            // provides, rather than the extension instance. This mirrors the resource and
+            // collection paths that use __XsgProvideValue below.
+            if (owner is not null && name is "Converter" or "Source" or "ConverterParameter" or "FallbackValue" or "TargetNullValue"
+                && CustomMarkupExtensionCode(value, owner) is { } extensionCode)
+            {
+                var providedValue = $"__XsgProvideValue({extensionCode})";
+                return name == "Converter"
+                    ? $"Converter = (global::System.Windows.Data.IValueConverter){providedValue}"
+                    : $"{name} = {providedValue}";
             }
 
             switch (name)

@@ -19,6 +19,8 @@ public class ThemeDictionaryTests
         namespace System.Windows
         {
             public class DependencyProperty { }
+            public class RoutedEvent { }
+            public class EventSetter { public EventSetter(RoutedEvent routedEvent, System.Delegate handler) { } }
             public class DependencyObject { }
             public class FrameworkContentElement : DependencyObject { }
             public class DataTemplate { }
@@ -126,8 +128,9 @@ public class ThemeDictionaryTests
             public class Viewer : Control { public string View { get; set; } }
             public class Thumb : FrameworkElement { }
             public class Track : FrameworkElement { public Thumb Thumb { get; set; } }
-            public class Button : ContentControl { }
+            public class Button : ContentControl { public static readonly System.Windows.RoutedEvent ClickEvent = new(); public event System.EventHandler? Click; }
         }
+        namespace Sample { public partial class StyledView : System.Windows.Controls.ContentControl { private void OnClick(object? sender, System.EventArgs e) { } } }
         """;
 
     private const string Theme = """
@@ -216,6 +219,51 @@ public class ThemeDictionaryTests
 
         var (standIn, _) = Generate(("MSBuildProjectDirectory", "/src/Theme"), ("LibreWpfXsgResourceAssemblyName", "PresentationFramework.Aero2"));
         Assert.Contains("RegisterDictionary(\"PresentationFramework.Aero2\", ResourcePath, ", standIn);
+    }
+
+    [Fact]
+    public void APositionalComponentResourceKey_IsGenerated()
+    {
+        var (code, diagnostics) = GenerateXaml(Header + """
+              <Border x:Key="{ComponentResourceKey {x:Type Button}, AccentBrush}" />
+            </ResourceDictionary>
+            """, ("MSBuildProjectDirectory", "/src/Theme"));
+
+        Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Id == "LWXSG0008");
+        Assert.Contains("new global::System.Windows.ComponentResourceKey(typeof(global::System.Windows.Controls.Button), \"AccentBrush\")", code);
+    }
+
+    [Fact]
+    public void AStaticResourceEntry_IsGenerated()
+    {
+        var (code, diagnostics) = GenerateXaml(Header + """
+              <x:Static x:Key="WindowBrush" Member="System.Windows.SystemColors.WindowBrushKey" />
+            </ResourceDictionary>
+            """, ("MSBuildProjectDirectory", "/src/Theme"));
+
+        Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Id == "LWXSG0008");
+        Assert.Contains("return global::System.Windows.SystemColors.WindowBrushKey;", code);
+    }
+
+    [Theory]
+    [InlineData("Button", "Click")]
+    [InlineData("ContentControl", "Button.Click")]
+    public void AStyleEventSetter_ForARoutedEvent_IsGenerated(string target, string routedEvent)
+    {
+        var (code, diagnostics) = GenerateXaml($$"""
+            <ContentControl x:Class="Sample.StyledView"
+                            xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <ContentControl.Resources>
+                <Style x:Key="buttonStyle" TargetType="{x:Type {{target}}}">
+                  <EventSetter Event="{{routedEvent}}" Handler="OnClick" />
+                </Style>
+              </ContentControl.Resources>
+            </ContentControl>
+            """, ("MSBuildProjectDirectory", "/src/Theme"));
+
+        Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Id == "LWXSG0008");
+        Assert.Contains("new global::System.Windows.EventSetter(global::System.Windows.Controls.Button.ClickEvent, new global::System.EventHandler(this.OnClick))", code);
     }
 
     // ---- nothing is left out quietly ------------------------------------------------------------------------------------------

@@ -688,6 +688,14 @@ namespace LibreWPF.Xaml.SourceGenerator
                 return entryVar;
             }
 
+            // <x:Static x:Key="K" Member="local:Values.Value"/> is a resource entry whose value is the
+            // referenced field or property. It is the element form of {x:Static ...}, not a CLR type named Static.
+            if (el.Name.LocalName == "Static" && el.Name.NamespaceName == XamlNamespace
+                && el.Attribute("Member") is { } staticMember && !el.Elements().Any())
+            {
+                return StaticCode(staticMember.Value, el, defaultNs);
+            }
+
             var typeName = ResolveTypeName(el, defaultNs);
             if (typeName is null)
             {
@@ -930,7 +938,7 @@ namespace LibreWPF.Xaml.SourceGenerator
                 {
                     if (typeName.Contains("Image") && !typeName.Contains("ImageSource"))
                     {
-                        sb.AppendLine($"{pad}{varName}.Source = new global::System.Windows.Media.Imaging.BitmapImage(new global::System.Uri(\"{EscapeString(value)}\", global::System.UriKind.Relative));");
+                        sb.AppendLine($"{pad}{varName}.Source = {BitmapImageCode(value)};");
                     }
                     else
                     {

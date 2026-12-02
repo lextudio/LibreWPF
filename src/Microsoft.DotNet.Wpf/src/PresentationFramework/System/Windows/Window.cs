@@ -69,6 +69,7 @@ namespace System.Windows
             _dType = DependencyObjectType.FromSystemTypeInternal(typeof(Window));
 
             FlowDirectionProperty.OverrideMetadata(typeof(Window), new FrameworkPropertyMetadata(new PropertyChangedCallback(_OnFlowDirectionChanged)));
+            TemplateProperty.OverrideMetadata(typeof(Window), new FrameworkPropertyMetadata(new PropertyChangedCallback(_OnTemplateChanged)));
             // ideally this would just use a ValidateValueCallback
             // We don't support setting RenderTransform and ClipToBounds on Window. Exception will be thrown in Coerce callbacks
             RenderTransformProperty.OverrideMetadata(typeof(Window), new FrameworkPropertyMetadata(Transform.Identity, new PropertyChangedCallback(_OnRenderTransformChanged), new CoerceValueCallback(CoerceRenderTransform)));
@@ -6849,6 +6850,12 @@ namespace System.Windows
             Debug.Assert(w != null, "DependencyObject must be of type Window.");
 
             w.OnFlowDirectionChanged();
+            w.TemplateOrFlowDirectionChanged?.Invoke(w, EventArgs.Empty);
+        }
+
+        private static void _OnTemplateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            ((Window)d).TemplateOrFlowDirectionChanged?.Invoke(d, EventArgs.Empty);
         }
 
         /// <summary>
@@ -7949,6 +7956,11 @@ namespace System.Windows
                 PortableWindowActivationService.Dispose(activation);
             }
         }
+
+        // Raised from the Template and FlowDirection property-changed callbacks (registered in the static constructor), so
+        // it fires whatever a subclass does in OnPropertyChanged. WindowChromeWorker listens here instead of through
+        // DependencyPropertyDescriptor, which finds its CLR property by reflection and returns null under NativeAOT.
+        internal event EventHandler TemplateOrFlowDirectionChanged;
 
         internal object PortableWindowActivation
         {

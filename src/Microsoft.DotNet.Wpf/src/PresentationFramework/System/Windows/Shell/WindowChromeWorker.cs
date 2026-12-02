@@ -130,8 +130,7 @@ namespace Microsoft.Windows.Shell
 
             _window = window;
 
-            Utility.AddDependencyPropertyChangeListener(_window, Window.TemplateProperty, _OnWindowPropertyChangedThatRequiresTemplateFixup);
-            Utility.AddDependencyPropertyChangeListener(_window, Window.FlowDirectionProperty, _OnWindowPropertyChangedThatRequiresTemplateFixup);
+            _window.TemplateOrFlowDirectionChanged += _OnWindowPropertyChangedThatRequiresTemplateFixup;
 
             _window.Closed += _UnsetWindow;
 
@@ -189,8 +188,7 @@ namespace Microsoft.Windows.Shell
         {
             if (_window != null)
             {
-                Utility.RemoveDependencyPropertyChangeListener(_window, Window.TemplateProperty, _OnWindowPropertyChangedThatRequiresTemplateFixup);
-                Utility.RemoveDependencyPropertyChangeListener(_window, Window.FlowDirectionProperty, _OnWindowPropertyChangedThatRequiresTemplateFixup);
+                _window.TemplateOrFlowDirectionChanged -= _OnWindowPropertyChangedThatRequiresTemplateFixup;
                 _window.SourceInitialized -= _WindowSourceInitialized;
             }
         }

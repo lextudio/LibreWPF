@@ -4,6 +4,7 @@
 using System.Windows.Media.Composition;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.IO;
 using MS.Internal;
 using MS.Win32;
@@ -19,7 +20,7 @@ namespace System.Windows.Media.Imaging
     /// Interface for Bitmap Sources, included decoders and effects
     /// </summary>
     [Localizability(LocalizationCategory.None, Readability = Readability.Unreadable)]
-    public abstract class BitmapSource : ImageSource, DUCE.IResource, IPortableBitmapSourcePixelsSource, IPortableBitmapSourceMetricsSource
+    public abstract partial class BitmapSource : ImageSource, DUCE.IResource, IPortableBitmapSourcePixelsSource, IPortableBitmapSourceMetricsSource
     {
         #region Constructor
 
@@ -738,9 +739,8 @@ namespace System.Windows.Media.Imaging
                 if (_wicSource == null || _wicSource.IsInvalid)
                 {
                     ManagedBitmapSource managedBitmapSource = new ManagedBitmapSource(this);
-                    _wicSource = new BitmapSourceSafeMILHandle(Marshal.GetComInterfaceForObject(
-                            managedBitmapSource,
-                            typeof(System.Windows.Media.Imaging.BitmapSource.IWICBitmapSource)));
+                    _wicSource = new BitmapSourceSafeMILHandle(MS.Internal.Interop.ComObjects.GetInterface<System.Windows.Media.Imaging.BitmapSource.IWICBitmapSource>(
+                            managedBitmapSource));
                 }
 
                 return _wicSource;
@@ -2003,8 +2003,8 @@ namespace System.Windows.Media.Imaging
         //*************************************************************
 
         // Guid: IID_IWICBitmapSource
-        [ComImport(), Guid("00000120-a8f2-4877-ba0a-fd2b6645fb94"), InterfaceTypeAttribute(ComInterfaceType.InterfaceIsIUnknown)]
-        internal interface IWICBitmapSource
+        [GeneratedComInterface, Guid("00000120-a8f2-4877-ba0a-fd2b6645fb94")]
+        internal partial interface IWICBitmapSource
         {
             [PreserveSig]
             int GetSize(
@@ -2049,8 +2049,8 @@ namespace System.Windows.Media.Imaging
         //
         //*************************************************************
 
-        [ClassInterface(ClassInterfaceType.None)]
-        internal class ManagedBitmapSource : IWICBitmapSource
+        [GeneratedComClass]
+        internal partial class ManagedBitmapSource : IWICBitmapSource
         {
             // When someone derives from BitmapSource, we create an instance
             // of the ManagedBitmapSource wrapping the instance to implement
@@ -2083,148 +2083,193 @@ namespace System.Windows.Media.Imaging
 
             int IWICBitmapSource.GetSize(out int puiWidth, out int puiHeight)
             {
-                BitmapSource bitmapSource;
-                if(_bitmapSource.TryGetTarget(out bitmapSource))
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
                 {
-                    puiWidth = bitmapSource.PixelWidth;
-                    puiHeight = bitmapSource.PixelHeight;
-                    return NativeMethods.S_OK;
+                    BitmapSource bitmapSource;
+                    if(_bitmapSource.TryGetTarget(out bitmapSource))
+                    {
+                        puiWidth = bitmapSource.PixelWidth;
+                        puiHeight = bitmapSource.PixelHeight;
+                        return NativeMethods.S_OK;
+                    }
+                    else
+                    {
+                        puiWidth = 0;
+                        puiHeight = 0;
+                        return NativeMethods.E_FAIL;
+                    }
                 }
-                else
+                catch (Exception e)
                 {
-                    puiWidth = 0;
-                    puiHeight = 0;
-                    return NativeMethods.E_FAIL;
+                    puiWidth = default;
+                    puiHeight = default;
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
                 }
             }
 
             int IWICBitmapSource.GetPixelFormat(out Guid guidFormat)
             {
-                BitmapSource bitmapSource;
-                if(_bitmapSource.TryGetTarget(out bitmapSource))
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
                 {
-                    guidFormat = bitmapSource.Format.Guid;
-                    return NativeMethods.S_OK;
+                    BitmapSource bitmapSource;
+                    if(_bitmapSource.TryGetTarget(out bitmapSource))
+                    {
+                        guidFormat = bitmapSource.Format.Guid;
+                        return NativeMethods.S_OK;
+                    }
+                    else
+                    {
+                        guidFormat = Guid.Empty;
+                        return NativeMethods.E_FAIL;
+                    }
                 }
-                else
+                catch (Exception e)
                 {
-                    guidFormat = Guid.Empty;
-                    return NativeMethods.E_FAIL;
+                    guidFormat = default;
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
                 }
             }
 
             int IWICBitmapSource.GetResolution(out double pDpiX, out double pDpiY)
             {
-                BitmapSource bitmapSource;
-                if(_bitmapSource.TryGetTarget(out bitmapSource))
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
                 {
-                    pDpiX = bitmapSource.DpiX;
-                    pDpiY = bitmapSource.DpiY;
-                    return NativeMethods.S_OK;
+                    BitmapSource bitmapSource;
+                    if(_bitmapSource.TryGetTarget(out bitmapSource))
+                    {
+                        pDpiX = bitmapSource.DpiX;
+                        pDpiY = bitmapSource.DpiY;
+                        return NativeMethods.S_OK;
+                    }
+                    else
+                    {
+                        pDpiX = 0.0;
+                        pDpiY = 0.0;
+                        return NativeMethods.E_FAIL;
+                    }
                 }
-                else
+                catch (Exception e)
                 {
-                    pDpiX = 0.0;
-                    pDpiY = 0.0;
-                    return NativeMethods.E_FAIL;
+                    pDpiX = default;
+                    pDpiY = default;
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
                 }
             }
 
             int IWICBitmapSource.GetPalette(IntPtr /* IWICPalette */ pIPalette)
             {
-                BitmapSource bitmapSource;
-                if(_bitmapSource.TryGetTarget(out bitmapSource))
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
                 {
-                    BitmapPalette palette = bitmapSource.Palette;
-                    if ((palette == null) || (palette.InternalPalette == null) || palette.InternalPalette.IsInvalid)
+                    BitmapSource bitmapSource;
+                    if(_bitmapSource.TryGetTarget(out bitmapSource))
                     {
-                        return (int)WinCodecErrors.WINCODEC_ERR_PALETTEUNAVAILABLE;
-                    }
+                        BitmapPalette palette = bitmapSource.Palette;
+                        if ((palette == null) || (palette.InternalPalette == null) || palette.InternalPalette.IsInvalid)
+                        {
+                            return (int)WinCodecErrors.WINCODEC_ERR_PALETTEUNAVAILABLE;
+                        }
                     
-                    HRESULT.Check(UnsafeNativeMethods.WICPalette.InitializeFromPalette(pIPalette, palette.InternalPalette));
-                    return NativeMethods.S_OK;
+                        HRESULT.Check(UnsafeNativeMethods.WICPalette.InitializeFromPalette(pIPalette, palette.InternalPalette));
+                        return NativeMethods.S_OK;
+                    }
+                    else
+                    {
+                        return NativeMethods.E_FAIL;
+                    }
                 }
-                else
+                catch (Exception e)
                 {
-                    return NativeMethods.E_FAIL;
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
                 }
             }
 
             int IWICBitmapSource.CopyPixels(IntPtr prc, int cbStride, int cbPixels, IntPtr pvPixels)
             {
-                if (cbStride < 0)
+                // [PreserveSig]: generated COM lets an exception escape to native code, so it is turned into its HRESULT here.
+                try
                 {
-                    return NativeMethods.E_INVALIDARG;
-                }
-
-                if (pvPixels == IntPtr.Zero)
-                {
-                    return NativeMethods.E_INVALIDARG;
-                }
-
-                BitmapSource bitmapSource;
-                if(_bitmapSource.TryGetTarget(out bitmapSource))
-                {
-                    Int32Rect rc;
-                    
-                    if (prc == IntPtr.Zero)
-                    {
-                        rc = new Int32Rect(0, 0, bitmapSource.PixelWidth, bitmapSource.PixelHeight);
-                    }
-                    else
-                    {
-                        rc = Marshal.PtrToStructure<Int32Rect>(prc);
-                    }
-                    
-                    int rectHeight, rectWidth;
-                    
-                    rectHeight = rc.Height;
-                    rectWidth = rc.Width;
-                    
-                    if (rc.Width < 1 || rc.Height < 1)
+                    if (cbStride < 0)
                     {
                         return NativeMethods.E_INVALIDARG;
                     }
-                    
-                    // assuming cbStride can't be negative, but that prc.Height can
-                    PixelFormat pfStruct = bitmapSource.Format;
-                    
-                    if (pfStruct.Format == PixelFormatEnum.Default ||
-                        pfStruct.Format == PixelFormatEnum.Extended)
+
+                    if (pvPixels == IntPtr.Zero)
                     {
-                        return (int)(WinCodecErrors.WINCODEC_ERR_UNSUPPORTEDPIXELFORMAT);
+                        return NativeMethods.E_INVALIDARG;
                     }
-                    
-                    
-                    int rectRowSize = checked((rectWidth * pfStruct.InternalBitsPerPixel + 7) / 8);
-                    
-                    if (cbPixels < checked((rectHeight - 1) * cbStride + rectRowSize))
+
+                    BitmapSource bitmapSource;
+                    if(_bitmapSource.TryGetTarget(out bitmapSource))
                     {
-                        return (int)(WinCodecErrors.WINCODEC_ERR_INSUFFICIENTBUFFER);
-                    }
+                        Int32Rect rc;
                     
-                    // Need to marshal
-                    int arraySize = checked(rectHeight * rectRowSize);
-                    byte[] managedArray = new byte[arraySize];
-                    
-                    // perform the copy
-                    bitmapSource.CopyPixels(rc, managedArray, rectRowSize, 0);
-                    
-                    {
-                        // transfer the contents of the relevant rect from the managed array to pvPixels
-                        long rowPtr = pvPixels.ToInt64();
-                        for (int y = 0; y < rectHeight; y++)
+                        if (prc == IntPtr.Zero)
                         {
-                            Marshal.Copy(managedArray, y * rectRowSize, new IntPtr(rowPtr), rectRowSize);
-                            rowPtr += cbStride;
+                            rc = new Int32Rect(0, 0, bitmapSource.PixelWidth, bitmapSource.PixelHeight);
                         }
-                    }
+                        else
+                        {
+                            rc = Marshal.PtrToStructure<Int32Rect>(prc);
+                        }
                     
-                    return NativeMethods.S_OK;
+                        int rectHeight, rectWidth;
+                    
+                        rectHeight = rc.Height;
+                        rectWidth = rc.Width;
+                    
+                        if (rc.Width < 1 || rc.Height < 1)
+                        {
+                            return NativeMethods.E_INVALIDARG;
+                        }
+                    
+                        // assuming cbStride can't be negative, but that prc.Height can
+                        PixelFormat pfStruct = bitmapSource.Format;
+                    
+                        if (pfStruct.Format == PixelFormatEnum.Default ||
+                            pfStruct.Format == PixelFormatEnum.Extended)
+                        {
+                            return (int)(WinCodecErrors.WINCODEC_ERR_UNSUPPORTEDPIXELFORMAT);
+                        }
+                    
+                    
+                        int rectRowSize = checked((rectWidth * pfStruct.InternalBitsPerPixel + 7) / 8);
+                    
+                        if (cbPixels < checked((rectHeight - 1) * cbStride + rectRowSize))
+                        {
+                            return (int)(WinCodecErrors.WINCODEC_ERR_INSUFFICIENTBUFFER);
+                        }
+                    
+                        // Need to marshal
+                        int arraySize = checked(rectHeight * rectRowSize);
+                        byte[] managedArray = new byte[arraySize];
+
+                        // perform the copy
+                        bitmapSource.CopyPixels(rc, managedArray, rectRowSize, 0);
+                    
+                        {
+                            // transfer the contents of the relevant rect from the managed array to pvPixels
+                            long rowPtr = pvPixels.ToInt64();
+                            for (int y = 0; y < rectHeight; y++)
+                            {
+                                Marshal.Copy(managedArray, y * rectRowSize, new IntPtr(rowPtr), rectRowSize);
+                                rowPtr += cbStride;
+                            }
+                        }
+                    
+                        return NativeMethods.S_OK;
+                    }
+                    else
+                    {
+                        return NativeMethods.E_FAIL;
+                    }
                 }
-                else
+                catch (Exception e)
                 {
-                    return NativeMethods.E_FAIL;
+                    return System.Runtime.InteropServices.Marshal.GetHRForException(e);
                 }
             }
         }

@@ -23,5 +23,12 @@ namespace MS.Internal.Interop.DWrite
         {
             return ((delegate* unmanaged<IDWriteFontFile*, uint>)(lpVtbl[2]))((IDWriteFontFile*)Unsafe.AsPointer(ref this));
         }
+
+        // dwrite.h: IDWriteFontFile::Analyze(BOOL* isSupportedFontType, DWRITE_FONT_FILE_TYPE* fontFileType,
+        // DWRITE_FONT_FACE_TYPE* fontFaceType, UINT32* numberOfFaces), slot 5 (after GetReferenceKey and GetLoader).
+        public int Analyze(int* isSupportedFontType, int* fontFileType, DWRITE_FONT_FACE_TYPE* fontFaceType, uint* numberOfFaces)
+        {
+            return ((delegate* unmanaged<IDWriteFontFile*, int*, int*, DWRITE_FONT_FACE_TYPE*, uint*, int>)(lpVtbl[5]))((IDWriteFontFile*)Unsafe.AsPointer(ref this), isSupportedFontType, fontFileType, fontFaceType, numberOfFaces);
+        }
     }
 }

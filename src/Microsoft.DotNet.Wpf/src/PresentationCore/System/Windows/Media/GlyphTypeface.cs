@@ -1264,6 +1264,14 @@ namespace System.Windows.Media
         {
             CheckInitialized();
 
+            if (!_font.HasDWriteFont)
+            {
+                // A portable font has no DirectWrite face to hand to MIL: read the outline from the portable engine.
+                // Sideways (vertical) glyph outlines are not supported there; the caller gets no geometry rather than an
+                // unrotated outline.
+                return sideways ? Geometry.Empty : ComputePortableGlyphOutline(glyphIndex, renderingEmSize);
+            }
+
             unsafe
             {
                 byte* pMilPathGeometry;
@@ -1305,6 +1313,85 @@ namespace System.Windows.Media
                 PathGeometry.ParsePathGeometryData(pathGeoData, ctx);
     
                 return ctx.GetPathGeometry();
+            }
+        }
+
+        // The outline of a glyph of a portable font, from the registered portable glyph-outline provider: font design
+        // units (y up) scaled to renderingEmSize, with the origin on the baseline and y down as MIL returns it. Style
+        // simulations use the portable renderer's ink rules (GlyphRun.ComputePortableInkBoundingBox): italic shears x by
+        // 0.22 of the height above the baseline; bold adds a copy offset by 0.035 em (Nonzero fill unions the two).
+        // Empty when no provider is registered or the glyph has no outline.
+        private Geometry ComputePortableGlyphOutline(ushort glyphIndex, double renderingEmSize)
+        {
+            global::ProGPU.Wpf.Interop.PortableTextFont font = GetPortableTextFont();
+            if (font.UnitsPerEm == 0 ||
+                !global::ProGPU.Wpf.Interop.PortableWpfServiceRegistry.TryGetGlyphOutlineProvider(
+                    out global::ProGPU.Wpf.Interop.IPortableGlyphOutlineProvider provider))
+            {
+                return Geometry.Empty;
+            }
+
+            var verbs = new List<global::ProGPU.Wpf.Interop.PortableGlyphOutlineVerb>();
+            var points = new List<float>();
+            if (!provider.TryGetGlyphOutline(font, glyphIndex, verbs, points))
+            {
+                return Geometry.Empty;
+            }
+
+            double scale = renderingEmSize / font.UnitsPerEm;
+            double shear = (_styleSimulations & StyleSimulations.ItalicSimulation) != 0 ? 0.22 : 0.0;
+            var geometry = new PathGeometry { FillRule = FillRule.Nonzero };
+            AddPortableOutlineFigures(geometry, verbs, points, scale, shear, 0.0);
+            if ((_styleSimulations & StyleSimulations.BoldSimulation) != 0)
+            {
+                AddPortableOutlineFigures(geometry, verbs, points, scale, shear, renderingEmSize * 0.035);
+            }
+
+            return geometry;
+        }
+
+        private static void AddPortableOutlineFigures(PathGeometry geometry,
+            List<global::ProGPU.Wpf.Interop.PortableGlyphOutlineVerb> verbs, List<float> points,
+            double scale, double shear, double offsetX)
+        {
+            int p = 0;
+            Point Next()
+            {
+                double x = points[p] * scale;
+                double up = points[p + 1] * scale;
+                p += 2;
+                return new Point(x + shear * up + offsetX, -up);
+            }
+
+            PathFigure figure = null;
+            foreach (global::ProGPU.Wpf.Interop.PortableGlyphOutlineVerb verb in verbs)
+            {
+                switch (verb)
+                {
+                    case global::ProGPU.Wpf.Interop.PortableGlyphOutlineVerb.MoveTo:
+                        figure = new PathFigure { StartPoint = Next(), IsClosed = true, IsFilled = true };
+                        geometry.Figures.Add(figure);
+                        break;
+                    case global::ProGPU.Wpf.Interop.PortableGlyphOutlineVerb.LineTo:
+                        figure?.Segments.Add(new LineSegment(Next(), isStroked: true));
+                        break;
+                    case global::ProGPU.Wpf.Interop.PortableGlyphOutlineVerb.QuadraticTo:
+                    {
+                        Point control = Next();
+                        figure?.Segments.Add(new QuadraticBezierSegment(control, Next(), isStroked: true));
+                        break;
+                    }
+                    case global::ProGPU.Wpf.Interop.PortableGlyphOutlineVerb.CubicTo:
+                    {
+                        Point control1 = Next();
+                        Point control2 = Next();
+                        figure?.Segments.Add(new BezierSegment(control1, control2, Next(), isStroked: true));
+                        break;
+                    }
+                    case global::ProGPU.Wpf.Interop.PortableGlyphOutlineVerb.Close:
+                        figure = null;
+                        break;
+                }
             }
         }
 

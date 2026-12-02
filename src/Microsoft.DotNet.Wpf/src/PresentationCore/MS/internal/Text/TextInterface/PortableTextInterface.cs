@@ -823,9 +823,87 @@ namespace MS.Internal.Text.TextInterface
 
         internal double Version => FontData.Version;
 
-        internal bool HasDWriteFont => false;
+        // DirectWrite objects for the Windows MIL renderer (see PortableDWriteFonts): 0 = not looked up yet,
+        // 1 = none (other platforms or renderers, a font outside the system collection), 2 = available.
+        private int _dwriteState;
+        private IntPtr _dwriteFont;
+        private IntPtr _dwriteFontFace;
 
-        internal IntPtr DWriteFontAddRef => IntPtr.Zero;
+        private bool EnsureDWriteFont()
+        {
+            if (System.Threading.Volatile.Read(ref _dwriteState) == 0)
+            {
+                lock (this)
+                {
+                    if (_dwriteState == 0)
+                    {
+                        bool created = false;
+                        IntPtr dwriteFont = IntPtr.Zero;
+                        IntPtr dwriteFontFace = IntPtr.Zero;
+                        if (PortableDWriteFonts.IsEnabled)
+                        {
+                            try
+                            {
+                                // A variable-font instance is written to a cache file here; failing that leaves the
+                                // font on the outline path rather than failing the render.
+                                FontData.EnsureMaterialized();
+                                Uri source = FontData.SourceUri;
+                                if (source != null && source.IsFile)
+                                {
+                                    created = PortableDWriteFonts.TryGet(source.LocalPath, FontData.FaceIndex, _simulationFlags,
+                                        out dwriteFont, out dwriteFontFace);
+                                }
+                            }
+                            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+                                InvalidOperationException or NotSupportedException or ArgumentException)
+                            {
+                                created = false;
+                            }
+                        }
+
+                        // Owned by PortableDWriteFonts' process-wide cache (one pair per font file, face and simulations),
+                        // so Font instances that come and go do not each hold DirectWrite objects.
+                        _dwriteFont = dwriteFont;
+                        _dwriteFontFace = dwriteFontFace;
+                        System.Threading.Volatile.Write(ref _dwriteState, created ? 2 : 1);
+                    }
+                }
+            }
+
+            return _dwriteState == 2;
+        }
+
+        internal bool HasDWriteFont => EnsureDWriteFont();
+
+        /// <summary>The DirectWrite font with one added reference for the caller (MIL releases it), or zero.</summary>
+        internal unsafe IntPtr DWriteFontAddRef
+        {
+            get
+            {
+                if (!EnsureDWriteFont())
+                {
+                    return IntPtr.Zero;
+                }
+
+                ((MS.Internal.Interop.DWrite.IDWriteFont*)_dwriteFont)->AddRef();
+                return _dwriteFont;
+            }
+        }
+
+        /// <summary>The DirectWrite font face with one added reference for the caller, or zero.</summary>
+        internal unsafe IntPtr DWriteFontFaceAddRef
+        {
+            get
+            {
+                if (!EnsureDWriteFont())
+                {
+                    return IntPtr.Zero;
+                }
+
+                ((MS.Internal.Interop.DWrite.IDWriteFontFace*)_dwriteFontFace)->AddRef();
+                return _dwriteFontFace;
+            }
+        }
 
         internal bool HasCharacter(uint unicodeScalar)
         {
@@ -898,7 +976,8 @@ namespace MS.Internal.Text.TextInterface
 
         internal ushort GlyphCount => _fontData.GlyphCount;
 
-        internal IntPtr DWriteFontFaceAddRef => IntPtr.Zero;
+        // One added reference for the caller (MIL's glyph-outline call releases it); zero without a DirectWrite font.
+        internal IntPtr DWriteFontFaceAddRef => _font?.DWriteFontFaceAddRef ?? IntPtr.Zero;
 
         internal FontFile GetFileZero()
         {

@@ -723,6 +723,20 @@ namespace MS.Internal.MilCodeGen.Generators
                 [[/inline]]
                 );
 
+            if (renderdataInstruction.Name == "DrawGlyphRun")
+            {
+                // A glyph run of a portable font (no DirectWrite face) that MIL cannot draw: emit its outline geometry.
+                cs.Write(
+                    [[inline]]
+
+                        if (TryDrawPortableGlyphRunAsGeometry(foregroundBrush, glyphRun))
+                        {
+                            return;
+                        }
+                    [[/inline]]
+                    );
+            }
+
             return cs.ToString();
         }
 

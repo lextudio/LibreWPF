@@ -23,5 +23,12 @@ namespace MS.Internal.Interop.DWrite
         {
             return ((delegate* unmanaged<IDWriteFontCollection*, uint>)(lpVtbl[2]))((IDWriteFontCollection*)Unsafe.AsPointer(ref this));
         }
+
+        // dwrite.h: IDWriteFontCollection::GetFontFromFontFace(IDWriteFontFace* fontFace, IDWriteFont** font), slot 6
+        // (after GetFontFamilyCount, GetFontFamily and FindFamilyName).
+        public int GetFontFromFontFace(IDWriteFontFace* fontFace, IDWriteFont** font)
+        {
+            return ((delegate* unmanaged<IDWriteFontCollection*, IDWriteFontFace*, IDWriteFont**, int>)(lpVtbl[6]))((IDWriteFontCollection*)Unsafe.AsPointer(ref this), fontFace, font);
+        }
     }
 }

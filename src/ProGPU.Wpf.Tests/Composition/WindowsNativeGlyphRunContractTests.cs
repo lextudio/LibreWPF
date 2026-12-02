@@ -88,8 +88,15 @@ public sealed class WindowsNativeGlyphRunContractTests
         var nativeFontHeader = File.ReadAllText(nativeFontHeaderPath);
         var nativeFontSource = File.ReadAllText(nativeFontSourcePath);
         var typefaceMap = File.ReadAllText(typefaceMapPath);
+        var renderDataContext = File.ReadAllText(FindRepoPath(
+            "src", "Microsoft.DotNet.Wpf", "src", "PresentationCore", "System", "Windows", "Media", "RenderDataDrawingContext.cs"));
+        var generatedRenderDataContext = File.ReadAllText(FindRepoPath(
+            "src", "Microsoft.DotNet.Wpf", "src", "PresentationCore", "System", "Windows", "Media", "Generated", "RenderDataDrawingContext.cs"));
 
-        Assert.Contains("internal bool HasDWriteFont => false;", portableText, StringComparison.Ordinal);
+        // Portable fonts get a DirectWrite font only where PortableDWriteFonts finds them in the system collection on the
+        // Windows MIL backend; other glyph runs keep a zero handle (below) and are drawn as outline geometry instead.
+        Assert.Contains("internal bool HasDWriteFont => EnsureDWriteFont();", portableText, StringComparison.Ordinal);
+        Assert.Contains("PortableDWriteFonts.IsEnabled", portableText, StringComparison.Ordinal);
         Assert.Contains("return _glyphTypeface.HasDWriteFont;", glyphRun, StringComparison.Ordinal);
         Assert.Equal(2, CountOccurrences(renderData, "resource is GlyphRun glyphRun && !glyphRun.HasDWriteFont"));
         Assert.Contains("data.hGlyphRun = glyphRun.HasDWriteFont", generatedRenderData, StringComparison.Ordinal);
@@ -98,6 +105,10 @@ public sealed class WindowsNativeGlyphRunContractTests
         Assert.Contains("[[handleName]] = glyphRun.HasDWriteFont", renderDataGenerator, StringComparison.Ordinal);
         Assert.Contains("property bool HasDWriteFont", nativeFontHeader, StringComparison.Ordinal);
         Assert.Contains("bool Font::HasDWriteFont::get()", nativeFontSource, StringComparison.Ordinal);
+        Assert.Contains("if (TryDrawPortableGlyphRunAsGeometry(foregroundBrush, glyphRun))", generatedRenderDataContext, StringComparison.Ordinal);
+        Assert.Contains("if (TryDrawPortableGlyphRunAsGeometry(foregroundBrush, glyphRun))", renderDataGenerator, StringComparison.Ordinal);
+        Assert.Contains("glyphRun.HasPortableHintedGlyphRun ||", renderDataContext, StringComparison.Ordinal);
+        Assert.Contains("glyphRun.IsSideways ||", renderDataContext, StringComparison.Ordinal);
         Assert.Contains("spans = new List<Span>(analyzedSpans.Count);", typefaceMap, StringComparison.Ordinal);
         Assert.Contains("new Span(analyzedSpan.element, analyzedSpan.length)", typefaceMap, StringComparison.Ordinal);
     }

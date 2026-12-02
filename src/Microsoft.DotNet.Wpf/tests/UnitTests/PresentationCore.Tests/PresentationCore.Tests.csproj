@@ -29,6 +29,8 @@
     <ProjectReference Include="$(WpfSourceDir)..\..\..\external\ProGPU\src\ProGPU.Text.Shaping\ProGPU.Text.Shaping.csproj" Condition="'$(LibreWpfUseCppCli)' != 'true'" />
     <!-- Exercises the portable ProGPU shaping path, which LibreWpfUseCppCli=true replaces with DirectWrite. -->
     <Compile Remove="System\Windows\Media\PortableOpenTypeShapingTests.cs" Condition="'$(LibreWpfUseCppCli)' == 'true'" />
+    <!-- Portable fonts without DirectWrite objects exist only without the C++/CLI forwarder. -->
+    <Compile Remove="System\Windows\Media\PortableGlyphOutlineFallbackTests.cs" Condition="'$(LibreWpfUseCppCli)' == 'true'" />
     <ProjectReference Include="$(WpfSourceDir)WindowsBase\WindowsBase.csproj" />
     <ProjectReference Include="$(WpfSourceDir)System.Xaml\System.Xaml.csproj" />
     <ProjectReference Include="$(WpfSourceDir)System.Windows.Primitives\System.Windows.Primitives.csproj" />

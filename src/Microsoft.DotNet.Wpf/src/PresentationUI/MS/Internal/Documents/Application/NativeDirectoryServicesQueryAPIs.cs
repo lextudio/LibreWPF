@@ -7,18 +7,18 @@
 
 using System;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.ComTypes;
+using System.Runtime.InteropServices.Marshalling;
 
 namespace MS.Internal.Documents
 {
     internal partial class PeoplePickerWrapper
     {
         /// <summary>
-        /// NativeDirectoryServices contains managed wrappers 
+        /// NativeDirectoryServices contains managed wrappers
         /// for native calls related to Directory Services query APIs
         /// and helper methods necessary to make use of them.
         /// </summary>
-        internal static class UnsafeNativeMethods
+        internal static partial class UnsafeNativeMethods
         {
             ///<summary>
             /// Managed interface definition for the Active Directory ICommonQuery interface
@@ -34,16 +34,16 @@ namespace MS.Internal.Documents
             /// and
             /// https://docs.microsoft.com/en-us/windows/desktop/api/cmnquery/nf-cmnquery-icommonquery-openquerywindow
             /// </summary>
+            [GeneratedComInterface]
             [Guid("ab50dec0-6f1d-11d0-a1c4-00aa00c16e65")]
-            [InterfaceTypeAttribute(ComInterfaceType.InterfaceIsIUnknown)]
-            [ComImport]
-            internal interface ICommonQuery
+            internal partial interface ICommonQuery
             {
+                // ppDataObj receives an IDataObject* (a counted reference the caller owns).
                 [PreserveSig]
                 UInt32 OpenQueryWindow(
-                    [In] IntPtr hwndParent,
-                    [In] ref OpenQueryWindowParams pQueryWnd,
-                    [Out] out IDataObject ppDataObj
+                    IntPtr hwndParent,
+                    ref OpenQueryWindowParams pQueryWnd,
+                    out IntPtr ppDataObj
                     );
             }
 

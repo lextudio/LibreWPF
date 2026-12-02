@@ -10,8 +10,8 @@ using System.DirectoryServices;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.ComTypes;
 using System.Windows.TrustUI;
+using MS.Internal.Interop;
 
 namespace MS.Internal.Documents
 {
@@ -54,17 +54,16 @@ namespace MS.Internal.Documents
         {
             ValidateHWnd(hWndParent);
 
-            IDataObject data = OpenQueryWindow(hWndParent);
+            System.Windows.DataObject dataObject = OpenQueryWindow(hWndParent);
 
             //If the data returned from OpenQueryWindow is null,
             //it means no data was entered in the dialog so we will
             //return null.  Otherwise we need to extract the data
             //from the returned IDataObject object.
-            if (data != null)
-            {                
+            if (dataObject != null)
+            {
                 //Get a MemoryStream that contains the data contained in the
                 //IDataObject (which is a raw form of a DsObjects struct).
-                System.Windows.DataObject dataObject = new System.Windows.DataObject(data);
                 System.IO.MemoryStream dsObjectStream =
                     dataObject.GetData(
                         UnsafeNativeMethods.CFSTR_DSOBJECTNAMES) as System.IO.MemoryStream;
@@ -114,13 +113,11 @@ namespace MS.Internal.Documents
         /// <returns></returns>  
         /// <param name="hWndParent">The HWND for the ICommonQuery.OpenQueryWindow call which
         /// defines the parent of the dialog.</param>
-        private IDataObject OpenQueryWindow(IntPtr hWndParent)
-        {           
-            Type commonQueryType = Type.GetTypeFromCLSID(UnsafeNativeMethods.CLSID_CommonQuery);
-
+        private System.Windows.DataObject OpenQueryWindow(IntPtr hWndParent)
+        {
             //Get an instance of the ICommonQuery COM object.
-            UnsafeNativeMethods.ICommonQuery commonQueryInstance = Activator.CreateInstance(commonQueryType)                     
-                as UnsafeNativeMethods.ICommonQuery;
+            UnsafeNativeMethods.ICommonQuery commonQueryInstance =
+                ComObjects.CreateInstance<UnsafeNativeMethods.ICommonQuery>(UnsafeNativeMethods.CLSID_CommonQuery);
 
             Invariant.Assert(commonQueryInstance != null, "Unable to create an instance of ICommonQuery.");
 
@@ -145,7 +142,7 @@ namespace MS.Internal.Documents
 
             //Now try to invoke the OpenQueryWindow method
             uint hresult = UnsafeNativeMethods.E_FAIL;
-            IDataObject data = null;
+            IntPtr data = IntPtr.Zero;
 
             try
             {
@@ -192,21 +189,43 @@ namespace MS.Internal.Documents
 
                 //Free the memory used for our QueryInitParams structure.
                 Marshal.FreeCoTaskMem(queryInitParamsPtr);
+                ComObjects.Release(commonQueryInstance);
                 commonQueryInstance = null;
             }
-            
+
             if (hresult == UnsafeNativeMethods.S_OK)
             {
                 //The user pressed "OK," so we can return the selected data
-                return data;
+                if (data == IntPtr.Zero)
+                {
+                    return null;
+                }
+
+                try
+                {
+                    //DataObject takes its own reference to the native IDataObject; drop the one we received.
+                    return System.Windows.DataObject.FromNativePointer(data);
+                }
+                finally
+                {
+                    Marshal.Release(data);
+                }
             }
             else if (hresult == UnsafeNativeMethods.S_FALSE)
             {
                 //The user canceled out, so we just return null.
+                if (data != IntPtr.Zero)
+                {
+                    Marshal.Release(data);
+                }
                 return null;
             }
             else
             {
+                if (data != IntPtr.Zero)
+                {
+                    Marshal.Release(data);
+                }
                 //An error condition was reported, we throw an exception with the
                 //hresult included.
                 throw new InvalidOperationException(

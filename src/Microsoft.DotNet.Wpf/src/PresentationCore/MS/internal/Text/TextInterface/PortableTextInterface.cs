@@ -440,6 +440,16 @@ namespace MS.Internal.Text.TextInterface
                 yield return uri;
             }
 
+            // Application fonts come before the OS directories so a payload that ships a family
+            // gets the version it was tested with even when the same family is installed.
+            foreach (Uri applicationFont in ApplicationFonts.GetFontUris())
+            {
+                if (sources.Add(applicationFont.AbsoluteUri))
+                {
+                    yield return applicationFont;
+                }
+            }
+
             foreach (string directory in directories)
             {
                 if (!Directory.Exists(directory))

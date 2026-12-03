@@ -67,6 +67,7 @@ internal static unsafe partial class WpfMacMenuHost
         nint applicationMenu = NewMenu(application.ApplicationName);
 
         AddApplicationMenu(applicationMenu, application, target);
+        AlignMenuImages(applicationMenu);
         AddSubmenuItem(bar, applicationMenu, application.ApplicationName);
 
         foreach (PortableMenuItem item in items)
@@ -114,6 +115,10 @@ internal static unsafe partial class WpfMacMenuHost
         // 1, 2 and 3 copies). Keep one copy of each service and drop the repeats, so the menu the user
         // opens holds what the WPF tree asked for plus one copy of each service.
         RemoveDuplicateActions(submenusBefore);
+        foreach ((nint submenu, _) in submenusBefore)
+        {
+            AlignMenuImages(submenu);
+        }
         // NSApplication retains the bar it was given; drop the reference BuildMenuBar returned.
         SendVoid(bar, Selector("release"));
         DockMenuInstalled = InstallDockMenu(application.DockItems, shared);
@@ -239,6 +244,38 @@ internal static unsafe partial class WpfMacMenuHost
                 SendVoidLong(item, Selector("setState:"), child.IsChecked ? 1 : 0);
             }
         }
+
+        AlignMenuImages(menu);
+    }
+
+    // AppKit does not reserve space for an image on a sibling without one. Use a transparent
+    // template image to align labels within this menu, but leave an entirely icon-free menu alone.
+    private static void AlignMenuImages(nint menu)
+    {
+        if (menu == 0) return;
+        nuint count = SendNUInt(menu, Selector("numberOfItems"));
+        double width = 0, height = 0;
+        for (nuint i = 0; i < count; i++)
+        {
+            nint item = SendObjectIndex(menu, Selector("itemAtIndex:"), i);
+            nint image = SendObject(item, Selector("image"));
+            if (image == 0) continue;
+            NativeSize size = SendSize(image, Selector("size"));
+            if (double.IsFinite(size.Width) && double.IsFinite(size.Height) && size.Width > 0 && size.Height > 0)
+            {
+                width = Math.Max(width, size.Width);
+                height = Math.Max(height, size.Height);
+            }
+        }
+        if (width == 0 || height == 0) return;
+
+        var empty = new PortableMenuImage(1, 1, new byte[4], width, height);
+        for (nuint i = 0; i < count; i++)
+        {
+            nint item = SendObjectIndex(menu, Selector("itemAtIndex:"), i);
+            if (!SendBoolNoArg(item, Selector("isSeparatorItem")) && SendObject(item, Selector("image")) == 0)
+                SetImage(item, empty);
+        }
     }
 
     private static void SetImage(nint item, PortableMenuImage? image)
@@ -289,6 +326,9 @@ internal static unsafe partial class WpfMacMenuHost
 
     [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
     private static partial nint SendSizeInit(nint receiver, nint selector, NativeSize size);
+
+    [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
+    private static partial NativeSize SendSize(nint receiver, nint selector);
 
     [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
     private static partial nint SendBitmapInit(nint receiver, nint selector, nint planes, long width, long height,

@@ -17,6 +17,19 @@ export RunNetFrameworkApiCompat="${RunNetFrameworkApiCompat:-false}"
 export RunRefApiCompat="${RunRefApiCompat:-false}"
 canonical_support_package_version="${PROGPU_WPF_CANONICAL_SUPPORT_PACKAGE_VERSION:-10.0.10}"
 canonical_package_output="${PROGPU_WPF_CANONICAL_WINFORMS_PACKAGE_OUTPUT:-${repo_root}/artifacts/packages/CanonicalWinForms}"
+# The gate has two halves. "build" compiles and verifies the managed graph from sources alone;
+# "pack" packs the ProGPU drawing closure and the canonical packages, which is the only part that
+# reads the staged native payloads (ValidateProGpuNativePackageRuntimes runs before GenerateNuspec).
+# CI runs "build" while the native payloads are still compiling and "pack" once they exist, on
+# the workspace the build half produced. "all" (the default) runs both halves in one invocation.
+canonical_phase="${PROGPU_WPF_CANONICAL_PHASE:-all}"
+case "${canonical_phase}" in
+  all|build|pack) ;;
+  *)
+    echo "PROGPU_WPF_CANONICAL_PHASE must be 'all', 'build' or 'pack'." >&2
+    exit 1
+    ;;
+esac
 
 if [[ ! -f "${librewinforms_root}/src/System.Windows.Forms/System.Windows.Forms.csproj" ]]; then
   echo "Initialize the external/LibreWinForms submodule before running the canonical integration gate." >&2
@@ -83,7 +96,7 @@ if [[ "${OSTYPE:-}" == msys* || "${OS:-}" == Windows_NT ]]; then
   fi
 fi
 
-if [[ "${PROGPU_WPF_RUN_DRAWING_QUALITY_GATES:-1}" == "1" ]]; then
+if [[ "${canonical_phase}" != "pack" && "${PROGPU_WPF_RUN_DRAWING_QUALITY_GATES:-1}" == "1" ]]; then
   echo "Verifying the pinned ProGPU System.Drawing API contract..."
   (cd "${progpu_root}" && ./eng/progpu-verify-system-drawing-api.sh)
 
@@ -95,6 +108,7 @@ if [[ "${PROGPU_WPF_RUN_DRAWING_QUALITY_GATES:-1}" == "1" ]]; then
     --verbosity minimal
 fi
 
+if [[ "${canonical_phase}" != "pack" ]]; then
 echo "Building canonical LibreWinForms runtime and design assemblies for ${target_framework} from the aligned ProGPU checkout..."
 "${librewinforms_root}/eng/common/dotnet.sh" build \
   "${librewinforms_root}/src/System.Windows.Forms.Design/src/System.Windows.Forms.Design.csproj" \
@@ -106,6 +120,7 @@ echo "Building canonical LibreWinForms runtime and design assemblies for ${targe
   -p:LibreWinFormsUseProGpuSystemDrawing=true \
   -p:LibreWinFormsProGpuSourceRoot="${progpu_root}/" \
   -p:ContinuousIntegrationBuild=true
+fi
 
 # WindowsFormsIntegration is C++/CLI and therefore architecture-specific.  Match the host by
 # default so the local Windows release can smoke-test its actual payload; callers building a
@@ -130,6 +145,7 @@ fi
 winforms_assembly_root="${librewinforms_root}/artifacts/bin/System.Windows.Forms/${configuration}/${target_framework}/"
 progpu_interop_root="${repo_root}/src/ProGPU.Wpf.Interop/bin/${configuration}/${target_framework}/"
 
+if [[ "${canonical_phase}" != "pack" ]]; then
 echo "Building the serialized LibreWPF managed foundation..."
 primitive_project="${repo_root}/src/Microsoft.DotNet.Wpf/src/System.Windows.Primitives/System.Windows.Primitives.csproj"
 system_xaml_project="${repo_root}/src/Microsoft.DotNet.Wpf/src/System.Xaml/System.Xaml.csproj"
@@ -273,12 +289,18 @@ echo "Building canonical WindowsFormsIntegration implementation..."
   -m:1 \
   -warnaserror:MSB3243,MSB3277 \
   "${canonical_properties[@]}"
+fi
 
 ref_output="${repo_root}/artifacts/bin/WindowsFormsIntegration-ref/${canonical_platform_segment}${configuration}/${target_framework}/WindowsFormsIntegration.dll"
 implementation_output="${repo_root}/artifacts/bin/WindowsFormsIntegration/${canonical_platform_segment}${configuration}/${target_framework}/WindowsFormsIntegration.dll"
 if [[ ! -f "${ref_output}" || ! -f "${implementation_output}" ]]; then
   echo "Canonical WindowsFormsIntegration did not produce both reference and implementation assemblies." >&2
   exit 1
+fi
+
+if [[ "${canonical_phase}" == "build" ]]; then
+  echo "Canonical WinForms build phase complete; run PROGPU_WPF_CANONICAL_PHASE=pack on this workspace to produce the packages."
+  exit 0
 fi
 
 librewinforms_short_commit="$(git -C "${librewinforms_root}" rev-parse --short=8 HEAD)"

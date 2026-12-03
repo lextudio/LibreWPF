@@ -108,6 +108,34 @@ public sealed class WpfMacMenuHostTests
         Assert.Equal(new byte[] { 0, 0, 0, 255 }, new[] { Marshal.ReadByte(data), Marshal.ReadByte(data, 1), Marshal.ReadByte(data, 2), Marshal.ReadByte(data, 3) });
     }
 
+    [Fact]
+    public void MixedMenuItemsReserveTheSameImageSpace()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        var image = new PortableMenuImage(1, 1, new byte[] { 0, 0, 255, 255 }, 16, 16);
+        var icon = new PortableMenuItem(2, "Icon", "", 0, false, true, false, 0, Array.Empty<PortableMenuItem>(), image);
+        var plain = Plain(3, "Plain");
+        var separator = new PortableMenuItem(4, "", "", 0, true, false, false, 0, Array.Empty<PortableMenuItem>());
+        var nested = new PortableMenuItem(5, "Nested", "", 0, false, true, false, 0, new[] { plain, icon });
+        var menu = new PortableMenuItem(1, "View", "", 0, false, true, false, 0, new[] { icon, plain, separator, nested });
+        var noIcons = new PortableMenuItem(6, "Plain Menu", "", 0, false, true, false, 0, new[] { Plain(7, "Only") });
+        nint bar = WpfMacMenuHost.BuildMenuBar(Application("Test", items: new[] { icon }), new[] { menu, noIcons }, new PortableMenuCallbacks(_ => { }, _ => true));
+        nint view = Submenu(bar, 1);
+        nint real = SendObject(Item(view, 0), Sel("image"));
+        nint placeholder = SendObject(Item(view, 1), Sel("image"));
+        Assert.NotEqual(0, real);
+        Assert.NotEqual(0, placeholder);
+        Assert.Equal(ImageSize(real), ImageSize(placeholder));
+        Assert.NotEqual(0, SendLong(placeholder, Sel("isTemplate")));
+        nint rep = SendObjectLong(SendObject(placeholder, Sel("representations")), Sel("objectAtIndex:"), 0);
+        Assert.Equal(0, Marshal.ReadByte(SendObject(rep, Sel("bitmapData")), 3));
+        Assert.Equal(0, SendObject(Item(view, 2), Sel("image"))); // separator
+        Assert.NotEqual(0, SendObject(Item(view, 3), Sel("image"))); // submenu header
+        Assert.NotEqual(0, SendObject(Item(Submenu(view, 3), 0), Sel("image"))); // nested plain item
+        Assert.Equal(0, SendObject(Item(Submenu(bar, 2), 0), Sel("image"))); // icon-free menu
+        Assert.NotEqual(0, SendObject(Item(Submenu(bar, 0), 0), Sel("image"))); // generated About
+    }
+
     private static PortableApplicationMenu Application(
         string name,
         bool customAbout = false,
@@ -302,6 +330,14 @@ public sealed class WpfMacMenuHostTests
     private static bool IsEnabled(nint menu, int index) => SendLong(Item(menu, index), Sel("isEnabled")) != 0;
 
     private static long State(nint menu, int index) => SendLong(Item(menu, index), Sel("state"));
+
+    private static NativeSize ImageSize(nint image) => SendSize(image, Sel("size"));
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct NativeSize(double Width, double Height);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern NativeSize SendSize(nint receiver, nint selector);
 
     private static void PerformAction(nint menu, int index) => SendVoidLong(menu, Sel("performActionForItemAtIndex:"), index);
 

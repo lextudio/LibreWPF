@@ -1,9 +1,11 @@
 using System.Numerics;
+using System.Windows.Media.ProGPU.Composition.Mil;
 using ProGPU.Wpf.Interop;
 using Silk.NET.WebGPU;
 using ProGpuGpuTexture = global::ProGPU.Backend.GpuTexture;
 using ProGpuGpuTextureAlphaMode = global::ProGPU.Backend.GpuTextureAlphaMode;
 using ProGpuGpuTextureReadbackBuffer = global::ProGPU.Backend.GpuTextureReadbackBuffer;
+using ProGpuWgpuContext = global::ProGPU.Backend.WgpuContext;
 
 namespace System.Windows.Media.ProGPU.Composition;
 
@@ -48,7 +50,12 @@ internal sealed unsafe class WpfPortableVisualRasterizer : IPortableVisualRaster
 
         lock (_sync)
         {
-            var target = _target ??= ProGpuWpfCompositionTarget.CreateHeadless(TextureFormat.Rgba8Unorm);
+            // Initializing the headless device changes the thread's current context. Restore
+            // the caller's device after rasterizing (including on failure), so a menu rebuild
+            // cannot send the next window frame's bitmaps to the offscreen device.
+            using var restoreContext = ProGpuWgpuContext.PushCurrent(ProGpuWgpuContext.Current);
+            var target = _target ??= CreateTarget();
+            using var targetContext = ProGpuWgpuContext.PushCurrent(target.Context);
             try
             {
                 return RasterizeCore(target, visual, width, height, pixelWidth, pixelHeight, logicalWidth, logicalHeight, textureWidth, textureHeight, viewport, dpiScale);
@@ -66,6 +73,13 @@ internal sealed unsafe class WpfPortableVisualRasterizer : IPortableVisualRaster
                 _target?.Clear();
             }
         }
+    }
+
+    private static ProGpuWpfCompositionTarget CreateTarget()
+    {
+        var target = ProGpuWpfCompositionTarget.CreateHeadless(TextureFormat.Rgba8Unorm);
+        target.WpfImageSourceAdapter = new WpfBitmapSourceImageAdapter();
+        return target;
     }
 
     private static byte[] RasterizeCore(

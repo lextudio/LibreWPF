@@ -101,6 +101,10 @@ public static class Program
         AssemblyLoadContext.Default.Resolving += Resolve;
         try
         {
+            // A menu rebuild can rasterize icons while a window's GPU device is current.
+            // Later WPF bitmaps must continue to be adapted for that original device.
+            using var windowTarget = ProGpuWpfCompositionTarget.CreateHeadless();
+            var windowContext = windowTarget.Context;
             Assembly framework = context.LoadFromAssemblyPath(frameworkPath);
             Type Media(string name) => core.GetType("System.Windows.Media." + name, true)!;
             object geometry = Media("Geometry").GetMethod("Parse", [typeof(string)])!.Invoke(null, ["M 0,0 L 16,0 16,16 0,16 Z"])!;
@@ -123,6 +127,24 @@ public static class Program
             var model = (PortableMenuItem[])mapperType.GetMethod("Map", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(mapper, [menu])!;
             if (model.Length != 1 || model[0].Image is not { } icon || !icon.Pixels.Where((_, i) => i % 4 == 3).Any(a => a != 0))
                 throw new InvalidOperationException("Real DrawingImage did not produce a visible native menu image.");
+            if (!ReferenceEquals(global::ProGPU.Backend.WgpuContext.Current, windowContext))
+                throw new InvalidOperationException("Menu icon rasterization replaced the window's current GPU context.");
+
+            // The same offscreen renderer must also handle bitmap-backed icons, not only vectors.
+            object bitmap = NativeMilBitmapDpiSmoke.CreateWriteableBitmap(core, windowsBase);
+            object bitmapImage = Activator.CreateInstance(imageType)!;
+            imageType.GetProperty("Source")!.SetValue(bitmapImage, bitmap);
+            Type sizeType = windowsBase.GetType("System.Windows.Size", true)!;
+            Type rectType = windowsBase.GetType("System.Windows.Rect", true)!;
+            imageType.GetMethod("Measure", [sizeType])!.Invoke(bitmapImage, [Activator.CreateInstance(sizeType, 16.0, 16.0)]);
+            imageType.GetMethod("Arrange", [rectType])!.Invoke(bitmapImage, [Activator.CreateInstance(rectType, 0.0, 0.0, 16.0, 16.0)]);
+            if (!PortableWpfServiceRegistry.TryGetVisualRasterizer(out var rasterizer))
+                throw new InvalidOperationException("Portable visual rasterizer is unavailable.");
+            byte[] bitmapPixels = rasterizer.Rasterize(bitmapImage, 32, 32, 192, 192);
+            if (!bitmapPixels.Where((_, i) => i % 4 == 3).Any(a => a != 0))
+                throw new InvalidOperationException("Bitmap-backed image rasterization returned transparent pixels.");
+            if (!ReferenceEquals(global::ProGPU.Backend.WgpuContext.Current, windowContext))
+                throw new InvalidOperationException("Bitmap rasterization replaced the window's current GPU context.");
             Console.WriteLine("Real DrawingImage menu icon rasterization passed.");
         }
         finally { AssemblyLoadContext.Default.Resolving -= Resolve; }

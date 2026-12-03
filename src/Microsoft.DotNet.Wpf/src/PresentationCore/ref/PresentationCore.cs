@@ -6080,6 +6080,12 @@ namespace System.Windows.Media
         public static System.Collections.Generic.ICollection<System.Windows.Media.Typeface> GetTypefaces(System.Uri baseUri) { throw null; }
         public static System.Collections.Generic.ICollection<System.Windows.Media.Typeface> GetTypefaces(System.Uri baseUri, string location) { throw null; }
     }
+    public static partial class ApplicationFonts
+    {
+        public static System.Collections.Generic.IReadOnlyList<string> Directories { get { throw null; } }
+        public static int AddDirectory(string path) { throw null; }
+        public static int AddFile(string path) { throw null; }
+    }
     public partial class FormattedText
     {
         [System.ObsoleteAttribute("Use the PixelsPerDip override", false)]

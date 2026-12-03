@@ -800,6 +800,7 @@
     <Compile Include="System\Windows\Media\FamilyMapCollection.cs" />
     <Compile Include="System\Windows\Media\FamilyTypeface.cs" />
     <Compile Include="System\Windows\Media\FamilyTypefaceCollection.cs" />
+    <Compile Include="System\Windows\Media\ApplicationFonts.cs" />
     <Compile Include="System\Windows\Media\FontEmbeddingManager.cs" />
     <Compile Include="System\Windows\Media\FontEmbeddingRights.cs" />
     <Compile Include="System\Windows\Media\FontFamily.cs" />

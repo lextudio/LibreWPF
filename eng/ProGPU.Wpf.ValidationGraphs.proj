@@ -23,6 +23,11 @@
     <!-- The implementation-cycle PresentationUI assembly lets PresentationFramework build first. -->
     <ManagedTransportProject Include="$(MSBuildThisFileDirectory)../src/Microsoft.DotNet.Wpf/src/PresentationFramework/PresentationFramework.csproj" />
     <ManagedTransportProject Include="$(MSBuildThisFileDirectory)../src/Microsoft.DotNet.Wpf/src/PresentationUI/PresentationUI.csproj" />
+    <!--
+      WPF loads PresentationFramework-SystemCore by name to bind to dynamic objects
+      (IDynamicMetaObjectProvider, e.g. ExpandoObject); without it such a binding is silently empty.
+    -->
+    <ManagedTransportProject Include="$(MSBuildThisFileDirectory)../src/Microsoft.DotNet.Wpf/src/Extensions/PresentationFramework-SystemCore/PresentationFramework-SystemCore.csproj" />
 
     <ThemeProject Include="../src/Microsoft.DotNet.Wpf/src/Themes/PresentationFramework.Aero/PresentationFramework.Aero.csproj" />
     <ThemeProject Include="../src/Microsoft.DotNet.Wpf/src/Themes/PresentationFramework.Aero2/PresentationFramework.Aero2.csproj" />

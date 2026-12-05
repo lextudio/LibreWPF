@@ -13856,7 +13856,12 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("<Target Name=\"RestoreManagedTransport\">", validationGraphs, StringComparison.Ordinal);
         Assert.Contains("<Target Name=\"BuildManagedTransport\">", validationGraphs, StringComparison.Ordinal);
         Assert.DoesNotContain("<Target Name=\"BuildManagedTransport\" DependsOnTargets=\"RestoreManagedTransport\">", validationGraphs, StringComparison.Ordinal);
-        Assert.Equal(13, validationGraphs.Split("<ManagedTransportProject Include=\"$(MSBuildThisFileDirectory)", StringSplitOptions.None).Length - 1);
+        Assert.Contains("src/Microsoft.DotNet.Wpf/src/Extensions/PresentationFramework-SystemCore/PresentationFramework-SystemCore.csproj", validationGraphs, StringComparison.Ordinal);
+        Assert.True(
+            validationGraphs.IndexOf("src/Microsoft.DotNet.Wpf/src/PresentationFramework/PresentationFramework.csproj", StringComparison.Ordinal)
+                < validationGraphs.IndexOf("PresentationFramework-SystemCore.csproj", StringComparison.Ordinal),
+            "PresentationFramework-SystemCore extends PresentationFramework and must be built after it.");
+        Assert.Equal(14, validationGraphs.Split("<ManagedTransportProject Include=\"$(MSBuildThisFileDirectory)", StringSplitOptions.None).Length - 1);
         Assert.Contains("-target:RestoreManagedTransport", sdkCiScript, StringComparison.Ordinal);
         Assert.Contains("-target:BuildManagedTransport", sdkCiScript, StringComparison.Ordinal);
         Assert.DoesNotContain("build_project \"src/Microsoft.DotNet.Wpf", sdkCiScript, StringComparison.Ordinal);

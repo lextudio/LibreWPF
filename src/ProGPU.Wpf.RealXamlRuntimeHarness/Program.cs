@@ -66,6 +66,7 @@ internal static class Program
             Invoke(application, "InitializeComponent");
             ValidateSystemXamlNameScopeDictionary(systemXaml);
             ValidateLooseXamlReader(presentationFramework);
+            ValidateLooseXamlDynamicObjectBinding(presentationFramework);
             ValidateLooseXamlWriterRoundTrip(presentationFramework);
             ValidateLooseXamlWriterSystemResourceKeyRoundTrip(presentationFramework);
             ValidatePortableSystemParameters(presentationFramework);
@@ -321,6 +322,35 @@ internal static class Program
         AssertEqual("loose binding text", GetProperty(textBox, "Tag"), "loose XamlReader TextBox tag");
         AssertEqual("loose binding text", GetProperty(textBox, "Text"), "loose XamlReader RelativeSource binding text");
         AssertBindingPath(textBox, "TextProperty", "Tag", "loose XamlReader Binding path");
+    }
+
+    private static void ValidateLooseXamlDynamicObjectBinding(Assembly presentationFramework)
+    {
+        // Binding to an IDynamicMetaObjectProvider goes through the optional
+        // PresentationFramework-SystemCore extension. When that assembly is missing,
+        // WPF leaves the target empty and reports no error.
+        object textBlock = ParseLooseXaml(
+            presentationFramework,
+            """<TextBlock xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" />""");
+        AssertType(textBlock, "System.Windows.Controls.TextBlock", "loose XamlReader dynamic binding root");
+
+        dynamic expando = new System.Dynamic.ExpandoObject();
+        expando.Message = "expando binding text";
+
+        // Set the DataContext before attaching the binding: a binding attached to an element without
+        // a DataContext defers activation to a dispatcher pass this loose element never gets.
+        SetProperty(textBlock, "DataContext", (object)expando);
+        Type textBlockType = textBlock.GetType();
+        object textProperty = textBlockType.GetField("TextProperty", BindingFlags.Static | BindingFlags.Public)!.GetValue(null)!;
+        object binding = Activator.CreateInstance(
+            GetRequiredType(presentationFramework, "System.Windows.Data.Binding"),
+            "Message")!;
+        Invoke(textBlock, "SetBinding", textProperty, binding);
+
+        AssertEqual("expando binding text", GetProperty(textBlock, "Text"), "loose ExpandoObject binding text");
+
+        expando.Message = "expando binding update";
+        AssertEqual("expando binding update", GetProperty(textBlock, "Text"), "loose ExpandoObject change notification");
     }
 
     private static object ParseLooseXaml(Assembly presentationFramework, string xaml)

@@ -18,6 +18,27 @@ Or via environment variable (no project edit):
 LIBREWPF_USE_XSG=1 dotnet build
 ```
 
+A C# or VB project on XSG gets the default `App.xaml` (`ApplicationDefinition`) and `**/*.xaml` (`Page`) items whether or not
+`ProGpuWpfUseWpfMarkup` is on; `EnableDefaultPageItems=false` / `EnableDefaultApplicationDefinition=false` turn them off. An F#
+project globs its own in `ProGPU.Wpf.Sdk.XamlSourceGeneratorFSharp.targets`.
+
+### The entry point
+
+As with BAML, an `Application` root in a C# executable that declares no entry point gets one:
+
+```csharp
+[STAThread] public static void Main() { var app = new App(); app.InitializeComponent(); app.Run(); }
+```
+
+A project with its own `Main` (or top-level statements, or a `StartupObject`) keeps it, and then has to call
+`InitializeComponent()` itself before the application's resources are used, exactly as with BAML:
+
+```csharp
+public partial class App : Application { public App() => InitializeComponent(); }
+```
+
+Forgetting it shows up only at run time, as a missing `StaticResource` from `App.xaml`.
+
 ## Switches
 
 | Property | Default | Meaning |
@@ -170,7 +191,10 @@ adds implicit namespaces, and the `XmlReader` a caller passes to `XamlXmlReader`
 - Element construction, property assignment, nested content
 - `x:Name` typed fields
 - Simpler XAML (implicit namespaces) — no `xmlns` declarations required
-- C# expressions: `{cs: <expression>}`
+- C# expressions in the .NET MAUI syntax: `{Member}`, `{= expr}`, `{$'text {Member}'}`, and an event lambda
+  `{(s, e) => Count++}`. An expression is evaluated **once**, when `InitializeComponent` builds the tree, against the
+  generated class (code-behind members, not the DataContext); it does not update. Use `{Binding}` for a value that changes.
+  Whatever an expression reads must be set before `InitializeComponent` runs.
 - Common markup extensions: `{Binding}`, `{StaticResource}`, `{DynamicResource}`,
   `{x:Type}`, `{x:Static}`, `{x:Null}`, `{x:Reference}`
 

@@ -30,16 +30,16 @@ internal static class XsgSupport
             override this.CanResetValue(_component: obj) = false
             override this.ResetValue(_component: obj) = ()
             override this.ShouldSerializeValue(_component: obj) = false
-            override this.GetValue(component: obj) : obj =
-                match component with
+            override this.GetValue(target: obj) : obj =
+                match target with
                 | :? 'TOwner as owner -> box (get.Invoke owner)
                 | _ -> System.Windows.DependencyProperty.UnsetValue
-            override this.SetValue(component: obj, value: obj) : unit =
+            override this.SetValue(target: obj, value: obj) : unit =
                 if isNull (box set) then raise (InvalidOperationException("'" + this.Name + "' is read-only."))
-                match component with
+                match target with
                 | :? 'TOwner as owner ->
                     set.Invoke(owner, unbox<'TValue> value)
-                    this.OnValueChanged(component, EventArgs.Empty)
+                    this.OnValueChanged(target, EventArgs.Empty)
                 | _ -> ()
 
         /// What the generated C# registers from a module initializer (RegisterComponent / RegisterDictionary): F# has none, so the class says it and

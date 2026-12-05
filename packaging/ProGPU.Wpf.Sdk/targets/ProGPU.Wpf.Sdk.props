@@ -24,7 +24,10 @@
     </Page>
   </ItemDefinitionGroup>
 
-  <ItemGroup Condition="'$(EnableDefaultItems)' == 'true' And '$(ProGpuWpfUseWpfMarkup)' == 'true'">
+  <!-- The XSG path reads the same items (as AdditionalFiles), so a C#/VB project on XSG gets them whether or not the
+       BAML markup path is on; without them the generator sees no XAML and the build fails on InitializeComponent.
+       F# projects glob their own in ProGPU.Wpf.Sdk.XamlSourceGeneratorFSharp.targets. -->
+  <ItemGroup Condition="'$(EnableDefaultItems)' == 'true' And ('$(ProGpuWpfUseWpfMarkup)' == 'true' Or ('$(UseLibreWpfXamlSourceGenerator)' == 'true' And '$(MSBuildProjectExtension)' != '.fsproj'))">
     <ApplicationDefinition Include="App.xaml"
                            Condition="'$(EnableDefaultApplicationDefinition)' != 'false' And Exists('$(MSBuildProjectDirectory)/App.xaml') And '$(MSBuildProjectExtension)' == '.csproj'" />
     <ApplicationDefinition Include="Application.xaml"

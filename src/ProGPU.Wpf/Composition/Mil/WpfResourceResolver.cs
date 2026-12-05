@@ -1699,7 +1699,8 @@ public sealed class WpfResourceResolver :
 
         if (TryUseSupportedDashArray(pen.DashArray, pen.Thickness, pen.DashOffset, out var dashArray, out var dashOffset))
         {
-            adaptedPen.DashStyle = new DashStyle(dashArray, dashOffset);
+            // The IEnumerable<double> overload is the one the deployed PresentationCore has; (double[], double) exists only at compile time.
+            adaptedPen.DashStyle = new DashStyle((IEnumerable<double>)dashArray, dashOffset);
         }
 
         return adaptedPen;

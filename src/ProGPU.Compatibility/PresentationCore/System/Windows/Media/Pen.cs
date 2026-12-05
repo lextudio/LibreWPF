@@ -32,6 +32,13 @@ public class DashStyle : IPortableDashStyleSource
         Offset = offset;
     }
 
+    // The canonical PresentationCore's signature. ProGPU.Wpf calls this one, so the member reference it compiles to exists at run time
+    // (the (double[], double) overload exists only in this compile-time surface).
+    public DashStyle(global::System.Collections.Generic.IEnumerable<double> dashes, double offset)
+        : this(global::System.Linq.Enumerable.ToArray(dashes ?? global::System.Array.Empty<double>()), offset)
+    {
+    }
+
     public double[] Dashes
     {
         get => (double[])_dashes.Clone();

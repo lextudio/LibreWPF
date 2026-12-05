@@ -483,11 +483,29 @@ namespace LibreWPF.Xaml.SourceGenerator
                     continue;
                 }
 
-                sb.AppendLine($"        {fieldModifiers[kvp.Key]} global::{kvp.Value}? {FieldIdentifier(kvp.Key)};");
+                // Oblivious, as BAML's generated part (no nullable context) declared it: InitializeComponent sets every named field, and
+                // code-behind that reads one after it gets no CS8602 for each access.
+                sb.AppendLine("#nullable disable");
+                sb.AppendLine($"        {fieldModifiers[kvp.Key]} global::{kvp.Value} {FieldIdentifier(kvp.Key)};");
+                sb.AppendLine("#nullable restore");
             }
             sb.AppendLine();
             AppendHotReloadHandler(sb, className, TypeSymbol(ResolveTypeName(root, defaultNs)) is { } rootSymbol && DerivesFrom(rootSymbol, "System.Windows.ResourceDictionary"));
             sb.AppendLine();
+            if (NeedsApplicationMain(root, defaultNs, s_context))
+            {
+                // The entry point BAML's App.g.cs declares for an ApplicationDefinition (StartupUri then opens the first window). Only when the
+                // program has no Main of its own, so a project with a hand-written Main or top-level statements keeps it.
+                sb.AppendLine("        [global::System.STAThread]");
+                sb.AppendLine("        [global::System.Diagnostics.DebuggerNonUserCode]");
+                sb.AppendLine("        public static void Main()");
+                sb.AppendLine("        {");
+                sb.AppendLine($"            var app = new {globalClassName}();");
+                sb.AppendLine("            app.InitializeComponent();");
+                sb.AppendLine("            app.Run();");
+                sb.AppendLine("        }");
+                sb.AppendLine();
+            }
             sb.AppendLine("        public void InitializeComponent()");
             sb.AppendLine("        {");
             sb.AppendLine("#if DEBUG");
@@ -720,8 +738,10 @@ namespace LibreWPF.Xaml.SourceGenerator
                 && (converted.IsAbstract || converted.IsValueType || (ContentPropertyOf(typeName) is null && HasTypeConverter(converted) && !IsFrameworkElementOrContentElement(typeName))) && HasTypeConverter(converted) && !el.Attributes().Any(a => a.Name.NamespaceName.Length == 0 && !a.IsNamespaceDeclaration))
             {
                 var convertedVar = $"__{el.Name.LocalName}_{++localId}";
+                // The same literal code as an attribute value: a known type (Color, Brush, Thickness...) is compiled, and only a type the
+                // generator does not know falls back to its TypeConverter at run time (TypeDescriptor is not trim-safe).
                 var display = converted.ToDisplayString(s_typeFormat);
-                sb.AppendLine($"{pad}var {convertedVar} = ({display})global::System.ComponentModel.TypeDescriptor.GetConverter(typeof({display})).ConvertFromInvariantString(\"{EscapeString(converterText)}\")!;");
+                sb.AppendLine($"{pad}{display} {convertedVar} = {LiteralCode(converterText, converted, el, defaultNs)};");
                 return convertedVar;
             }
 

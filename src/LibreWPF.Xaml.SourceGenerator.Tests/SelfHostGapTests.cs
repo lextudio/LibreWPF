@@ -123,7 +123,7 @@ public class SelfHostGapTests
     {
         var (code, _) = Run("namespace Sample { public partial class Picker : System.Windows.Controls.UserControl { } }",
             "<UserControl x:Class=\"Sample.Picker\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"><Grid><Label Target=\"box\" /><TextBox Name=\"box\" /></Grid></UserControl>");
-        Assert.Contains("TextBox? box;", code);
+        Assert.Contains("TextBox box;", code);
         Assert.Contains(".Target = this.box", code);
     }
 

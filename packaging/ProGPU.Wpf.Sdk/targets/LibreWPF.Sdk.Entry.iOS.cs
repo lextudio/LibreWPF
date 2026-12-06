@@ -1,0 +1,219 @@
+// The iOS entry point LibreWPF.Sdk compiles into an iOS head (LibreWPF.Sdk.SingleProject.targets; turn off with
+// LibreWpfGenerateEntryPoint=false and write your own): one UIWindowScene, one CAMetalLayer, one Dawn device and one
+// LibreWpfSurfaceHost. It creates the project's Application (LibreWpfEntry.CreateApplication, generated from LibreWpfApplication)
+// and calls Run, which raises Startup and shows the main window; a CADisplayLink then pumps the dispatcher and renders.
+#nullable enable
+using System;
+using CoreAnimation;
+using CoreGraphics;
+using Foundation;
+using ObjCRuntime;
+using ProGPU.Backend;
+using ProGPU.Backend.Dawn;
+using Silk.NET.WebGPU;
+using UIKit;
+
+namespace LibreWPF.Hosting;
+
+internal static class LibreWpfIOSProgram
+{
+    private static void Main(string[] args)
+    {
+        // ProGPU's native renderer and text engine are linked statically into the app (progpu_native_dawn.xcframework).
+        // ProGPU.Backend.Native maps only "progpu_native_dawn" to the main program on iOS; its text and geometry entry points
+        // import "progpu_native", which must resolve there too.
+        System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(
+            typeof(ProGPU.Backend.Native.NativeDawnAdapter).Assembly,
+            static (name, _, _) => name is "progpu_native" or "progpu_native_dawn"
+                ? System.Runtime.InteropServices.NativeLibrary.GetMainProgramHandle()
+                : 0);
+        UIApplication.Main(args, null, typeof(LibreWpfAppDelegate));
+    }
+}
+
+[Register("LibreWpfAppDelegate")]
+internal sealed class LibreWpfAppDelegate : UIApplicationDelegate
+{
+    public override UISceneConfiguration GetConfiguration(UIApplication application, UISceneSession session, UISceneConnectionOptions options) =>
+        new("Default", session.Role) { DelegateClass = new Class(typeof(LibreWpfSceneDelegate)) };
+}
+
+[Register("LibreWpfSceneDelegate")]
+internal sealed class LibreWpfSceneDelegate : UIResponder, IUIWindowSceneDelegate
+{
+    [Export("window")]
+    public UIWindow? Window { get; set; }
+
+    [Export("scene:willConnectToSession:options:")]
+    public void WillConnect(UIScene scene, UISceneSession session, UISceneConnectionOptions options)
+    {
+        if (scene is not UIWindowScene windowScene) return;
+        Window = new UIWindow(windowScene) { RootViewController = _controller = new LibreWpfViewController() };
+        Window.MakeKeyAndVisible();
+    }
+
+    private LibreWpfViewController? _controller;
+
+    // The system is releasing the scene (the app is quitting or the user swiped it away): WPF sees its windows close
+    // (Closing, Closed) and the application end.
+    [Export("sceneDidDisconnect:")]
+    public void DidDisconnect(UIScene scene) => _controller?.CloseWpf();
+}
+
+/// <summary>One CAMetalLayer, one Dawn device, one WPF PresentationSource; a CADisplayLink drives dispatcher, layout and frames.</summary>
+internal sealed unsafe class LibreWpfViewController : UIViewController
+{
+    private LibreWpfMetalView? _view;
+    private DawnGpuContext? _dawn;
+    private LibreWpfSurfaceHost? _host;
+    private CADisplayLink? _displayLink;
+
+    public override void LoadView() => View = _view = new LibreWpfMetalView(this);
+
+    // The page runs under the status bar: dark text over a light page, light over a dark one (the host decides from the background).
+    public override UIStatusBarStyle PreferredStatusBarStyle() =>
+        _host?.PrefersDarkSystemBarIcons == false ? UIStatusBarStyle.LightContent : UIStatusBarStyle.DarkContent;
+
+    public override void ViewDidAppear(bool animated)
+    {
+        base.ViewDidAppear(animated);
+        if (_host != null) return;
+        try
+        {
+            Start();
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine("[LibreWPF] start failed: " + e);
+            throw;
+        }
+    }
+
+    private void Start()
+    {
+        var (pw, ph, scale) = _view!.DrawableMetrics();
+        using var source = DawnNativeWindowSource.CreateMetalLayer(_view.MetalLayerHandle);
+        _dawn = DawnGpuContext.CreateNativePresentation(source);
+        _dawn.AttachNativePresentation(source, pw, ph);
+        WgpuContext context = _dawn.Context;
+
+        System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
+        _host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
+        _host.Resize(pw, ph, scale);
+        var insets = _view.SafeAreaInsets;
+        _host.SetSafeArea(insets.Left, insets.Top, insets.Right, insets.Bottom);
+        // The platform owns the loop: Run raises Startup, shows the main window and returns; the display link keeps it going.
+        LibreWpfEntry.CreateApplication().Run();
+        SetNeedsStatusBarAppearanceUpdate();
+
+        _displayLink = CADisplayLink.Create(RenderFrame);
+        _displayLink.AddToRunLoop(NSRunLoop.Main, NSRunLoopMode.Common);
+    }
+
+    private void RenderFrame()
+    {
+        if (_host == null || _dawn == null) return;
+        WgpuContext context = _dawn.Context;
+        var (pw, ph, scale) = _view!.DrawableMetrics();
+        _host.Resize(pw, ph, scale);
+        LibreWpfSurfaceHost.PumpDispatcher();
+        // Every vsync pumps the dispatcher (timers, bindings, input); the GPU frame runs only when WPF changed something.
+        if (!_host.NeedsRender) return;
+        if (!context.TryReconfigureIfNeeded(pw, ph)) return;
+
+        var surfaceTexture = new SurfaceTexture();
+        context.Api.SurfaceGetCurrentTexture(context.Surface, &surfaceTexture);
+        if (surfaceTexture.Status != SurfaceGetCurrentTextureStatus.Success)
+        {
+            if (surfaceTexture.Texture != null) context.Api.TextureRelease(surfaceTexture.Texture);
+            _host.InvalidateRender();
+            if (surfaceTexture.Status is SurfaceGetCurrentTextureStatus.Outdated or SurfaceGetCurrentTextureStatus.Lost)
+                context.TryConfigureSwapChain(pw, ph, refreshCapabilities: true);
+            return;
+        }
+        var viewDescriptor = new TextureViewDescriptor
+        {
+            Format = context.SwapChainFormat,
+            Dimension = TextureViewDimension.Dimension2D,
+            MipLevelCount = 1,
+            ArrayLayerCount = 1,
+            Aspect = TextureAspect.All
+        };
+        TextureView* view = context.Api.TextureCreateView(surfaceTexture.Texture, &viewDescriptor);
+        try
+        {
+            _host.Render(view);
+            context.Api.SurfacePresent(context.Surface);
+        }
+        finally
+        {
+            if (view != null) context.Api.TextureViewRelease(view);
+            context.Api.TextureRelease(surfaceTexture.Texture);
+        }
+    }
+
+    internal void CloseWpf()
+    {
+        _displayLink?.Invalidate();
+        _displayLink = null;
+        try { _host?.CloseAll(); }
+        catch (Exception e) { Console.Error.WriteLine("[LibreWPF] close failed: " + e); }
+    }
+
+    // Touches arrive in points; the WPF source is sized in pixels.
+    internal void OnTouch(UITouch touch, UITouchPhase phase)
+    {
+        if (_host == null) return;
+        CGPoint p = touch.LocationInView(_view);
+        double scale = _view!.ContentScaleFactor;
+        double x = p.X * scale, y = p.Y * scale;
+        switch (phase)
+        {
+            case UITouchPhase.Began: _host.PointerDown(x, y); break;
+            case UITouchPhase.Moved: _host.PointerMove(x, y); break;
+            case UITouchPhase.Ended: _host.PointerUp(x, y); _host.PointerLeave(); break;
+            case UITouchPhase.Cancelled: _host.PointerLeave(); break;
+        }
+    }
+}
+
+internal sealed class LibreWpfMetalView : UIView
+{
+    private readonly LibreWpfViewController _owner;
+    private readonly CAMetalLayer _layer = new() { FramebufferOnly = true, Opaque = true, MaximumDrawableCount = 3 };
+
+    public LibreWpfMetalView(LibreWpfViewController owner)
+    {
+        _owner = owner;
+        BackgroundColor = UIColor.White;
+        Layer.AddSublayer(_layer);
+    }
+
+    public nint MetalLayerHandle => _layer.Handle;
+
+    public override void LayoutSubviews()
+    {
+        base.LayoutSubviews();
+        // A plain UIView renders at scale 1; draw at the screen's native scale instead.
+        if (Window?.Screen is { } screen) ContentScaleFactor = screen.NativeScale;
+        _layer.Frame = Bounds;
+        _layer.ContentsScale = ContentScaleFactor;
+        _layer.DrawableSize = new CGSize(Bounds.Width * ContentScaleFactor, Bounds.Height * ContentScaleFactor);
+    }
+
+    public (uint Width, uint Height, double Scale) DrawableMetrics()
+    {
+        double scale = ContentScaleFactor;
+        return ((uint)Math.Max(1, Math.Ceiling(Bounds.Width * scale)), (uint)Math.Max(1, Math.Ceiling(Bounds.Height * scale)), scale);
+    }
+
+    public override void TouchesBegan(NSSet touches, UIEvent? evt) => Dispatch(touches, UITouchPhase.Began);
+    public override void TouchesMoved(NSSet touches, UIEvent? evt) => Dispatch(touches, UITouchPhase.Moved);
+    public override void TouchesEnded(NSSet touches, UIEvent? evt) => Dispatch(touches, UITouchPhase.Ended);
+    public override void TouchesCancelled(NSSet touches, UIEvent? evt) => Dispatch(touches, UITouchPhase.Cancelled);
+
+    private void Dispatch(NSSet touches, UITouchPhase phase)
+    {
+        foreach (UITouch touch in touches.ToArray<UITouch>()) _owner.OnTouch(touch, phase);
+    }
+}

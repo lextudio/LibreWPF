@@ -860,7 +860,9 @@ namespace System.Windows
                                 _childIndex,
                                 ref _frameworkTemplate.ChildRecordFromChildIndex,
                                 false /*isDetach*/,
-                                this);
+                                // A trigger condition may name a node outside this subtree that is not instantiated yet;
+                                // looking up its type needs the whole template, not just this node.
+                                _frameworkTemplate.VisualTree ?? this);
 
                 }
                 else

@@ -124,6 +124,16 @@ Android, the `runtimes/linux-*` native libraries the RID graph (`android-arm64` 
 </Project>
 ```
 
+### The phone window host
+
+Phone and browser heads also compile `LibreWPF.Hosting.LibreWpfSurfaceHost` (`targets/LibreWPF.Sdk.SurfaceHost.cs`; source,
+because it needs PresentationFramework types and ProGPU.Wpf sits below PresentationFramework). The head gives it a
+`WgpuContext` and swap-chain format, then feeds it the drawable size and scale, safe-area insets, pointer events and a frame
+tick (`PumpDispatcher`, then `Render` when `NeedsRender`). Created without content, it registers itself as the portable window
+host, so `new Window { Content = ... }.Show()` fills the screen; `PrefersDarkSystemBarIcons` tells the head which status-bar
+icon colour suits the window's background. `EnableLibreWpfSurfaceHost=false` leaves it out; `true` adds it to any project
+(an offscreen desktop check). `Application.Run` is not supported there: the platform owns the run loop.
+
 ### Fonts, app icon, native engine and metadata
 
 - **Fonts.** Package fonts (`Content` linked under `LibreWPF/Fonts/`) and the project's `LibreWpfFont` items go where each

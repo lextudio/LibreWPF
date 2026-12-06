@@ -39,7 +39,9 @@ namespace System.Windows
         private bool _hasClientSize;
         private bool _contentRenderedQueued;
         private bool _isDisposed;
-        private static long s_nextPortableHandle = 0x505750460000;
+        // Synthetic handles: a range real handles are unlikely to use. It must fit in a pointer, and
+        // 32-bit processes (WebAssembly, x86) cannot hold the 64-bit range (new IntPtr(long) throws).
+        private static long s_nextPortableHandle = IntPtr.Size == 8 ? 0x505750460000 : 0x50570000;
 
         internal PortablePresentationSource()
             : this(1.0, 1.0)

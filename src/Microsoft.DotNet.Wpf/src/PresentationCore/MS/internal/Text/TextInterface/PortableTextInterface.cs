@@ -461,7 +461,12 @@ namespace MS.Internal.Text.TextInterface
 
         private static IEnumerable<string> GetSystemFontDirectories()
         {
-            if (OperatingSystem.IsMacOS())
+            if (OperatingSystem.IsIOS() || OperatingSystem.IsMacCatalyst())
+            {
+                // Read-only system fonts, in subfolders (Core, CoreUI, ...): the enumeration above is recursive.
+                yield return "/System/Library/Fonts";
+            }
+            else if (OperatingSystem.IsMacOS())
             {
                 yield return "/System/Library/Fonts";
                 yield return "/System/Library/Fonts/Supplemental";

@@ -392,8 +392,9 @@ namespace MS.Internal.FontCache
                     string.IsNullOrEmpty(windowsDirectory) ? @"C:\Windows" : windowsDirectory,
                     "Fonts");
             }
-            else if (OperatingSystem.IsMacOS())
+            else if (OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() || OperatingSystem.IsMacCatalyst())
             {
+                // iOS and Mac Catalyst keep their system fonts under the same root (in Core, UI, ... subfolders).
                 path = Directory.Exists("/System/Library/Fonts")
                     ? "/System/Library/Fonts"
                     : "/Library/Fonts";

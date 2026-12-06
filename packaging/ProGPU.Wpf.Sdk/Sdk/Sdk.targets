@@ -1,5 +1,14 @@
 <Project>
 
+  <!-- App metadata in the single-project names the iOS and Android SDKs read (ApplicationTitle, ApplicationDisplayVersion,
+       ApplicationId), so one set serves every head: on the desktop they default the assembly's title, product and version.
+       Set before the base SDK's targets, which default these from the assembly name. -->
+  <PropertyGroup Condition="'$(IsLibreWpfDesktop)' == 'true'">
+    <AssemblyTitle Condition="'$(AssemblyTitle)' == '' And '$(ApplicationTitle)' != ''">$(ApplicationTitle)</AssemblyTitle>
+    <Product Condition="'$(Product)' == '' And '$(ApplicationTitle)' != ''">$(ApplicationTitle)</Product>
+    <Version Condition="'$(Version)' == '' And '$(ApplicationDisplayVersion)' != ''">$(ApplicationDisplayVersion)</Version>
+  </PropertyGroup>
+
   <!-- A WPF project that publishes with NativeAOT can only use the XAML source generator (no BAML, no System.Xaml at run time), so
        PublishAot turns it on: the project needs no XSG property of its own. UseLibreWpfXamlSourceGenerator=false keeps the BAML path. -->
   <PropertyGroup Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'">

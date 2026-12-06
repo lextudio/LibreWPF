@@ -124,6 +124,22 @@ Android, the `runtimes/linux-*` native libraries the RID graph (`android-arm64` 
 </Project>
 ```
 
+### Fonts, app icon, native engine and metadata
+
+- **Fonts.** Package fonts (`Content` linked under `LibreWPF/Fonts/`) and the project's `LibreWpfFont` items go where each
+  platform reads them: desktop `Content` under `LibreWPF/Fonts`, iOS `BundleResource` with that logical name, Android
+  `AndroidAsset` under `Assets/`.
+- **App icon.** `<LibreWpfAppIcon Include="Assets/icon.svg" ForegroundFile="Assets/icon_foreground.svg" />` renders the
+  iOS and Android icons with Uno.Resizetizer (`LibreWpfResizetizerVersion`, default 1.12.1, build-time only). Its window
+  title generator and window-icon extensions need Uno types, so the SDK turns both off. The iOS `AppIcon` is set for you;
+  on Android, put `Icon = "@mipmap/<name>"` on the `Activity`.
+- **Native engine.** `LibreWpfMobileNativeRoot` names the folder holding `dawn-ios/webgpu_dawn.xcframework`,
+  `progpu-native/mobile/ios/progpu_native_dawn.xcframework` and the Android `libwebgpu_dawn.so` / `libprogpu_native_dawn.so`
+  (`LibreWpfAndroidAbi`, default `arm64-v8a`); the SDK adds the references and the engine's exported symbols, and reports a
+  missing file.
+- **Metadata.** On the desktop, `ApplicationTitle` and `ApplicationDisplayVersion` default `AssemblyTitle`, `Product` and
+  `Version`, so one set of properties names every head.
+
 `openavalon/samples/XsgApp` is a complete example.
 
 ## Renderer selection

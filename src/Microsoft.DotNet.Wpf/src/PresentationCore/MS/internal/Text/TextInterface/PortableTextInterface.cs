@@ -466,6 +466,11 @@ namespace MS.Internal.Text.TextInterface
                 // Read-only system fonts, in subfolders (Core, CoreUI, ...): the enumeration above is recursive.
                 yield return "/System/Library/Fonts";
             }
+            else if (OperatingSystem.IsAndroid())
+            {
+                // OperatingSystem.IsLinux() is false on Android; its system fonts are in /system/fonts.
+                yield return "/system/fonts";
+            }
             else if (OperatingSystem.IsMacOS())
             {
                 yield return "/System/Library/Fonts";

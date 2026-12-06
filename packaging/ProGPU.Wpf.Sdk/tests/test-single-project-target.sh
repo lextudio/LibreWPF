@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Exercises LibreWPF.Sdk.SingleProject.props/.targets with plain MSBuild (no WPF SDK or mobile workload needed): the platform each
+# target framework selects, the net10.0-desktop alias, the Platforms/<name>/ convention and the mobile reference filters.
+set -euo pipefail
+here="$(cd "$(dirname "$0")/.." && pwd)"
+props="$here/targets/LibreWPF.Sdk.SingleProject.props"
+targets="$here/targets/LibreWPF.Sdk.SingleProject.targets"
+dotnet_cmd="${DOTNET:-dotnet}"
+work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/Platforms/Desktop" "$work/Platforms/iOS" "$work/Platforms/Android" "$work/Platforms/Browser"
+for f in Shared.cs Platforms/Desktop/D.cs Platforms/iOS/I.cs Platforms/Android/A.cs Platforms/Browser/B.cs; do : > "$work/$f"; done
+
+# project <file name> <TargetFrameworks> <extra properties>
+project() {
+cat > "$work/$1" <<P
+<Project DefaultTargets="Run">
+  <PropertyGroup><TargetFrameworks>$2</TargetFrameworks>$3</PropertyGroup>
+  <Import Project="$props" />
+  <ItemGroup><Compile Include="**/*.cs" /></ItemGroup>
+  <Import Project="$targets" />
+  <Target Name="Run">
+    <Message Importance="high" Text="PLATFORM=\$(LibreWpfPlatform) DESKTOPSDK=\$(_LibreWpfUseDesktopSdk) MOBILE=\$(IsLibreWpfMobile) TPS=\$(TargetPlatformSupported) TPV=\$(TargetPlatformVersion)" />
+    <Message Importance="high" Text="COMPILE=@(Compile->'%(Identity)', ',')" />
+  </Target>
+</Project>
+P
+}
+# run <file> <TargetFramework>
+run() { (cd "$work" && "$dotnet_cmd" msbuild "$1" -nologo -p:TargetFramework="$2" 2>&1) || true; }
+fail() { echo "FAIL: $*"; exit 1; }
+has() { grep -qF -- "$2" <<<"$1" || fail "$3 (expected '$2' in: $1)"; }
+hasnt() { if grep -qF -- "$2" <<<"$1"; then fail "$3 (unexpected '$2' in: $1)"; fi; }
+
+project s.csproj 'net10.0-desktop;net10.0-ios;net10.0-android' ''
+out="$(run s.csproj net10.0-desktop)"
+has "$out" 'PLATFORM=desktop DESKTOPSDK=true MOBILE=false TPS=true TPV=1.0' "net10.0-desktop is a supported desktop platform"
+has "$out" 'COMPILE=Shared.cs,Platforms/Desktop/D.cs' "desktop compiles shared and Platforms/Desktop sources only"
+out="$(run s.csproj net10.0-ios)"
+has "$out" 'PLATFORM=ios DESKTOPSDK=false MOBILE=true' "iOS uses the base SDK"
+has "$out" 'COMPILE=Shared.cs,Platforms/iOS/I.cs' "iOS compiles Platforms/iOS"
+out="$(run s.csproj net10.0-android)"
+has "$out" 'PLATFORM=android DESKTOPSDK=false MOBILE=true' "Android uses the base SDK"
+has "$out" 'COMPILE=Shared.cs,Platforms/Android/A.cs' "Android compiles Platforms/Android"
+out="$(run s.csproj net11.0-browser)"
+has "$out" 'PLATFORM=browser DESKTOPSDK=false MOBILE=false' "browser uses the WebAssembly SDK"
+has "$out" 'COMPILE=Shared.cs,Platforms/Browser/B.cs' "browser compiles Platforms/Browser"
+out="$(run s.csproj net10.0-windows)"
+has "$out" 'PLATFORM=desktop DESKTOPSDK=true' "net10.0-windows stays desktop"
+hasnt "$out" 'TPS=true TPV=1.0' "net10.0-windows keeps the SDK's own Windows platform handling"
+
+# A desktop-only project keeps a Platforms folder as ordinary sources.
+project d.csproj 'net10.0;net10.0-windows' ''
+out="$(run d.csproj net10.0)"
+has "$out" 'PLATFORM=desktop DESKTOPSDK=true' "plain net10.0 is desktop"
+has "$out" 'Platforms/iOS/I.cs' "no head platform listed: the Platforms convention is off"
+project o.csproj 'net10.0' '<EnableLibreWpfPlatformsFolder>true</EnableLibreWpfPlatformsFolder>'
+has "$(run o.csproj net10.0)" 'COMPILE=Shared.cs,Platforms/Desktop/D.cs' "EnableLibreWpfPlatformsFolder=true turns it on"
+project f.csproj 'net10.0-desktop;net10.0-ios' '<EnableLibreWpfPlatformsFolder>false</EnableLibreWpfPlatformsFolder>'
+has "$(run f.csproj net10.0-ios)" 'Platforms/Desktop/D.cs' "EnableLibreWpfPlatformsFolder=false turns it off"
+
+# Mobile filters: the Win32 shims leave the copy-local references, the Linux natives leave Android.
+filters() {
+cat > "$work/$1" <<P
+<Project DefaultTargets="Run">
+  <PropertyGroup><TargetFramework>$2</TargetFramework></PropertyGroup>
+  <Import Project="$props" />
+  <ItemGroup>
+    <ReferenceCopyLocalPaths Include="/p/lib/net10.0/kernel32.dll;/p/lib/net10.0/user32.dll;/p/lib/net10.0/PresentationCore.dll;/p/lib/net10.0/kernel32.pdb" />
+    <NativeCopyLocalItems Include="/p/runtimes/linux-arm64/native/libprogpu_native_dawn.so;/p/runtimes/android-arm64/native/libSDL2.so" />
+  </ItemGroup>
+  <Import Project="$targets" />
+  <Target Name="ResolveAssemblyReferences" />
+  <Target Name="ResolvePackageAssets" />
+  <Target Name="Run" DependsOnTargets="ResolvePackageAssets;ResolveAssemblyReferences">
+    <Message Importance="high" Text="COPY=@(ReferenceCopyLocalPaths->'%(Filename)%(Extension)', ',')" />
+    <Message Importance="high" Text="NATIVE=@(NativeCopyLocalItems->'%(Filename)%(Extension)', ',')" />
+  </Target>
+</Project>
+P
+}
+filters a.csproj net10.0-android
+out="$(cd "$work" && "$dotnet_cmd" msbuild a.csproj -nologo 2>&1 || true)"
+has "$out" 'COPY=PresentationCore.dll,kernel32.pdb' "Android drops the Win32 shim assemblies only"
+has "$out" 'NATIVE=libSDL2.so' "Android drops runtimes/linux-* natives"
+filters i.csproj net10.0-ios
+out="$(cd "$work" && "$dotnet_cmd" msbuild i.csproj -nologo 2>&1 || true)"
+has "$out" 'COPY=PresentationCore.dll,kernel32.pdb' "iOS drops the Win32 shim assemblies"
+has "$out" 'NATIVE=libprogpu_native_dawn.so,libSDL2.so' "iOS keeps native items (no Linux fallback there)"
+filters w.csproj net10.0-desktop
+out="$(cd "$work" && "$dotnet_cmd" msbuild w.csproj -nologo 2>&1 || true)"
+has "$out" 'COPY=kernel32.dll,user32.dll,PresentationCore.dll,kernel32.pdb' "the desktop keeps the shims"
+echo ok

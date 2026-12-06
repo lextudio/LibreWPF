@@ -2,11 +2,11 @@
 
   <!-- A WPF project that publishes with NativeAOT can only use the XAML source generator (no BAML, no System.Xaml at run time), so
        PublishAot turns it on: the project needs no XSG property of its own. UseLibreWpfXamlSourceGenerator=false keeps the BAML path. -->
-  <PropertyGroup>
+  <PropertyGroup Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'">
     <UseLibreWpfXamlSourceGenerator Condition="'$(UseLibreWpfXamlSourceGenerator)' == '' And '$(PublishAot)' == 'true' And '$(UseWPF)' == 'true'">true</UseLibreWpfXamlSourceGenerator>
   </PropertyGroup>
 
-  <PropertyGroup>
+  <PropertyGroup Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'">
     <ProGpuWpfUseWpfMarkup Condition="'$(ProGpuWpfUseWpfMarkup)' == '' And '$(UseWPF)' != ''">$(UseWPF)</ProGpuWpfUseWpfMarkup>
     <ProGpuWpfUseWpfMarkup Condition="'$(ProGpuWpfUseWpfMarkup)' == ''">true</ProGpuWpfUseWpfMarkup>
     <_ProGpuWpfProjectUseWPF>$(UseWPF)</_ProGpuWpfProjectUseWPF>
@@ -22,22 +22,28 @@
     <ImportWindowsDesktopTargets Condition="'$(ProGpuWpfUsePortableFrameworkReferences)' == 'true'">false</ImportWindowsDesktopTargets>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(ProGpuWpfUseWpfMarkup)' == 'true'">
+  <PropertyGroup Condition="'$(_LibreWpfUseDesktopSdk)' == 'true' And '$(ProGpuWpfUseWpfMarkup)' == 'true'">
     <_LibreWpfPresentationBuildTasksTfm Condition="'$(MSBuildRuntimeType)' == 'Core'">net10.0</_LibreWpfPresentationBuildTasksTfm>
     <_LibreWpfPresentationBuildTasksTfm Condition="'$(MSBuildRuntimeType)' != 'Core'">net472</_LibreWpfPresentationBuildTasksTfm>
     <_LibreWpfPresentationBuildTasksAssembly>$(MSBuildThisFileDirectory)..\tools\$(_LibreWpfPresentationBuildTasksTfm)\PresentationBuildTasks.dll</_LibreWpfPresentationBuildTasksAssembly>
     <_PresentationBuildTasksAssembly Condition="'$(_PresentationBuildTasksAssembly)' == '' And Exists('$(_LibreWpfPresentationBuildTasksAssembly)')">$([MSBuild]::Unescape($([System.IO.Path]::GetFullPath('$(_LibreWpfPresentationBuildTasksAssembly)'))))</_PresentationBuildTasksAssembly>
   </PropertyGroup>
 
-  <Import Sdk="Microsoft.NET.Sdk.WindowsDesktop" Project="Sdk.targets" />
+  <Import Sdk="Microsoft.NET.Sdk.WindowsDesktop" Project="Sdk.targets" Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'" />
   <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.PortableMarkup.targets"
-          Condition="'$(ProGpuWpfUsePortableFrameworkReferences)' == 'true'" />
+          Condition="'$(_LibreWpfUseDesktopSdk)' == 'true' And '$(ProGpuWpfUsePortableFrameworkReferences)' == 'true'" />
   <!-- The overall XSG switch and the switches of its features (Simpler XAML, C# expressions, ...). -->
-  <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.XamlSourceGeneratorFeatures.targets" />
-  <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.XamlSourceGeneratorFSharp.targets" />
-  <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.XamlSourceGeneratorResources.targets" />
-  <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.XamlSourceGeneratorNativeAot.targets" />
-  <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.PublishReadyToRun.targets" />
-  <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.targets" />
+  <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.XamlSourceGeneratorFeatures.targets" Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'" />
+  <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.XamlSourceGeneratorFSharp.targets" Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'" />
+  <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.XamlSourceGeneratorResources.targets" Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'" />
+  <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.XamlSourceGeneratorNativeAot.targets" Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'" />
+  <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.PublishReadyToRun.targets" Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'" />
+  <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.targets" Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'" />
+
+  <!-- iOS, Android and browser builds of a single project: the base SDK their workload needs. -->
+  <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.targets" Condition="'$(_LibreWpfUseDesktopSdk)' != 'true' And '$(IsLibreWpfBrowser)' != 'true'" />
+  <Import Sdk="Microsoft.NET.Sdk.WebAssembly" Project="Sdk.targets" Condition="'$(IsLibreWpfBrowser)' == 'true'" />
+  <!-- Head conventions for every platform: Platforms/<name>/ sources, and what a phone must not pack. -->
+  <Import Project="$(MSBuildThisFileDirectory)..\targets\LibreWPF.Sdk.SingleProject.targets" />
 
 </Project>

@@ -1,0 +1,49 @@
+<Project>
+  <!-- Head conventions of a single LibreWPF project (see LibreWPF.Sdk.SingleProject.props). -->
+
+  <!--
+    Platforms/<name>/ holds the sources of one platform only: Platforms/Desktop, Platforms/iOS, Platforms/Android and
+    Platforms/Browser, the folder names Uno and .NET MAUI use. Everything else is shared. It is on for a single project, one
+    whose target frameworks name a head platform (-desktop, -ios, -android or -browser); a desktop-only project keeps its
+    Platforms folder as ordinary sources. EnableLibreWpfPlatformsFolder sets it either way.
+  -->
+  <PropertyGroup>
+    <_LibreWpfTargetFrameworks>;$(TargetFrameworks.ToLowerInvariant());$(TargetFramework.ToLowerInvariant());</_LibreWpfTargetFrameworks>
+    <EnableLibreWpfPlatformsFolder Condition="'$(EnableLibreWpfPlatformsFolder)' == '' And ($(_LibreWpfTargetFrameworks.Contains('-desktop')) Or $(_LibreWpfTargetFrameworks.Contains('-ios')) Or $(_LibreWpfTargetFrameworks.Contains('-android')) Or $(_LibreWpfTargetFrameworks.Contains('-browser')))">true</EnableLibreWpfPlatformsFolder>
+    <_LibreWpfPlatformFolder Condition="'$(IsLibreWpfDesktop)' == 'true'">Desktop</_LibreWpfPlatformFolder>
+    <_LibreWpfPlatformFolder Condition="'$(IsLibreWpfIOS)' == 'true'">iOS</_LibreWpfPlatformFolder>
+    <_LibreWpfPlatformFolder Condition="'$(IsLibreWpfAndroid)' == 'true'">Android</_LibreWpfPlatformFolder>
+    <_LibreWpfPlatformFolder Condition="'$(IsLibreWpfBrowser)' == 'true'">Browser</_LibreWpfPlatformFolder>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EnableLibreWpfPlatformsFolder)' == 'true' And '$(EnableDefaultCompileItems)' != 'false'">
+    <Compile Remove="Platforms/**/*.cs" />
+    <Compile Include="Platforms/$(_LibreWpfPlatformFolder)/**/*.cs" />
+  </ItemGroup>
+
+  <!--
+    What a phone must not pack from the desktop-oriented packages:
+    - the macOS Mach-O Win32 shims (kernel32.dll, user32.dll, ...) the desktop lane ships next to the managed closure;
+    - on Android, the runtimes/linux-*/native libraries: android-<arch> falls back to linux-<arch> in the RID graph, and the
+      glibc builds would be packed, the Linux libprogpu_native_dawn.so over the Android one of the same name.
+    LibreWpfMobileExcludedReference lists the file names (without .dll) to drop; add to it in the project.
+  -->
+  <ItemGroup Condition="'$(IsLibreWpfMobile)' == 'true'">
+    <LibreWpfMobileExcludedReference Include="PresentationNative_cor3;comdlg32;dwmapi;gdi32;gdiplus;kernel32;shell32;user32;uxtheme" />
+  </ItemGroup>
+  <Target Name="_LibreWpfDropDesktopShims" AfterTargets="ResolveAssemblyReferences" Condition="'$(IsLibreWpfMobile)' == 'true'">
+    <PropertyGroup>
+      <_LibreWpfMobileExcluded>;@(LibreWpfMobileExcludedReference);</_LibreWpfMobileExcluded>
+    </PropertyGroup>
+    <ItemGroup>
+      <_LibreWpfDesktopShim Include="@(ReferenceCopyLocalPaths)"
+                            Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll' And $(_LibreWpfMobileExcluded.Contains(';%(ReferenceCopyLocalPaths.Filename);'))" />
+      <ReferenceCopyLocalPaths Remove="@(_LibreWpfDesktopShim)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="_LibreWpfDropLinuxNativeAssets" AfterTargets="ResolvePackageAssets" Condition="'$(IsLibreWpfAndroid)' == 'true'">
+    <ItemGroup>
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)"
+                            Condition="$([System.String]::Copy('%(NativeCopyLocalItems.Identity)').Replace('\','/').Contains('/runtimes/linux-'))" />
+    </ItemGroup>
+  </Target>
+</Project>

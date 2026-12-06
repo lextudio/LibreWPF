@@ -2,8 +2,14 @@
 
   <Import Project="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Version.props"
           Condition="Exists('$(MSBuildThisFileDirectory)LibreWPF.Sdk.Version.props')" />
+  <!-- Which platform this (inner) build is for: desktop, ios, android or browser. Only desktop builds use the LibreWPF desktop SDK. -->
+  <Import Project="$(MSBuildThisFileDirectory)..\targets\LibreWPF.Sdk.SingleProject.props" />
 
-  <PropertyGroup>
+  <!-- An iOS, Android or browser build of a single project: the base SDK its workload needs, and the head conventions. -->
+  <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.props" Condition="'$(_LibreWpfUseDesktopSdk)' != 'true' And '$(IsLibreWpfBrowser)' != 'true'" />
+  <Import Sdk="Microsoft.NET.Sdk.WebAssembly" Project="Sdk.props" Condition="'$(IsLibreWpfBrowser)' == 'true'" />
+
+  <PropertyGroup Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'">
     <_ProGpuWpfSdkImported>true</_ProGpuWpfSdkImported>
     <ProGpuWpfUseWpfMarkup Condition="'$(ProGpuWpfUseWpfMarkup)' == ''">true</ProGpuWpfUseWpfMarkup>
     <ProGpuWpfUsePortableFrameworkReferences Condition="'$(ProGpuWpfUsePortableFrameworkReferences)' == ''">true</ProGpuWpfUsePortableFrameworkReferences>
@@ -42,9 +48,9 @@
     <ProGpuWpfStbImageSharpVersion Condition="'$(ProGpuWpfStbImageSharpVersion)' == ''">2.30.15</ProGpuWpfStbImageSharpVersion>
   </PropertyGroup>
 
-  <Import Sdk="Microsoft.NET.Sdk.WindowsDesktop" Project="Sdk.props" />
+  <Import Sdk="Microsoft.NET.Sdk.WindowsDesktop" Project="Sdk.props" Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'" />
 
-  <PropertyGroup>
+  <PropertyGroup Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'">
     <!-- NuGet's generated buildTransitive imports use NuGetPackageRoot. Keep
          them on the same cache as RestorePackagesPath so portable font and
          notice assets are not silently omitted by package-mode consumers. -->
@@ -53,6 +59,6 @@
     <AppendRuntimeIdentifierToOutputPath Condition="'$(ProGpuWpfUseCurrentRuntimeIdentifier)' == 'true' And '$(AppendRuntimeIdentifierToOutputPath)' == ''">false</AppendRuntimeIdentifierToOutputPath>
   </PropertyGroup>
 
-  <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.props" />
+  <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.props" Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'" />
 
 </Project>

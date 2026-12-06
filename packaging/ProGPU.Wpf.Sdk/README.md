@@ -89,6 +89,43 @@ an explicit `ProGpuWpfSystemSecurityCryptographyXmlVersion` override remains hon
 </Project>
 ```
 
+## Single project: desktop, iOS, Android and browser heads
+
+One LibreWPF.Sdk project can list several platforms, and each inner build gets the SDK that platform needs
+(`targets/LibreWPF.Sdk.SingleProject.props`):
+
+| Target framework | Platform (`LibreWpfPlatform`) | SDK used |
+|---|---|---|
+| `net10.0`, `net10.0-windows`, `net10.0-desktop` | `desktop` | this SDK's desktop host (WindowsDesktop + portable LibreWPF), as before |
+| `net10.0-ios` | `ios` | `Microsoft.NET.Sdk` with the iOS workload |
+| `net10.0-android` | `android` | `Microsoft.NET.Sdk` with the Android workload |
+| `net11.0-browser` | `browser` | `Microsoft.NET.Sdk.WebAssembly` |
+
+`net10.0-desktop` is a name only, like Uno's: the build is net10.0 and restores net10.0 assets. The heads reference their WPF
+libraries (plain `net10.0`, like the LibreWPF packages) as projects and host them on a native surface; a phone head does not use
+WPF build tasks itself.
+
+Conditions in the project can use `LibreWpfPlatform` or `IsLibreWpfDesktop`, `IsLibreWpfIOS`, `IsLibreWpfAndroid`,
+`IsLibreWpfBrowser` and `IsLibreWpfMobile`. In a project whose target frameworks name a head platform (`-desktop`, `-ios`,
+`-android` or `-browser`), `Platforms/Desktop`, `Platforms/iOS`, `Platforms/Android` and `Platforms/Browser` hold sources for
+that platform only (`EnableLibreWpfPlatformsFolder` sets this either way). iOS and Android heads also drop what the desktop
+packages carry for a desktop: the macOS Win32 shims (`kernel32.dll`, ...; `LibreWpfMobileExcludedReference` lists them) and, on
+Android, the `runtimes/linux-*` native libraries the RID graph (`android-arm64` falls back to `linux-arm64`) would pack.
+
+```xml
+<Project Sdk="LibreWPF.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net10.0-desktop;net10.0-ios;net10.0-android</TargetFrameworks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Ui/MyApp.Ui.csproj" />
+  </ItemGroup>
+</Project>
+```
+
+`openavalon/samples/XsgApp` is a complete example.
+
 ## Renderer selection
 
 `ProGpuWpfRendererMode` selects the SDK-created window renderer at build time:

@@ -42,13 +42,22 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
     private bool _needsRender = true;
 
     /// <summary>
-    /// A host for <see cref="Window"/>s: this host registers itself as LibreWPF's window host, so <c>new Window().Show()</c>
-    /// (or <c>Application.MainWindow</c>) puts that window on the surface, full screen; the last window shown is on top.
+    /// A host for <see cref="Window"/>s: this host registers itself as LibreWPF's window host, so <c>new Window().Show()</c>,
+    /// <c>Application.Run(window)</c> or an <c>App.xaml</c> <c>StartupUri</c> puts that window on the surface, full screen; the
+    /// last window shown is on top. <c>Application.Run</c> returns once the application has started (the platform owns
+    /// the loop); call it after creating this host.
     /// </summary>
     public LibreWpfSurfaceHost(WgpuContext context, TextureFormat renderFormat)
         : this(context, renderFormat, new Border())
     {
         _input.Register(CreateWindowCallbacks());
+        // The platform owns the event loop: Application.Run starts the application (Startup, StartupUri, MainWindow)
+        // and returns, and every frame's PumpDispatcher keeps it running (PresentationFramework reads this switch).
+        AppContext.SetSwitch("LibreWPF.Application.PlatformOwnsRunLoop", true);
+        // Platform callbacks (touches, frames) run outside any dispatcher operation: give them the dispatcher's context,
+        // so an await started in a WPF handler resumes on this thread, as Dispatcher.Run arranges on the desktop.
+        if (SynchronizationContext.Current is not DispatcherSynchronizationContext)
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
     }
 
     public LibreWpfSurfaceHost(WgpuContext context, TextureFormat renderFormat, UIElement content)

@@ -403,6 +403,12 @@ namespace MS.Internal.FontCache
             {
                 path = "/system/fonts";
             }
+            else if (OperatingSystem.IsBrowser())
+            {
+                // No system fonts, and AppContext.BaseDirectory is empty: use the root of the virtual
+                // file system. Applications register their fonts through ApplicationFonts.
+                path = "/";
+            }
             else
             {
                 path = Directory.Exists("/usr/share/fonts")
@@ -410,8 +416,14 @@ namespace MS.Internal.FontCache
                     : AppContext.BaseDirectory;
             }
 
-            return Path.GetFullPath(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
-                + Path.DirectorySeparatorChar;
+            string trimmed = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (trimmed.Length == 0)
+            {
+                // The file-system root ("/"): trimming leaves nothing for GetFullPath.
+                return Path.DirectorySeparatorChar.ToString();
+            }
+
+            return Path.GetFullPath(trimmed) + Path.DirectorySeparatorChar;
         }
 
         /// <summary>

@@ -1712,6 +1712,7 @@ namespace System.Windows
 
             if (usePortableRunLoop)
             {
+                bool runsOnPlatformLoop = false;
                 _portableRunEntered = true;
                 // Dispatcher.Run installs a DispatcherSynchronizationContext for its whole frame
                 // (Dispatcher.PushFrameImpl), so on Windows every input handler runs with it and
@@ -1728,6 +1729,16 @@ namespace System.Windows
                     if (!IsShuttingDown && window != null && !window.IsDisposed && window.Visibility != Visibility.Visible)
                         window.Show();
 
+                    if (IsPlatformRunLoop)
+                    {
+                        // The platform (UIKit, the Android looper, the browser) owns the event loop and pumps this
+                        // dispatcher from its own frame callback, so Run cannot block: it has started the application
+                        // (Startup, StartupUri, the main window) and returns. The application lives on; Shutdown ends
+                        // it from a later frame. _portableRunEntered stays set, so a second Run still throws.
+                        runsOnPlatformLoop = true;
+                        return 0;
+                    }
+
                     var source = new PortableApplicationLoopSource(this);
                     PortableApplicationRunLoop.Run(ref source);
                     // Only actual application/dispatcher shutdown ends this loop;
@@ -1739,8 +1750,11 @@ namespace System.Windows
                 }
                 finally
                 {
-                    SynchronizationContext.SetSynchronizationContext(oldSyncContext);
-                    _portableRunEntered = false;
+                    if (!runsOnPlatformLoop)
+                    {
+                        SynchronizationContext.SetSynchronizationContext(oldSyncContext);
+                        _portableRunEntered = false;
+                    }
                 }
             }
 
@@ -2304,6 +2318,14 @@ namespace System.Windows
             }
             finally { Dispatcher.Hooks.OperationCompleted -= OnCompleted; }
         }
+
+        /// <summary>
+        /// Set by a host whose platform owns the event loop (LibreWPF.Sdk's phone and browser surface host):
+        /// AppContext switch <c>LibreWPF.Application.PlatformOwnsRunLoop</c>. <see cref="Run()"/> then starts the
+        /// application and returns instead of running a blocking loop.
+        /// </summary>
+        private static bool IsPlatformRunLoop =>
+            AppContext.TryGetSwitch("LibreWPF.Application.PlatformOwnsRunLoop", out bool enabled) && enabled;
 
         private readonly struct PortableApplicationLoopSource(Application application) : IPortableApplicationRunLoopSource
         {

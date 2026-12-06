@@ -132,7 +132,9 @@ because it needs PresentationFramework types and ProGPU.Wpf sits below Presentat
 tick (`PumpDispatcher`, then `Render` when `NeedsRender`). Created without content, it registers itself as the portable window
 host, so `new Window { Content = ... }.Show()` fills the screen; `PrefersDarkSystemBarIcons` tells the head which status-bar
 icon colour suits the window's background. `EnableLibreWpfSurfaceHost=false` leaves it out; `true` adds it to any project
-(an offscreen desktop check). `Application.Run` is not supported there: the platform owns the run loop.
+(an offscreen desktop check). Create the host before calling `Application.Run`: it sets the
+`LibreWPF.Application.PlatformOwnsRunLoop` AppContext switch, so `Run` raises `Startup`, handles `StartupUri`, shows the main
+window and returns (the platform owns the run loop; the frame tick keeps the application running, and `Shutdown` ends it).
 
 ### Fonts, app icon, native engine and metadata
 

@@ -1101,6 +1101,25 @@ public sealed class WpfVisualTreeRenderer
             return visualStateBoundsAvailable;
         }
 
+        // WPF applies a visual's transform before its offset (Visual.TrySimpleTransformToAncestor): the offset is the
+        // outer scope, the transform the inner one.
+        if (TryReadOffset(visual, out var offsetX, out var offsetY) && (offsetX != 0 || offsetY != 0))
+        {
+            if (sink is IWpfNativeTransformCommandSink nativeTransformSink)
+            {
+                var offsetTransform = Matrix4x4.CreateTranslation((float)offsetX, (float)offsetY, 0f);
+                nativeTransformSink.PushNativeTransform(offsetTransform);
+                localVisualTransform = offsetTransform * localVisualTransform;
+            }
+            else
+            {
+                sink.PushNoOpScope();
+                canProjectScrollableClipToOuterSpace = false;
+            }
+
+            popCount++;
+        }
+
         if (TryReadVisualTransform(visual, out var transform))
         {
             if (sink is IWpfNativeTransformCommandSink nativeTransformSink
@@ -1120,23 +1139,6 @@ public sealed class WpfVisualTreeRenderer
             {
                 stats.UnsupportedVisualStateCount++;
             }
-        }
-
-        if (TryReadOffset(visual, out var offsetX, out var offsetY) && (offsetX != 0 || offsetY != 0))
-        {
-            if (sink is IWpfNativeTransformCommandSink nativeTransformSink)
-            {
-                var offsetTransform = Matrix4x4.CreateTranslation((float)offsetX, (float)offsetY, 0f);
-                nativeTransformSink.PushNativeTransform(offsetTransform);
-                localVisualTransform = offsetTransform * localVisualTransform;
-            }
-            else
-            {
-                sink.PushNoOpScope();
-                canProjectScrollableClipToOuterSpace = false;
-            }
-
-            popCount++;
         }
 
         if (TryGetVisualClipBounds(visual, out var rectangleClipBounds))
@@ -1864,7 +1866,7 @@ public sealed class WpfVisualTreeRenderer
 
         if (TryReadOffset(child, out var offsetX, out var offsetY) && (offsetX != 0 || offsetY != 0))
         {
-            transform = Matrix4x4.CreateTranslation((float)offsetX, (float)offsetY, 0f) * transform;
+            transform *= Matrix4x4.CreateTranslation((float)offsetX, (float)offsetY, 0f);
         }
 
         parentBounds = TransformBounds(clippedBounds, transform);

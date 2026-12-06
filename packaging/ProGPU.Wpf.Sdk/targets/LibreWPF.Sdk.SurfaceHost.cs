@@ -275,8 +275,9 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
 
     // Grid (the dimmed window below, full surface, device scale like a full-screen window's template root)
     //   Border card (the window's Background, centred, the requested size within the safe area)
-    // The scale sits on the root: a LayoutTransform on a nested element does not render on the phone surface yet.
     //     AdornerDecorator > ContentPresenter (the window's Content)
+    // The scale sits on the root, as on a full-screen window (a nested LayoutTransform rendered off-screen before LibreWPF
+    // replayed a visual's transform inside its offset).
     private void LayOutFloatingWindow(Window window, FloatingWindow floating)
     {
         int index = _windows.IndexOf(window);

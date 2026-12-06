@@ -35,20 +35,26 @@ project s.csproj 'net10.0-desktop;net10.0-ios;net10.0-android' ''
 out="$(run s.csproj net10.0-desktop)"
 has "$out" 'PLATFORM=desktop DESKTOPSDK=true MOBILE=false TPS=true TPV=1.0' "net10.0-desktop is a supported desktop platform"
 has "$out" 'COMPILE=Shared.cs,Platforms/Desktop/D.cs' "desktop compiles shared and Platforms/Desktop sources only"
+hasnt "$out" 'SurfaceHost' "the desktop has its own window host"
 out="$(run s.csproj net10.0-ios)"
 has "$out" 'PLATFORM=ios DESKTOPSDK=false MOBILE=true' "iOS uses the base SDK"
-has "$out" 'COMPILE=Shared.cs,Platforms/iOS/I.cs' "iOS compiles Platforms/iOS"
+has "$out" 'COMPILE=Shared.cs,Platforms/iOS/I.cs,'"$here"'/targets/LibreWPF.Sdk.SurfaceHost.cs' "iOS compiles Platforms/iOS and the surface host"
 out="$(run s.csproj net10.0-android)"
 has "$out" 'PLATFORM=android DESKTOPSDK=false MOBILE=true' "Android uses the base SDK"
-has "$out" 'COMPILE=Shared.cs,Platforms/Android/A.cs' "Android compiles Platforms/Android"
+has "$out" 'COMPILE=Shared.cs,Platforms/Android/A.cs,'"$here"'/targets/LibreWPF.Sdk.SurfaceHost.cs' "Android compiles Platforms/Android and the surface host"
 out="$(run s.csproj net11.0-browser)"
 has "$out" 'PLATFORM=browser DESKTOPSDK=false MOBILE=false' "browser uses the WebAssembly SDK"
-has "$out" 'COMPILE=Shared.cs,Platforms/Browser/B.cs' "browser compiles Platforms/Browser"
+has "$out" 'COMPILE=Shared.cs,Platforms/Browser/B.cs,'"$here"'/targets/LibreWPF.Sdk.SurfaceHost.cs' "browser compiles Platforms/Browser and the surface host"
 out="$(run s.csproj net10.0-windows)"
 has "$out" 'PLATFORM=desktop DESKTOPSDK=true' "net10.0-windows stays desktop"
 hasnt "$out" 'TPS=true TPV=1.0' "net10.0-windows keeps the SDK's own Windows platform handling"
 
 # A desktop-only project keeps a Platforms folder as ordinary sources.
+project h.csproj 'net10.0' '<EnableLibreWpfSurfaceHost>true</EnableLibreWpfSurfaceHost>'
+has "$(run h.csproj net10.0)" 'LibreWPF.Sdk.SurfaceHost.cs' "EnableLibreWpfSurfaceHost=true adds the surface host on the desktop"
+project n.csproj 'net10.0-ios' '<EnableLibreWpfSurfaceHost>false</EnableLibreWpfSurfaceHost>'
+hasnt "$(run n.csproj net10.0-ios)" 'SurfaceHost' "EnableLibreWpfSurfaceHost=false removes it from a phone head"
+
 project d.csproj 'net10.0;net10.0-windows' ''
 out="$(run d.csproj net10.0)"
 has "$out" 'PLATFORM=desktop DESKTOPSDK=true' "plain net10.0 is desktop"

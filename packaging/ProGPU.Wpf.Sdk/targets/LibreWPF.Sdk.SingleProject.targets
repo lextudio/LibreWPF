@@ -21,6 +21,14 @@
   </ItemGroup>
 
   <!--
+    The phone window host (LibreWPF.Hosting.LibreWpfSurfaceHost): WPF on one GPU surface (phones and the browser canvas), where Window.Show() fills the
+    screen. On by default for phone and browser heads; EnableLibreWpfSurfaceHost=true adds it anywhere (an offscreen desktop check), false removes it. Source, because it needs PresentationFramework types and ProGPU.Wpf sits below PresentationFramework.
+  -->
+  <ItemGroup Condition="'$(EnableLibreWpfSurfaceHost)' == 'true' Or (('$(IsLibreWpfMobile)' == 'true' Or '$(IsLibreWpfBrowser)' == 'true') And '$(EnableLibreWpfSurfaceHost)' != 'false')">
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.SurfaceHost.cs" Link="LibreWPF/LibreWPF.Sdk.SurfaceHost.cs" Visible="false" />
+  </ItemGroup>
+
+  <!--
     What a phone must not pack from the desktop-oriented packages:
     - the macOS Mach-O Win32 shims (kernel32.dll, user32.dll, ...) the desktop lane ships next to the managed closure;
     - on Android, the runtimes/linux-*/native libraries: android-<arch> falls back to linux-<arch> in the RID graph, and the

@@ -29,6 +29,61 @@
   </ItemGroup>
 
   <!--
+    Generated platform entry points. An iOS or Android head that is an app (OutputType Exe; the Android workload turns that into Library with AndroidApplication=true) gets LibreWPF's own entry: the
+    UIKit scene and Metal view (LibreWPF.Sdk.Entry.iOS.cs) or the Activity and SurfaceView (LibreWPF.Sdk.Entry.Android.cs),
+    each hosting LibreWpfSurfaceHost. The project supplies only its Application, as on the desktop: a class (default
+    $(RootNamespace).App; set LibreWpfApplication) whose OnStartup or StartupUri shows the main window. App.xaml
+    (ApplicationDefinition) is initialized first. LibreWpfGenerateEntryPoint=false keeps the project's own entry code.
+    Android: the activity's label is ApplicationTitle, its icon the LibreWpfAppIcon, its Java name
+    $(ApplicationId).LibreWpfActivity, its theme LibreWpfAndroidTheme.
+  -->
+  <PropertyGroup>
+    <LibreWpfGenerateEntryPoint Condition="'$(LibreWpfGenerateEntryPoint)' == '' And '$(IsLibreWpfMobile)' == 'true' And ('$(OutputType)' == 'Exe' Or '$(AndroidApplication)' == 'true')">true</LibreWpfGenerateEntryPoint>
+    <LibreWpfApplication Condition="'$(LibreWpfApplication)' == ''">$(RootNamespace).App</LibreWpfApplication>
+    <LibreWpfAndroidTheme Condition="'$(LibreWpfAndroidTheme)' == ''">@android:style/Theme.Material.Light.NoActionBar</LibreWpfAndroidTheme>
+    <_LibreWpfEntryFile>$(IntermediateOutputPath)LibreWpfEntry.g.cs</_LibreWpfEntryFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(LibreWpfGenerateEntryPoint)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Entry.iOS.cs" Condition="'$(IsLibreWpfIOS)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Entry.iOS.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Entry.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Entry.Android.cs" Visible="false" />
+  </ItemGroup>
+  <Target Name="_LibreWpfGenerateEntryPoint" Condition="'$(LibreWpfGenerateEntryPoint)' == 'true'"
+          BeforeTargets="CoreCompile" DependsOnTargets="_LibreWpfCollectFonts">
+    <PropertyGroup>
+      <_LibreWpfInitializeApp Condition="'@(ApplicationDefinition)' != ''">
+        app.InitializeComponent()%3B</_LibreWpfInitializeApp>
+      <_LibreWpfAndroidIcon Condition="'@(LibreWpfAppIcon)' != ''">, Icon = "@mipmap/@(LibreWpfAppIcon->'%(Filename)')"</_LibreWpfAndroidIcon>
+      <_LibreWpfAndroidName Condition="'$(ApplicationId)' != ''">, Name = "$(ApplicationId).LibreWpfActivity"</_LibreWpfAndroidName>
+      <_LibreWpfEntryText>// &lt;auto-generated/&gt; by LibreWPF.Sdk (LibreWPF.Sdk.SingleProject.targets, _LibreWpfGenerateEntryPoint).
+namespace LibreWPF.Hosting%3B
+
+internal static partial class LibreWpfEntry
+{
+    internal static global::System.Windows.Application CreateApplication()
+    {
+        var app = new global::$(LibreWpfApplication)()%3B$(_LibreWpfInitializeApp)
+        return app%3B
+    }
+
+    internal static readonly string[] Fonts = new string[] { @(LibreWpfFont->'"%(Filename)%(Extension)"', ', ') }%3B
+}
+</_LibreWpfEntryText>
+      <_LibreWpfEntryText Condition="'$(IsLibreWpfAndroid)' == 'true'">$(_LibreWpfEntryText)
+[global::Android.App.Activity(Label = "$(ApplicationTitle)"$(_LibreWpfAndroidIcon)$(_LibreWpfAndroidName), MainLauncher = true, Theme = "$(LibreWpfAndroidTheme)",
+    ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize | global::Android.Content.PM.ConfigChanges.ScreenLayout | global::Android.Content.PM.ConfigChanges.Density)]
+internal sealed partial class LibreWpfActivity
+{
+}
+</_LibreWpfEntryText>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_LibreWpfEntryFile)" Lines="$(_LibreWpfEntryText)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(_LibreWpfEntryFile)" />
+      <FileWrites Include="$(_LibreWpfEntryFile)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
     What a phone must not pack from the desktop-oriented packages:
     - the macOS Mach-O Win32 shims (kernel32.dll, user32.dll, ...) the desktop lane ships next to the managed closure;
     - on Android, the runtimes/linux-*/native libraries: android-<arch> falls back to linux-<arch> in the RID graph, and the

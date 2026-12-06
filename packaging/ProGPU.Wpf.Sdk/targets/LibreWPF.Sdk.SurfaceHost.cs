@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -152,6 +154,33 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
     /// <summary>The window on the surface, if this host shows windows.</summary>
     public Window? ActiveWindow => _windows.Count == 0 ? null : _windows[^1];
 
+    /// <summary>
+    /// Asks the window on the surface to close, as the platform's back gesture would: WPF raises <c>Closing</c> (which can
+    /// cancel) and then <c>Closed</c>. Returns true when the window closed (or there was none), false when it was canceled.
+    /// </summary>
+    public bool RequestClose()
+    {
+        if (ActiveWindow is not { } window)
+            return true;
+        _input.TryCloseWindow(window, out PortableWindowCloseResult result);
+        return result != PortableWindowCloseResult.Canceled;
+    }
+
+    /// <summary>
+    /// The platform is ending the app (activity destroyed, scene disconnected): closes every window, top first, through
+    /// WPF's own close (Closing, Closed), then shuts the application down. A Closing handler cannot keep the app alive here.
+    /// </summary>
+    public void CloseAll()
+    {
+        for (int i = _windows.Count - 1; i >= 0; i--)
+        {
+            if (i < _windows.Count)
+                _windows[i].Close();
+        }
+        System.Windows.Application.Current?.Shutdown();
+        PumpDispatcher();
+    }
+
     private PortableWindowActivationCallbacks CreateWindowCallbacks() => new(
         activate: window => window as Window,
         show: activation => ShowWindow((Window)activation),
@@ -166,10 +195,32 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
         setWindowState: static (_, _) => { },
         setWindowBorder: static (_, _, _) => { },
         requestActivation: static _ => true,
-        setIcon: static (_, _) => { });
+        setIcon: static (_, _) => { })
+    {
+        RunDialog = RunDialog,
+        // The dialog's window is already off the surface when WPF releases it: nothing native to wait for.
+        ReleaseDialog = static (_, release) => release(),
+    };
+
+    // A window shown over another one that asks for its own size (an Owner, a Width or Height, SizeToContent) floats: it is
+    // drawn as a centred card over a dimmed picture of the window below (a VisualBrush), and only the card takes input, as a
+    // modal dialog would. Every other window fills the screen. The requested size is remembered before the host makes the
+    // window full screen (its root is the source's root, so it always spans the surface).
+    private sealed record FloatingWindow(double Width, double Height, SizeToContent SizeToContent, ControlTemplate? Template);
+    private readonly Dictionary<Window, FloatingWindow> _floating = new();
+
+    /// <summary>Whether <paramref name="window"/> is drawn as a centred card over the window below it.</summary>
+    public bool IsFloating(Window window) => _floating.ContainsKey(window);
 
     private void ShowWindow(Window window)
     {
+        if (!_windows.Contains(window) && _windows.Count > 0 && !_floating.ContainsKey(window) &&
+            (window.Owner != null || !double.IsNaN(window.Width) || !double.IsNaN(window.Height) ||
+             window.SizeToContent != SizeToContent.Manual))
+        {
+            _floating[window] = new FloatingWindow(window.Width, window.Height, window.SizeToContent, window.Template);
+            window.SizeToContent = SizeToContent.Manual;
+        }
         _windows.Remove(window);
         _windows.Add(window);
         AttachActiveWindow();
@@ -179,7 +230,14 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
     {
         if (!_windows.Remove(window))
             return;
-        if (window.Template != null && VisualTreeHelper.GetChildrenCount(window) > 0 &&
+        if (_floating.Remove(window, out FloatingWindow? floating))
+        {
+            window.Template = floating.Template;
+            window.Width = floating.Width;
+            window.Height = floating.Height;
+            window.SizeToContent = floating.SizeToContent;
+        }
+        else if (window.Template != null && VisualTreeHelper.GetChildrenCount(window) > 0 &&
             VisualTreeHelper.GetChild(window, 0) is FrameworkElement templateRoot)
             templateRoot.ClearValue(FrameworkElement.LayoutTransformProperty);
         AttachActiveWindow();
@@ -200,6 +258,12 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
             return;
         window.Width = _pixelWidth;
         window.Height = _pixelHeight;
+        if (_floating.TryGetValue(window, out FloatingWindow? floating))
+        {
+            LayOutFloatingWindow(window, floating);
+            _needsRender = true;
+            return;
+        }
         window.ApplyTemplate();
         if (VisualTreeHelper.GetChildrenCount(window) > 0 && VisualTreeHelper.GetChild(window, 0) is FrameworkElement templateRoot)
             templateRoot.LayoutTransform = _scale;
@@ -208,6 +272,71 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
             window.SetBinding(Control.BorderBrushProperty, new System.Windows.Data.Binding(nameof(Window.Background)) { Source = window });
         _needsRender = true;
     }
+
+    // Grid (the dimmed window below, full surface, device scale like a full-screen window's template root)
+    //   Border card (the window's Background, centred, the requested size within the safe area)
+    // The scale sits on the root: a LayoutTransform on a nested element does not render on the phone surface yet.
+    //     AdornerDecorator > ContentPresenter (the window's Content)
+    private void LayOutFloatingWindow(Window window, FloatingWindow floating)
+    {
+        int index = _windows.IndexOf(window);
+        Window? below = index > 0 ? _windows[index - 1] : null;
+        double scale = _deviceScale <= 0 ? 1 : _deviceScale;
+        Thickness safe = _scaled.Padding;
+        double maxWidth = Math.Max(1, _pixelWidth / scale - safe.Left - safe.Right - 32);
+        double maxHeight = Math.Max(1, _pixelHeight / scale - safe.Top - safe.Bottom - 32);
+
+        var backdrop = new DrawingGroup();
+        if (below != null)
+            backdrop.Children.Add(new GeometryDrawing(new VisualBrush(below) { Stretch = Stretch.Fill }, null,
+                new RectangleGeometry(new Rect(0, 0, _pixelWidth, _pixelHeight))));
+        backdrop.Children.Add(new GeometryDrawing(new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x66, 0, 0, 0)), null,
+            new RectangleGeometry(new Rect(0, 0, _pixelWidth, _pixelHeight))));
+
+        var root = new FrameworkElementFactory(typeof(Grid));
+        root.SetValue(Panel.BackgroundProperty, new DrawingBrush(backdrop) { Stretch = Stretch.Fill });
+        root.SetValue(FrameworkElement.LayoutTransformProperty, _scale);
+        var card = new FrameworkElementFactory(typeof(Border));
+        card.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        card.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+        card.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        card.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        card.SetValue(FrameworkElement.MaxWidthProperty, maxWidth);
+        card.SetValue(FrameworkElement.MaxHeightProperty, maxHeight);
+        if (!double.IsNaN(floating.Width) && floating.SizeToContent is SizeToContent.Manual or SizeToContent.Height)
+            card.SetValue(FrameworkElement.WidthProperty, Math.Min(floating.Width, maxWidth));
+        if (!double.IsNaN(floating.Height) && floating.SizeToContent is SizeToContent.Manual or SizeToContent.Width)
+            card.SetValue(FrameworkElement.HeightProperty, Math.Min(floating.Height, maxHeight));
+        var adorner = new FrameworkElementFactory(typeof(System.Windows.Documents.AdornerDecorator));
+        adorner.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+        card.AppendChild(adorner);
+        root.AppendChild(card);
+        window.Template = new ControlTemplate(typeof(Window)) { VisualTree = root };
+        window.ApplyTemplate();
+    }
+
+    // ShowDialog blocks until the dialog ends, but the platform owns the event loop. On iOS the host runs the main run loop
+    // nested (UIKit's own modal pattern): the display link keeps pumping WPF and rendering, touches keep arriving. Android has
+    // no public way to nest its looper, so ShowDialog is refused there; show the window (it floats) and react to Closed.
+    private static void RunDialog(object activation, Func<bool> keepRunning)
+    {
+        if (!OperatingSystem.IsIOS())
+            throw new PlatformNotSupportedException(
+                "Window.ShowDialog cannot block on this platform (its looper cannot run nested). Call Show() and handle Closed instead.");
+        while (keepRunning())
+            CFRunLoopRunInMode(s_defaultRunLoopMode.Value, 0.05, 1);
+    }
+
+    private static readonly Lazy<nint> s_defaultRunLoopMode = new(static () =>
+    {
+        nint coreFoundation = System.Runtime.InteropServices.NativeLibrary.Load(
+            "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
+        return System.Runtime.InteropServices.Marshal.ReadIntPtr(
+            System.Runtime.InteropServices.NativeLibrary.GetExport(coreFoundation, "kCFRunLoopDefaultMode"));
+    });
+
+    [System.Runtime.InteropServices.DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")]
+    private static extern int CFRunLoopRunInMode(nint mode, double seconds, byte returnAfterSourceHandled);
 
     /// <summary>Runs the WPF work that is due (input, data binding, layout, render callbacks) without blocking.</summary>
     public static void PumpDispatcher()

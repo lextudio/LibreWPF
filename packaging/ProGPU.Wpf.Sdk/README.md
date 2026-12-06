@@ -136,6 +136,27 @@ icon colour suits the window's background. `EnableLibreWpfSurfaceHost=false` lea
 `LibreWPF.Application.PlatformOwnsRunLoop` AppContext switch, so `Run` raises `Startup`, handles `StartupUri`, shows the main
 window and returns (the platform owns the run loop; the frame tick keeps the application running, and `Shutdown` ends it).
 
+Windows stack: the newest shown window is the one on screen and takes input, and closing it uncovers the one below.
+`RequestClose()` closes the top window through WPF's own path (`Closing` can cancel, then `Closed`) and is what the generated
+Android head calls for the back gesture; `CloseAll()` closes every window and shuts the application down (the head calls it when
+the activity finishes or the iOS scene disconnects). A window shown over another one floats when it has an `Owner`, a `Width` or
+`Height`, or a `SizeToContent`: it is drawn as a card of the requested size, centred within the safe area, over the dimmed
+window below, instead of filling the screen. `ShowDialog` blocks on iOS (the host runs the main run loop nested, so rendering and
+touch go on) and returns `DialogResult`; Android's looper cannot run nested, so `ShowDialog` throws `PlatformNotSupportedException`
+there: call `Show()` and handle `Closed`.
+
+### Generated platform entry points
+
+An iOS or Android head that is an app (`OutputType` `Exe`) needs no platform code: the SDK compiles its own entry point
+(`targets/LibreWPF.Sdk.Entry.iOS.cs`: the UIKit scene and a `CAMetalLayer` view; `targets/LibreWPF.Sdk.Entry.Android.cs`: an
+`Activity` with a `SurfaceView`), each hosting `LibreWpfSurfaceHost` on Dawn with the frame clock, touch, safe area and
+status-bar colour wired up. The project supplies its `Application`, as on the desktop: `LibreWpfApplication` names the class
+(default `$(RootNamespace).App`; an `App.xaml` is initialized first), and its `OnStartup` or `StartupUri` shows the main window.
+A build-time file (`obj/.../LibreWpfEntry.g.cs`) carries what depends on the project: the application class, the fonts the
+Android head registers from its assets, and the Android `[Activity]` (label `ApplicationTitle`, icon from `LibreWpfAppIcon`,
+Java name `$(ApplicationId).LibreWpfActivity`, theme `LibreWpfAndroidTheme`). An iOS head still brings its `Info.plist`
+(with a `UIApplicationSceneManifest`). `LibreWpfGenerateEntryPoint=false` keeps the project's own entry code.
+
 ### Fonts, app icon, native engine and metadata
 
 - **Fonts.** Package fonts (`Content` linked under `LibreWPF/Fonts/`) and the project's `LibreWpfFont` items go where each

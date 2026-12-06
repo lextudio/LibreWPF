@@ -89,4 +89,44 @@ has "$out" 'NATIVE=libprogpu_native_dawn.so,libSDL2.so' "iOS keeps native items 
 filters w.csproj net10.0-desktop
 out="$(cd "$work" && "$dotnet_cmd" msbuild w.csproj -nologo 2>&1 || true)"
 has "$out" 'COPY=kernel32.dll,user32.dll,PresentationCore.dll,kernel32.pdb' "the desktop keeps the shims"
+# Fonts, the app icon and the native engine, item by item per platform.
+assets() {
+cat > "$work/$1" <<P
+<Project DefaultTargets="Run">
+  <PropertyGroup><TargetFramework>$2</TargetFramework><LibreWpfMobileNativeRoot>/art</LibreWpfMobileNativeRoot></PropertyGroup>
+  <Import Project="$props" />
+  <ItemGroup>
+    <Content Include="/pkg/assets/LibreWPF/Fonts/Sym.ttf" Link="LibreWPF/Fonts/Sym.ttf" />
+    <Content Include="/pkg/notices/NOTICE.md" Link="LibreWPF/Notices/NOTICE.md" />
+    <LibreWpfFont Include="Fonts/Brand.ttf" />
+    <LibreWpfAppIcon Include="Assets/icon.svg" ForegroundFile="Assets/fg.svg" />
+  </ItemGroup>
+  <Import Project="$targets" />
+  <Target Name="PrepareForBuild" />
+  <Target Name="Run" DependsOnTargets="PrepareForBuild">
+    <Message Importance="high" Text="CONTENT=@(Content->'%(Filename)', ',')" />
+    <Message Importance="high" Text="BUNDLE=@(BundleResource->'%(LogicalName)', ',')" />
+    <Message Importance="high" Text="ASSET=@(AndroidAsset->'%(Link)', ',')" />
+    <Message Importance="high" Text="PKG=@(PackageReference->'%(Identity)', ',') ICON=@(UnoIcon->'%(Filename)|%(ForegroundFile)', ',')" />
+    <Message Importance="high" Text="NATIVEREF=@(NativeReference->'%(Filename)%(Extension)', ',') SO=@(AndroidNativeLibrary->'%(Filename)|%(Abi)', ',')" />
+  </Target>
+</Project>
+P
+}
+assets x.csproj net10.0-ios
+out="$(cd "$work" && "$dotnet_cmd" msbuild x.csproj -nologo 2>&1 || true)"
+has "$out" 'BUNDLE=LibreWPF/Fonts/Brand.ttf,LibreWPF/Fonts/Sym.ttf' "iOS bundles app and package fonts under LibreWPF/Fonts"
+has "$out" 'CONTENT=NOTICE' "iOS takes the package font out of Content, leaves the rest"
+has "$out" 'PKG=Uno.Resizetizer ICON=icon|Assets/fg.svg' "iOS renders the app icon with Uno.Resizetizer"
+has "$out" 'NATIVEREF=webgpu_dawn.xcframework,progpu_native_dawn.xcframework' "iOS links Dawn and the ProGPU engine"
+assets y.csproj net10.0-android
+out="$(cd "$work" && "$dotnet_cmd" msbuild y.csproj -nologo 2>&1 || true)"
+has "$out" 'ASSET=Assets/Brand.ttf,Assets/Sym.ttf' "Android packs fonts as assets"
+has "$out" 'PKG=Uno.Resizetizer ICON=icon|Assets/fg.svg' "Android renders the app icon"
+has "$out" 'SO=libwebgpu_dawn|arm64-v8a,libprogpu_native_dawn|arm64-v8a' "Android packs Dawn and the ProGPU engine"
+assets z.csproj net10.0-desktop
+out="$(cd "$work" && "$dotnet_cmd" msbuild z.csproj -nologo 2>&1 || true)"
+has "$out" 'CONTENT=Sym,NOTICE,Brand' "the desktop copies fonts as Content"
+has "$out" 'PKG= ICON=' "no Resizetizer on the desktop"
+has "$out" 'NATIVEREF= SO=' "no phone natives on the desktop"
 echo ok

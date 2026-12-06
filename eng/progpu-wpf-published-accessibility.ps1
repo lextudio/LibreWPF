@@ -3,6 +3,9 @@ param(
     # with DIST_LOCAL_PACKAGE_VERSION_SUFFIX=<publish run>.<attempt>).
     [Parameter(Mandatory = $true)]
     [string] $PackageVersion,
+    # Published ProGPU package version when ProGPU tracks a different upstream preview than LibreWPF
+    # (dist.local.sh --print-progpu-version). Defaults to $PackageVersion.
+    [string] $ProGpuPackageVersion = "",
     [string] $FeedUrl = "https://nuget.pkg.github.com/lextudio/index.json",
     # Source name as written into the generated NuGet.config; credentials come from the
     # NuGetPackageSourceCredentials_<name> environment variable, never from this file.
@@ -19,8 +22,8 @@ param(
 # the closure consumers download, not the working tree.
 #
 # The Showcase project pins its SDK version, so it is copied to a temporary directory and the SDK
-# attribute is rewritten to $PackageVersion; every other package (Transport, ProGPU.*, native
-# runtimes) is resolved by the SDK at that same version from the feed.
+# attribute is rewritten to $PackageVersion; LibreWPF packages (Transport) resolve at that version and
+# ProGPU.* packages and native runtimes at $ProGpuPackageVersion from the feed.
 #
 # Needs: NuGetPackageSourceCredentials_<FeedName> set (Username/Domain and Password/ClearTextPassword).
 $ErrorActionPreference = "Stop"
@@ -28,6 +31,12 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 if ($PackageVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$') {
     throw "PackageVersion '$PackageVersion' is not a package version."
+}
+if ([string]::IsNullOrWhiteSpace($ProGpuPackageVersion)) {
+    $ProGpuPackageVersion = $PackageVersion
+}
+if ($ProGpuPackageVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$') {
+    throw "ProGpuPackageVersion '$ProGpuPackageVersion' is not a package version."
 }
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
     $OutputDirectory = Join-Path $repoRoot "artifacts/accessibility/published"
@@ -132,12 +141,12 @@ Push-Location -LiteralPath $projectDirectory
 try {
     [Environment]::SetEnvironmentVariable("NUGET_PACKAGES", $nugetCache, "Process")
     & dotnet restore $project --configfile $configPath -v:minimal `
-        -p:ProGpuWpfReferenceMode=Package -p:ProGpuPackageVersion=$PackageVersion -p:RestorePackagesPath=$nugetCache
+        -p:ProGpuWpfReferenceMode=Package -p:ProGpuPackageVersion=$ProGpuPackageVersion -p:RestorePackagesPath=$nugetCache
     if ($LASTEXITCODE -ne 0) {
         throw "Restoring published packages ${PackageVersion} failed ($LASTEXITCODE)."
     }
     & dotnet build $project -c Debug --no-restore -v:minimal `
-        -p:ProGpuWpfReferenceMode=Package -p:ProGpuPackageVersion=$PackageVersion -p:RestorePackagesPath=$nugetCache
+        -p:ProGpuWpfReferenceMode=Package -p:ProGpuPackageVersion=$ProGpuPackageVersion -p:RestorePackagesPath=$nugetCache
     if ($LASTEXITCODE -ne 0) {
         throw "Building the Showcase from published packages ${PackageVersion} failed ($LASTEXITCODE)."
     }

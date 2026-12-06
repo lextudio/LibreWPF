@@ -399,6 +399,10 @@ namespace MS.Internal.FontCache
                     ? "/System/Library/Fonts"
                     : "/Library/Fonts";
             }
+            else if (OperatingSystem.IsAndroid())
+            {
+                path = "/system/fonts";
+            }
             else
             {
                 path = Directory.Exists("/usr/share/fonts")

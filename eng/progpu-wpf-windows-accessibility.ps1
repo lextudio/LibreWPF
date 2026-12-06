@@ -77,7 +77,12 @@ foreach ($scenario in $Scenarios) {
         $saved[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
         Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
     }
-    $app = Start-Process -FilePath $AppHost -WorkingDirectory (Split-Path -Parent $AppHost) -PassThru
+    # Keep the Showcase's own output: when it dies before the audit (an unhandled .NET exception
+    # exits with 0xE0434352), the runtime's exception report on stderr is the only diagnosis.
+    $appStdout = Join-Path $OutputDirectory "$scenario.showcase-stdout.txt"
+    $appStderr = Join-Path $OutputDirectory "$scenario.showcase-stderr.txt"
+    $app = Start-Process -FilePath $AppHost -WorkingDirectory (Split-Path -Parent $AppHost) -PassThru `
+        -RedirectStandardOutput $appStdout -RedirectStandardError $appStderr
     foreach ($name in $selfTestModes) {
         if ($null -ne $saved[$name]) { [Environment]::SetEnvironmentVariable($name, $saved[$name], "Process") }
     }
@@ -87,6 +92,13 @@ foreach ($scenario in $Scenarios) {
         $deadline = (Get-Date).AddSeconds($ReadyTimeoutSeconds)
         while ($true) {
             if ($app.HasExited) {
+                $app.WaitForExit()
+                foreach ($output in @($appStderr, $appStdout)) {
+                    if ((Test-Path -LiteralPath $output) -and (Get-Item -LiteralPath $output).Length -gt 0) {
+                        Write-Host "--- $(Split-Path -Leaf $output) (last 60 lines)"
+                        Get-Content -LiteralPath $output -Tail 60 | ForEach-Object { Write-Host $_ }
+                    }
+                }
                 throw "The Showcase exited with code $($app.ExitCode) before it could be audited."
             }
             & dotnet run --no-build -c Debug --project $auditProject -- $app.Id @flags *> $log

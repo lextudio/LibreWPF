@@ -406,10 +406,20 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
             // Menu/popup windows are square because they are borderless (NSWindowStyleMaskBorderless
             // == 0): AppKit only rounds a window that still carries the titled theme frame. Mirror
             // that native call so a splash gets the same square look.
+            // Keep NSWindowStyleMaskNonactivatingPanel (0x80): ProGPU's owned Cocoa popup panels
+            // carry it as part of their identity and ProGPU rejects a window that lost it
+            // (wieslawsoltes/ProGPU#401). Only the other bits are cleared.
+            const long NonactivatingPanel = 0x80;
+            IntPtr styleMaskSelector = SelRegisterName("styleMask");
             IntPtr setStyleMaskSelector = SelRegisterName("setStyleMask:");
-            if (setStyleMaskSelector != IntPtr.Zero)
+            if (styleMaskSelector != IntPtr.Zero && setStyleMaskSelector != IntPtr.Zero)
             {
-                ObjCMsgSend(nsWindow, setStyleMaskSelector, IntPtr.Zero);
+                long current = (long)ObjCMsgSend(nsWindow, styleMaskSelector);
+                long borderless = current & NonactivatingPanel;
+                if (current != borderless)
+                {
+                    ObjCMsgSend(nsWindow, setStyleMaskSelector, new IntPtr(borderless));
+                }
             }
         }
         catch (DllNotFoundException)

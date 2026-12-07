@@ -796,8 +796,8 @@ public static class PlatformTheme
 
     /// <summary>
     /// Whether the user asked for more contrast (iOS Increase Contrast; Android high-contrast text, or a raised contrast
-    /// level on Android 14 and later). The host does not restyle anything (<c>SystemParameters.HighContrast</c> stays
-    /// false off Windows): apps choose their own high-contrast colours.
+    /// level on Android 14 and later). <c>SystemParameters.HighContrast</c> reports the same value; the host restyles
+    /// nothing, so apps choose their own high-contrast colours.
     /// </summary>
     public static bool HighContrast { get; private set; }
 
@@ -832,6 +832,8 @@ public static class PlatformTheme
         if (highContrast == HighContrast)
             return;
         HighContrast = highContrast;
+        // SystemParameters.HighContrast reads this off Windows.
+        AppContext.SetData("LibreWPF.HighContrast", highContrast);
         Changed?.Invoke(null, EventArgs.Empty);
     }
 

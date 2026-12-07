@@ -161,6 +161,9 @@ namespace System.Windows
             }
         }
 
+        // The AppContext data a portable host sets to a bool to report the platform's high-contrast setting off Windows.
+        private const string PortableHighContrastSwitch = "LibreWPF.HighContrast";
+
         /// <summary>
         ///     Maps to SPI_GETHIGHCONTRAST -> HCF_HIGHCONTRASTON
         /// </summary>
@@ -176,8 +179,12 @@ namespace System.Windows
 
                         if (!OperatingSystem.IsWindows())
                         {
-                            _highContrast = false;
-                            continue;
+                            // A portable host may report the platform's increased-contrast setting (the mobile heads
+                            // set it from iOS Increase Contrast and Android high-contrast text). It is read on every
+                            // access, as the host changes it without a settings-change message.
+                            _highContrast = AppContext.GetData(PortableHighContrastSwitch) is true;
+                            _cacheValid[(int)CacheSlot.HighContrast] = false;
+                            break;
                         }
 
                         NativeMethods.HIGHCONTRAST_I highContrast = new NativeMethods.HIGHCONTRAST_I

@@ -50,8 +50,13 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
     private LibreWpfSurfaceHost? _windowHost;
     private System.Windows.Window? _window;
     private bool _closed;
+    // A second instance of the application activity, in a task of its own, serving as a window activity; and whether its
+    // window came from PlatformWindows.NewWindowRequested (WPF has not shown it yet).
+    private bool _extraInstance, _windowGiven;
+    // The application activity that runs WPF, while it lives.
+    private static LibreWpfSurfaceActivity? s_application;
 
-    private protected virtual bool IsApplicationActivity => true;
+    private protected virtual bool IsApplicationActivity => !_extraInstance;
 
     internal LibreWpfSurfaceHost? Host => IsApplicationActivity ? s_host : _windowHost;
 
@@ -88,8 +93,24 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
             ? Android.App.Application.Context.ContentResolver!.OpenInputStream(Android.Net.Uri.Parse(uri.OriginalString)!)
                 ?? throw new System.IO.FileNotFoundException("The content provider returned no stream.", uri.OriginalString)
             : null;
-        if (IsApplicationActivity)
+        if (IsApplicationActivity && s_application != null)
         {
+            // A second instance of the application activity in a task of its own (a launcher's "New window" for an app that
+            // declares multiple instances, or any intent with FLAG_ACTIVITY_MULTIPLE_TASK) while WPF runs in the first one: it
+            // becomes a window activity for the window the app gives it (PlatformWindows.NewWindowRequested), or goes again.
+            _extraInstance = true;
+            _window = PlatformWindows.RequestNewWindow();
+            if (_window == null)
+            {
+                FinishWindowActivity();
+                return;
+            }
+            _windowGiven = true;
+            s_windowActivities.Add(this);
+        }
+        else if (IsApplicationActivity)
+        {
+            s_application = this;
             // Cold start from a link or a document (an [IntentFilter] the app adds to its partial LibreWpfActivity): read in OnStartup.
             if (AppLifecycle.TryParseUri(Intent?.DataString, out Uri launchUri)) AppLifecycle.SetLaunchUri(launchUri);
             LibreWpfWindowRouter.OpenSurface ??= OpenWindowActivity;
@@ -172,6 +193,8 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
     {
         // A window activity takes its window with it (it cannot hand it to a recreated activity).
         if (ReferenceEquals(s_front, this)) s_front = null;
+        // A recreated application activity is created after this one is destroyed, and takes over again.
+        if (ReferenceEquals(s_application, this)) s_application = null;
         if (!IsApplicationActivity)
         {
             s_windowActivities.Remove(this);
@@ -366,17 +389,27 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         // Its window closed (by the app, or as its owner went): the activity and its task go too.
         host.Emptied += (_, _) =>
         {
-            if (!_closed) Finish();
+            if (!_closed) FinishWindowActivity();
         };
         UpdateTheme(Resources!.Configuration!);
         host.Resize(_width, _height, Resources!.DisplayMetrics!.Density);
         ApplyInsets();
         Title = _window.Title;
-        host.ShowWindow(_window);
+        // A window the app gave this activity has not been shown by WPF yet.
+        if (_windowGiven) LibreWpfWindowRouter.ShowOn(host, _window);
+        else host.ShowWindow(_window);
         host.SetActive(_resumed);
         if (_resumed) LibreWpfWindowRouter.SetKeyHost(host);
         ApplySystemBarIcons();
         _attached = true;
+    }
+
+    // A window activity finishes; a second application-activity instance takes its task out of Recents too (the generated
+    // LibreWpfWindowActivity does that by itself, AutoRemoveFromRecents).
+    private void FinishWindowActivity()
+    {
+        if (_extraInstance && IsTaskRoot) FinishAndRemoveTask();
+        else Finish();
     }
 
     private void CloseWindowActivity()

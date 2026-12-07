@@ -66,6 +66,43 @@ public class CompositeFontCjkFallbackTests
         }
     }
 
+    // Android ships its CJK glyphs as the Noto Sans CJK families (NotoSansCJK-Regular.ttc) and has none of the
+    // macOS families. Every map that falls back to a macOS CJK family must also name the Noto family of the same
+    // script, after the macOS ones so that Windows and macOS keep their original priority.
+    [Theory]
+    [InlineData("Global User Interface")]
+    [InlineData("Global Monospace")]
+    [InlineData("Global Sans Serif")]
+    [InlineData("Global Serif")]
+    public void MacOSCjkFallbackIsFollowedByTheMatchingNotoFamily(string familyName)
+    {
+        var notoByMacFamily = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["PingFang SC"] = "Noto Sans CJK SC", ["Hiragino Sans GB"] = "Noto Sans CJK SC",
+            ["Heiti SC"] = "Noto Sans CJK SC", ["Songti SC"] = "Noto Sans CJK SC",
+            ["PingFang TC"] = "Noto Sans CJK TC", ["Heiti TC"] = "Noto Sans CJK TC", ["Songti TC"] = "Noto Sans CJK TC",
+            ["PingFang HK"] = "Noto Sans CJK HK",
+            ["Hiragino Sans"] = "Noto Sans CJK JP",
+            ["Apple SD Gothic Neo"] = "Noto Sans CJK KR",
+        };
+        int checkedMaps = 0;
+        foreach (var map in new FontFamily(familyName).FamilyMaps)
+        {
+            string[] targets = map.Target.Split(',', StringSplitOptions.TrimEntries);
+            int lastMac = Array.FindLastIndex(targets, notoByMacFamily.ContainsKey);
+            if (lastMac < 0)
+                continue;
+            checkedMaps++;
+            foreach (string mac in targets.Where(notoByMacFamily.ContainsKey))
+            {
+                int noto = Array.FindIndex(targets, target => target.Equals(notoByMacFamily[mac], StringComparison.OrdinalIgnoreCase));
+                Assert.True(noto > lastMac,
+                    $"{familyName}/{map.Language}: '{map.Target}' does not list '{notoByMacFamily[mac]}' after the macOS families.");
+            }
+        }
+        Assert.True(checkedMaps > 0, $"{familyName}: no map names a macOS CJK family.");
+    }
+
     // The portable backend must be selected before WPF is constructed. Other platforms
     // have different installed font inventories and do not qualify macOS face selection.
     private sealed class MacOSPortableMediaTheoryAttribute : TheoryAttribute

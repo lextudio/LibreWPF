@@ -170,7 +170,7 @@
             Hangul Syllables            AC00-D7AF -->
         <FontFamilyMap
             Unicode="1100-11FF, 3130-318F, 3200-321F, 3260-327F, AC00-D7AF"
-            Target      = "Malgun Gothic, Gulim, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target      = "Malgun Gothic, Gulim, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale="1.0" />
 
         <!--
@@ -298,30 +298,30 @@
         <FontFamilyMap  
             Unicode="2E80-2EFF"
             Language="zh-Hans"
-            Target      = "Microsoft YaHei, SimSun, Meiryo, MingLiu, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC"
+            Target      = "Microsoft YaHei, SimSun, Meiryo, MingLiu, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC, Noto Sans CJK SC"
             Scale="1.0"/>
         <!-- CHT -->
         <FontFamilyMap  
             Unicode="2E80-2EFF"
             Language="zh-Hant"
-            Target      = "Microsoft YaHei, MingLiU, Meiryo, SimSun, PingFang TC, Heiti TC, Songti TC"
+            Target      = "Microsoft YaHei, MingLiU, Meiryo, SimSun, PingFang TC, Heiti TC, Songti TC, Noto Sans CJK TC"
             Scale="1.0"/>
         <!-- Other (include JA and KO) -->    
         <FontFamilyMap  
             Unicode="2E80-2EFF"
-            Target      = "Meiryo, Microsoft YaHei, MingLiU, SimSun, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target      = "Meiryo, Microsoft YaHei, MingLiU, SimSun, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale="1.0"/>
 
         <!-- Kangxi Radicals             2F00-2FDF -->
         <FontFamilyMap  
             Unicode="2F00-2FDF"
-            Target="Meiryo, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target="Meiryo, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale="1.0"/>
 
         <!-- Ideogr Description Char     2FF0-2FFF -->
         <FontFamilyMap
             Unicode="2FF0-2FFF"
-            Target="SimSun, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target="SimSun, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale="1.0" />
         
         <!--
@@ -333,24 +333,24 @@
         <FontFamilyMap
             Unicode="3000-30FF, 31F0-31FF"
             Language="zh-Hans"
-            Target="Microsoft YaHei, MS Gothic, SimSun, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC"
+            Target="Microsoft YaHei, MS Gothic, SimSun, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC, Noto Sans CJK SC"
             Scale="1.0" />
         <!-- CHT -->
         <FontFamilyMap
             Unicode="3000-30FF, 31F0-31FF"
             Language="zh-Hant"
-            Target="Microsoft JhengHei, MS Gothic, MingLiu, PingFang TC, Heiti TC, Songti TC"
+            Target="Microsoft JhengHei, MS Gothic, MingLiu, PingFang TC, Heiti TC, Songti TC, Noto Sans CJK TC"
             Scale="1.0" />
         <!-- KO -->
         <FontFamilyMap
             Unicode="3000-30FF, 31F0-31FF"
             Language="ko"
-            Target="Malgun Gothic, Meiryo, Microsoft YaHei, Gulim, MS Gothic, MingLiu, Apple SD Gothic Neo, PingFang SC"
+            Target="Malgun Gothic, Meiryo, Microsoft YaHei, Gulim, MS Gothic, MingLiu, Apple SD Gothic Neo, PingFang SC, Noto Sans CJK KR, Noto Sans CJK SC"
             Scale="1.0" />
         <!-- Other (include JA) -->
         <FontFamilyMap
             Unicode="3000-30FF, 31F0-31FF"
-            Target="Meiryo, Microsoft YaHei, MS Gothic, MingLiu, Hiragino Sans, Hiragino Kaku Gothic ProN, PingFang SC, PingFang TC, Heiti SC, Heiti TC, Songti SC, Songti TC"
+            Target="Meiryo, Microsoft YaHei, MS Gothic, MingLiu, Hiragino Sans, Hiragino Kaku Gothic ProN, PingFang SC, PingFang TC, Heiti SC, Heiti TC, Songti SC, Songti TC, Noto Sans CJK JP, Noto Sans CJK SC, Noto Sans CJK TC"
             Scale="1.0" />
 
         <!--
@@ -360,30 +360,30 @@
         <FontFamilyMap
             Unicode="3100-312F, 31A0-31BF"
             Language="zh-Hans"
-            Target="Microsoft YaHei, SimSun, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC"
+            Target="Microsoft YaHei, SimSun, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC, Noto Sans CJK SC"
             Scale="1.0" />
         <!-- CHT -->
         <FontFamilyMap
             Unicode="3100-312F, 31A0-31BF"
             Language="zh-Hant"
-            Target="Microsoft JhengHei, MingLiu, PingFang TC, Heiti TC, Songti TC"
+            Target="Microsoft JhengHei, MingLiu, PingFang TC, Heiti TC, Songti TC, Noto Sans CJK TC"
             Scale="1.0" />
         <!-- Other (include CHT, JA and KO) -->
         <FontFamilyMap
             Unicode="3100-312F, 31A0-31BF"
-            Target="Microsoft JhengHei, MingLiu, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target="Microsoft JhengHei, MingLiu, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale="1.0" />
 
         <!-- Kanbun                      3190-319F -->
         <FontFamilyMap
             Unicode="3190-319F"
-            Target="Microsoft YaHei, MingLiU, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target="Microsoft YaHei, MingLiU, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale="1.0" />
 
         <!-- CJK Strokes                 31C0-31EF -->
         <FontFamilyMap  
             Unicode          = "31C0-31EF"
-            Target           = "MingLiU, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target           = "MingLiU, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale            = "1.0"/>
 
         <!-- 
@@ -400,7 +400,7 @@
             CJK Comp Days               33E0-33FF -->
         <FontFamilyMap
             Unicode="3220-324F,3251-325F, 3280-32CB, 32D0-3376, 337B-337F, 33E0-33FF"
-            Target="Meiryo, MS Gothic, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target="Meiryo, MS Gothic, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale="1.0" />
 
         <!--
@@ -414,24 +414,24 @@
         <FontFamilyMap
             Unicode="3380-33DF"
             Language="zh-Hans"
-            Target="Microsoft YaHei, MS Gothic, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC"
+            Target="Microsoft YaHei, MS Gothic, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC, Noto Sans CJK SC"
             Scale="1.0" />
         <!-- CHT -->
         <FontFamilyMap
             Unicode="3380-33DF"
             Language="zh-Hant"
-            Target="Microsoft JhengHei, MS Gothic, PingFang TC, Heiti TC, Songti TC"
+            Target="Microsoft JhengHei, MS Gothic, PingFang TC, Heiti TC, Songti TC, Noto Sans CJK TC"
             Scale="1.0" />
         <!-- KO -->
         <FontFamilyMap
             Unicode="3380-33DF"
             Language="ko"
-            Target="Malgun Gothic, Meiryo, Gulim, MS Gothic, Apple SD Gothic Neo, AppleGothic"
+            Target="Malgun Gothic, Meiryo, Gulim, MS Gothic, Apple SD Gothic Neo, AppleGothic, Noto Sans CJK KR"
             Scale="1.0" />
         <!-- Other (include JA) -->
         <FontFamilyMap
             Unicode="3380-33DF"
-            Target="Meiryo, MS Gothic, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target="Meiryo, MS Gothic, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale="1.0" />
 
         <!--
@@ -441,36 +441,36 @@
         <FontFamilyMap
             Unicode="3400-4DBF, 4E00-9FBB"
             Language="zh-Hans"
-            Target      = "Microsoft YaHei, SimSun, SimSun-18030, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC"
+            Target      = "Microsoft YaHei, SimSun, SimSun-18030, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC, Noto Sans CJK SC"
             Scale="1.0" />
         <!-- Hong Kong -->
         <FontFamilyMap
             Unicode="3400-4DBF, 4E00-9FBB"
             Language="zh-HK"
-            Target      = "Microsoft JhengHei, Microsoft YaHei, MingLiU_HKSCS, MingLiU, SimSun-18030, PingFang TC, Heiti TC, Songti TC"
+            Target      = "Microsoft JhengHei, Microsoft YaHei, MingLiU_HKSCS, MingLiU, SimSun-18030, PingFang TC, Heiti TC, Songti TC, Noto Sans CJK TC"
             Scale="1.0" />
         <!-- CHT -->
         <FontFamilyMap
             Unicode="3400-4DBF, 4E00-9FBB"
             Language="zh-Hant"
-            Target      = "Microsoft JhengHei, Microsoft YaHei, MingLiU, SimSun-18030, PingFang TC, Heiti TC, Songti TC"
+            Target      = "Microsoft JhengHei, Microsoft YaHei, MingLiU, SimSun-18030, PingFang TC, Heiti TC, Songti TC, Noto Sans CJK TC"
             Scale="1.0" />
         <!-- JA -->
         <FontFamilyMap
             Unicode="3400-4DBF, 4E00-9FBB"
             Language="ja"
-            Target      = "Meiryo, MS Gothic, Microsoft YaHei, Hiragino Sans, Hiragino Kaku Gothic ProN, Hiragino Sans GB"
+            Target      = "Meiryo, MS Gothic, Microsoft YaHei, Hiragino Sans, Hiragino Kaku Gothic ProN, Hiragino Sans GB, Noto Sans CJK JP, Noto Sans CJK SC"
             Scale="1.0" />
         <!-- KO -->
         <FontFamilyMap
             Unicode="3400-4DBF, 4E00-9FBB"
             Language="ko"
-            Target      = "Gulim, Microsoft YaHei, Apple SD Gothic Neo, AppleGothic"
+            Target      = "Gulim, Microsoft YaHei, Apple SD Gothic Neo, AppleGothic, Noto Sans CJK KR"
             Scale="1.0" />
         <!-- Other -->
         <FontFamilyMap
             Unicode="3400-4DBF, 4E00-9FBB"
-            Target      = "Meiryo, Microsoft YaHei, MS Gothic, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target      = "Meiryo, Microsoft YaHei, MS Gothic, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale="1.0" />
 
         <!-- Yijing Hexagram Symbols     4DC0-4DFF -->
@@ -494,24 +494,24 @@
         <FontFamilyMap
             Unicode="F900-FAFF"
             Language="zh-Hans"
-            Target      = "Microsoft YaHei, Microsoft JhengHei, Meiryo, MS Gothic, Gulim, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC"
+            Target      = "Microsoft YaHei, Microsoft JhengHei, Meiryo, MS Gothic, Gulim, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC, Noto Sans CJK SC"
             Scale="1.0" />
         <!-- CHT -->
         <FontFamilyMap
             Unicode="F900-FAFF"
             Language="zh-Hant"
-            Target      = "Microsoft JhengHei, Meiryo, MS Gothic, Gulim, PingFang TC, Heiti TC, Songti TC"
+            Target      = "Microsoft JhengHei, Meiryo, MS Gothic, Gulim, PingFang TC, Heiti TC, Songti TC, Noto Sans CJK TC"
             Scale="1.0" />
         <!-- KO -->
         <FontFamilyMap
             Unicode="F900-FAFF"
             Language="ko"
-            Target      = "Meiryo, Microsoft JhengHei, Gulim, MS Gothic, Apple SD Gothic Neo, AppleGothic"
+            Target      = "Meiryo, Microsoft JhengHei, Gulim, MS Gothic, Apple SD Gothic Neo, AppleGothic, Noto Sans CJK KR"
             Scale="1.0" />
         <!-- Other (include JA) -->
         <FontFamilyMap
             Unicode="F900-FAFF"
-            Target      = "Meiryo, Microsoft JhengHei, MS Gothic, Gulim, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target      = "Meiryo, Microsoft JhengHei, MS Gothic, Gulim, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale="1.0" />
 
         <!-- Variation Selectors         FE00-FE0F -->
@@ -522,24 +522,24 @@
         <FontFamilyMap  
             Unicode="FE10-FE1F"
             Language="zh-Hans"
-            Target="Microsoft YaHei, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC"
+            Target="Microsoft YaHei, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC, Noto Sans CJK SC"
             Scale="1.0"/>
         <!-- CHT -->
         <FontFamilyMap
             Unicode="FE10-FE1F"
             Language="zh-Hant"
-            Target="Microsoft JhengHei, PingFang TC, Heiti TC, Songti TC"
+            Target="Microsoft JhengHei, PingFang TC, Heiti TC, Songti TC, Noto Sans CJK TC"
             Scale="1.0"/>
         <!-- KO -->
         <FontFamilyMap  
             Unicode="FE10-FE1F"
             Language="ko"
-            Target="Malgun Gothic, Microsoft JhengHei, Apple SD Gothic Neo, AppleGothic, Hiragino Sans GB"
+            Target="Malgun Gothic, Microsoft JhengHei, Apple SD Gothic Neo, AppleGothic, Hiragino Sans GB, Noto Sans CJK KR, Noto Sans CJK SC"
             Scale="1.0"/>
         <!-- Other (include CHT and JA) -->
         <FontFamilyMap  
             Unicode="FE10-FE1F"
-            Target="Microsoft JhengHei, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target="Microsoft JhengHei, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale="1.0"/>
         
         <!--
@@ -549,30 +549,30 @@
         <FontFamilyMap
             Unicode="FE30-FE6F"
             Language="zh-Hans"
-            Target="Microsoft YaHei, SimSun, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC"
+            Target="Microsoft YaHei, SimSun, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC, Noto Sans CJK SC"
             Scale="1.0" />
         <!-- CHT -->
         <FontFamilyMap
             Unicode="FE30-FE6F"
             Language="zh-Hant"
-            Target="Microsoft JhengHei, MingLiU, PingFang TC, Heiti TC, Songti TC"
+            Target="Microsoft JhengHei, MingLiU, PingFang TC, Heiti TC, Songti TC, Noto Sans CJK TC"
             Scale="1.0" />
         <!-- JA -->
         <FontFamilyMap
             Unicode="FE30-FE6F"
             Language="ja"
-            Target="Meiryo, Microsoft JhengHei, MingLiU, Hiragino Sans, Hiragino Kaku Gothic ProN, Hiragino Sans GB"
+            Target="Meiryo, Microsoft JhengHei, MingLiU, Hiragino Sans, Hiragino Kaku Gothic ProN, Hiragino Sans GB, Noto Sans CJK JP, Noto Sans CJK SC"
             Scale="1.0" />
         <!-- KO -->
         <FontFamilyMap
             Unicode="FE30-FE6F"
             Language="ko"
-            Target="Malgun Gothic, Microsoft JhengHei, MingLiU, Apple SD Gothic Neo, AppleGothic"
+            Target="Malgun Gothic, Microsoft JhengHei, MingLiU, Apple SD Gothic Neo, AppleGothic, Noto Sans CJK KR"
             Scale="1.0" />
         <!-- Other -->
         <FontFamilyMap
             Unicode="FE30-FE6F"
-            Target="Microsoft JhengHei, MingLiu, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target="Microsoft JhengHei, MingLiu, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale="1.0" />
 
         <!-- Character FEFF              FEFF -->
@@ -583,24 +583,24 @@
         <FontFamilyMap
             Unicode="FF00-FF60"
             Language="zh-Hans"
-            Target="Microsoft YaHei, MS Gothic, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC"
+            Target="Microsoft YaHei, MS Gothic, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC, Noto Sans CJK SC"
             Scale="1.0" />
         <!-- CHT -->
         <FontFamilyMap
             Unicode="FF00-FF60"
             Language="zh-Hant"
-            Target="Microsoft JhengHei, MS Gothic, PingFang TC, Heiti TC, Songti TC"
+            Target="Microsoft JhengHei, MS Gothic, PingFang TC, Heiti TC, Songti TC, Noto Sans CJK TC"
             Scale="1.0" />
         <!-- KO -->
         <FontFamilyMap
             Unicode="FF00-FF60"
             Language="ko"
-            Target="Malgun Gothic, Meiryo, Gulim, MS Gothic, Apple SD Gothic Neo, AppleGothic"
+            Target="Malgun Gothic, Meiryo, Gulim, MS Gothic, Apple SD Gothic Neo, AppleGothic, Noto Sans CJK KR"
             Scale="1.0" />
         <!-- Other (include JA) -->
         <FontFamilyMap
             Unicode="FF00-FF60"
-            Target="Meiryo, MS Gothic, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target="Meiryo, MS Gothic, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale="1.0" />
 
         <!--
@@ -610,18 +610,18 @@
         <FontFamilyMap
             Unicode="FF61-FF9F"
             Language="zh-Hans"
-            Target="Microsoft YaHei, MingLiU, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC"
+            Target="Microsoft YaHei, MingLiU, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC, Noto Sans CJK SC"
             Scale="1.0" />
         <!-- CHT -->
         <FontFamilyMap
             Unicode="FF61-FF9F"
             Language="zh-Hant"
-            Target="Microsoft JhengHei, MingLiU, PingFang TC, Heiti TC, Songti TC"
+            Target="Microsoft JhengHei, MingLiU, PingFang TC, Heiti TC, Songti TC, Noto Sans CJK TC"
             Scale="1.0" />
         <!-- Other (include JA and KO) -->
         <FontFamilyMap
             Unicode="FF61-FF9F"
-            Target="Meiryo, MS Gothic, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target="Meiryo, MS Gothic, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale="1.0" />
 
         <!-- Half Full Forms Hangul      FFA0-FFDC -->
@@ -632,30 +632,30 @@
         <FontFamilyMap
             Unicode="FFE0-FFEE"
             Language="zh-Hans"
-            Target="Microsoft YaHei, MS Gothic, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC"
+            Target="Microsoft YaHei, MS Gothic, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC, Noto Sans CJK SC"
             Scale="1.0" />
         <!-- CHT -->
         <FontFamilyMap
             Unicode="FFE0-FFEE"
             Language="zh-Hant"
-            Target="Microsoft JhengHei, MS Gothic, PingFang TC, Heiti TC, Songti TC"
+            Target="Microsoft JhengHei, MS Gothic, PingFang TC, Heiti TC, Songti TC, Noto Sans CJK TC"
             Scale="1.0" />
         <!-- JA -->
         <FontFamilyMap  
             Unicode="FFE0-FFEE"
             Language="ja"
-            Target="Meiryo, Microsoft JhengHei, MS Gothic, Hiragino Sans, Hiragino Kaku Gothic ProN, Hiragino Sans GB"
+            Target="Meiryo, Microsoft JhengHei, MS Gothic, Hiragino Sans, Hiragino Kaku Gothic ProN, Hiragino Sans GB, Noto Sans CJK JP, Noto Sans CJK SC"
             Scale="1.0"/>
         <!-- KO -->
         <FontFamilyMap
             Unicode="FFE0-FFEE"
             Language="ko"
-            Target="Malgun Gothic, Meiryo, Microsoft JhengHei, Gulim, MS Gothic, Apple SD Gothic Neo, AppleGothic"
+            Target="Malgun Gothic, Meiryo, Microsoft JhengHei, Gulim, MS Gothic, Apple SD Gothic Neo, AppleGothic, Noto Sans CJK KR"
             Scale="1.0" />
         <!-- Other -->
         <FontFamilyMap
             Unicode="FFE0-FFEE"
-            Target="Microsoft JhengHei, MS Gothic, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target="Microsoft JhengHei, MS Gothic, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale="1.0" />
             
         <!-- Specials                    FFF0-FFFD -->
@@ -689,30 +689,30 @@
         <FontFamilyMap
             Unicode="20000-2A6DF"
             Language="zh-Hans"
-            Target="SimSun-ExtB, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC"
+            Target="SimSun-ExtB, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC, Noto Sans CJK SC"
             Scale="1.0" />
         <!-- Hong Kong -->
         <FontFamilyMap
             Unicode="20000-2A6DF"
             Language="zh-HK"
-            Target="MingLiU_HKSCS-ExtB, MingLiU-ExtB, PingFang HK, PingFang TC, Heiti TC, Songti TC"
+            Target="MingLiU_HKSCS-ExtB, MingLiU-ExtB, PingFang HK, PingFang TC, Heiti TC, Songti TC, Noto Sans CJK HK, Noto Sans CJK TC"
             Scale="1.0" />
         <!-- CHT -->
         <FontFamilyMap
             Unicode="20000-2A6DF"
             Language="zh-Hant"
-            Target="MingLiU-ExtB, PingFang TC, Heiti TC, Songti TC"
+            Target="MingLiU-ExtB, PingFang TC, Heiti TC, Songti TC, Noto Sans CJK TC"
             Scale="1.0" />
         <!-- JA -->
         <FontFamilyMap
             Unicode="20000-2A6DF"
             Language="ja"
-            Target="Meiryo, MS Gothic, MingLiU-ExtB, Hiragino Sans, Hiragino Kaku Gothic ProN, Hiragino Sans GB"
+            Target="Meiryo, MS Gothic, MingLiU-ExtB, Hiragino Sans, Hiragino Kaku Gothic ProN, Hiragino Sans GB, Noto Sans CJK JP, Noto Sans CJK SC"
             Scale="1.0" />
         <!-- Other (include CHT and KO) -->
         <FontFamilyMap
             Unicode="20000-2A6DF"
-            Target="MingLiU-ExtB, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target="MingLiU-ExtB, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale="1.0" />
 
         <!-- CJK Comp Ideog Supplement      2F800-2FA1F -->
@@ -720,24 +720,24 @@
         <FontFamilyMap  
             Unicode          = "2F800-2FA1F"
             Language         = "zh-Hans"
-            Target           = "SimSun-ExtB, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC"
+            Target           = "SimSun-ExtB, PingFang SC, Hiragino Sans GB, Heiti SC, Songti SC, Noto Sans CJK SC"
             Scale            = "1.0"/>
         <!-- Hong Kong -->
         <FontFamilyMap  
             Unicode          = "2F800-2FA1F"
             Language         = "zh-HK"
-            Target           = "MingLiU_HKSCS-ExtB, MingLiU-ExtB, PingFang HK, PingFang TC, Heiti TC, Songti TC"
+            Target           = "MingLiU_HKSCS-ExtB, MingLiU-ExtB, PingFang HK, PingFang TC, Heiti TC, Songti TC, Noto Sans CJK HK, Noto Sans CJK TC"
             Scale            = "1.0"/>
         <!-- CHT -->
         <FontFamilyMap  
             Unicode          = "2F800-2FA1F"
             Language         = "zh-Hant"
-            Target           = "MingLiU-ExtB, PingFang TC, Heiti TC, Songti TC"
+            Target           = "MingLiU-ExtB, PingFang TC, Heiti TC, Songti TC, Noto Sans CJK TC"
             Scale            = "1.0"/>
         <!-- Other (include JA and KO) -->
         <FontFamilyMap  
             Unicode          = "2F800-2FA1F"
-            Target           = "Meiryo, MingLiU-ExtB, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC"
+            Target           = "Meiryo, MingLiU-ExtB, PingFang SC, Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans, PingFang TC, Noto Sans CJK SC, Noto Sans CJK KR, Noto Sans CJK JP, Noto Sans CJK TC"
             Scale            = "1.0"/>
 
     </FontFamily.FamilyMaps>

@@ -219,17 +219,20 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
     public override void TraitCollectionDidChange(UITraitCollection? previousTraitCollection)
     {
         base.TraitCollectionDidChange(previousTraitCollection);
-        if (previousTraitCollection?.UserInterfaceStyle != TraitCollection.UserInterfaceStyle)
+        if (previousTraitCollection?.UserInterfaceStyle != TraitCollection.UserInterfaceStyle
+            || previousTraitCollection?.PreferredContentSizeCategory != TraitCollection.PreferredContentSizeCategory)
             UpdateTheme();
     }
 #pragma warning restore CA1422
 
-    // Light or dark: WPF's system theme and PlatformTheme follow the trait; the status bar follows the new page background.
+    // Light or dark and the text size: WPF's system theme and PlatformTheme follow the traits; the status bar follows the new page background.
     private void UpdateTheme()
     {
         if (_host == null) return;
         UIUserInterfaceStyle style = TraitCollection.UserInterfaceStyle;
         PlatformTheme.Set(style == UIUserInterfaceStyle.Dark, known: style != UIUserInterfaceStyle.Unspecified);
+        // Dynamic Type: how much the body text style (17 pt at the default size) is scaled.
+        PlatformTheme.SetFontScale(UIFontMetrics.DefaultMetrics.GetScaledValue(17, TraitCollection) / 17);
         LibreWpfSurfaceHost.PumpDispatcher();
         // Every brush may have changed: redraw the whole frame.
         _host.InvalidateRender();

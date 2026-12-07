@@ -768,6 +768,8 @@ internal static class LibreWpfWindowRouter
     private static readonly List<LibreWpfSurfaceHost> s_hosts = new();
     // Windows waiting for the surface the platform is opening for them.
     private static readonly HashSet<Window> s_pending = new();
+    // Windows WPF is showing on a surface the platform opened for them first (PlatformWindows.NewWindowRequested).
+    private static readonly Dictionary<Window, LibreWpfSurfaceHost> s_showOn = new();
     private static LibreWpfSurfaceHost? s_keyHost;
     private static bool s_appActive;
     private static Window? s_activatedWindow;
@@ -835,6 +837,17 @@ internal static class LibreWpfWindowRouter
         UpdateActivation();
     }
 
+    /// <summary>
+    /// Shows a window WPF has not shown yet on <paramref name="host"/>, a surface the platform opened before the app had a
+    /// window for it: <see cref="Window.Show"/> runs as usual and the window lands there.
+    /// </summary>
+    internal static void ShowOn(LibreWpfSurfaceHost host, Window window)
+    {
+        s_showOn[window] = host;
+        try { window.Show(); }
+        finally { s_showOn.Remove(window); }
+    }
+
     /// <summary>A new surface claims the window it was opened for; false when the window was closed meanwhile.</summary>
     internal static bool TakePending(Window window) => s_pending.Remove(window);
 
@@ -864,6 +877,11 @@ internal static class LibreWpfWindowRouter
         if (HostOf(window) is { } shown)
         {
             shown.ShowWindow(window);
+            return;
+        }
+        if (s_showOn.TryGetValue(window, out LibreWpfSurfaceHost? target))
+        {
+            target.ShowWindow(window);
             return;
         }
         if (s_pending.Contains(window))
@@ -942,6 +960,38 @@ public static class PlatformWindows
     public static bool GetOpensNewScene(Window window) => (bool)window.GetValue(OpensNewSceneProperty);
 
     public static void SetOpensNewScene(Window window, bool value) => window.SetValue(OpensNewSceneProperty, value);
+
+    /// <summary>
+    /// The system shows a new window of the app that the app did not open itself: on iPadOS the user asked for one (the
+    /// app's "New Window" or the "+" of its windows in App Exposé), or a window of an earlier run is restored. Set
+    /// <see cref="NewWindowRequestedEventArgs.Window"/> to a window that is not shown yet: it is shown in that scene, marked
+    /// <see cref="OpensNewSceneProperty"/>, and closing either closes the other. Left null, the system window is closed again.
+    /// Raised on the UI thread, after <c>Application.Startup</c>.
+    /// </summary>
+    public static event EventHandler<NewWindowRequestedEventArgs>? NewWindowRequested;
+
+    /// <summary>The window the app gives a system window it did not ask for, or null (see <see cref="NewWindowRequested"/>).</summary>
+    internal static Window? RequestNewWindow()
+    {
+        var e = new NewWindowRequestedEventArgs();
+        NewWindowRequested?.Invoke(null, e);
+        if (e.Window is not { } window)
+            return null;
+        if (window.IsVisible || LibreWpfWindowRouter.HostOf(window) != null)
+        {
+            Console.Error.WriteLine("[LibreWPF] NewWindowRequested: the window is already shown; the new system window is closed.");
+            return null;
+        }
+        SetOpensNewScene(window, true);
+        return window;
+    }
+}
+
+/// <summary>Data for <see cref="PlatformWindows.NewWindowRequested"/>.</summary>
+public sealed class NewWindowRequestedEventArgs : EventArgs
+{
+    /// <summary>The window to show in the new system window; null closes it again.</summary>
+    public Window? Window { get; set; }
 }
 
 /// <summary>The platform's navigation gestures, as routed events on WPF elements.</summary>

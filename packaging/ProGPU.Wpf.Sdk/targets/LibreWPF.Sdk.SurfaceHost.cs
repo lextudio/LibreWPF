@@ -112,7 +112,10 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     public ProGpuWpfCompositionTarget Target => _target;
 
     /// <summary>Whether the next tick should render: something changed since the last <see cref="Render"/>.</summary>
-    public bool NeedsRender => _needsRender;
+    // Polls the retained WPF sources like the desktop host does each frame: a visual that changes after
+    // the last frame without raising LayoutUpdated (the caret placed by a deferred Render-priority update
+    // after a keystroke) would otherwise stay stale until something else requested a frame.
+    public bool NeedsRender => _needsRender || (_needsRender = _target.DetectWpfSourceChanges());
 
     /// <summary>Forces the next tick to render (a new surface, a lost swap chain).</summary>
     public void InvalidateRender() => _needsRender = true;
@@ -514,6 +517,9 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             LayOutWindow();
             root.UpdateLayout();
         }
+        // Pick up visual state that changed without new render data (a caret arranged to a new offset), as the desktop
+        // host does each frame; otherwise the retained branch replays its previous position.
+        _target.DetectWpfSourceChanges();
         _target.ReplayVisualSubtree(root, _pixelWidth, _pixelHeight);
         _target.Render(_pixelWidth, _pixelHeight, _pixelWidth, _pixelHeight, 1f, targetView);
     }
@@ -621,9 +627,13 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     {
         if (_textTarget is not Visual visual)
             return null;
-        Rect local = visual is TextBox box && box.GetRectFromCharacterIndex(box.CaretIndex) is { IsEmpty: false } caret
-            ? caret
-            : new Rect(((UIElement)visual).RenderSize);
+        Rect caret = visual switch
+        {
+            TextBox box => box.GetRectFromCharacterIndex(box.CaretIndex),
+            RichTextBox rich => rich.CaretPosition.GetCharacterRect(System.Windows.Documents.LogicalDirection.Forward),
+            _ => Rect.Empty,
+        };
+        Rect local = caret.IsEmpty ? new Rect(((UIElement)visual).RenderSize) : caret;
         DependencyObject top = visual;
         while (VisualTreeHelper.GetParent(top) is { } parent)
             top = parent;
@@ -638,21 +648,22 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     }
 
     /// <summary>
-    /// The focused <see cref="TextBox"/>'s text and selection; null for a password, a rich text box or no editable
-    /// element, whose text the keyboard does not see (it then edits only what it is composing, at the caret).
+    /// The text and selection of the focused <see cref="TextBox"/>, or of the paragraph of a <see cref="RichTextBox"/> that
+    /// holds its selection; null for a password, a selection across paragraphs or no editable element, whose text the
+    /// keyboard does not see (it then edits only what it is composing, at the caret).
     /// </summary>
     public TextDocumentState? TextDocument() =>
-        _textTarget is TextBox box ? new TextDocumentState(box.Text, box.SelectionStart, box.SelectionLength) : null;
+        EditableText.Of(_textTarget) is { } text ? new TextDocumentState(text.Text, text.SelectionStart, text.SelectionLength) : null;
 
     /// <summary>
-    /// Replaces <paramref name="length"/> characters of the focused <see cref="TextBox"/> from <paramref name="start"/>
-    /// with <paramref name="text"/>, as typing over a selection (one undo step per change, the box's own rules apply):
+    /// Replaces <paramref name="length"/> characters of the focused text from <paramref name="start"/>
+    /// with <paramref name="text"/> (see <see cref="TextDocument"/>), as typing over a selection (one undo step per change, the box's own rules apply):
     /// an autocorrection or suggestion replacing a word, or an input method updating its composition. Only what follows
     /// the common prefix is retyped.
     /// </summary>
     public void ReplaceTextRange(int start, int length, string text)
     {
-        if (_textTarget is not TextBox box)
+        if (EditableText.Of(_textTarget) is not { } box)
         {
             InsertText(text);
             return;
@@ -672,10 +683,10 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             InsertText(text[same..]);
     }
 
-    /// <summary>Moves the focused <see cref="TextBox"/>'s selection (the keyboard moved the caret or selected a word).</summary>
+    /// <summary>Moves the focused text's selection (the keyboard moved the caret or selected a word; see <see cref="TextDocument"/>).</summary>
     public void SelectTextRange(int start, int length)
     {
-        if (_textTarget is not TextBox box)
+        if (EditableText.Of(_textTarget) is not { } box)
             return;
         start = Math.Clamp(start, 0, box.Text.Length);
         box.Select(start, Math.Clamp(length, 0, box.Text.Length - start));
@@ -1045,7 +1056,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         _touchY = y;
         _touchTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
         _focusBeforeTouch = System.Windows.Input.Keyboard.FocusedElement;
-        _caretBeforeTouch = _focusBeforeTouch is TextBox { SelectionLength: 0 } box ? box.CaretIndex : -1;
+        _caretBeforeTouch = EditableText.Of(_focusBeforeTouch) is { SelectionLength: 0 } text ? text.SelectionStart : -1;
         return false;
     }
 
@@ -1081,7 +1092,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         // A tap on the caret of the box being edited (WPF leaves the caret where it was): the head shows Paste there.
         tappedCaret = tap && _caretBeforeTouch >= 0 &&
             ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, _focusBeforeTouch) &&
-            _focusBeforeTouch is TextBox { SelectionLength: 0 } box && box.CaretIndex == _caretBeforeTouch;
+            EditableText.Of(_focusBeforeTouch) is { SelectionLength: 0 } text && text.SelectionStart == _caretBeforeTouch;
         return false;
     }
 
@@ -1101,15 +1112,15 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
             focused is not (TextBox or PasswordBox or RichTextBox) ||
             !ElementBounds(focused).Contains(_touchX, _touchY))
             return;
-        if (focused is TextBox box && ToElement(box, _touchX, _touchY) is { } point)
-            SelectWordAt(box, point);
+        if (EditableText.Of(focused) is { } text && ToElement(focused, _touchX, _touchY) is { } point)
+            SelectWordAt(text, point);
         ShowEditMenu();
     }
 
-    private static void SelectWordAt(TextBox box, Point point)
+    private static void SelectWordAt(EditableText box, Point point)
     {
         string text = box.Text;
-        int index = box.GetCharacterIndexFromPoint(point, snapToText: true);
+        int index = box.IndexFromPoint(point);
         if (text.Length == 0 || index < 0)
             return;
         index = Math.Min(index, text.Length - 1);
@@ -1140,12 +1151,13 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
             return;
         EditMenuRequest? menu = focused switch
         {
-            TextBox { IsEnabled: true } box => new EditMenuRequest(SelectionBounds(box),
+            TextBox { IsEnabled: true } box => new EditMenuRequest(SelectionBounds(new TextBoxText(box)),
                 CanCut: box.SelectionLength > 0 && !box.IsReadOnly, CanCopy: box.SelectionLength > 0, CanPaste: !box.IsReadOnly,
                 CanSelectAll: box.Text.Length > 0 && box.SelectionLength < box.Text.Length),
             PasswordBox { IsEnabled: true } password => new EditMenuRequest(ElementBounds(password),
                 CanCut: false, CanCopy: false, CanPaste: true, CanSelectAll: password.Password.Length > 0),
-            RichTextBox { IsEnabled: true } rich => new EditMenuRequest(ElementBounds(rich),
+            RichTextBox { IsEnabled: true } rich => new EditMenuRequest(
+                EditableText.Of(rich) is { } paragraph ? SelectionBounds(paragraph) : ElementBounds(rich),
                 CanCut: !rich.Selection.IsEmpty && !rich.IsReadOnly, CanCopy: !rich.Selection.IsEmpty, CanPaste: !rich.IsReadOnly,
                 CanSelectAll: true),
             _ => null,
@@ -1164,15 +1176,15 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         _editMenuChanged = true;
     }
 
-    // The selected text (or the caret) of a TextBox, in surface pixels; the box itself when its text has no layout yet.
-    private Rect SelectionBounds(TextBox box)
+    // The selected text (or the caret), in surface pixels; the element itself when its text has no layout yet.
+    private Rect SelectionBounds(EditableText box)
     {
-        Rect start = box.GetRectFromCharacterIndex(box.SelectionStart);
-        Rect end = box.SelectionLength > 0 ? box.GetRectFromCharacterIndex(box.SelectionStart + box.SelectionLength) : start;
+        Rect start = box.EdgeRect(box.SelectionStart);
+        Rect end = box.SelectionLength > 0 ? box.EdgeRect(box.SelectionStart + box.SelectionLength) : start;
         if (start.IsEmpty || end.IsEmpty)
-            return ElementBounds(box);
+            return ElementBounds(box.Element);
         start.Union(end);
-        return ToSurface(box, start) ?? ElementBounds(box);
+        return ToSurface(box.Element, start) ?? ElementBounds(box.Element);
     }
 
     private Rect ElementBounds(FrameworkElement element) =>
@@ -1215,24 +1227,24 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         }
     }
 
-    // The handles belong to the focused TextBox while it has a selection.
+    // The handles belong to the focused text box while it has a selection (in a RichTextBox, within one paragraph).
     private void UpdateHandles()
     {
-        TextBox? box = System.Windows.Input.Keyboard.FocusedElement as TextBox;
-        if (box is not { SelectionLength: > 0, IsVisible: true })
+        EditableText? box = EditableText.Of(System.Windows.Input.Keyboard.FocusedElement);
+        if (box is not { SelectionLength: > 0, Element.IsVisible: true })
         {
             RemoveHandles();
             return;
         }
-        if (!ReferenceEquals(_handles?.AdornedElement, box))
+        if (!ReferenceEquals(_handles?.AdornedElement, box.Element))
         {
             RemoveHandles();
-            if (System.Windows.Documents.AdornerLayer.GetAdornerLayer(box) is not { } layer)
+            if (System.Windows.Documents.AdornerLayer.GetAdornerLayer(box.Element) is not { } layer)
                 return;
-            _handles = new SelectionHandles(box, HandleRadius);
+            _handles = new SelectionHandles(box.Element, HandleRadius);
             layer.Add(_handles);
         }
-        if (_handles!.Refresh())
+        if (_handles!.Refresh(box))
             _needsRender = true;
     }
 
@@ -1269,11 +1281,11 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     // The finger holds the knob below the text: aim at the line above it. Moving one end past the other swaps the handles.
     private void DragHandle(double x, double y)
     {
-        if (_handles?.AdornedElement is not TextBox box || ToElement(box, x, y) is not { } point)
+        if (EditableText.Of(_handles?.AdornedElement as IInputElement) is not { } box || ToElement(box.Element, x, y) is not { } point)
             return;
-        Rect line = _handles.Edge(_draggedHandle);
+        Rect line = _handles!.Edge(_draggedHandle);
         point.Y -= HandleRadius + line.Height / 2;
-        int caret = CaretIndexAt(box, point);
+        int caret = box.CaretIndexAt(point);
         int anchor = _draggedHandle == 1 ? box.SelectionStart + box.SelectionLength : box.SelectionStart;
         if (caret < 0 || caret == anchor)
             return;
@@ -1282,33 +1294,19 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         _needsRender = true;
     }
 
-    // The caret position nearest to a point: before or after the character under it.
-    private static int CaretIndexAt(TextBox box, Point point)
-    {
-        int index = box.GetCharacterIndexFromPoint(point, snapToText: true);
-        if (index < 0)
-            return -1;
-        Rect leading = box.GetRectFromCharacterIndex(index);
-        Rect trailing = box.GetRectFromCharacterIndex(index, trailingEdge: true);
-        if (!leading.IsEmpty && !trailing.IsEmpty && point.X > (leading.X + trailing.X) / 2)
-            index++;
-        return Math.Min(index, box.Text.Length);
-    }
-
-    // Two handles in the TextBox's adorner layer: a line at each end of the selection with a round knob below it, in the
+    // Two handles in the text box's adorner layer: a line at each end of the selection with a round knob below it, in the
     // selection colour. They take no input themselves: the host hit-tests the knobs before WPF sees the touch.
     private sealed class SelectionHandles : System.Windows.Documents.Adorner
     {
         private readonly double _radius;
         private Rect _start = Rect.Empty, _end = Rect.Empty;
+        private Brush _brush = SystemColors.HighlightBrush;
 
-        public SelectionHandles(TextBox box, double radius) : base(box)
+        public SelectionHandles(FrameworkElement box, double radius) : base(box)
         {
             _radius = radius;
             IsHitTestVisible = false;
         }
-
-        private TextBox Box => (TextBox)AdornedElement;
 
         public Rect Edge(int handle) => handle == 1 ? _start : _end;
 
@@ -1319,21 +1317,23 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         }
 
         // Re-reads the ends of the selection; true when they moved (the adorner then redraws).
-        public bool Refresh()
+        public bool Refresh(EditableText box)
         {
-            Rect start = Box.GetRectFromCharacterIndex(Box.SelectionStart);
-            Rect end = Box.GetRectFromCharacterIndex(Box.SelectionStart + Box.SelectionLength);
-            if (start == _start && end == _end)
+            Rect start = box.EdgeRect(box.SelectionStart);
+            Rect end = box.EdgeRect(box.SelectionStart + box.SelectionLength);
+            Brush brush = box.SelectionBrush ?? SystemColors.HighlightBrush;
+            if (start == _start && end == _end && ReferenceEquals(brush, _brush))
                 return false;
             _start = start;
             _end = end;
+            _brush = brush;
             InvalidateVisual();
             return true;
         }
 
         protected override void OnRender(DrawingContext drawingContext)
         {
-            Brush brush = Box.SelectionBrush ?? SystemColors.HighlightBrush;
+            Brush brush = _brush;
             var pen = new Pen(brush, 2);
             foreach (Rect edge in new[] { _start, _end })
             {
@@ -1342,6 +1342,131 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
                 drawingContext.DrawLine(pen, edge.TopLeft, edge.BottomLeft);
                 drawingContext.DrawEllipse(brush, null, new Point(edge.X, edge.Bottom + _radius), _radius, _radius);
             }
+        }
+    }
+
+    // The text the touch selection and the keyboard work on, with its selection as character offsets: a TextBox's text, or
+    // the paragraph of a RichTextBox that holds the whole selection (a selection across paragraphs has none: the menu
+    // still works on it, without handles or a keyboard document).
+    private abstract class EditableText
+    {
+        public abstract FrameworkElement Element { get; }
+        public abstract string Text { get; }
+        public abstract int SelectionStart { get; }
+        public abstract int SelectionLength { get; }
+        public abstract Brush? SelectionBrush { get; }
+
+        public abstract void Select(int start, int length);
+
+        // The character under a point in element coordinates, or -1.
+        public abstract int IndexFromPoint(Point point);
+
+        // The caret position nearest to a point in element coordinates, or -1.
+        public abstract int CaretIndexAt(Point point);
+
+        // The caret line before the character at index (after the last one at Text.Length), in element coordinates.
+        public abstract Rect EdgeRect(int index);
+
+        public static EditableText? Of(IInputElement? element) => element switch
+        {
+            TextBox box => new TextBoxText(box),
+            RichTextBox rich => RichParagraphText.Of(rich),
+            _ => null,
+        };
+    }
+
+    private sealed class TextBoxText(TextBox box) : EditableText
+    {
+        public override FrameworkElement Element => box;
+        public override string Text => box.Text;
+        public override int SelectionStart => box.SelectionStart;
+        public override int SelectionLength => box.SelectionLength;
+        public override Brush? SelectionBrush => box.SelectionBrush;
+
+        public override void Select(int start, int length) => box.Select(start, length);
+
+        public override int IndexFromPoint(Point point) => box.GetCharacterIndexFromPoint(point, snapToText: true);
+
+        // Before or after the character under the point.
+        public override int CaretIndexAt(Point point)
+        {
+            int index = box.GetCharacterIndexFromPoint(point, snapToText: true);
+            if (index < 0)
+                return -1;
+            Rect leading = box.GetRectFromCharacterIndex(index);
+            Rect trailing = box.GetRectFromCharacterIndex(index, trailingEdge: true);
+            if (!leading.IsEmpty && !trailing.IsEmpty && point.X > (leading.X + trailing.X) / 2)
+                index++;
+            return Math.Min(index, box.Text.Length);
+        }
+
+        public override Rect EdgeRect(int index) => box.GetRectFromCharacterIndex(index);
+    }
+
+    // A paragraph of a RichTextBox as plain text: an offset counts the characters of its runs from the paragraph start.
+    private sealed class RichParagraphText : EditableText
+    {
+        private readonly RichTextBox _box;
+        private readonly System.Windows.Documents.Paragraph _paragraph;
+
+        private RichParagraphText(RichTextBox box, System.Windows.Documents.Paragraph paragraph)
+        {
+            _box = box;
+            _paragraph = paragraph;
+        }
+
+        public static RichParagraphText? Of(RichTextBox box) =>
+            box.Selection.Start.Paragraph is { } paragraph && ReferenceEquals(box.Selection.End.Paragraph, paragraph)
+                ? new RichParagraphText(box, paragraph)
+                : null;
+
+        public override FrameworkElement Element => _box;
+        public override string Text => new System.Windows.Documents.TextRange(_paragraph.ContentStart, _paragraph.ContentEnd).Text;
+        public override int SelectionStart => OffsetOf(_box.Selection.Start);
+        public override int SelectionLength => OffsetOf(_box.Selection.End) - OffsetOf(_box.Selection.Start);
+        public override Brush? SelectionBrush => _box.SelectionBrush;
+
+        public override void Select(int start, int length) =>
+            _box.Selection.Select(PositionAt(start), PositionAt(start + length));
+
+        public override int IndexFromPoint(Point point) => CaretIndexAt(point);
+
+        // RichTextBox snaps a point to the nearest insertion position already.
+        public override int CaretIndexAt(Point point) =>
+            _box.GetPositionFromPoint(point, snapToText: true) is { } position && ReferenceEquals(position.Paragraph, _paragraph)
+                ? OffsetOf(position)
+                : -1;
+
+        public override Rect EdgeRect(int index) => PositionAt(index).GetCharacterRect(System.Windows.Documents.LogicalDirection.Forward);
+
+        private int OffsetOf(System.Windows.Documents.TextPointer position) =>
+            new System.Windows.Documents.TextRange(_paragraph.ContentStart, position).Text.Length;
+
+        // The position offset characters into the paragraph, counted as OffsetOf counts them (TextRange text, where a
+        // LineBreak is "\r\n"); an offset inside an element's text (between \r and \n) maps to the insertion position after it.
+        private System.Windows.Documents.TextPointer PositionAt(int offset)
+        {
+            System.Windows.Documents.TextPointer position = _paragraph.ContentStart;
+            int consumed = 0;
+            while (offset > consumed && position.CompareTo(_paragraph.ContentEnd) < 0)
+            {
+                if (position.GetPointerContext(System.Windows.Documents.LogicalDirection.Forward) ==
+                    System.Windows.Documents.TextPointerContext.Text)
+                {
+                    int run = position.GetTextRunLength(System.Windows.Documents.LogicalDirection.Forward);
+                    if (offset - consumed <= run)
+                        return position.GetPositionAtOffset(offset - consumed) ?? _paragraph.ContentEnd;
+                    consumed += run;
+                    position = position.GetPositionAtOffset(run)!;
+                }
+                else
+                {
+                    position = position.GetNextContextPosition(System.Windows.Documents.LogicalDirection.Forward) ?? _paragraph.ContentEnd;
+                    consumed = Math.Max(consumed, OffsetOf(position));
+                }
+            }
+            // A step over an element can stop inside it (between a LineBreak's start and end): move to where a caret can be.
+            return position.GetInsertionPosition(System.Windows.Documents.LogicalDirection.Forward);
         }
     }
 

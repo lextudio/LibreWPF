@@ -368,6 +368,8 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
     // The document as UIKit last saw it: a change made elsewhere (a tap moving the caret, a button clearing the box) is
     // reported to the input delegate, so the keyboard re-reads the text around the caret.
     private TextDocumentState? _known;
+    // True while SyncTextDocument announces a change WPF already made (see there).
+    private bool _announcing;
 
     internal void SetTextInput(TextInputOptions? options)
     {
@@ -472,10 +474,21 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
         if (_textInput == null) return;
         TextDocumentState? document = _owner.TextDocument();
         if (document == null || document == _known) return;
-        // Changed outside the keyboard: any composition is over.
+        // Changed outside the keyboard: any composition is over. WPF has already changed, but the will-change calls must
+        // see the state before it: selectionWillChange makes UIKit accept a pending autocorrection, which reads the
+        // selection and collapses it (a long-press word select would end as a caret). Until _known moves on, the
+        // selection reads as UIKit last saw it and UIKit's own selection changes are dropped.
         _markLength = 0;
-        InputDelegate?.SelectionWillChange(this);
-        InputDelegate?.TextWillChange(this);
+        _announcing = true;
+        try
+        {
+            InputDelegate?.SelectionWillChange(this);
+            InputDelegate?.TextWillChange(this);
+        }
+        finally
+        {
+            _announcing = false;
+        }
         _known = document;
         InputDelegate?.TextDidChange(this);
         InputDelegate?.SelectionDidChange(this);
@@ -583,13 +596,13 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
                 int start = (_owner.TextDocument() == null ? 0 : _markStart) + (int)_markSelection.Location;
                 return TextRange.Create(start, start + (int)_markSelection.Length);
             }
-            return _owner.TextDocument() is { } document
+            return (_announcing ? _known : _owner.TextDocument()) is { } document
                 ? TextRange.Create(document.SelectionStart, document.SelectionEnd)
                 : TextRange.Create(0, 0);
         }
         set
         {
-            if (HasMarked || value is not TextRange range || _owner.TextDocument() == null) return;
+            if (_announcing || HasMarked || value is not TextRange range || _owner.TextDocument() == null) return;
             _owner.SelectTextRange(range.StartOffset, range.EndOffset - range.StartOffset);
             _known = _owner.TextDocument();
         }

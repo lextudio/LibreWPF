@@ -647,6 +647,8 @@ internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost hos
     // EditText does after a batch of edits. A change the keyboard did not make also ends its composition.
     internal void Sync()
     {
+        // The composing region is underlined, as an EditText does.
+        host.SetComposition(_composeStart, _composeStart < 0 ? 0 : _composeLength);
         TextDocumentState? document = host.TextDocument();
         if (document == null) return;
         if (document != _known)

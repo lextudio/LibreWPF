@@ -44,7 +44,7 @@ internal sealed class LibreWpfAppDelegate : UIApplicationDelegate
 // Scenes of their own for WPF windows (iPadOS). Show on a window marked PlatformWindows.OpensNewScene asks UIKit for a new scene,
 // tagged with a user activity naming the window; the scene that connects with it shows that window alone (its own windows
 // float over it as usual), and closing the scene closes the window. A scene the app did not ask for (App Exposé's new window,
-// one restored from an earlier run) is destroyed again.
+// one restored from an earlier run) shows the window the app gives it (PlatformWindows.NewWindowRequested), or is destroyed again.
 internal static class LibreWpfScenes
 {
     private const string ActivityType = "org.librewpf.window";
@@ -264,8 +264,8 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 {
     private readonly UISceneSession _session;
     // The window this scene was opened for (PlatformWindows.OpensNewScene); null for the application's scene.
-    private readonly System.Windows.Window? _sceneWindow;
-    private bool _rejected, _ownsApplication;
+    private System.Windows.Window? _sceneWindow;
+    private bool _rejected, _ownsApplication, _windowGiven;
     private NSObject? _keyObserver;
 
     internal UISceneSession Session => _session;
@@ -300,12 +300,18 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
     {
         base.ViewDidAppear(animated);
         if (_host != null || _rejected) return;
-        // A scene nobody asked for: App Exposé's new window, or one restored from an earlier run.
+        // A scene the app did not ask for: App Exposé's new window, or one restored from an earlier run. The app may give it a
+        // window (PlatformWindows.NewWindowRequested); otherwise it goes again.
         if (_sceneWindow == null && LibreWpfScenes.ApplicationStarted)
         {
-            _rejected = true;
-            LibreWpfScenes.Destroy(_session);
-            return;
+            _sceneWindow = PlatformWindows.RequestNewWindow();
+            if (_sceneWindow == null)
+            {
+                _rejected = true;
+                LibreWpfScenes.Destroy(_session);
+                return;
+            }
+            _windowGiven = true;
         }
         try
         {
@@ -372,6 +378,8 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         };
         // The platform owns the loop: Run raises Startup, shows the main window and returns; the display link keeps it going.
         if (_ownsApplication) LibreWpfEntry.CreateApplication().Run();
+        // A window the app gave a scene it did not ask for has not been shown by WPF yet.
+        else if (_windowGiven) LibreWpfWindowRouter.ShowOn(_host, _sceneWindow!);
         else _host.ShowWindow(_sceneWindow!);
         if (_view.Window?.IsKeyWindow == true) LibreWpfWindowRouter.SetKeyHost(_host);
         // The scene usually became active before the view appeared and the host existed.

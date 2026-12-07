@@ -1,12 +1,12 @@
 [submodule "external/ProGPU"]
 	path = external/ProGPU
 	url = ../ProGPU
-	branch = main
+	branch = openavalon
 [submodule "external/LibreWinForms"]
 	path = external/LibreWinForms
 	url = ../librewinforms
-	branch = librewinforms-progpu-port
+	branch = openavalon
 [submodule "external/PrintingTools"]
 	path = external/PrintingTools
 	url = ../PrintingTools
-	branch = claude/neutral-core
+	branch = openavalon

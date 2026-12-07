@@ -2,7 +2,8 @@
 // LibreWpfGenerateEntryPoint=false and write your own): one Activity with a SurfaceView, one Dawn device (Vulkan) and one
 // LibreWpfSurfaceHost. Its [Activity] attribute (label, icon, Java name) is generated from the project's properties next to
 // LibreWpfEntry.CreateApplication; Run raises Startup and shows the main window, and Choreographer then pumps the
-// dispatcher and renders.
+// dispatcher and renders. Where Android shows several windows (split screen, freeform windows, a large screen), a WPF window
+// marked PlatformWindows.OpensNewScene opens in an activity of its own (LibreWpfWindowActivity, a task of its own).
 #nullable enable
 using System;
 using Android.App;
@@ -17,16 +18,44 @@ using SurfaceTexture = Silk.NET.WebGPU.SurfaceTexture;
 
 namespace LibreWPF.Hosting;
 
+/// <summary>The application's activity: it starts WPF and runs the application (its attributes are generated).</summary>
+internal sealed partial class LibreWpfActivity : LibreWpfSurfaceActivity
+{
+}
+
+/// <summary>
+/// An activity for one WPF window marked <see cref="PlatformWindows.OpensNewSceneProperty"/>, opened as a task of its own where
+/// Android shows several windows. It has its own surface, Dawn device and WPF host; closing the window finishes the activity,
+/// and finishing it (the user closed the window or its task) closes the window. Its attributes are generated with the
+/// application activity's theme.
+/// </summary>
+internal sealed partial class LibreWpfWindowActivity : LibreWpfSurfaceActivity
+{
+    private protected override bool IsApplicationActivity => false;
+}
+
 /// <summary>One SurfaceView, one Dawn device, one WPF PresentationSource; Choreographer drives dispatcher, layout and frames.</summary>
-internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolderCallback, Choreographer.IFrameCallback, View.IOnTouchListener
+internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolderCallback, Choreographer.IFrameCallback, View.IOnTouchListener
 {
     private const string Tag = "LibreWPF";
+    private const string WindowExtra = "org.librewpf.window";
     private LibreWpfSurfaceView? _view;
     private nint _nativeWindow;
-    // One Dawn device and one WPF host per process: a recreated activity (a configuration change the activity does not
-    // handle, such as a locale switch) attaches its new surface to them instead of starting WPF a second time.
+    // One Dawn device and one WPF host for the application's activity: a recreated activity (a configuration change the
+    // activity does not handle, such as a locale switch) attaches its new surface to them instead of starting WPF a second time.
     private static DawnGpuContext? s_dawn;
     private static LibreWpfSurfaceHost? s_host;
+    // A window activity's own device and host, and the window it was opened for.
+    private DawnGpuContext? _windowDawn;
+    private LibreWpfSurfaceHost? _windowHost;
+    private System.Windows.Window? _window;
+    private bool _closed;
+
+    private protected virtual bool IsApplicationActivity => true;
+
+    internal LibreWpfSurfaceHost? Host => IsApplicationActivity ? s_host : _windowHost;
+
+    private DawnGpuContext? Dawn => IsApplicationActivity ? s_dawn : _windowDawn;
     private uint _width, _height;
     private bool _frameScheduled;
     private bool _stopped;
@@ -36,7 +65,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     // A SurfaceView shows black until its first buffer: cover it with the window background until a frame is presented.
     private bool _covered;
 
-    static LibreWpfActivity()
+    static LibreWpfSurfaceActivity()
     {
         // ProGPU's text, geometry and document entry points import "progpu_native"; on Android the C++ engine ships as
         // libprogpu_native_dawn.so, so resolve that name to it.
@@ -59,8 +88,22 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
             ? Android.App.Application.Context.ContentResolver!.OpenInputStream(Android.Net.Uri.Parse(uri.OriginalString)!)
                 ?? throw new System.IO.FileNotFoundException("The content provider returned no stream.", uri.OriginalString)
             : null;
-        // Cold start from a link or a document (an [IntentFilter] the app adds to its partial LibreWpfActivity): read in OnStartup.
-        if (AppLifecycle.TryParseUri(Intent?.DataString, out Uri launchUri)) AppLifecycle.SetLaunchUri(launchUri);
+        if (IsApplicationActivity)
+        {
+            // Cold start from a link or a document (an [IntentFilter] the app adds to its partial LibreWpfActivity): read in OnStartup.
+            if (AppLifecycle.TryParseUri(Intent?.DataString, out Uri launchUri)) AppLifecycle.SetLaunchUri(launchUri);
+            LibreWpfWindowRouter.OpenSurface ??= OpenWindowActivity;
+        }
+        else if ((_window = ClaimWindow(Intent)) == null)
+        {
+            // Nobody asked for it: a task restored from Recents after the process ended, or the window closed meanwhile.
+            Finish();
+            return;
+        }
+        else
+        {
+            s_windowActivities.Add(this);
+        }
         _view = new LibreWpfSurfaceView(this);
         _view.Holder!.AddCallback(this);
         _view.SetOnTouchListener(this);
@@ -78,10 +121,10 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
 
     private void HandleBack()
     {
-        if (s_host == null) { Finish(); return; }
+        if (Host is not { } host) { Finish(); return; }
         // A page that handles PlatformNavigation.BackRequested keeps its window.
-        if (s_host.RequestBack()) { LibreWpfSurfaceHost.PumpDispatcher(); return; }
-        if (s_host.RequestClose() && s_host.ActiveWindow == null)
+        if (host.RequestBack()) { LibreWpfSurfaceHost.PumpDispatcher(); return; }
+        if (host.RequestClose() && host.ActiveWindow == null)
             Finish();
     }
 
@@ -92,27 +135,28 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
 #if LIBREWPF_MAUI_ESSENTIALS
         Microsoft.Maui.ApplicationModel.Platform.OnNewIntent(intent);
 #endif
-        if (s_host != null && AppLifecycle.TryParseUri(intent?.DataString, out Uri uri)) AppLifecycle.RaiseUriActivated(uri);
+        if (Host != null && AppLifecycle.TryParseUri(intent?.DataString, out Uri uri)) AppLifecycle.RaiseUriActivated(uri);
     }
 
     public override void OnTrimMemory(Android.Content.TrimMemory level)
     {
         base.OnTrimMemory(level);
         // Running low while in the foreground, or the process is on the kill list in the background.
-        if (s_host != null && level is Android.Content.TrimMemory.RunningLow or Android.Content.TrimMemory.RunningCritical
+        if (Host is { } host && level is Android.Content.TrimMemory.RunningLow or Android.Content.TrimMemory.RunningCritical
                 or Android.Content.TrimMemory.Complete)
         {
-            s_host.TrimCaches();
-            AppLifecycle.RaiseMemoryPressure();
+            host.TrimCaches();
+            // Every activity hears it; the application hears it once.
+            if (IsApplicationActivity) AppLifecycle.RaiseMemoryPressure();
         }
     }
 
     public override void OnLowMemory()
     {
         base.OnLowMemory();
-        if (s_host == null) return;
-        s_host.TrimCaches();
-        AppLifecycle.RaiseMemoryPressure();
+        if (Host is not { } host) return;
+        host.TrimCaches();
+        if (IsApplicationActivity) AppLifecycle.RaiseMemoryPressure();
     }
 
 #if LIBREWPF_MAUI_ESSENTIALS
@@ -126,11 +170,22 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
 
     protected override void OnDestroy()
     {
+        // A window activity takes its window with it (it cannot hand it to a recreated activity).
+        if (ReferenceEquals(s_front, this)) s_front = null;
+        if (!IsApplicationActivity)
+        {
+            s_windowActivities.Remove(this);
+            CloseWindowActivity();
+            base.OnDestroy();
+            return;
+        }
         // The activity is going away for good (back, Finish, swipe from recents): WPF sees its windows close and the app end.
         if (IsFinishing && s_host != null)
         {
             try { s_host.CloseAll(); }
             catch (Exception e) { Android.Util.Log.Error(Tag, "close failed: " + e); }
+            // The process ends below: take the window activities' tasks out of Recents with it.
+            foreach (LibreWpfSurfaceActivity window in s_windowActivities.ToArray()) window.FinishAndRemoveTask();
             base.OnDestroy();
             // The WPF application has ended and cannot run again in this process: end the process, so the next launch
             // starts WPF afresh (Android would otherwise keep the process cached and start only a new activity).
@@ -140,7 +195,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         base.OnDestroy();
     }
 
-    private sealed class BackCallback(LibreWpfActivity owner) : Java.Lang.Object, Android.Window.IOnBackInvokedCallback
+    private sealed class BackCallback(LibreWpfSurfaceActivity owner) : Java.Lang.Object, Android.Window.IOnBackInvokedCallback
     {
         public void OnBackInvoked() => owner.HandleBack();
     }
@@ -153,7 +208,11 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         _height = (uint)Math.Max(1, height);
         try
         {
-            if (s_dawn == null) Start(holder.Surface!);
+            if (Dawn == null)
+            {
+                if (IsApplicationActivity) Start(holder.Surface!);
+                else StartWindow(holder.Surface!);
+            }
             else if (_nativeWindow == 0) AttachSurface(holder.Surface!);
             if (!_attached) Adopt();
         }
@@ -171,8 +230,8 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     {
         CancelFrame();
         CoverSurface();
-        if (s_dawn == null || _nativeWindow == 0) return;
-        s_dawn.Context.DetachExternalNativePresentationSurface();
+        if (Dawn is not { } dawn || _nativeWindow == 0) return;
+        dawn.Context.DetachExternalNativePresentationSurface();
         ANativeWindowRelease(_nativeWindow);
         _nativeWindow = 0;
     }
@@ -182,10 +241,10 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     private void Adopt()
     {
         _attached = true;
-        if (s_host == null) return;
+        if (Host is not { } host) return;
         UpdateTheme(Resources!.Configuration!);
         ApplyInsets();
-        s_host.SetActive(_resumed);
+        host.SetActive(_resumed);
         ApplySystemBarIcons();
     }
 
@@ -197,7 +256,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         try
         {
             using var source = DawnNativeWindowSource.CreateAndroid(_nativeWindow);
-            s_dawn!.AttachNativePresentation(source, _width, _height);
+            Dawn!.AttachNativePresentation(source, _width, _height);
         }
         catch
         {
@@ -206,16 +265,19 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
             _nativeWindow = 0;
             throw;
         }
-        s_host?.InvalidateRender();
+        Host?.InvalidateRender();
     }
 
     // Not visible: no dispatcher pump and no GPU work until the activity is started again. Leaving the screen is the app's
-    // last reliable moment to save state (AppLifecycle.EnteredBackground).
+    // last reliable moment to save state (AppLifecycle.EnteredBackground). With window activities the app is in the background
+    // once none of its activities is visible.
+    private static int s_started;
+
     protected override void OnStop()
     {
         _stopped = true;
         CancelFrame();
-        if (s_host != null) AppLifecycle.RaiseEnteredBackground();
+        if (s_started > 0 && --s_started == 0 && s_host != null) AppLifecycle.RaiseEnteredBackground();
         base.OnStop();
     }
 
@@ -223,7 +285,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     {
         base.OnStart();
         _stopped = false;
-        AppLifecycle.RaiseLeavingBackground();
+        if (s_started++ == 0) AppLifecycle.RaiseLeavingBackground();
         ScheduleFrame();
     }
 
@@ -233,7 +295,8 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     {
         base.OnResume();
         _resumed = true;
-        s_host?.SetActive(true);
+        s_front = this;
+        Host?.SetActive(true);
         // Another app may have copied while this one was away (Android tells only the app in front).
         if (s_host != null) CheckClipboard();
         // Contrast is no configuration change: the user may have switched it in Settings while away.
@@ -246,8 +309,21 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     protected override void OnPause()
     {
         _resumed = false;
-        s_host?.SetActive(false);
+        Host?.SetActive(false);
         base.OnPause();
+    }
+
+    // Side by side, Android 10 and later keep every visible activity resumed; the one the user works in is the top resumed
+    // one, and its window is the active WPF window (as is the one touched last, in OnTouch).
+    public override void OnTopResumedActivityChanged(bool isTopResumedActivity)
+    {
+        base.OnTopResumedActivityChanged(isTopResumedActivity);
+        if (isTopResumedActivity) s_front = this;
+        if (isTopResumedActivity && Host is { } host)
+        {
+            LibreWpfWindowRouter.SetKeyHost(host);
+            LibreWpfSurfaceHost.PumpDispatcher();
+        }
     }
 
     private void Start(Android.Views.Surface surface)
@@ -275,6 +351,117 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         _attached = true;
     }
 
+    // A window activity's first surface: its own Dawn device and host (WPF already runs), showing the window it was opened for.
+    private void StartWindow(Android.Views.Surface surface)
+    {
+        if (_window == null || _closed) return;
+        _nativeWindow = ANativeWindowFromSurface(JNIEnv.Handle, surface.Handle);
+        if (_nativeWindow == 0) throw new InvalidOperationException("ANativeWindow_fromSurface returned null.");
+        using var source = DawnNativeWindowSource.CreateAndroid(_nativeWindow);
+        _windowDawn = DawnGpuContext.CreateNativePresentation(source);
+        _windowDawn.AttachNativePresentation(source, _width, _height);
+        WgpuContext context = _windowDawn.Context;
+        var host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
+        _windowHost = host;
+        // Its window closed (by the app, or as its owner went): the activity and its task go too.
+        host.Emptied += (_, _) =>
+        {
+            if (!_closed) Finish();
+        };
+        UpdateTheme(Resources!.Configuration!);
+        host.Resize(_width, _height, Resources!.DisplayMetrics!.Density);
+        ApplyInsets();
+        Title = _window.Title;
+        host.ShowWindow(_window);
+        host.SetActive(_resumed);
+        if (_resumed) LibreWpfWindowRouter.SetKeyHost(host);
+        ApplySystemBarIcons();
+        _attached = true;
+    }
+
+    private void CloseWindowActivity()
+    {
+        if (_closed) return;
+        _closed = true;
+        CancelFrame();
+        try
+        {
+            _windowHost?.CloseWindows();
+            LibreWpfSurfaceHost.PumpDispatcher();
+            _windowHost?.Dispose();
+        }
+        catch (Exception e) { Android.Util.Log.Error(Tag, "close failed: " + e); }
+        _windowHost = null;
+        if (_nativeWindow != 0)
+        {
+            _windowDawn?.Context.DetachExternalNativePresentationSurface();
+            ANativeWindowRelease(_nativeWindow);
+            _nativeWindow = 0;
+        }
+        _windowDawn?.Dispose();
+        _windowDawn = null;
+    }
+
+    // Windows waiting for the activity started for them, by the id in the intent.
+    private static readonly System.Collections.Generic.Dictionary<string, System.Windows.Window> s_requested = new();
+    private static int s_nextWindow;
+    // The window activities alive, and the activity the user works in (the top resumed one).
+    private static readonly System.Collections.Generic.List<LibreWpfSurfaceActivity> s_windowActivities = new();
+    private static LibreWpfSurfaceActivity? s_front;
+
+    // PlatformWindows.OpensNewScene: start a window activity as a task of its own, next to the one in front, where Android
+    // shows several windows: in split screen or a freeform window, on a device with freeform windows, or on a large screen
+    // (600 dp and wider, where Android 12L and later open it side by side). On a phone in full screen the window is shown over
+    // the application's activity as before.
+    private static bool OpenWindowActivity(System.Windows.Window window)
+    {
+        if (s_front is not { } front || front.IsFinishing) return false;
+        bool multiWindow = front.IsInMultiWindowMode
+            || front.PackageManager!.HasSystemFeature(Android.Content.PM.PackageManager.FeatureFreeformWindowManagement)
+            || front.Resources!.Configuration!.SmallestScreenWidthDp >= 600;
+        if (!multiWindow) return false;
+        string id = (++s_nextWindow).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var intent = new Android.Content.Intent(front, typeof(LibreWpfWindowActivity));
+        intent.PutExtra(WindowExtra, id);
+        intent.AddFlags(Android.Content.ActivityFlags.NewDocument | Android.Content.ActivityFlags.MultipleTask |
+            Android.Content.ActivityFlags.LaunchAdjacent);
+        s_requested[id] = window;
+        int handOver = LibreWpfWindowRouter.BeginHandOver();
+        try
+        {
+            front.StartActivity(intent);
+        }
+        catch (Exception e)
+        {
+            Android.Util.Log.Error(Tag, "window activity refused: " + e);
+            s_requested.Remove(id);
+            LibreWpfWindowRouter.EndHandOver(handOver);
+            return false;
+        }
+        var main = new Handler(Looper.MainLooper!);
+        // The user is moved to the new activity: keep WPF's activation meanwhile (no Application.Deactivated/Activated pair).
+        main.PostDelayed(() =>
+        {
+            LibreWpfWindowRouter.EndHandOver(handOver);
+            LibreWpfSurfaceHost.PumpDispatcher();
+        }, 3000);
+        // No activity came for the window (Android refused it without an error): show it in place after all.
+        main.PostDelayed(() =>
+        {
+            if (!s_requested.Remove(id)) return;
+            if (LibreWpfWindowRouter.TakePending(window)) LibreWpfWindowRouter.ShowInPlace(window);
+            LibreWpfSurfaceHost.PumpDispatcher();
+        }, 10000);
+        return true;
+    }
+
+    private static System.Windows.Window? ClaimWindow(Android.Content.Intent? intent)
+    {
+        if (intent?.GetStringExtra(WindowExtra) is not { } id || !s_requested.Remove(id, out System.Windows.Window? window))
+            return null;
+        return LibreWpfWindowRouter.TakePending(window) ? window : null;
+    }
+
     // The SDK packs the app's and LibreWPF's fonts as assets; WPF reads fonts from files, so copy them out and register them.
     private void RegisterFonts()
     {
@@ -293,14 +480,14 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
 
     private void ApplyInsets()
     {
-        if (s_host == null || _view?.RootWindowInsets is not { } insets || !OperatingSystem.IsAndroidVersionAtLeast(30)) return;
+        if (Host is not { } host || _view?.RootWindowInsets is not { } insets || !OperatingSystem.IsAndroidVersionAtLeast(30)) return;
         var bars = insets.GetInsets(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout());
         // The soft keyboard reports as the IME inset over the bottom of the window.
         var ime = insets.GetInsets(WindowInsets.Type.Ime());
         // Insets are in pixels; the padding sits under the device-scale transform, so give it in dp.
         double d = Resources!.DisplayMetrics!.Density;
-        s_host.SetSafeArea(bars.Left / d, bars.Top / d, bars.Right / d, bars.Bottom / d);
-        s_host.SetInputPane(ime.Bottom / d);
+        host.SetSafeArea(bars.Left / d, bars.Top / d, bars.Right / d, bars.Bottom / d);
+        host.SetInputPane(ime.Bottom / d);
     }
 
     // A dark-mode or text size switch arrives here instead of recreating the activity (ConfigChanges.UiMode and FontScale in
@@ -314,14 +501,14 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     // Light or dark and the text size: WPF's system theme and PlatformTheme follow the configuration; the bar icons follow the new page background.
     private void UpdateTheme(Android.Content.Res.Configuration configuration)
     {
-        if (s_host == null) return;
+        if (Host is not { } host) return;
         var night = configuration.UiMode & Android.Content.Res.UiMode.NightMask;
         PlatformTheme.Set(night == Android.Content.Res.UiMode.NightYes, known: night != Android.Content.Res.UiMode.NightUndefined);
         PlatformTheme.SetFontScale(configuration.FontScale);
         UpdateHighContrast();
         LibreWpfSurfaceHost.PumpDispatcher();
         // Every brush may have changed: redraw the whole frame.
-        s_host.InvalidateRender();
+        host.InvalidateRender();
         ApplySystemBarIcons();
     }
 
@@ -329,7 +516,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     // contrast level above the default (0 is the default, 1 the highest).
     private void UpdateHighContrast()
     {
-        if (s_host == null) return;
+        if (Host == null) return;
         bool high = Android.Provider.Settings.Secure.GetInt(ContentResolver, "high_text_contrast_enabled", 0) == 1;
         if (!high && OperatingSystem.IsAndroidVersionAtLeast(34)
             && GetSystemService(UiModeService) is Android.App.UiModeManager uiMode)
@@ -340,9 +527,9 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     // The page runs under the system bars: dark icons over a light page, light ones over a dark page (the host decides from the background).
     private void ApplySystemBarIcons()
     {
-        if (s_host == null || !OperatingSystem.IsAndroidVersionAtLeast(30) || Window?.InsetsController is not { } bars) return;
+        if (Host is not { } host || !OperatingSystem.IsAndroidVersionAtLeast(30) || Window?.InsetsController is not { } bars) return;
         const int light = (int)(WindowInsetsControllerAppearance.LightStatusBars | WindowInsetsControllerAppearance.LightNavigationBars);
-        bars.SetSystemBarsAppearance(s_host.PrefersDarkSystemBarIcons ? light : 0, light);
+        bars.SetSystemBarsAppearance(host.PrefersDarkSystemBarIcons ? light : 0, light);
     }
 
     private void CoverSurface()
@@ -389,18 +576,18 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
 
     private void RenderFrame()
     {
-        if (s_host == null || s_dawn == null) return;
-        WgpuContext context = s_dawn.Context;
-        s_host.Resize(_width, _height, Resources!.DisplayMetrics!.Density);
+        if (Host is not { } host || Dawn is not { } dawn) return;
+        WgpuContext context = dawn.Context;
+        host.Resize(_width, _height, Resources!.DisplayMetrics!.Density);
         ApplyInsets();
         LibreWpfSurfaceHost.PumpDispatcher();
         // A TextBox or PasswordBox gained or lost keyboard focus: show, reconfigure or hide the keyboard.
-        if (s_host.UpdateTextInput()) _view?.SetTextInput(s_host.TextInput);
+        if (host.UpdateTextInput()) _view?.SetTextInput(host.TextInput);
         else _view?.SyncTextDocument();
         // A long press, a handle drag or Select All opened, moved or closed the edit menu.
-        if (s_host.UpdateTextSelection()) _view?.SetEditMenu(s_host.EditMenu);
+        if (host.UpdateTextSelection()) _view?.SetEditMenu(host.EditMenu);
         // Every vsync pumps the dispatcher (timers, bindings, input); the GPU frame runs only when WPF changed something.
-        if (!s_host.NeedsRender) return;
+        if (!host.NeedsRender) return;
         if (!context.TryReconfigureIfNeeded(_width, _height)) return;
 
         var surfaceTexture = new SurfaceTexture();
@@ -408,7 +595,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         if (surfaceTexture.Status != SurfaceGetCurrentTextureStatus.Success)
         {
             if (surfaceTexture.Texture != null) context.Api.TextureRelease(surfaceTexture.Texture);
-            s_host.InvalidateRender();
+            host.InvalidateRender();
             if (surfaceTexture.Status is SurfaceGetCurrentTextureStatus.Outdated or SurfaceGetCurrentTextureStatus.Lost)
                 context.TryConfigureSwapChain(_width, _height, refreshCapabilities: true);
             return;
@@ -424,7 +611,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         TextureView* view = context.Api.TextureCreateView(surfaceTexture.Texture, &viewDescriptor);
         try
         {
-            s_host.Render(view);
+            host.Render(view);
             context.Api.SurfacePresent(context.Surface);
             // The surface has a frame now: let it show through.
             if (_covered)
@@ -443,19 +630,21 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     // MotionEvent coordinates are already in surface pixels.
     public bool OnTouch(View? v, MotionEvent? e)
     {
-        if (s_host == null || e == null) return false;
+        if (Host is not { } host || e == null) return false;
         double x = e.GetX(), y = e.GetY();
         switch (e.ActionMasked)
         {
-            case MotionEventActions.Down: s_host.PointerDown(x, y); break;
-            case MotionEventActions.Move: s_host.PointerMove(x, y); break;
-            case MotionEventActions.Up: s_host.PointerUp(x, y); s_host.PointerLeave(); break;
-            case MotionEventActions.Cancel: s_host.PointerLeave(); break;
+            case MotionEventActions.Down:
+                // Side by side, the window touched is the one the user works in.
+                LibreWpfWindowRouter.SetKeyHost(host);
+                host.PointerDown(x, y);
+                break;
+            case MotionEventActions.Move: host.PointerMove(x, y); break;
+            case MotionEventActions.Up: host.PointerUp(x, y); host.PointerLeave(); break;
+            case MotionEventActions.Cancel: host.PointerLeave(); break;
         }
         return true;
     }
-
-    internal LibreWpfSurfaceHost? Host => s_host;
 
     // The system clipboard behind WPF's Clipboard (text). The clip's timestamp tells when another app copied; reading it,
     // unlike the clip itself, shows no "pasted from your clipboard" notice. The text is read only when WPF pastes.
@@ -508,10 +697,10 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
 /// </summary>
 internal sealed class LibreWpfSurfaceView : SurfaceView
 {
-    private readonly LibreWpfActivity _owner;
+    private readonly LibreWpfSurfaceActivity _owner;
     private TextInputOptions? _textInput;
 
-    public LibreWpfSurfaceView(LibreWpfActivity owner) : base(owner)
+    public LibreWpfSurfaceView(LibreWpfSurfaceActivity owner) : base(owner)
     {
         _owner = owner;
         Focusable = true;
@@ -576,7 +765,7 @@ internal sealed class LibreWpfSurfaceView : SurfaceView
             menu.Clear();
             if (edit.CanCut) menu.Add(0, Android.Resource.Id.Cut, 0, Android.Resource.String.Cut);
             if (edit.CanCopy) menu.Add(0, Android.Resource.Id.Copy, 1, Android.Resource.String.Copy);
-            if (edit.CanPaste && LibreWpfActivity.ClipboardHasText()) menu.Add(0, Android.Resource.Id.Paste, 2, Android.Resource.String.Paste);
+            if (edit.CanPaste && LibreWpfSurfaceActivity.ClipboardHasText()) menu.Add(0, Android.Resource.Id.Paste, 2, Android.Resource.String.Paste);
             if (edit.CanSelectAll) menu.Add(0, Android.Resource.Id.SelectAll, 3, Android.Resource.String.SelectAll);
             return true;
         }

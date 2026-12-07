@@ -26,57 +26,86 @@ public sealed class PortableDisplayTextSourceTests
     }
 
     [PortableMediaFact]
-    public void MinMaxWidthDeclinesDisplayWithoutCapabilityInsteadOfThrowing()
+    public void MinMaxWidthMeasuresDisplayThroughTheIdealPathWithoutTheCapability()
     {
-        var provider = new HintedOnlyProvider();
+        var provider = new IdealProvider();
         using var registration = PortableWpfServiceRegistry.RegisterTextFormatting(provider);
         using var formatter = new TextFormatterImp(TextFormattingMode.Display);
-        var source = new Source();
-        // Same decline as FormatLine: SimpleTextLine measures, the provider is never asked.
+        var source = new Source { Text = "ab" };
+        // The provider measures Display text itself; SimpleTextLine is never the measurer.
         var widths = formatter.FormatMinMaxParagraphWidth(source, 0, new ParagraphProperties(source.Properties));
-        Assert.True(widths.MinWidth > 0, "SimpleTextLine measured real text, not a fabricated zero width");
-        Assert.True(widths.MaxWidth >= widths.MinWidth);
-        Assert.Equal(0, provider.Calls);
+        Assert.Equal(IdealProvider.GlyphAdvance, widths.MinWidth);
+        Assert.Equal(IdealProvider.GlyphAdvance * 2, widths.MaxWidth);
+        Assert.Equal(1, provider.Calls);
+        Assert.True(provider.Request.MeasureIntrinsicWidths);
     }
 
     [PortableMediaFact]
-    public void DeclinedDisplayParagraphWiderThanTheLineFormatsToTheEndWithoutTheProvider()
+    public void DisplayParagraphWiderThanTheLineContinuesOnTheIdealPathWithoutTheCapability()
     {
-        var provider = new HintedOnlyProvider();
+        var provider = new IdealProvider();
         using var registration = PortableWpfServiceRegistry.RegisterTextFormatting(provider);
         using var formatter = new TextFormatterImp(TextFormattingMode.Display);
-        var source = new Source { Text = new string('a', 200) };
+        var source = new Source { Text = new string('a', 30) };
         // A caller (TextBlock) keeps formatting from the end of the previous line, handing back that
-        // line's TextLineBreak. Every line of a declined paragraph stays on the compatibility path:
-        // none throws, none belongs to the provider, and together they cover the whole paragraph.
+        // line's TextLineBreak. Every line is the provider's: the paragraph is formatted once and
+        // its continuations cover the rest without throwing or leaving the portable path.
         int first = 0, lines = 0;
         TextLineBreak? previous = null;
         while (first < source.Text.Length)
         {
             Assert.True(++lines <= 50, "formatting does not advance");
             using var line = Format(formatter, source, first, 20, previous);
-            Assert.IsNotType<PortableTextLine>(line);
+            Assert.IsType<PortableTextLine>(line);
             Assert.True(line.Length > 0, $"line {lines} at {first} made no progress");
+            Assert.True(line.Width <= 20);
             first += line.Length;
             previous = line.GetTextLineBreak();
         }
-        Assert.True(lines >= 2, "the paragraph is wider than the line, so it spans several lines");
-        Assert.Equal(0, provider.Calls);
+        Assert.Equal(10, lines);
+        Assert.Equal(1, provider.Calls);
     }
 
     [PortableMediaFact]
-    public void ExplicitHintingDoesNotAdmitOrdinaryDisplayOrCallIdeal()
+    public void DisplayWithoutCapabilityIsShapedAndDrawnByTheIdealPath()
     {
-        var provider = new HintedOnlyProvider();
+        var provider = new IdealProvider();
         using var registration = PortableWpfServiceRegistry.RegisterTextFormatting(provider);
         using var formatter = new TextFormatterImp(TextFormattingMode.Display);
-        var source = new Source();
-        // The provider never owns the line (no Display capability, and explicit hinting is not
-        // Display): the formatter declines to its compatibility line instead of throwing, so one
-        // Display-mode control cannot take down a whole window's measure pass.
+        var source = new Source { Text = "abc" };
+        // No Display capability: the provider's complete Ideal path owns the line, so complex
+        // scripts are shaped by the provider instead of the SimpleTextLine compatibility path.
         using var line = Format(formatter, source);
-        Assert.IsNotType<PortableTextLine>(line);
-        Assert.Equal(0, provider.Calls);
+        Assert.IsType<PortableTextLine>(line);
+        Assert.Equal(1, provider.Calls);
+        Assert.Equal("abc", provider.Request.Text.ToString());
+        Assert.Equal(IdealProvider.GlyphAdvance * 3, line.Width);
+        var run = Assert.Single(line.GetIndexedGlyphRuns()).GlyphRun;
+        Assert.Equal(3, run.GlyphIndices.Count);
+        Assert.All(run.AdvanceWidths, advance => Assert.Equal(IdealProvider.GlyphAdvance, advance));
+        // The run is an ordinary Ideal run: no Display or hinted binding is fabricated.
+        Assert.False(((IPortableHintedGlyphRunSource)run).TryAcquirePortableHintedGlyphRun(out _));
+        // Line metrics keep the formatter's Display rounding to whole device pixels.
+        Assert.True(line.Height > 0);
+        Assert.Equal(Math.Round(line.Height * source.PixelsPerDip), line.Height * source.PixelsPerDip, 9);
+        Assert.Equal(Math.Round(line.Baseline * source.PixelsPerDip), line.Baseline * source.PixelsPerDip, 9);
+        Assert.Equal(IdealProvider.GlyphAdvance, line.GetDistanceFromCharacterHit(new CharacterHit(1, 0)));
+    }
+
+    [PortableMediaFact]
+    public void DisplayWithoutCapabilityCollapsesThroughTheIdealPath()
+    {
+        var provider = new IdealProvider();
+        using var registration = PortableWpfServiceRegistry.RegisterTextFormatting(provider);
+        using var formatter = new TextFormatterImp(TextFormattingMode.Display);
+        var source = new Source { Text = "abc" };
+        using var line = Format(formatter, source);
+        // TextTrimming (menus, tab headers) collapses a Display line without throwing.
+        using var collapsed = line.Collapse(new TextTrailingCharacterEllipsis(13, source.Properties));
+        Assert.IsType<PortableTextLine>(collapsed);
+        Assert.True(collapsed.HasCollapsed);
+        Assert.Equal(1, provider.CollapseCalls);
+        Assert.Equal(IdealProvider.GlyphAdvance * 2, collapsed.Width);
     }
 
     [PortableMediaFact]
@@ -328,14 +357,68 @@ public sealed class PortableDisplayTextSourceTests
         public override double Indent => 0;
     }
 
-    private sealed class HintedOnlyProvider : IPortableTextFormatting, IPortableHintedTextFormatting
+    // An ordinary provider without the Display capability: one glyph per UTF-16 unit, greedy
+    // lines. It records requests; it does not simulate shaping.
+    private sealed class IdealProvider : IPortableTextFormatting
     {
+        internal const float GlyphAdvance = 6, RowHeight = 20;
         internal int Calls { get; private set; }
-        public IPortableTextParagraph Format(in PortableTextParagraphRequest request) { Calls++; throw new InvalidOperationException("Ideal fallback"); }
-        public IPortableHintedTextParagraph FormatHinted(in PortableTextParagraphRequest request,
-            ReadOnlySpan<PortableTextStyleMetrics> metrics, ReadOnlySpan<PortableTextHintingStyle> devices,
-            in PortableHintedTextOptions options, ReadOnlySpan<int> coordinates = default, ReadOnlySpan<short> normalized = default)
-        { Calls++; throw new InvalidOperationException("Explicit hinting is not Display"); }
+        internal int CollapseCalls { get; set; }
+        internal PortableTextParagraphRequest Request { get; private set; }
+        internal ushort Glyph { get; } = new GlyphTypeface(new Uri(FontPath)).CharacterToGlyphMap['a'];
+        public IPortableTextParagraph Format(in PortableTextParagraphRequest request)
+        {
+            // The collapsing symbol is formatted as its own one-line Ideal paragraph.
+            bool symbol = request.Text.Length == 1 && request.Text.Span[0] == '\u2026';
+            if (!symbol) { Calls++; Request = request; }
+            return new IdealParagraph(this, request.Text.Length, request.MaximumWidth, false);
+        }
+    }
+
+    private sealed class IdealParagraph : IPortableTextParagraph
+    {
+        private readonly IdealProvider _provider;
+        private readonly int _length;
+        private readonly PortableTextGlyph[] _glyphs;
+        private readonly PortableTextLineInfo[] _lines;
+        internal IdealParagraph(IdealProvider provider, int length, float maximumWidth, bool collapsed)
+        {
+            _provider = provider; _length = length;
+            const float advance = IdealProvider.GlyphAdvance, height = IdealProvider.RowHeight;
+            if (collapsed)
+            {
+                CollapsedRange = new(0, 1, length, 1);
+                _glyphs = [new(provider.Glyph, 0, 1, 0, 0, advance, 0),
+                    new(provider.Glyph, 1, length, advance, 0, advance, 0, IsCollapseSymbol: true)];
+                _lines = [new(0, 2, 0, length, advance * 2, 0, height)];
+                return;
+            }
+            int perLine = maximumWidth > 0 ? Math.Max(1, (int)(maximumWidth / advance)) : Math.Max(1, length);
+            _glyphs = Enumerable.Range(0, length).Select(index => new PortableTextGlyph(provider.Glyph, index, index + 1,
+                index % perLine * advance, index / perLine * height, advance, 0)).ToArray();
+            _lines = Enumerable.Range(0, (length + perLine - 1) / perLine).Select(index =>
+            {
+                int start = index * perLine, count = Math.Min(perLine, length - start);
+                return new PortableTextLineInfo(start, count, start, start + count, count * advance, index * height, height);
+            }).ToArray();
+        }
+        public PortableTextCollapsedRange? CollapsedRange { get; }
+        public IPortableTextParagraph Collapse(in PortableTextCollapseRequest request)
+        { _provider.CollapseCalls++; return new IdealParagraph(_provider, _length, 0, true); }
+        public PortableTextIntrinsicWidths? IntrinsicWidths => new(IdealProvider.GlyphAdvance, IdealProvider.GlyphAdvance * _length);
+        public ReadOnlyMemory<PortableTextGlyph> Glyphs => _glyphs;
+        public ReadOnlyMemory<PortableTextLineInfo> Lines => _lines;
+        public PortableTextHit HitTest(int line, float x) =>
+            new(Math.Clamp(_lines[line].InputStart + (int)(x / IdealProvider.GlyphAdvance), _lines[line].InputStart, _lines[line].InputEnd), false);
+        public float GetCaretDistance(int line, PortableTextHit hit) => (hit.Position - _lines[line].InputStart) * IdealProvider.GlyphAdvance;
+        public int GetNextLogicalCaret(int line, int position, bool previous) =>
+            Math.Clamp(position + (previous ? -1 : 1), _lines[line].InputStart, _lines[line].InputEnd);
+        public int GetSelection(int line, int start, int end, Span<PortableRect> rectangles)
+        {
+            rectangles[0] = new((start - _lines[line].InputStart) * IdealProvider.GlyphAdvance, 0,
+                (end - start) * IdealProvider.GlyphAdvance, IdealProvider.RowHeight);
+            return 1;
+        }
     }
 
     private sealed class DisplayProvider : IPortableDisplayTextFormatting

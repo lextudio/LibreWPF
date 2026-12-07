@@ -75,6 +75,18 @@ continuations after provider removal, device change, unsupported policies and
 atomic binding publication. The existing hosted source-core build runs the new
 class with a 60-second timeout and fail-skips; no existing gate is weakened.
 
+## Display without the capability
+
+The rules above bind a provider that implements `IPortableDisplayTextFormatting`. When the
+registered provider does not (the production `WpfPortableTextFormatting` today), a
+`TextFormattingMode.Display` request is formatted by `PortableTextLine` through that provider's
+complete Ideal path: full shaping (CJK and complex scripts), wrapping, inline objects, tabs and
+collapse. Glyph advances are the unhinted subpixel Ideal ones instead of GDI-compatible whole
+pixels; line height and baseline keep the formatter's Display rounding. No Display paragraph,
+GlyphRun or binding is created, and no device policy is inferred. `SimpleTextLine` is no longer
+selected for such a line: it cannot shape complex scripts. `PortableTextLine.UsesSourceDisplay`
+is the single switch; a provider that gains the capability takes Display requests over unchanged.
+
 ## Dependency and validation status
 
 This source commit is authored against the additive ProGPU contract checkpoint

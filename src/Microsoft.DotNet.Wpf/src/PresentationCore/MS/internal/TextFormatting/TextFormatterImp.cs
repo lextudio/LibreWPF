@@ -230,26 +230,15 @@ namespace MS.Internal.TextFormatting
                 if (lineLength != 0)
                     throw new PlatformNotSupportedException("Portable text does not support recreating optimal-break lines.");
 
-                // Display text needs the provider's complete original-generation Display capability
-                // (PortableTextLine never infers its policies). A provider without it cannot own the
-                // line, so decline instead of failing the whole window's measure pass: the
-                // compatibility SimpleTextLine path below formats it. Continuations are not declined
-                // here - they only exist for lines a provider already owns.
-                if (settings.TextFormattingMode == TextFormattingMode.Display
-                    && settings.PreviousLineBreak?.PortableContinuation == null
-                    && PortableWpfServiceRegistry.TryGetTextFormatting(out var displayService)
-                    && displayService is not IPortableDisplayTextFormatting)
+                // The provider owns Display text too. Without the original-generation Display
+                // capability PortableTextLine formats it through the provider's complete Ideal
+                // path (full shaping, wrapping and collapse), never the SimpleTextLine
+                // compatibility path, which cannot shape complex scripts.
+                textLine = PortableTextLine.Create(settings, firstCharIndex,
+                    RealToIdealFloor(paragraphWidth), textSource.PixelsPerDip);
+                if (textLine == null && OperatingSystem.IsWindows())
                 {
-                    textLine = null;
-                }
-                else
-                {
-                    textLine = PortableTextLine.Create(settings, firstCharIndex,
-                        RealToIdealFloor(paragraphWidth), textSource.PixelsPerDip);
-                    if (textLine == null && OperatingSystem.IsWindows())
-                    {
-                        throw MissingPortableTextFormattingProvider();
-                    }
+                    throw MissingPortableTextFormattingProvider();
                 }
             }
 
@@ -359,15 +348,10 @@ namespace MS.Internal.TextFormatting
 
             if (!IsNativeLineServicesAvailable)
             {
-                bool providerPresent = PortableWpfServiceRegistry.TryGetTextFormatting(out var service);
-                // Same decline as FormatLineInternal: a provider without the Display capability
-                // cannot measure Display text, so SimpleTextLine measures it below.
-                bool declineDisplay = providerPresent
-                    && settings.TextFormattingMode == TextFormattingMode.Display
-                    && service is not IPortableDisplayTextFormatting;
-                if (providerPresent && !declineDisplay)
+                // As in FormatLineInternal, the provider measures Display text as well.
+                if (PortableWpfServiceRegistry.TryGetTextFormatting(out var service))
                     return PortableTextLine.MeasureIntrinsicWidths(settings, firstCharIndex, textSource.PixelsPerDip, service);
-                if (!providerPresent && OperatingSystem.IsWindows())
+                if (OperatingSystem.IsWindows())
                     throw MissingPortableTextFormattingProvider();
 
                 TextLine simpleLine = SimpleTextLine.Create(

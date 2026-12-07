@@ -53,6 +53,7 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
         : this(context, renderFormat, new Border())
     {
         _input.Register(CreateWindowCallbacks());
+        PlatformInsets.Host = this;
         // The platform owns the event loop: Application.Run starts the application (Startup, StartupUri, MainWindow)
         // and returns, and every frame's PumpDispatcher keeps it running (PresentationFramework reads this switch).
         AppContext.SetSwitch("LibreWPF.Application.PlatformOwnsRunLoop", true);
@@ -112,19 +113,75 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
         _scale.ScaleX = _scale.ScaleY = scale;
         _source.SetDeviceScale(1, 1);
         _source.SetClientSize(_pixelWidth, _pixelHeight);
+        // The occluded rect is in the window's units, so it follows the size.
+        ApplyInsets();
+    }
+
+    private Thickness _safeArea;
+    private double _inputPaneHeight;
+
+    /// <summary>
+    /// The system areas (status bar, home indicator, cutouts) in points, like UIKit's safe-area insets. Content is kept out
+    /// of them unless a window opts out (<see cref="PlatformInsets.AppliesSafeAreaProperty"/>); every window can read them
+    /// (<see cref="PlatformInsets.SafeAreaInsetsProperty"/>).
+    /// </summary>
+    public void SetSafeArea(double left, double top, double right, double bottom)
+    {
+        var safeArea = new Thickness(left, top, right, bottom);
+        if (_safeArea == safeArea)
+            return;
+        _safeArea = safeArea;
+        ApplyInsets();
+    }
+
+    /// <summary>
+    /// The height of the soft keyboard (or another input pane) over the bottom of the surface, in points; 0 when hidden.
+    /// The layout area shrinks by it unless a window opts out (<see cref="PlatformInsets.AvoidsInputPaneProperty"/>).
+    /// </summary>
+    public void SetInputPane(double occludedHeight)
+    {
+        occludedHeight = Math.Max(0, occludedHeight);
+        if (_inputPaneHeight == occludedHeight)
+            return;
+        _inputPaneHeight = occludedHeight;
+        ApplyInsets();
+    }
+
+    private void ApplyInsets()
+    {
+        _scaled.Padding = PaddingFor(null);
+        foreach (Window window in _windows)
+            PublishInsets(window);
         LayOutWindow();
         _needsRender = true;
     }
 
-    /// <summary>Keeps the content out of system areas (status bar, home indicator); in points, like UIKit's safe-area insets.</summary>
-    public void SetSafeArea(double left, double top, double right, double bottom)
+    private void PublishInsets(Window window)
     {
-        var padding = new Thickness(left, top, right, bottom);
-        if (_scaled.Padding == padding)
-            return;
-        _scaled.Padding = padding;
-        LayOutWindow();
-        _needsRender = true;
+        window.SetValue(PlatformInsets.SafeAreaInsetsPropertyKey, _safeArea);
+        double scale = _deviceScale <= 0 ? 1 : _deviceScale;
+        double width = _pixelWidth / scale, height = _pixelHeight / scale;
+        window.SetValue(PlatformInsets.InputPaneOccludedRectPropertyKey,
+            _inputPaneHeight > 0 ? new Rect(0, Math.Max(0, height - _inputPaneHeight), width, Math.Min(height, _inputPaneHeight)) : Rect.Empty);
+    }
+
+    // What the host keeps clear for a window (or the plain content when null): the safe area unless the window opted out,
+    // and at the bottom the input pane unless it opted out of that.
+    private Thickness PaddingFor(Window? window)
+    {
+        bool safe = window == null || PlatformInsets.GetAppliesSafeArea(window);
+        bool avoid = window == null || PlatformInsets.GetAvoidsInputPane(window);
+        Thickness padding = safe ? _safeArea : default;
+        if (avoid && _inputPaneHeight > 0)
+            padding.Bottom = Math.Max(padding.Bottom, _inputPaneHeight);
+        return padding;
+    }
+
+    // A window changed one of its PlatformInsets opt-outs.
+    internal void OnInsetsPreferenceChanged(Window window)
+    {
+        if (_windows.Contains(window))
+            LayOutWindow();
     }
 
     // ---- Window mode -------------------------------------------------------------------------------------------------
@@ -223,6 +280,7 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
         }
         _windows.Remove(window);
         _windows.Add(window);
+        PublishInsets(window);
         AttachActiveWindow();
     }
 
@@ -301,7 +359,7 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
         window.ApplyTemplate();
         if (VisualTreeHelper.GetChildrenCount(window) > 0 && VisualTreeHelper.GetChild(window, 0) is FrameworkElement templateRoot)
             templateRoot.LayoutTransform = _scale;
-        window.BorderThickness = _scaled.Padding;
+        window.BorderThickness = PaddingFor(window);
         if (window.BorderBrush != window.Background)
             window.SetBinding(Control.BorderBrushProperty, new System.Windows.Data.Binding(nameof(Window.Background)) { Source = window });
         _needsRender = true;
@@ -317,7 +375,7 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
         int index = _windows.IndexOf(window);
         Window? below = index > 0 ? _windows[index - 1] : null;
         double scale = _deviceScale <= 0 ? 1 : _deviceScale;
-        Thickness safe = _scaled.Padding;
+        Thickness safe = PaddingFor(window);
         double maxWidth = Math.Max(1, _pixelWidth / scale - safe.Left - safe.Right - 32);
         double maxHeight = Math.Max(1, _pixelHeight / scale - safe.Top - safe.Bottom - 32);
 
@@ -409,6 +467,55 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
     {
         _target.Dispose();
         _source.Dispose();
+    }
+}
+
+/// <summary>
+/// Where the platform overlaps a window on a phone: the system areas (status bar, home indicator, cutouts, navigation bar)
+/// and the soft keyboard. The host sets the read-only values on every window it shows, in device-independent units of
+/// the window; it keeps the window's content clear of both unless the window opts out, for example to draw edge to edge
+/// and pad its own content with <see cref="GetSafeAreaInsets"/>.
+/// </summary>
+public static class PlatformInsets
+{
+    internal static LibreWpfSurfaceHost? Host;
+
+    internal static readonly DependencyPropertyKey SafeAreaInsetsPropertyKey = DependencyProperty.RegisterAttachedReadOnly(
+        "SafeAreaInsets", typeof(Thickness), typeof(PlatformInsets), new PropertyMetadata(default(Thickness)));
+
+    /// <summary>The system areas over the window's edges. Read-only; set by the host.</summary>
+    public static readonly DependencyProperty SafeAreaInsetsProperty = SafeAreaInsetsPropertyKey.DependencyProperty;
+
+    public static Thickness GetSafeAreaInsets(Window window) => (Thickness)window.GetValue(SafeAreaInsetsProperty);
+
+    internal static readonly DependencyPropertyKey InputPaneOccludedRectPropertyKey = DependencyProperty.RegisterAttachedReadOnly(
+        "InputPaneOccludedRect", typeof(Rect), typeof(PlatformInsets), new PropertyMetadata(Rect.Empty));
+
+    /// <summary>The part of the window the soft keyboard covers; <see cref="Rect.Empty"/> when it is hidden. Read-only; set by the host.</summary>
+    public static readonly DependencyProperty InputPaneOccludedRectProperty = InputPaneOccludedRectPropertyKey.DependencyProperty;
+
+    public static Rect GetInputPaneOccludedRect(Window window) => (Rect)window.GetValue(InputPaneOccludedRectProperty);
+
+    /// <summary>Whether the host keeps the window's content out of the safe area (default true). False draws edge to edge.</summary>
+    public static readonly DependencyProperty AppliesSafeAreaProperty = DependencyProperty.RegisterAttached(
+        "AppliesSafeArea", typeof(bool), typeof(PlatformInsets), new PropertyMetadata(true, OnPreferenceChanged));
+
+    public static bool GetAppliesSafeArea(Window window) => (bool)window.GetValue(AppliesSafeAreaProperty);
+
+    public static void SetAppliesSafeArea(Window window, bool value) => window.SetValue(AppliesSafeAreaProperty, value);
+
+    /// <summary>Whether the host shrinks the window's layout area above the soft keyboard (default true).</summary>
+    public static readonly DependencyProperty AvoidsInputPaneProperty = DependencyProperty.RegisterAttached(
+        "AvoidsInputPane", typeof(bool), typeof(PlatformInsets), new PropertyMetadata(true, OnPreferenceChanged));
+
+    public static bool GetAvoidsInputPane(Window window) => (bool)window.GetValue(AvoidsInputPaneProperty);
+
+    public static void SetAvoidsInputPane(Window window, bool value) => window.SetValue(AvoidsInputPaneProperty, value);
+
+    private static void OnPreferenceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is Window window)
+            Host?.OnInsetsPreferenceChanged(window);
     }
 }
 

@@ -120,6 +120,14 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     /// <summary>Forces the next tick to render (a new surface, a lost swap chain).</summary>
     public void InvalidateRender() => _needsRender = true;
 
+    // Memory pressure: shrink the grown glyph atlases back to their initial size. Their generation changes, so
+    // retained pictures rebuild and the next frame rasterizes the glyphs it still needs.
+    public void TrimCaches()
+    {
+        _target.Compositor.Atlas.Trim();
+        _needsRender = true;
+    }
+
     /// <summary>Sizes the source to the surface in pixels; <paramref name="scale"/> is points-to-pixels.</summary>
     public void Resize(uint pixelWidth, uint pixelHeight, double scale)
     {

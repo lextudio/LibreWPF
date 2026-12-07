@@ -2195,6 +2195,9 @@ namespace System.Windows.Threading
             }
         }
 
+        // See DispatcherFrame.EndFromRunningOperation.
+        internal bool CanEndFrameWithoutWakeup() => !_useWin32MessagePump && CheckAccess();
+
         // A portable host may ask to flush through a priority on every native
         // update, even when there is no source work. Avoid manufacturing a
         // marker/frame/timeout for that case only. Windows frames also pump

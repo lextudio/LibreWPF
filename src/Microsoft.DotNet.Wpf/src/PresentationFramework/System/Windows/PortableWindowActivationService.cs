@@ -1308,7 +1308,7 @@ namespace System.Windows
                 (DispatcherOperationCallback)delegate(object state)
                 {
                     markerReached = true;
-                    ((DispatcherFrame)state).Continue = false;
+                    ((DispatcherFrame)state).EndFromRunningOperation();
                     return null;
                 },
                 frame);
@@ -1322,7 +1322,7 @@ namespace System.Windows
                 timer.Tick += delegate
                 {
                     timer.Stop();
-                    frame.Continue = false;
+                    frame.EndFromRunningOperation();
                 };
                 timer.Start();
             }

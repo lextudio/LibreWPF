@@ -54,7 +54,12 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         // MAUI Essentials (permissions, share, launcher, ...) needs the current activity (LibreWpfUseMauiEssentials).
         Microsoft.Maui.ApplicationModel.Platform.Init(this, savedInstanceState);
 #endif
-        // Cold start from a link (an [IntentFilter] the app adds to its partial LibreWpfActivity): read in OnStartup.
+        // Documents arrive as content:// URIs; the intent grants this activity read access to them.
+        AppLifecycle.PlatformOpenRead ??= static uri => uri.Scheme == "content"
+            ? Android.App.Application.Context.ContentResolver!.OpenInputStream(Android.Net.Uri.Parse(uri.OriginalString)!)
+                ?? throw new System.IO.FileNotFoundException("The content provider returned no stream.", uri.OriginalString)
+            : null;
+        // Cold start from a link or a document (an [IntentFilter] the app adds to its partial LibreWpfActivity): read in OnStartup.
         if (AppLifecycle.TryParseUri(Intent?.DataString, out Uri launchUri)) AppLifecycle.SetLaunchUri(launchUri);
         _view = new LibreWpfSurfaceView(this);
         _view.Holder!.AddCallback(this);

@@ -90,6 +90,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
     private DawnGpuContext? _dawn;
     private LibreWpfSurfaceHost? _host;
     private CADisplayLink? _displayLink;
+    private NSObject[]? _keyboardObservers;
 
     public override void LoadView() => View = _view = new LibreWpfMetalView(this);
 
@@ -123,8 +124,13 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
         _host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
         _host.Resize(pw, ph, scale);
-        var insets = _view.SafeAreaInsets;
-        _host.SetSafeArea(insets.Left, insets.Top, insets.Right, insets.Bottom);
+        UpdateSafeArea();
+        // The soft keyboard's frame, as UIKit reports it (shown, moved, resized, hidden).
+        _keyboardObservers = new[]
+        {
+            UIKeyboard.Notifications.ObserveWillChangeFrame((_, e) => UpdateInputPane(e.FrameEnd)),
+            UIKeyboard.Notifications.ObserveWillHide((_, _) => _host?.SetInputPane(0)),
+        };
         // The platform owns the loop: Run raises Startup, shows the main window and returns; the display link keeps it going.
         LibreWpfEntry.CreateApplication().Run();
         // The scene usually became active before the view appeared and the host existed.
@@ -188,8 +194,29 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         if (!paused) _host?.InvalidateRender();
     }
 
+    // Rotation, a status bar that grows (a call) or hides: UIKit re-lays out the view with new insets.
+    internal void UpdateSafeArea()
+    {
+        if (_host == null || _view == null) return;
+        var insets = _view.SafeAreaInsets;
+        _host.SetSafeArea(insets.Left, insets.Top, insets.Right, insets.Bottom);
+    }
+
+    // The keyboard frame is in screen coordinates: the occluded height is the part below its top edge within our view.
+    private void UpdateInputPane(CGRect keyboardScreenFrame)
+    {
+        if (_host == null || _view?.Window is not { } window) return;
+        CGRect inWindow = window.ConvertRectFromCoordinateSpace(keyboardScreenFrame, window.WindowScene.Screen.CoordinateSpace);
+        CGRect inView = _view.ConvertRectFromView(inWindow, null);
+        CGRect overlap = CGRect.Intersect(_view.Bounds, inView);
+        _host.SetInputPane(overlap.IsEmpty ? 0 : _view.Bounds.Bottom - overlap.Top);
+    }
+
     internal void CloseWpf()
     {
+        if (_keyboardObservers != null)
+            foreach (NSObject observer in _keyboardObservers) observer.Dispose();
+        _keyboardObservers = null;
         _displayLink?.Invalidate();
         _displayLink = null;
         try { _host?.CloseAll(); }
@@ -226,6 +253,12 @@ internal sealed class LibreWpfMetalView : UIView
     }
 
     public nint MetalLayerHandle => _layer.Handle;
+
+    public override void SafeAreaInsetsDidChange()
+    {
+        base.SafeAreaInsetsDidChange();
+        _owner.UpdateSafeArea();
+    }
 
     public override void LayoutSubviews()
     {

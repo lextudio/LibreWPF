@@ -52,6 +52,8 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         _view.Holder!.AddCallback(this);
         _view.SetOnTouchListener(this);
         SetContentView(_view);
+        // The host moves the WPF layout above the keyboard (PlatformInsets); the window should neither pan nor resize the surface.
+        Window!.SetSoftInputMode(SoftInput.AdjustNothing);
         // The back gesture closes the WPF window first (Closing can cancel it); the activity ends when no window is left.
         if (OperatingSystem.IsAndroidVersionAtLeast(33))
             OnBackInvokedDispatcher.RegisterOnBackInvokedCallback(0, new BackCallback(this));
@@ -227,9 +229,12 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     {
         if (_host == null || _view?.RootWindowInsets is not { } insets || !OperatingSystem.IsAndroidVersionAtLeast(30)) return;
         var bars = insets.GetInsets(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout());
+        // The soft keyboard reports as the IME inset over the bottom of the window.
+        var ime = insets.GetInsets(WindowInsets.Type.Ime());
         // Insets are in pixels; the padding sits under the device-scale transform, so give it in dp.
         double d = Resources!.DisplayMetrics!.Density;
         _host.SetSafeArea(bars.Left / d, bars.Top / d, bars.Right / d, bars.Bottom / d);
+        _host.SetInputPane(ime.Bottom / d);
     }
 
     // The page runs under the system bars: dark icons over a light page, light ones over a dark page (the host decides from the background).

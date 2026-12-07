@@ -259,36 +259,36 @@
         <FontFamilyMap  
             Unicode          = "2000-202E, 2030-20CF, 2100-23FF, 2460-27BF, 2980-29FF"
             Language         = "zh-Hans"
-            Target           = "SimSun, MS Mincho, Times New Roman"
+            Target           = "SimSun, MS Mincho, Times New Roman, Noto Serif, Noto Sans Symbols, Noto Serif CJK SC"
             Scale            = "1.0"/>
         <!-- Hong Kong -->
         <FontFamilyMap  
             Unicode          = "2000-202E, 2030-20CF, 2100-23FF, 2460-27BF, 2980-29FF"
             Language         = "zh-HK"
-            Target           = "MingLiU_HKSCS, MingLiU, MS Mincho, Times New Roman"
+            Target           = "MingLiU_HKSCS, MingLiU, MS Mincho, Times New Roman, Noto Serif, Noto Sans Symbols, Noto Serif CJK TC"
             Scale            = "1.0"/>
         <!-- CHT -->
         <FontFamilyMap  
             Unicode          = "2000-202E, 2030-20CF, 2100-23FF, 2460-27BF, 2980-29FF"
             Language         = "zh-Hant"
-            Target           = "MingLiU, MS Mincho, Times New Roman"
+            Target           = "MingLiU, MS Mincho, Times New Roman, Noto Serif, Noto Sans Symbols, Noto Serif CJK TC"
             Scale            = "1.0"/>
         <!-- JA -->
         <FontFamilyMap  
             Unicode          = "2000-202E, 2030-20CF, 2100-23FF, 2460-27BF, 2980-29FF"
             Language         = "ja"
-            Target           = "MS Mincho, Times New Roman"
+            Target           = "MS Mincho, Times New Roman, Noto Serif, Noto Sans Symbols, Noto Serif CJK JP"
             Scale            = "1.0"/>
         <!-- KO -->
         <FontFamilyMap  
             Unicode          = "2000-202E, 2030-20CF, 2100-23FF, 2460-27BF, 2980-29FF"
             Language         = "ko"
-            Target           = "Batang, MS Mincho, Times New Roman"
+            Target           = "Batang, MS Mincho, Times New Roman, Noto Serif, Noto Sans Symbols, Noto Serif CJK KR"
             Scale            = "1.0"/>
         <!-- Other -->
         <FontFamilyMap  
             Unicode          = "2000-202E, 2030-20CF, 2100-23FF, 2460-27BF, 2980-29FF"
-            Target           = "Times New Roman, MS Mincho"
+            Target           = "Times New Roman, MS Mincho, Noto Serif, Noto Sans Symbols, Noto Serif CJK SC"
             Scale            = "1.0"/>
 
         <!--

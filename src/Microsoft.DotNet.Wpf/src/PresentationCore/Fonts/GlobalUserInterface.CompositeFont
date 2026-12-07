@@ -405,30 +405,30 @@
             <FontFamilyMap
                 Unicode     = "2000-202E, 2030-20CF, 2150-22FF, 2460-25FF, 1F780-1F7FF"
                 Language    = "zh-Hans"
-                Target      = "Microsoft YaHei UI, Microsoft YaHei, Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, SimSun, MS Gothic, MingLiU, Tahoma"
+                Target      = "Microsoft YaHei UI, Microsoft YaHei, Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, SimSun, MS Gothic, MingLiU, Tahoma, Noto Sans Symbols, Noto Sans CJK SC"
                 Scale       = "1.0" />
             <!-- CHT -->
             <FontFamilyMap
                 Unicode     = "2000-202E, 2030-20CF, 2150-22FF, 2460-25FF, 1F780-1F7FF"
                 Language    = "zh-Hant"
-                Target      = "Microsoft JhengHei UI, Microsoft JhengHei, Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, Microsoft YaHei UI, Microsoft YaHei, MingLiU, MS Gothic, Tahoma"
+                Target      = "Microsoft JhengHei UI, Microsoft JhengHei, Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, Microsoft YaHei UI, Microsoft YaHei, MingLiU, MS Gothic, Tahoma, Noto Sans Symbols, Noto Sans CJK TC"
                 Scale       = "1.0" />
             <!-- JA -->
             <FontFamilyMap
                 Unicode     = "2000-202E, 2030-20CF, 2150-22FF, 2460-25FF, 1F780-1F7FF"
                 Language    = "ja"
-                Target      = "Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Malgun Gothic, MS Gothic, MingLiU, Tahoma"
+                Target      = "Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Malgun Gothic, MS Gothic, MingLiU, Tahoma, Noto Sans Symbols, Noto Sans CJK JP"
                 Scale       = "1.0" />
             <!-- KO -->
             <FontFamilyMap
                 Unicode     = "2000-202E, 2030-20CF, 2150-22FF, 2460-25FF, 1F780-1F7FF"
                 Language    = "ko"
-                Target      = "Malgun Gothic, Segoe UI, Segoe UI Symbol, Yu Gothic UI, Meiryo UI, Meiryo, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Gulim, MS Gothic, MingLiU, Tahoma"
+                Target      = "Malgun Gothic, Segoe UI, Segoe UI Symbol, Yu Gothic UI, Meiryo UI, Meiryo, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Gulim, MS Gothic, MingLiU, Tahoma, Noto Sans Symbols, Noto Sans CJK KR"
                 Scale       = "1.0" />
             <!-- Other -->
             <FontFamilyMap
                 Unicode     = "2000-202E, 2030-20CF, 2150-22FF, 2460-25FF, 1F780-1F7FF"
-                Target      = "Segoe UI, Segoe UI Symbol, Yu Gothic UI, Meiryo UI, Meiryo, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Malgun Gothic, Tahoma, MS Gothic, MingLiU, MingLiU"
+                Target      = "Segoe UI, Segoe UI Symbol, Yu Gothic UI, Meiryo UI, Meiryo, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Malgun Gothic, Tahoma, MS Gothic, MingLiU, MingLiU, Noto Sans Symbols, Noto Sans CJK SC"
                 Scale       = "1.0" />
 
             <!-- Combining Diacritic Marks for Symbols 20D0-20FF -->
@@ -2263,30 +2263,30 @@
       <FontFamilyMap
           Unicode     = "2000-202E, 2030-20CF, 2150-22FF, 2460-25FF, 1F780-1F7FF"
           Language    = "zh-Hans"
-          Target      = "Microsoft YaHei UI, Microsoft YaHei, Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, SimSun, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS"
+          Target      = "Microsoft YaHei UI, Microsoft YaHei, Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, SimSun, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS, Noto Sans Symbols, Noto Sans CJK SC"
           Scale       = "1.0" />
       <!-- CHT -->
       <FontFamilyMap
           Unicode     = "2000-202E, 2030-20CF, 2150-22FF, 2460-25FF, 1F780-1F7FF"
           Language    = "zh-Hant"
-          Target      = "Microsoft JhengHei UI, Microsoft JhengHei, Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, Microsoft YaHei UI, Microsoft YaHei, MingLiU, MS Gothic, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS"
+          Target      = "Microsoft JhengHei UI, Microsoft JhengHei, Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, Microsoft YaHei UI, Microsoft YaHei, MingLiU, MS Gothic, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS, Noto Sans Symbols, Noto Sans CJK TC"
           Scale       = "1.0" />
       <!-- JA -->
       <FontFamilyMap
           Unicode     = "2000-202E, 2030-20CF, 2150-22FF, 2460-25FF, 1F780-1F7FF"
           Language    = "ja"
-          Target      = "Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Malgun Gothic, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS"
+          Target      = "Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Malgun Gothic, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS, Noto Sans Symbols, Noto Sans CJK JP"
           Scale       = "1.0" />
       <!-- KO -->
       <FontFamilyMap
           Unicode     = "2000-202E, 2030-20CF, 2150-22FF, 2460-25FF, 1F780-1F7FF"
           Language    = "ko"
-          Target      = "Malgun Gothic, Segoe UI, Segoe UI Symbol, Yu Gothic UI, Meiryo UI, Meiryo, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Gulim, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS"
+          Target      = "Malgun Gothic, Segoe UI, Segoe UI Symbol, Yu Gothic UI, Meiryo UI, Meiryo, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Gulim, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS, Noto Sans Symbols, Noto Sans CJK KR"
           Scale       = "1.0" />
       <!-- Other -->
       <FontFamilyMap
           Unicode     = "2000-202E, 2030-20CF, 2150-22FF, 2460-25FF, 1F780-1F7FF"
-          Target      = "Segoe UI, Segoe UI Symbol, Yu Gothic UI, Meiryo UI, Meiryo, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Malgun Gothic, Tahoma, Lucida Sans Unicode, Arial, MS Gothic, MingLiU, Arial Unicode MS, MingLiU"
+          Target      = "Segoe UI, Segoe UI Symbol, Yu Gothic UI, Meiryo UI, Meiryo, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Malgun Gothic, Tahoma, Lucida Sans Unicode, Arial, MS Gothic, MingLiU, Arial Unicode MS, MingLiU, Noto Sans Symbols, Noto Sans CJK SC"
           Scale       = "1.0" />
 
       <!-- Combining Diacritic Marks for Symbols 20D0-20FF -->
@@ -3938,30 +3938,30 @@
       <FontFamilyMap
           Unicode     = "2000-202E, 2030-20CF, 2150-22FF, 2460-25FF"
           Language    = "zh-Hans"
-          Target      = "Microsoft YaHei UI, Microsoft YaHei, Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, SimSun, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS"
+          Target      = "Microsoft YaHei UI, Microsoft YaHei, Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, SimSun, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS, Noto Sans Symbols, Noto Sans CJK SC"
           Scale       = "1.0" />
       <!-- CHT -->
       <FontFamilyMap
           Unicode     = "2000-202E, 2030-20CF, 2150-22FF, 2460-25FF"
           Language    = "zh-Hant"
-          Target      = "Microsoft JhengHei UI, Microsoft JhengHei, Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, Microsoft YaHei UI, Microsoft YaHei, MingLiU, MS Gothic, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS"
+          Target      = "Microsoft JhengHei UI, Microsoft JhengHei, Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, Microsoft YaHei UI, Microsoft YaHei, MingLiU, MS Gothic, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS, Noto Sans Symbols, Noto Sans CJK TC"
           Scale       = "1.0" />
       <!-- JA -->
       <FontFamilyMap
           Unicode     = "2000-202E, 2030-20CF, 2150-22FF, 2460-25FF"
           Language    = "ja"
-          Target      = "Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Malgun Gothic, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS"
+          Target      = "Yu Gothic UI, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Malgun Gothic, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS, Noto Sans Symbols, Noto Sans CJK JP"
           Scale       = "1.0" />
       <!-- KO -->
       <FontFamilyMap
           Unicode     = "2000-202E, 2030-20CF, 2150-22FF, 2460-25FF"
           Language    = "ko"
-          Target      = "Malgun Gothic, Segoe UI, Segoe UI Symbol, Yu Gothic UI, Meiryo UI, Meiryo, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Gulim, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS"
+          Target      = "Malgun Gothic, Segoe UI, Segoe UI Symbol, Yu Gothic UI, Meiryo UI, Meiryo, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Gulim, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS, Noto Sans Symbols, Noto Sans CJK KR"
           Scale       = "1.0" />
       <!-- Other -->
       <FontFamilyMap
           Unicode     = "2000-202E, 2030-20CF, 2150-22FF, 2460-25FF"
-          Target      = "Segoe UI, Segoe UI Symbol, Yu Gothic UI, Meiryo UI, Meiryo, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Malgun Gothic, Tahoma, Lucida Sans Unicode, Arial, MS Gothic, MingLiU, Arial Unicode MS, MingLiU"
+          Target      = "Segoe UI, Segoe UI Symbol, Yu Gothic UI, Meiryo UI, Meiryo, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Malgun Gothic, Tahoma, Lucida Sans Unicode, Arial, MS Gothic, MingLiU, Arial Unicode MS, MingLiU, Noto Sans Symbols, Noto Sans CJK SC"
           Scale       = "1.0" />
 
       <!-- Combining Diacritic Marks for Symbols 20D0-20FF -->
@@ -5540,30 +5540,30 @@
       <FontFamilyMap
           Unicode          = "2000-202E, 2030-20CF, 2100-23FF, 2460-27BF"
           Language         = "zh-Hans"
-          Target           = "Microsoft YaHei UI, Microsoft YaHei, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, SimSun, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS"
+          Target           = "Microsoft YaHei UI, Microsoft YaHei, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, SimSun, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS, Noto Sans Symbols, Noto Sans CJK SC"
           Scale            = "1.0"/>
       <!-- CHT -->
       <FontFamilyMap
           Unicode          = "2000-202E, 2030-20CF, 2100-23FF, 2460-27BF"
           Language         = "zh-Hant"
-          Target           = "Microsoft JhengHei UI, Microsoft JhengHei, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, Microsoft YaHei UI, Microsoft YaHei, MingLiU, MS Gothic, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS"
+          Target           = "Microsoft JhengHei UI, Microsoft JhengHei, Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, Microsoft YaHei UI, Microsoft YaHei, MingLiU, MS Gothic, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS, Noto Sans Symbols, Noto Sans CJK TC"
           Scale            = "1.0"/>
       <!-- JA -->
       <FontFamilyMap
           Unicode          = "2000-202E, 2030-20CF, 2100-23FF, 2460-27BF"
           Language         = "ja"
-          Target           = "Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Malgun Gothic, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS"
+          Target           = "Meiryo UI, Meiryo, Segoe UI, Segoe UI Symbol, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Malgun Gothic, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS, Noto Sans Symbols, Noto Sans CJK JP"
           Scale            = "1.0"/>
       <!-- KO -->
       <FontFamilyMap
           Unicode          = "2000-202E, 2030-20CF, 2100-23FF, 2460-27BF"
           Language         = "ko"
-          Target           = "Malgun Gothic, Segoe UI, Segoe UI Symbol, Meiryo UI, Meiryo, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Gulim, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS"
+          Target           = "Malgun Gothic, Segoe UI, Segoe UI Symbol, Meiryo UI, Meiryo, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Gulim, MS Gothic, MingLiU, Tahoma, Lucida Sans Unicode, Arial, Arial Unicode MS, Noto Sans Symbols, Noto Sans CJK KR"
           Scale            = "1.0"/>
       <!-- Other -->
       <FontFamilyMap
           Unicode          = "2000-202E, 2030-20CF, 2100-23FF, 2460-27BF"
-          Target           = "Segoe UI, Segoe UI Symbol, Meiryo UI, Meiryo, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Malgun Gothic, Tahoma, Lucida Sans Unicode, Arial, MS Gothic, MingLiU, Arial Unicode MS, MingLiU"
+          Target           = "Segoe UI, Segoe UI Symbol, Meiryo UI, Meiryo, Microsoft JhengHei UI, Microsoft JhengHei, Microsoft YaHei UI, Microsoft YaHei, Malgun Gothic, Tahoma, Lucida Sans Unicode, Arial, MS Gothic, MingLiU, Arial Unicode MS, MingLiU, Noto Sans Symbols, Noto Sans CJK SC"
           Scale            = "1.0"/>
 
       <!-- Comb Diacr Marks for Symb  20D0-20FF -->

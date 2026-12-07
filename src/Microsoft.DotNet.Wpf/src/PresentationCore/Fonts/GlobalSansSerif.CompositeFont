@@ -264,30 +264,30 @@
         <FontFamilyMap
             Unicode="2000-202E, 2030-20CF, 2100-23FF, 2460-27BF, 2980-29FF"
             Language="zh-Hans"
-            Target="Microsoft YaHei, Meiryo, SimSun, MS Gothic, Arial"
+            Target="Microsoft YaHei, Meiryo, SimSun, MS Gothic, Arial, Noto Sans Symbols, Noto Sans CJK SC"
             Scale="1.0" />
         <!-- CHT -->
         <FontFamilyMap
             Unicode="2000-202E, 2030-20CF, 2100-23FF, 2460-27BF, 2980-29FF"
             Language="zh-Hant"
-            Target="Microsoft JhengHei, Meiryo, MingLiU, MS Gothic, Arial"
+            Target="Microsoft JhengHei, Meiryo, MingLiU, MS Gothic, Arial, Noto Sans Symbols, Noto Sans CJK TC"
             Scale="1.0" />
         <!-- JA -->
         <FontFamilyMap
             Unicode="2000-202E, 2030-20CF, 2100-23FF, 2460-27BF, 2980-29FF"
             Language="ja"
-            Target="Meiryo, MS Gothic, Arial"
+            Target="Meiryo, MS Gothic, Arial, Noto Sans Symbols, Noto Sans CJK JP"
             Scale="1.0" />
         <!-- KO -->
         <FontFamilyMap
             Unicode="2000-202E, 2030-20CF, 2100-23FF, 2460-27BF, 2980-29FF"
             Language="ko"
-            Target="Malgun Gothic, Gulim, MS Gothic, Arial"
+            Target="Malgun Gothic, Gulim, MS Gothic, Arial, Noto Sans Symbols, Noto Sans CJK KR"
             Scale="1.0" />
         <!-- Other -->
         <FontFamilyMap
             Unicode="2000-202E, 2030-20CF, 2100-23FF, 2460-27BF, 2980-29FF"
-            Target="Arial, Meiryo, MS Gothic"
+            Target="Arial, Meiryo, MS Gothic, Noto Sans Symbols, Noto Sans CJK SC"
             Scale="1.0" />
 
         <!--

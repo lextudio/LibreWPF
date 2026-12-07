@@ -103,6 +103,26 @@ public class CompositeFontCjkFallbackTests
         Assert.True(checkedMaps > 0, $"{familyName}: no map names a macOS CJK family.");
     }
 
+    // PasswordBox draws U+25CF (BLACK CIRCLE). Android has none of the Windows or macOS families the maps list for
+    // it (Roboto lacks it too), so every map covering it must end with Noto Sans Symbols, which Android ships.
+    [Theory]
+    [InlineData("Global User Interface")]
+    [InlineData("Global Monospace")]
+    [InlineData("Global Sans Serif")]
+    [InlineData("Global Serif")]
+    public void PasswordDotFallsBackToAnAndroidFamily(string familyName)
+    {
+        int checkedMaps = 0;
+        foreach (var map in new FontFamily(familyName).FamilyMaps.Where(map => map.InRange(0x25CF)))
+        {
+            checkedMaps++;
+            string[] targets = map.Target.Split(',', StringSplitOptions.TrimEntries);
+            Assert.True(targets.Contains("Noto Sans Symbols", StringComparer.OrdinalIgnoreCase),
+                $"{familyName}/{map.Language}: '{map.Target}' has no Android family for U+25CF.");
+        }
+        Assert.True(checkedMaps > 0, $"{familyName}: no map covers U+25CF.");
+    }
+
     // The portable backend must be selected before WPF is constructed. Other platforms
     // have different installed font inventories and do not qualify macOS face selection.
     private sealed class MacOSPortableMediaTheoryAttribute : TheoryAttribute

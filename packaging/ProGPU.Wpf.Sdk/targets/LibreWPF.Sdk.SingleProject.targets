@@ -36,6 +36,8 @@
     (ApplicationDefinition) is initialized first. LibreWpfGenerateEntryPoint=false keeps the project's own entry code.
     Android: the activity's label is ApplicationTitle, its icon the LibreWpfAppIcon, its Java name
     $(ApplicationId).LibreWpfActivity, its theme LibreWpfAndroidTheme (default: the SDK's LibreWpfTheme, light or dark with the system).
+    A second, non-exported activity ($(ApplicationId).LibreWpfWindowActivity) hosts a window marked PlatformWindows.OpensNewScene
+    where Android shows several windows.
   -->
   <PropertyGroup>
     <LibreWpfGenerateEntryPoint Condition="'$(LibreWpfGenerateEntryPoint)' == '' And '$(IsLibreWpfMobile)' == 'true' And ('$(OutputType)' == 'Exe' Or '$(AndroidApplication)' == 'true')">true</LibreWpfGenerateEntryPoint>
@@ -71,6 +73,7 @@
         app.InitializeComponent()%3B</_LibreWpfInitializeApp>
       <_LibreWpfAndroidIcon Condition="'@(LibreWpfAppIcon)' != ''">, Icon = "@mipmap/@(LibreWpfAppIcon->'%(Filename)')"</_LibreWpfAndroidIcon>
       <_LibreWpfAndroidName Condition="'$(ApplicationId)' != ''">, Name = "$(ApplicationId).LibreWpfActivity"</_LibreWpfAndroidName>
+      <_LibreWpfAndroidWindowName Condition="'$(ApplicationId)' != ''">, Name = "$(ApplicationId).LibreWpfWindowActivity"</_LibreWpfAndroidWindowName>
       <_LibreWpfEntryText>// &lt;auto-generated/&gt; by LibreWPF.Sdk (LibreWPF.Sdk.SingleProject.targets, _LibreWpfGenerateEntryPoint).
 namespace LibreWPF.Hosting%3B
 
@@ -89,6 +92,12 @@ internal static partial class LibreWpfEntry
 [global::Android.App.Activity(Label = "$(ApplicationTitle)"$(_LibreWpfAndroidIcon)$(_LibreWpfAndroidName), MainLauncher = true, Theme = "$(LibreWpfAndroidTheme)", LaunchMode = global::Android.Content.PM.LaunchMode.SingleTop,
     ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize | global::Android.Content.PM.ConfigChanges.ScreenLayout | global::Android.Content.PM.ConfigChanges.Density | global::Android.Content.PM.ConfigChanges.UiMode | global::Android.Content.PM.ConfigChanges.FontScale)]
 internal sealed partial class LibreWpfActivity
+{
+}
+
+[global::Android.App.Activity(Label = "$(ApplicationTitle)"$(_LibreWpfAndroidIcon)$(_LibreWpfAndroidWindowName), Exported = false, Theme = "$(LibreWpfAndroidTheme)", AutoRemoveFromRecents = true,
+    ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize | global::Android.Content.PM.ConfigChanges.ScreenLayout | global::Android.Content.PM.ConfigChanges.Density | global::Android.Content.PM.ConfigChanges.UiMode | global::Android.Content.PM.ConfigChanges.FontScale)]
+internal sealed partial class LibreWpfWindowActivity
 {
 }
 </_LibreWpfEntryText>

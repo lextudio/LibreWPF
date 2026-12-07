@@ -926,13 +926,14 @@ internal static class LibreWpfWindowRouter
     }
 }
 
-/// <summary>How a <see cref="Window"/> is placed where the platform has system windows of its own (iPadOS scenes).</summary>
+/// <summary>How a <see cref="Window"/> is placed where the platform has system windows of its own (iPadOS scenes, Android tasks).</summary>
 public static class PlatformWindows
 {
     /// <summary>
     /// When true, <see cref="Window.Show"/> opens the window in a scene of its own where the platform supports several
-    /// (iPadOS, with <c>UIApplicationSupportsMultipleScenes</c> in the app's <c>Info.plist</c>); the user can place it beside
-    /// the others, and closing the scene closes the window. Closing or hiding the window closes its scene; showing it again
+    /// (iPadOS, with <c>UIApplicationSupportsMultipleScenes</c> in the app's <c>Info.plist</c>; Android in split screen, with
+    /// freeform windows or on a large screen, as an activity and task of its own); the user can place it beside the others,
+    /// and closing the scene closes the window. Closing or hiding the window closes its scene; showing it again
     /// opens a new one. Elsewhere, and when the system refuses, the window is shown as usual. False by default.
     /// </summary>
     public static readonly DependencyProperty OpensNewSceneProperty = DependencyProperty.RegisterAttached(

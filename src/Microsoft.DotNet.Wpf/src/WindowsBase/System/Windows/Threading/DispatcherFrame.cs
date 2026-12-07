@@ -84,6 +84,24 @@ namespace System.Windows.Threading
             }
         }
 
+        // Ends this frame from an operation the frame itself is running on the dispatcher thread.
+        // The managed (non-Win32) frame re-reads Continue as soon as that operation returns, so it
+        // needs no wake-up; the Send-priority one the setter posts would be left in the queue when
+        // the frame exits, and a host that flushes the queue on every update would then find work
+        // on each update and never idle. The Win32 pump keeps the original wake-up.
+        internal void EndFromRunningOperation()
+        {
+            Dispatcher dispatcher = Dispatcher;
+            if (dispatcher.CanEndFrameWithoutWakeup())
+            {
+                _continue = false;
+            }
+            else
+            {
+                Continue = false;
+            }
+        }
+
         private bool _exitWhenRequested;
         private bool _continue;
     }

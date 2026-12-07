@@ -28,6 +28,32 @@ public class PortableDispatcherFlushTests
     });
 
     [Fact]
+    public void FlushThatNeededAFrameLeavesNoWorkBehind() => Run(window =>
+    {
+        // Ending the frame from its own marker must not queue a wake-up operation: the managed
+        // frame leaves without running it, so every later flush would find the queue non-empty,
+        // push a frame and post a marker again - a host that flushes on each update never idles.
+        if (OperatingSystem.IsWindows()) return;
+        foreach (DispatcherPriority priority in new[] { DispatcherPriority.Background, DispatcherPriority.ApplicationIdle })
+        {
+            bool invoked = false;
+            window.Dispatcher.BeginInvoke(priority, new Action(() => invoked = true));
+            Assert.True(PortableWindowActivationService.FlushDispatcherOperations(window, priority, TimeSpan.FromSeconds(1)));
+            Assert.True(invoked);
+            int posted = 0;
+            DispatcherHookEventHandler hook = (_, _) => posted++;
+            window.Dispatcher.Hooks.OperationPosted += hook;
+            try
+            {
+                for (int i = 0; i < 8; i++)
+                    Assert.True(PortableWindowActivationService.FlushDispatcherOperations(window, priority, TimeSpan.FromSeconds(1)));
+                Assert.Equal(0, posted);
+            }
+            finally { window.Dispatcher.Hooks.OperationPosted -= hook; }
+        }
+    });
+
+    [Fact]
     public void FlushPreservesExistingPriorityAndFifoOrder() => Run(window =>
     {
         var order = new List<string>();

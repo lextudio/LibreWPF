@@ -21,13 +21,24 @@
           Project="../targets/Microsoft.WinFX.targets"
           Condition="'$(ImportFrameworkWinFXTargets)' != 'true' And '$(UseLibreWpfXamlSourceGenerator)' != 'true'" />
 
-  <!-- XAML Source Generator path: feed XAML as AdditionalFiles. -->
+  <!-- XAML Source Generator path: feed XAML as AdditionalFiles. A project may already list a page there (every XSG
+       project had to before the SDK collected Page items for it), so add only what is missing: a file named twice
+       reaches the generator twice wherever the host does not deduplicate, and one hint name added twice fails the
+       whole generator. -->
   <Target Name="_LibreWpfXsgAddAdditionalFiles"
           Condition="'$(UseLibreWpfXamlSourceGenerator)' == 'true'"
           BeforeTargets="CoreCompile">
     <ItemGroup>
-      <AdditionalFiles Include="@(ApplicationDefinition)" />
-      <AdditionalFiles Include="@(Page)" />
+      <_LibreWpfXsgXaml Include="@(ApplicationDefinition);@(Page)" KeepDuplicates="false" />
+    </ItemGroup>
+    <!-- By full path, not by item spec: the project may have written ./Page.xaml or an absolute path. -->
+    <PropertyGroup>
+      <_LibreWpfXsgListedFiles>;@(AdditionalFiles->'%(FullPath)');</_LibreWpfXsgListedFiles>
+    </PropertyGroup>
+    <ItemGroup>
+      <AdditionalFiles Include="@(_LibreWpfXsgXaml)"
+                       Condition="$(_LibreWpfXsgListedFiles.IndexOf(';%(_LibreWpfXsgXaml.FullPath);', System.StringComparison.OrdinalIgnoreCase)) == -1" />
+      <_LibreWpfXsgXaml Remove="@(_LibreWpfXsgXaml)" />
     </ItemGroup>
   </Target>
 

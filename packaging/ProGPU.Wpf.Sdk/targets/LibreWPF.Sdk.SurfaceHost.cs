@@ -963,7 +963,9 @@ public static class PlatformWindows
 
     /// <summary>
     /// The system shows a new window of the app that the app did not open itself: on iPadOS the user asked for one (the
-    /// app's "New Window" or the "+" of its windows in App Exposé), or a window of an earlier run is restored. Set
+    /// app's "New Window" or the "+" of its windows in App Exposé), or a window of an earlier run is restored.
+    /// On Android a second instance of the app's activity starts in a task of its own (a launcher's "New window" where the
+    /// app declares multiple instances, or an intent with <c>FLAG_ACTIVITY_MULTIPLE_TASK</c>). Set
     /// <see cref="NewWindowRequestedEventArgs.Window"/> to a window that is not shown yet: it is shown in that scene, marked
     /// <see cref="OpensNewSceneProperty"/>, and closing either closes the other. Left null, the system window is closed again.
     /// Raised on the UI thread, after <c>Application.Startup</c>.

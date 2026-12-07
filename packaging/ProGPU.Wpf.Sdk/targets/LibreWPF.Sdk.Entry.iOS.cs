@@ -61,10 +61,26 @@ internal sealed class LibreWpfSceneDelegate : UIResponder, IUIWindowSceneDelegat
 
     // iOS rejects GPU work from a backgrounded app: stop the frame clock while the scene is in the background.
     [Export("sceneDidEnterBackground:")]
-    public void DidEnterBackground(UIScene scene) => _controller?.SetFramesPaused(true);
+    public void DidEnterBackground(UIScene scene)
+    {
+        _controller?.SetFramesPaused(true);
+        AppLifecycle.RaiseEnteredBackground();
+    }
 
     [Export("sceneWillEnterForeground:")]
-    public void WillEnterForeground(UIScene scene) => _controller?.SetFramesPaused(false);
+    public void WillEnterForeground(UIScene scene)
+    {
+        AppLifecycle.RaiseLeavingBackground();
+        _controller?.SetFramesPaused(false);
+    }
+
+    // Active: the window on top is the active WPF window. Resigning (app switcher, control centre, a call, a system alert)
+    // deactivates it; the scene may stay visible.
+    [Export("sceneDidBecomeActive:")]
+    public void DidBecomeActive(UIScene scene) => _controller?.SetActive(true);
+
+    [Export("sceneWillResignActive:")]
+    public void WillResignActive(UIScene scene) => _controller?.SetActive(false);
 }
 
 /// <summary>One CAMetalLayer, one Dawn device, one WPF PresentationSource; a CADisplayLink drives dispatcher, layout and frames.</summary>
@@ -111,6 +127,8 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         _host.SetSafeArea(insets.Left, insets.Top, insets.Right, insets.Bottom);
         // The platform owns the loop: Run raises Startup, shows the main window and returns; the display link keeps it going.
         LibreWpfEntry.CreateApplication().Run();
+        // The scene usually became active before the view appeared and the host existed.
+        _host.SetActive(UIApplication.SharedApplication.ApplicationState == UIApplicationState.Active);
         SetNeedsStatusBarAppearanceUpdate();
 
         _displayLink = CADisplayLink.Create(RenderFrame);
@@ -161,6 +179,8 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 
     // Paused, the display link neither pumps the dispatcher nor renders; on resume the next frame redraws everything,
     // since the drawable may have been discarded in the background.
+    internal void SetActive(bool active) => _host?.SetActive(active);
+
     internal void SetFramesPaused(bool paused)
     {
         if (_displayLink == null) return;

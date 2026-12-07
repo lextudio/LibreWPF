@@ -249,7 +249,41 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
         if (!ReferenceEquals(_source.RootVisual, root))
             _source.RootVisual = root;
         LayOutWindow();
+        UpdateActivation();
         _needsRender = true;
+    }
+
+    private bool _appActive;
+    private Window? _activatedWindow;
+
+    /// <summary>
+    /// The platform's foreground state (iOS scene active, Android activity resumed). While the app is active the window on
+    /// top of the surface is the active WPF window (<see cref="Window.IsActive"/>, <c>Activated</c>) and <see cref="Application.Activated"/> is
+    /// raised; when the app is interrupted (another app, the app switcher, a system alert) both are deactivated.
+    /// </summary>
+    public void SetActive(bool active)
+    {
+        _appActive = active;
+        // Application.Activated comes before the window's Activated, and Deactivated after it, as on Win32.
+        if (active)
+            _input.TrySetApplicationActivationState(true);
+        UpdateActivation();
+        if (!active)
+            _input.TrySetApplicationActivationState(false);
+        PumpDispatcher();
+    }
+
+    private void UpdateActivation()
+    {
+        Window? target = _appActive ? ActiveWindow : null;
+        if (ReferenceEquals(target, _activatedWindow))
+            return;
+        if (_activatedWindow is { } previous &&
+            !(_input.TryIsWindowDisposed(previous, out bool disposed) && disposed))
+            _input.TrySetActivationState(previous, false);
+        _activatedWindow = target;
+        if (target != null)
+            _input.TrySetActivationState(target, true);
     }
 
     private void LayOutWindow()
@@ -375,5 +409,41 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
     {
         _target.Dispose();
         _source.Dispose();
+    }
+}
+
+/// <summary>
+/// The phone app's background state, raised by the LibreWPF.Sdk entry points (iOS scene, Android activity). WPF itself has
+/// no such notion: <see cref="Window.Activated"/> and <see cref="Window.Deactivated"/> follow interruptions, these events
+/// follow the app leaving and coming back to the screen.
+/// </summary>
+public static class AppLifecycle
+{
+    /// <summary>Whether the app is in the background (not on screen).</summary>
+    public static bool IsInBackground { get; private set; }
+
+    /// <summary>
+    /// The app left the screen. Save state here, synchronously: the system may end the process at any time afterwards
+    /// without another callback (iOS gives the app a few seconds; Android may kill a stopped process). Frames are paused,
+    /// so work posted to the dispatcher from here runs when the app comes back, if at all.
+    /// </summary>
+    public static event EventHandler? EnteredBackground;
+
+    /// <summary>The app is coming back to the screen; frames resume right after.</summary>
+    public static event EventHandler? LeavingBackground;
+
+    internal static void RaiseEnteredBackground()
+    {
+        if (IsInBackground) return;
+        IsInBackground = true;
+        EnteredBackground?.Invoke(null, EventArgs.Empty);
+        LibreWpfSurfaceHost.PumpDispatcher();
+    }
+
+    internal static void RaiseLeavingBackground()
+    {
+        if (!IsInBackground) return;
+        IsInBackground = false;
+        LeavingBackground?.Invoke(null, EventArgs.Empty);
     }
 }

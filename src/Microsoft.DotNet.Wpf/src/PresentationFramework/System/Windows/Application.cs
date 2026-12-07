@@ -2178,6 +2178,19 @@ namespace System.Windows
             return false;
         }
 
+        // Portable hosts have no WM_ACTIVATEAPP; they report app activation here instead.
+        // Idempotent, so a host may call it on every lifecycle callback.
+        internal void SetPortableActivationState(bool isActivated)
+        {
+            if (_portableActivationState == isActivated)
+            {
+                return;
+            }
+
+            _portableActivationState = isActivated;
+            WmActivateApp(isActivated ? 1 : 0);
+        }
+
         private bool WmQueryEndSession(IntPtr lParam, ref IntPtr refInt)
         {
             int reason = NativeMethods.IntPtrToInt32(lParam);
@@ -2709,6 +2722,7 @@ namespace System.Windows
         private bool                        _reloadFluentDictionary = false;
 
         private bool                        _appIsShutdown;
+        private bool?                       _portableActivationState;
         private int                         _exitCode;
 
         private ShutdownMode                _shutdownMode = ShutdownMode.OnLastWindowClose;

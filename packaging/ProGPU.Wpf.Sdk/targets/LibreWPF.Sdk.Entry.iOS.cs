@@ -324,6 +324,8 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 
     internal TextDocumentState? TextDocument() => _host?.TextDocument();
 
+    internal void SetComposition(int start, int length) => _host?.SetComposition(start, length);
+
     internal void ReplaceTextRange(int start, int length, string text) => _host?.ReplaceTextRange(start, length, text);
 
     internal void SelectTextRange(int start, int length) => _host?.SelectTextRange(start, length);
@@ -471,6 +473,8 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
 
     internal void SyncTextDocument()
     {
+        // The marked text is underlined in the document (without a document it is not drawn).
+        _owner.SetComposition(_markStart, _textInput == null ? 0 : _markLength);
         if (_textInput == null) return;
         TextDocumentState? document = _owner.TextDocument();
         if (document == null || document == _known) return;

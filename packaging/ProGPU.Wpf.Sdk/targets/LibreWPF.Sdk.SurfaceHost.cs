@@ -679,6 +679,11 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         box.Select(start + same, length - same);
         if (same == text.Length)
             SendKey("Back");
+        else if (box.ReplaceSelection(text[same..]))
+        {
+            HideEditMenu();
+            _needsRender = true;
+        }
         else
             InsertText(text[same..]);
     }
@@ -1004,6 +1009,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
             System.Diagnostics.Stopwatch.GetElapsedTime(_touchTimestamp).TotalSeconds >= LongPressSeconds)
             LongPress();
         UpdateHandles();
+        UpdateCompositionUnderline();
         bool changed = _editMenuChanged;
         _editMenuChanged = false;
         return changed;
@@ -1294,6 +1300,91 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         _needsRender = true;
     }
 
+    private int _compositionStart, _compositionLength;
+    private CompositionUnderline? _underline;
+
+    /// <summary>
+    /// The text the input method is composing, as offsets in <see cref="TextDocument"/> (iOS marked text, the Android
+    /// composing region); a length of 0 when it composes nothing. It is underlined, as the platform's own text views do.
+    /// </summary>
+    public void SetComposition(int start, int length)
+    {
+        _compositionStart = Math.Max(0, start);
+        _compositionLength = Math.Max(0, length);
+    }
+
+    private void UpdateCompositionUnderline()
+    {
+        EditableText? box = _compositionLength > 0 ? EditableText.Of(_textTarget) : null;
+        if (box is not { Element.IsVisible: true } || _compositionStart + _compositionLength > box.Text.Length)
+        {
+            RemoveCompositionUnderline();
+            return;
+        }
+        if (!ReferenceEquals(_underline?.AdornedElement, box.Element))
+        {
+            RemoveCompositionUnderline();
+            if (System.Windows.Documents.AdornerLayer.GetAdornerLayer(box.Element) is not { } layer)
+                return;
+            _underline = new CompositionUnderline(box.Element);
+            layer.Add(_underline);
+        }
+        if (_underline!.Refresh(box, _compositionStart, _compositionLength))
+            _needsRender = true;
+    }
+
+    private void RemoveCompositionUnderline()
+    {
+        if (_underline == null)
+            return;
+        System.Windows.Documents.AdornerLayer.GetAdornerLayer(_underline.AdornedElement)?.Remove(_underline);
+        _underline = null;
+        _needsRender = true;
+    }
+
+    // A line under the composing text, one segment per line it covers, in the text's foreground.
+    private sealed class CompositionUnderline : System.Windows.Documents.Adorner
+    {
+        private Rect[] _segments = [];
+        private Brush? _brush;
+
+        public CompositionUnderline(FrameworkElement box) : base(box) => IsHitTestVisible = false;
+
+        // Re-reads where the composed characters are; true when the line moved (the adorner then redraws).
+        public bool Refresh(EditableText box, int start, int length)
+        {
+            var segments = new List<Rect>();
+            Rect from = box.EdgeRect(start);
+            for (int i = start + 1; i <= start + length; i++)
+            {
+                Rect to = box.EdgeRect(i);
+                // Characters on one line share its top; a wrap starts a new segment on the next line.
+                if (!from.IsEmpty && !to.IsEmpty && Math.Abs(to.Top - from.Top) < 0.5 && to.X > from.X)
+                {
+                    if (segments.Count > 0 && Math.Abs(segments[^1].Top - from.Top) < 0.5 && Math.Abs(segments[^1].Right - from.X) < 0.5)
+                        segments[^1] = new Rect(segments[^1].TopLeft, new Point(to.X, from.Bottom));
+                    else
+                        segments.Add(new Rect(from.TopLeft, new Point(to.X, from.Bottom)));
+                }
+                from = to;
+            }
+            Brush? brush = (box.Element as Control)?.Foreground;
+            if (System.Linq.Enumerable.SequenceEqual(segments, _segments) && ReferenceEquals(brush, _brush))
+                return false;
+            _segments = [.. segments];
+            _brush = brush;
+            InvalidateVisual();
+            return true;
+        }
+
+        protected override void OnRender(DrawingContext drawingContext)
+        {
+            var pen = new Pen(_brush ?? SystemColors.ControlTextBrush, 1);
+            foreach (Rect segment in _segments)
+                drawingContext.DrawLine(pen, new Point(segment.Left, segment.Bottom - 0.5), new Point(segment.Right, segment.Bottom - 0.5));
+        }
+    }
+
     // Two handles in the text box's adorner layer: a line at each end of the selection with a round knob below it, in the
     // selection colour. They take no input themselves: the host hit-tests the knobs before WPF sees the touch.
     private sealed class SelectionHandles : System.Windows.Documents.Adorner
@@ -1358,6 +1449,12 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
 
         public abstract void Select(int start, int length);
 
+        /// <summary>
+        /// Replaces the selection with <paramref name="text"/> at once and puts the caret after it, or returns false to
+        /// have the text typed instead.
+        /// </summary>
+        public virtual bool ReplaceSelection(string text) => false;
+
         // The character under a point in element coordinates, or -1.
         public abstract int IndexFromPoint(Point point);
 
@@ -1415,10 +1512,17 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
             _paragraph = paragraph;
         }
 
-        public static RichParagraphText? Of(RichTextBox box) =>
-            box.Selection.Start.Paragraph is { } paragraph && ReferenceEquals(box.Selection.End.Paragraph, paragraph)
+        public static RichParagraphText? Of(RichTextBox box)
+        {
+            return ParagraphOf(box.Selection.Start) is { } paragraph && ReferenceEquals(ParagraphOf(box.Selection.End), paragraph)
                 ? new RichParagraphText(box, paragraph)
                 : null;
+        }
+
+        // The paragraph a selection end is in; a caret placed at a line's end can sit just outside the paragraph's
+        // content (TextPointer.Paragraph is then null), so its nearest insertion position decides.
+        private static System.Windows.Documents.Paragraph? ParagraphOf(System.Windows.Documents.TextPointer position) =>
+            position.Paragraph ?? position.GetInsertionPosition(System.Windows.Documents.LogicalDirection.Backward)?.Paragraph;
 
         public override FrameworkElement Element => _box;
         public override string Text => new System.Windows.Documents.TextRange(_paragraph.ContentStart, _paragraph.ContentEnd).Text;
@@ -1428,6 +1532,19 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
 
         public override void Select(int start, int length) =>
             _box.Selection.Select(PositionAt(start), PositionAt(start + length));
+
+        // A rich text box applies typed text later, at background priority (TextEditorTyping.ScheduleInput), so the
+        // keyboard's next edit, which counts on the text it just set, would find the old text. Line breaks are still
+        // typed, as Enter splits the paragraph.
+        public override bool ReplaceSelection(string text)
+        {
+            // Only Android is verified so far; other platforms keep typing the text.
+            if (!OperatingSystem.IsAndroid() || _box.IsReadOnly || !_box.IsEnabled || text.IndexOfAny(['\r', '\n']) >= 0)
+                return false;
+            _box.Selection.Text = text;
+            _box.Selection.Select(_box.Selection.End, _box.Selection.End);
+            return true;
+        }
 
         public override int IndexFromPoint(Point point) => CaretIndexAt(point);
 

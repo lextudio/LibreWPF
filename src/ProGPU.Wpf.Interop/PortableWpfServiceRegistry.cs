@@ -750,6 +750,13 @@ public interface IPortableWindowActivationServiceRegistrar
 
     bool TrySetActivationState(object window, bool isActive);
 
+    // Raises Application.Activated/Deactivated for hosts that have no WM_ACTIVATEAPP (mobile heads).
+    // Repeated calls with the same state raise nothing.
+    bool TrySetApplicationActivationState(bool isActive)
+    {
+        return false;
+    }
+
     bool TryBeginInvokeInput(object window, Action callback);
 
     bool TryProcessInputEvent(object window, PortableWindowInputEvent input);

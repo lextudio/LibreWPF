@@ -28,6 +28,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     private uint _width, _height;
     private bool _frameScheduled;
     private bool _stopped;
+    private bool _resumed;
 
     static LibreWpfActivity()
     {
@@ -74,11 +75,6 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
-    protected override void OnResume()
-    {
-        base.OnResume();
-        Microsoft.Maui.ApplicationModel.Platform.OnResume(this);
-    }
 
     protected override void OnNewIntent(Android.Content.Intent? intent)
     {
@@ -153,11 +149,13 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         _host?.InvalidateRender();
     }
 
-    // Not visible: no dispatcher pump and no GPU work until the activity is started again.
+    // Not visible: no dispatcher pump and no GPU work until the activity is started again. Leaving the screen is the app's
+    // last reliable moment to save state (AppLifecycle.EnteredBackground).
     protected override void OnStop()
     {
         _stopped = true;
         CancelFrame();
+        if (_host != null) AppLifecycle.RaiseEnteredBackground();
         base.OnStop();
     }
 
@@ -165,7 +163,27 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     {
         base.OnStart();
         _stopped = false;
+        AppLifecycle.RaiseLeavingBackground();
         ScheduleFrame();
+    }
+
+    // Resumed: the window on top is the active WPF window. Paused (multi-window focus elsewhere, a dialog over the activity,
+    // on the way to the background) deactivates it.
+    protected override void OnResume()
+    {
+        base.OnResume();
+        _resumed = true;
+        _host?.SetActive(true);
+#if LIBREWPF_MAUI_ESSENTIALS
+        Microsoft.Maui.ApplicationModel.Platform.OnResume(this);
+#endif
+    }
+
+    protected override void OnPause()
+    {
+        _resumed = false;
+        _host?.SetActive(false);
+        base.OnPause();
     }
 
     private void Start(Android.Views.Surface surface)
@@ -184,6 +202,8 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         ApplyInsets();
         // The platform owns the loop: Run raises Startup, shows the main window and returns; Choreographer keeps it going.
         LibreWpfEntry.CreateApplication().Run();
+        // The activity was resumed before its surface existed.
+        _host.SetActive(_resumed);
         ApplySystemBarIcons();
     }
 

@@ -1519,6 +1519,18 @@ namespace System.Windows
                 return true;
             }
 
+            public bool TrySetApplicationActivationState(bool isActive)
+            {
+                Application app = Application.Current;
+                if (app == null || app.Dispatcher == null || !app.Dispatcher.CheckAccess())
+                {
+                    return false;
+                }
+
+                app.SetPortableActivationState(isActive);
+                return true;
+            }
+
             public bool TryBeginInvokeInput(object window, Action callback)
             {
                 if (window is not Window typedWindow ||

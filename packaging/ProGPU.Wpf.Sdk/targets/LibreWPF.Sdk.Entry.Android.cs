@@ -200,6 +200,8 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
         RegisterFonts();
         _host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
+        // Before Run, so an app that starts with ThemeMode.System gets the right colours on its first frame.
+        UpdateTheme(Resources!.Configuration!);
         _host.Resize(_width, _height, Resources!.DisplayMetrics!.Density);
         ApplyInsets();
         // The platform owns the loop: Run raises Startup, shows the main window and returns; Choreographer keeps it going.
@@ -235,6 +237,25 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         double d = Resources!.DisplayMetrics!.Density;
         _host.SetSafeArea(bars.Left / d, bars.Top / d, bars.Right / d, bars.Bottom / d);
         _host.SetInputPane(ime.Bottom / d);
+    }
+
+    // A dark-mode switch arrives here instead of recreating the activity (ConfigChanges.UiMode in the generated [Activity]).
+    public override void OnConfigurationChanged(Android.Content.Res.Configuration newConfig)
+    {
+        base.OnConfigurationChanged(newConfig);
+        UpdateTheme(newConfig);
+    }
+
+    // Light or dark: WPF's system theme and PlatformTheme follow the night mode; the bar icons follow the new page background.
+    private void UpdateTheme(Android.Content.Res.Configuration configuration)
+    {
+        if (_host == null) return;
+        var night = configuration.UiMode & Android.Content.Res.UiMode.NightMask;
+        PlatformTheme.Set(night == Android.Content.Res.UiMode.NightYes, known: night != Android.Content.Res.UiMode.NightUndefined);
+        LibreWpfSurfaceHost.PumpDispatcher();
+        // Every brush may have changed: redraw the whole frame.
+        _host.InvalidateRender();
+        ApplySystemBarIcons();
     }
 
     // The page runs under the system bars: dark icons over a light page, light ones over a dark page (the host decides from the background).

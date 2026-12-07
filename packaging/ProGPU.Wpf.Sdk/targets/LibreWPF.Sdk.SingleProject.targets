@@ -81,7 +81,7 @@ internal static partial class LibreWpfEntry
 </_LibreWpfEntryText>
       <_LibreWpfEntryText Condition="'$(IsLibreWpfAndroid)' == 'true'">$(_LibreWpfEntryText)
 [global::Android.App.Activity(Label = "$(ApplicationTitle)"$(_LibreWpfAndroidIcon)$(_LibreWpfAndroidName), MainLauncher = true, Theme = "$(LibreWpfAndroidTheme)",
-    ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize | global::Android.Content.PM.ConfigChanges.ScreenLayout | global::Android.Content.PM.ConfigChanges.Density)]
+    ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize | global::Android.Content.PM.ConfigChanges.ScreenLayout | global::Android.Content.PM.ConfigChanges.Density | global::Android.Content.PM.ConfigChanges.UiMode)]
 internal sealed partial class LibreWpfActivity
 {
 }

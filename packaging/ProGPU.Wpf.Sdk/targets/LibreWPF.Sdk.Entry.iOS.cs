@@ -123,6 +123,8 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
         _host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
+        // Before Run, so an app that starts with ThemeMode.System gets the right colours on its first frame.
+        UpdateTheme();
         _host.Resize(pw, ph, scale);
         UpdateSafeArea();
         // The soft keyboard's frame, as UIKit reports it (shown, moved, resized, hidden).
@@ -192,6 +194,27 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         if (_displayLink == null) return;
         _displayLink.Paused = paused;
         if (!paused) _host?.InvalidateRender();
+    }
+
+#pragma warning disable CA1422 // TraitCollectionDidChange is deprecated in iOS 17 but still raised, and covers iOS 15/16.
+    public override void TraitCollectionDidChange(UITraitCollection? previousTraitCollection)
+    {
+        base.TraitCollectionDidChange(previousTraitCollection);
+        if (previousTraitCollection?.UserInterfaceStyle != TraitCollection.UserInterfaceStyle)
+            UpdateTheme();
+    }
+#pragma warning restore CA1422
+
+    // Light or dark: WPF's system theme and PlatformTheme follow the trait; the status bar follows the new page background.
+    private void UpdateTheme()
+    {
+        if (_host == null) return;
+        UIUserInterfaceStyle style = TraitCollection.UserInterfaceStyle;
+        PlatformTheme.Set(style == UIUserInterfaceStyle.Dark, known: style != UIUserInterfaceStyle.Unspecified);
+        LibreWpfSurfaceHost.PumpDispatcher();
+        // Every brush may have changed: redraw the whole frame.
+        _host.InvalidateRender();
+        SetNeedsStatusBarAppearanceUpdate();
     }
 
     // Rotation, a status bar that grows (a call) or hides: UIKit re-lays out the view with new insets.

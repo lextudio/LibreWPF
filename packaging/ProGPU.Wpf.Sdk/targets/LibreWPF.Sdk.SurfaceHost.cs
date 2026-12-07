@@ -54,6 +54,7 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
     {
         _input.Register(CreateWindowCallbacks());
         PlatformInsets.Host = this;
+        PlatformTheme.Register();
         // The platform owns the event loop: Application.Run starts the application (Startup, StartupUri, MainWindow)
         // and returns, and every frame's PumpDispatcher keeps it running (PresentationFramework reads this switch).
         AppContext.SetSwitch("LibreWPF.Application.PlatformOwnsRunLoop", true);
@@ -445,9 +446,22 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
         _needsRender = false;
         UIElement root = (UIElement?)ActiveWindow ?? _root;
         root.UpdateLayout();
+        // A style change (a theme dictionary swapped for dark mode, a new implicit Window style) re-templates the window and
+        // drops the scale on its template root: put the host's layout back before drawing.
+        if (ActiveWindow is { } window && !_floating.ContainsKey(window) && !HasHostLayout(window))
+        {
+            LayOutWindow();
+            root.UpdateLayout();
+        }
         _target.ReplayVisualSubtree(root, _pixelWidth, _pixelHeight);
         _target.Render(_pixelWidth, _pixelHeight, _pixelWidth, _pixelHeight, 1f, targetView);
     }
+
+    private bool HasHostLayout(Window window) =>
+        window.BorderThickness == PaddingFor(window) &&
+        (VisualTreeHelper.GetChildrenCount(window) == 0 ||
+         VisualTreeHelper.GetChild(window, 0) is not FrameworkElement templateRoot ||
+         ReferenceEquals(templateRoot.LayoutTransform, _scale));
 
     public bool PointerDown(double x, double y) => Send(KindMouseMove, x, y, 0) | Send(KindMouseDown, x, y, ButtonLeft);
 
@@ -467,6 +481,53 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
     {
         _target.Dispose();
         _source.Dispose();
+    }
+}
+
+/// <summary>
+/// The phone's light or dark appearance. The host reports it to WPF as the system theme, so
+/// <c>Application.ThemeMode = ThemeMode.System</c> (Fluent) follows it; an app with its own theme dictionaries reads
+/// <see cref="IsDark"/> and handles <see cref="Changed"/> (raised on the UI thread).
+/// </summary>
+public static class PlatformTheme
+{
+    private static readonly Source s_source = new();
+    private static IDisposable? s_registration;
+
+    /// <summary>Whether the system appearance is dark.</summary>
+    public static bool IsDark { get; private set; }
+
+    /// <summary>The system appearance changed (the user or a schedule switched light and dark).</summary>
+    public static event EventHandler? Changed;
+
+    internal static void Register() => s_registration ??= PortableWpfServiceRegistry.RegisterSystemThemeSource(s_source);
+
+    // Called by the platform head at start and on every appearance change; repeated values raise nothing.
+    internal static void Set(bool isDark, bool known = true)
+    {
+        if (s_source.Known && known && IsDark == isDark)
+            return;
+        IsDark = isDark;
+        s_source.Known = known;
+        s_source.Raise();
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
+    private sealed class Source : IPortableSystemThemeSource
+    {
+        public bool Known;
+
+        public PortableWpfServiceKey ServiceKey => PortableWpfServiceKey.PresentationFramework;
+
+        public bool TryGetSystemTheme(out PortableSystemTheme theme)
+        {
+            theme = !Known ? PortableSystemTheme.Unknown : IsDark ? PortableSystemTheme.Dark : PortableSystemTheme.Light;
+            return Known;
+        }
+
+        public event EventHandler? SystemThemeChanged;
+
+        public void Raise() => SystemThemeChanged?.Invoke(this, EventArgs.Empty);
     }
 }
 

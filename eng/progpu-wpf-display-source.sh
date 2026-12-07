@@ -21,4 +21,4 @@ fi
 export LIBREWPF_TEST_MEDIA_BACKEND=Portable
 exec "${dotnet_command}" "${assembly}" \
   --filter-class System.Windows.Media.PortableDisplayTextSourceTests \
-  --minimum-expected-tests 13 --fail-skips on --timeout 60s --no-progress
+  --minimum-expected-tests 16 --fail-skips on --timeout 60s --no-progress

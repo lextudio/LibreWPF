@@ -358,10 +358,9 @@ internal sealed partial class PortableTextLine : TextLine
         PortableTextExclusionRequest exclusions = (settings.TextSource as IPortableExcludedTextSource)?.GetExclusions(first);
         if (exclusions != null && (measureIntrinsicWidths || service is not IPortableExcludedTextFormatting || width <= 0))
             throw Unsupported("excluded source formatting requires a bounded width and explicit native provider; intrinsic formatting remains separate");
-        bool displayMode = settings.TextFormattingMode == TextFormattingMode.Display;
-        if (displayMode && service is not IPortableDisplayTextFormatting)
-            throw Unsupported("Display requires the complete original-generation source Display capability; explicit hinting or metrics alone is insufficient");
-        if (settings.IsSideways || (settings.TextFormattingMode != TextFormattingMode.Ideal && !displayMode) || pap.TextMarkerProperties != null ||
+        bool displayMode = UsesSourceDisplay(settings.TextFormattingMode, service);
+        if (settings.IsSideways || settings.TextFormattingMode is not (TextFormattingMode.Ideal or TextFormattingMode.Display) ||
+            pap.TextMarkerProperties != null ||
             (pap.TextDecorations?.Count ?? 0) != 0 ||
             pap.Tabs?.Count > 0)
             throw Unsupported($"display hinting, sideways text, markers, paragraph decorations or custom tabs " +
@@ -1045,9 +1044,10 @@ internal sealed partial class PortableTextLine : TextLine
         try
         {
             _paragraph = _paragraphReference?.Paragraph ?? paragraph; paragraph = _paragraph;
-            ValidateDisplayParagraph(paragraph, formatter.TextFormattingMode == TextFormattingMode.Display,
+            bool sourceDisplay = UsesSourceDisplay(formatter.TextFormattingMode, service);
+            ValidateDisplayParagraph(paragraph, sourceDisplay,
                 text, pixelsPerDip, styles.Length == 0 ? 0 : styles[0].EmSize,
-                formatter.TextFormattingMode == TextFormattingMode.Display ? GetDisplayStyles(styles) : []);
+                sourceDisplay ? GetDisplayStyles(styles) : []);
             _text = text; _properties = properties; _face = face;
             _sourceMap = sourceMap; _endScope = endScope;
             _paragraphStart = paragraphStart; _lineIndex = lineIndex; _newlines = newlines;

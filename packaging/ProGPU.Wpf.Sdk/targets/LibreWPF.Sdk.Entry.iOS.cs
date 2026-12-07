@@ -48,7 +48,8 @@ internal sealed class LibreWpfSceneDelegate : UIResponder, IUIWindowSceneDelegat
     public void WillConnect(UIScene scene, UISceneSession session, UISceneConnectionOptions options)
     {
         if (scene is not UIWindowScene windowScene) return;
-        // Cold start from a link: the app reads it in OnStartup (AppLifecycle.LaunchUri).
+        AppLifecycle.PlatformOpenRead ??= OpenSecurityScoped;
+        // Cold start from a link or a document: the app reads it in OnStartup (AppLifecycle.LaunchUri).
         foreach (UIOpenUrlContext context in options.UrlContexts ?? new NSSet<UIOpenUrlContext>())
             if (AppLifecycle.TryParseUri(context.Url.AbsoluteString, out Uri uri)) AppLifecycle.SetLaunchUri(uri);
         Window = new UIWindow(windowScene) { RootViewController = _controller = new LibreWpfViewController() };
@@ -56,6 +57,27 @@ internal sealed class LibreWpfSceneDelegate : UIResponder, IUIWindowSceneDelegat
     }
 
     private LibreWpfViewController? _controller;
+
+    // A document opened in place (LSSupportsOpeningDocumentsInPlace) lives in another app's container and is readable only
+    // while security-scoped access is held: copy it then. Other file URLs (an Inbox copy) open as plain files.
+    private static System.IO.Stream? OpenSecurityScoped(Uri uri)
+    {
+        if (!uri.IsFile) return null;
+        using var url = new NSUrl(uri.AbsoluteUri);
+        if (!url.StartAccessingSecurityScopedResource()) return null;
+        try
+        {
+            var copy = new System.IO.MemoryStream();
+            using (System.IO.FileStream file = System.IO.File.OpenRead(uri.LocalPath))
+                file.CopyTo(copy);
+            copy.Position = 0;
+            return copy;
+        }
+        finally
+        {
+            url.StopAccessingSecurityScopedResource();
+        }
+    }
 
     // The system is releasing the scene (the app is quitting or the user swiped it away): WPF sees its windows close
     // (Closing, Closed) and the application end.

@@ -964,6 +964,24 @@ public static class AppLifecycle
     /// </summary>
     public static event EventHandler? MemoryPressure;
 
+    /// <summary>
+    /// Opens a document the app was given (<see cref="LaunchUri"/>, <see cref="UriActivated"/>) for reading. It takes the
+    /// access the platform needs: an iOS document opened in place is security-scoped (it is copied while access is held),
+    /// and an Android <c>content://</c> URI is read through the content resolver. A plain file URL opens as a file. The app
+    /// declares the document types it opens (iOS <c>CFBundleDocumentTypes</c>, Android an <c>[IntentFilter]</c> with a
+    /// MIME type on its partial <c>LibreWpfActivity</c>).
+    /// </summary>
+    public static System.IO.Stream OpenRead(Uri uri)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        if (PlatformOpenRead?.Invoke(uri) is { } stream) return stream;
+        if (uri.IsFile) return System.IO.File.OpenRead(uri.LocalPath);
+        throw new NotSupportedException($"Cannot open '{uri}' for reading.");
+    }
+
+    // Set by the phone head before Application.Startup: opens the URIs that need platform access, else returns null.
+    internal static Func<Uri, System.IO.Stream?>? PlatformOpenRead;
+
     // Before Run: the cold-start link. After: a warm one.
     internal static void SetLaunchUri(Uri uri) => LaunchUri = uri;
 

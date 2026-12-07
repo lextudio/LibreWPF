@@ -54,10 +54,21 @@ internal sealed partial class PortableTextLine
         return result;
     }
 
-    private void ValidateDisplayParagraph(IPortableTextParagraph paragraph) => ValidateDisplayParagraph(paragraph,
-        _formatter.TextFormattingMode == TextFormattingMode.Display, _text, _generationPixelsPerDip,
-        _styles.Length == 0 ? 0 : _styles[0].EmSize,
-        _formatter.TextFormattingMode == TextFormattingMode.Display ? GetDisplayStyles(_styles) : []);
+    // A Display request belongs to the provider's original-generation Display capability only
+    // when the provider has one. Otherwise the same provider formats it through its complete
+    // Ideal path: full shaping, wrapping, objects and collapse, with unhinted subpixel advances
+    // in place of GDI-compatible whole-pixel ones. Line height and baseline still follow the
+    // formatter's Display rounding. No Display policy is inferred and no Display paragraph,
+    // GlyphRun or binding is created for such a line.
+    private static bool UsesSourceDisplay(TextFormattingMode mode, IPortableTextFormatting service) =>
+        mode == TextFormattingMode.Display && service is IPortableDisplayTextFormatting;
+
+    private void ValidateDisplayParagraph(IPortableTextParagraph paragraph)
+    {
+        bool sourceDisplay = UsesSourceDisplay(_formatter.TextFormattingMode, _service);
+        ValidateDisplayParagraph(paragraph, sourceDisplay, _text, _generationPixelsPerDip,
+            _styles.Length == 0 ? 0 : _styles[0].EmSize, sourceDisplay ? GetDisplayStyles(_styles) : []);
+    }
 
     private static void ValidateDisplayParagraph(IPortableTextParagraph paragraph, bool displayMode, string text,
         double pixelsPerDip, double emSize, ReadOnlySpan<PortableDisplayTextStyle> styles)

@@ -2,6 +2,14 @@
 
   <Import Project="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Version.props"
           Condition="Exists('$(MSBuildThisFileDirectory)LibreWPF.Sdk.Version.props')" />
+  <!-- The SDK ships C# sources (surface host, platform entry points) that it adds itself, only to the builds that need them.
+       A package folder under the project directory (NUGET_PACKAGES=./packages) must not feed them to the default
+       **/*.cs glob as well, so the SDK package's folder (every restored version) is excluded from the default items. Only
+       for the restored package (it has its .nuspec): from a source checkout the parent folders hold test projects. -->
+  <PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory)../librewpf.sdk.nuspec')">
+    <DefaultItemExcludes>$(DefaultItemExcludes);$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../..'))**</DefaultItemExcludes>
+  </PropertyGroup>
+
   <!-- Which platform this (inner) build is for: desktop, ios, android or browser. Only desktop builds use the LibreWPF desktop SDK. -->
   <Import Project="$(MSBuildThisFileDirectory)..\targets\LibreWPF.Sdk.SingleProject.props" />
 

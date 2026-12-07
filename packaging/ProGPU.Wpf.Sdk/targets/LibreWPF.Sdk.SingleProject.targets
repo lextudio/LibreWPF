@@ -47,6 +47,17 @@
     <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Entry.iOS.cs" Condition="'$(IsLibreWpfIOS)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Entry.iOS.cs" Visible="false" />
     <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Entry.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Entry.Android.cs" Visible="false" />
   </ItemGroup>
+  <!--
+    MAUI Essentials on the phones: when the project references Microsoft.Maui.Essentials (or sets LibreWpfUseMauiEssentials=true),
+    the generated Android activity calls Platform.Init and forwards OnResume, OnNewIntent and OnRequestPermissionsResult to it.
+    iOS needs nothing: Essentials finds the presenting view controller from the scene's key window.
+  -->
+  <Target Name="_LibreWpfDetectMauiEssentials" BeforeTargets="CoreCompile" Condition="'$(LibreWpfGenerateEntryPoint)' == 'true' And '$(IsLibreWpfAndroid)' == 'true'">
+    <PropertyGroup>
+      <LibreWpfUseMauiEssentials Condition="'$(LibreWpfUseMauiEssentials)' == '' And '@(PackageReference->WithMetadataValue('Identity', 'Microsoft.Maui.Essentials'))' != ''">true</LibreWpfUseMauiEssentials>
+      <DefineConstants Condition="'$(LibreWpfUseMauiEssentials)' == 'true'">$(DefineConstants);LIBREWPF_MAUI_ESSENTIALS</DefineConstants>
+    </PropertyGroup>
+  </Target>
   <Target Name="_LibreWpfGenerateEntryPoint" Condition="'$(LibreWpfGenerateEntryPoint)' == 'true'"
           BeforeTargets="CoreCompile" DependsOnTargets="_LibreWpfCollectFonts">
     <PropertyGroup>

@@ -42,6 +42,10 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+#if LIBREWPF_MAUI_ESSENTIALS
+        // MAUI Essentials (permissions, share, launcher, ...) needs the current activity (LibreWpfUseMauiEssentials).
+        Microsoft.Maui.ApplicationModel.Platform.Init(this, savedInstanceState);
+#endif
         _view = new SurfaceView(this);
         _view.Holder!.AddCallback(this);
         _view.SetOnTouchListener(this);
@@ -60,6 +64,27 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         if (_host.RequestClose() && _host.ActiveWindow == null)
             Finish();
     }
+
+#if LIBREWPF_MAUI_ESSENTIALS
+    // MAUI Essentials completes permission requests, WebAuthenticator and app actions from these callbacks.
+    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Android.Content.PM.Permission[] grantResults)
+    {
+        Microsoft.Maui.ApplicationModel.Platform.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        Microsoft.Maui.ApplicationModel.Platform.OnResume(this);
+    }
+
+    protected override void OnNewIntent(Android.Content.Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        Microsoft.Maui.ApplicationModel.Platform.OnNewIntent(intent);
+    }
+#endif
 
     protected override void OnDestroy()
     {

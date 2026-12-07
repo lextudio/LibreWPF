@@ -50,6 +50,8 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         // MAUI Essentials (permissions, share, launcher, ...) needs the current activity (LibreWpfUseMauiEssentials).
         Microsoft.Maui.ApplicationModel.Platform.Init(this, savedInstanceState);
 #endif
+        // Cold start from a link (an [IntentFilter] the app adds to its partial LibreWpfActivity): read in OnStartup.
+        if (AppLifecycle.TryParseUri(Intent?.DataString, out Uri launchUri)) AppLifecycle.SetLaunchUri(launchUri);
         _view = new SurfaceView(this);
         _view.Holder!.AddCallback(this);
         _view.SetOnTouchListener(this);
@@ -74,19 +76,37 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
             Finish();
     }
 
+    // A link opened the running app; the activity is single-top, so it is delivered here instead of a second activity.
+    protected override void OnNewIntent(Android.Content.Intent? intent)
+    {
+        base.OnNewIntent(intent);
+#if LIBREWPF_MAUI_ESSENTIALS
+        Microsoft.Maui.ApplicationModel.Platform.OnNewIntent(intent);
+#endif
+        if (_host != null && AppLifecycle.TryParseUri(intent?.DataString, out Uri uri)) AppLifecycle.RaiseUriActivated(uri);
+    }
+
+    public override void OnTrimMemory(Android.Content.TrimMemory level)
+    {
+        base.OnTrimMemory(level);
+        // Running low while in the foreground, or the process is on the kill list in the background.
+        if (_host != null && level is Android.Content.TrimMemory.RunningLow or Android.Content.TrimMemory.RunningCritical
+                or Android.Content.TrimMemory.Complete)
+            AppLifecycle.RaiseMemoryPressure();
+    }
+
+    public override void OnLowMemory()
+    {
+        base.OnLowMemory();
+        if (_host != null) AppLifecycle.RaiseMemoryPressure();
+    }
+
 #if LIBREWPF_MAUI_ESSENTIALS
     // MAUI Essentials completes permission requests, WebAuthenticator and app actions from these callbacks.
     public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Android.Content.PM.Permission[] grantResults)
     {
         Microsoft.Maui.ApplicationModel.Platform.OnRequestPermissionsResult(requestCode, permissions, grantResults);
         base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
-    }
-
-
-    protected override void OnNewIntent(Android.Content.Intent? intent)
-    {
-        base.OnNewIntent(intent);
-        Microsoft.Maui.ApplicationModel.Platform.OnNewIntent(intent);
     }
 #endif
 

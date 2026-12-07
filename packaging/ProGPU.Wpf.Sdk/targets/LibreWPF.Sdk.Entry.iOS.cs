@@ -58,6 +58,13 @@ internal sealed class LibreWpfSceneDelegate : UIResponder, IUIWindowSceneDelegat
     // (Closing, Closed) and the application end.
     [Export("sceneDidDisconnect:")]
     public void DidDisconnect(UIScene scene) => _controller?.CloseWpf();
+
+    // iOS rejects GPU work from a backgrounded app: stop the frame clock while the scene is in the background.
+    [Export("sceneDidEnterBackground:")]
+    public void DidEnterBackground(UIScene scene) => _controller?.SetFramesPaused(true);
+
+    [Export("sceneWillEnterForeground:")]
+    public void WillEnterForeground(UIScene scene) => _controller?.SetFramesPaused(false);
 }
 
 /// <summary>One CAMetalLayer, one Dawn device, one WPF PresentationSource; a CADisplayLink drives dispatcher, layout and frames.</summary>
@@ -150,6 +157,15 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
             if (view != null) context.Api.TextureViewRelease(view);
             context.Api.TextureRelease(surfaceTexture.Texture);
         }
+    }
+
+    // Paused, the display link neither pumps the dispatcher nor renders; on resume the next frame redraws everything,
+    // since the drawable may have been discarded in the background.
+    internal void SetFramesPaused(bool paused)
+    {
+        if (_displayLink == null) return;
+        _displayLink.Paused = paused;
+        if (!paused) _host?.InvalidateRender();
     }
 
     internal void CloseWpf()

@@ -27,6 +27,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     private LibreWpfSurfaceHost? _host;
     private uint _width, _height;
     private bool _frameScheduled;
+    private bool _stopped;
 
     static LibreWpfActivity()
     {
@@ -111,6 +112,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         try
         {
             if (_dawn == null) Start(holder.Surface!);
+            else if (_nativeWindow == 0) AttachSurface(holder.Surface!);
         }
         catch (Exception e)
         {
@@ -120,10 +122,50 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         ScheduleFrame();
     }
 
+    // The window's surface goes away when the activity leaves the screen (home, another app, the lock screen) while the
+    // activity lives on: release the swapchain and the native window, keep the Dawn device and every WPF object.
     public void SurfaceDestroyed(ISurfaceHolder holder)
     {
-        // No surface re-attach yet: the activity is recreated instead.
-        _frameScheduled = false;
+        CancelFrame();
+        if (_dawn == null || _nativeWindow == 0) return;
+        _dawn.Context.DetachExternalNativePresentationSurface();
+        ANativeWindowRelease(_nativeWindow);
+        _nativeWindow = 0;
+    }
+
+    // A new surface for the same activity: attach it to the existing Dawn device and redraw the whole frame.
+    private void AttachSurface(Android.Views.Surface surface)
+    {
+        _nativeWindow = ANativeWindowFromSurface(JNIEnv.Handle, surface.Handle);
+        if (_nativeWindow == 0) throw new InvalidOperationException("ANativeWindow_fromSurface returned null.");
+        try
+        {
+            using var source = DawnNativeWindowSource.CreateAndroid(_nativeWindow);
+            _dawn!.AttachNativePresentation(source, _width, _height);
+        }
+        catch
+        {
+            // Leave no half-attached window behind: the next SurfaceChanged tries again.
+            ANativeWindowRelease(_nativeWindow);
+            _nativeWindow = 0;
+            throw;
+        }
+        _host?.InvalidateRender();
+    }
+
+    // Not visible: no dispatcher pump and no GPU work until the activity is started again.
+    protected override void OnStop()
+    {
+        _stopped = true;
+        CancelFrame();
+        base.OnStop();
+    }
+
+    protected override void OnStart()
+    {
+        base.OnStart();
+        _stopped = false;
+        ScheduleFrame();
     }
 
     private void Start(Android.Views.Surface surface)
@@ -180,9 +222,16 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
 
     private void ScheduleFrame()
     {
-        if (_frameScheduled) return;
+        if (_frameScheduled || _stopped || _nativeWindow == 0) return;
         _frameScheduled = true;
         Choreographer.Instance!.PostFrameCallback(this);
+    }
+
+    private void CancelFrame()
+    {
+        if (!_frameScheduled) return;
+        _frameScheduled = false;
+        Choreographer.Instance!.RemoveFrameCallback(this);
     }
 
     public void DoFrame(long frameTimeNanos)
@@ -259,4 +308,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
 
     [System.Runtime.InteropServices.DllImport("android", EntryPoint = "ANativeWindow_fromSurface")]
     private static extern nint ANativeWindowFromSurface(nint environment, nint surface);
+
+    [System.Runtime.InteropServices.DllImport("android", EntryPoint = "ANativeWindow_release")]
+    private static extern void ANativeWindowRelease(nint window);
 }

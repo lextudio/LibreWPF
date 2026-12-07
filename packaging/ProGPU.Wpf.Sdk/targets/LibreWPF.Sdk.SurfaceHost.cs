@@ -213,6 +213,25 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
     public Window? ActiveWindow => _windows.Count == 0 ? null : _windows[^1];
 
     /// <summary>
+    /// Raises <see cref="PlatformNavigation.BackRequestedEvent"/> for the platform's back gesture, from the focused element
+    /// of the window on top (else its content, else the window), bubbling. Returns true when a handler marked it handled: the window
+    /// then stays open. Otherwise the head closes the window (<see cref="RequestClose"/>).
+    /// </summary>
+    public bool RequestBack()
+    {
+        if (ActiveWindow is not { } window)
+            return false;
+        UIElement target = System.Windows.Input.Keyboard.FocusedElement is UIElement focused &&
+            ReferenceEquals(Window.GetWindow(focused), window) ? focused
+            // Bubbling goes up only: with nothing focused, start at the page so handlers on it and on the window both run.
+            : window.Content as UIElement ?? window;
+        var args = new RoutedEventArgs(PlatformNavigation.BackRequestedEvent, target);
+        target.RaiseEvent(args);
+        _needsRender = true;
+        return args.Handled;
+    }
+
+    /// <summary>
     /// Asks the window on the surface to close, as the platform's back gesture would: WPF raises <c>Closing</c> (which can
     /// cancel) and then <c>Closed</c>. Returns true when the window closed (or there was none), false when it was canceled.
     /// </summary>
@@ -482,6 +501,24 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
         _target.Dispose();
         _source.Dispose();
     }
+}
+
+/// <summary>The platform's navigation gestures, as routed events on WPF elements.</summary>
+public static class PlatformNavigation
+{
+    /// <summary>
+    /// The platform's back gesture or button (Android). Bubbles from the focused element of the window on top (its content
+    /// when nothing is focused) up to the window. Mark it handled to stay on the window (close a panel, go back a page); unhandled, the window closes as
+    /// before (Closing can still cancel), and the app ends when no window is left.
+    /// </summary>
+    public static readonly RoutedEvent BackRequestedEvent = EventManager.RegisterRoutedEvent(
+        "BackRequested", RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(PlatformNavigation));
+
+    public static void AddBackRequestedHandler(UIElement element, RoutedEventHandler handler) =>
+        element.AddHandler(BackRequestedEvent, handler);
+
+    public static void RemoveBackRequestedHandler(UIElement element, RoutedEventHandler handler) =>
+        element.RemoveHandler(BackRequestedEvent, handler);
 }
 
 /// <summary>

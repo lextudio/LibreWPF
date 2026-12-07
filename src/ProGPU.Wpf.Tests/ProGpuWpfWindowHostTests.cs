@@ -3003,6 +3003,7 @@ public sealed partial class ProGpuWpfWindowHostTests
         var previousNativeHostFactory = WpfPortablePopupBridge.NativePopupHostFactory;
         WpfPortablePopupBridge.PortablePresentationSourceFactory = (_, _) => new FakePortablePresentationSource();
         WpfPortablePopupBridge.NativePopupHostFactory = (_, _, _, _, _) => nativeWindow ? new FakePortableNativePopupHost() : null;
+        WpfPortablePopupBridge.ForgetRememberedMonitors();
         try
         {
             var monitorService = new PopupMonitorService();
@@ -3023,8 +3024,11 @@ public sealed partial class ProGpuWpfWindowHostTests
                 // Content scale is metadata, not permission to divide desktop origins.
                 Assert.Equal(new PortableRect(-1920, 0, 1920, 1080), bounds.Screen);
                 Assert.Equal(new PortableRect(-1920, 24, 1920, 1056), bounds.WorkArea);
+                // A sleeping display leaves the inventory: the popup is placed by the displays last seen.
                 monitorService.Empty = true;
-                Assert.False(host.TryGetPortablePopupPlacementBounds(popup!, target, out _));
+                Assert.True(host.TryGetPortablePopupPlacementBounds(popup!, target, out var asleep));
+                Assert.Equal(bounds, asleep);
+                Assert.Equal(2, monitorService.Queries);
             }
             Assert.False(host.TryGetPortablePopupPlacementBounds(new object(), target, out _));
             Assert.True(host.TryDestroyPortablePopup(popup!));
@@ -3032,6 +3036,55 @@ public sealed partial class ProGpuWpfWindowHostTests
         }
         finally
         {
+            WpfPortablePopupBridge.ForgetRememberedMonitors();
+            WpfPortablePopupBridge.PortablePresentationSourceFactory = previousSourceFactory;
+            WpfPortablePopupBridge.NativePopupHostFactory = previousNativeHostFactory;
+        }
+    }
+
+    [Fact]
+    public void PopupPlacementWithoutAnyDisplayEverSeenStaysWithinTheOwnerWindow()
+    {
+        var previousSourceFactory = WpfPortablePopupBridge.PortablePresentationSourceFactory;
+        var previousNativeHostFactory = WpfPortablePopupBridge.NativePopupHostFactory;
+        WpfPortablePopupBridge.PortablePresentationSourceFactory = (_, _) => new FakePortablePresentationSource();
+        WpfPortablePopupBridge.NativePopupHostFactory = (_, _, _, _, _) => new FakePortableNativePopupHost();
+        WpfPortablePopupBridge.ForgetRememberedMonitors();
+        try
+        {
+            var monitorService = new PopupMonitorService { Empty = true };
+            using var host = new ProGpuWpfWindowHost
+            {
+                PlatformServices = new CrossPlatformWpfPlatformServices(new ProcessWpfLauncher(), monitorService)
+            };
+            var owner = new FakePortablePresentationSource { RootVisual = new object() };
+            Assert.True(host.TryBindPortablePresentationSource(owner));
+            var request = new PortablePopupCreateRequest(null, owner, owner.Handle, 0, 0, 0, 0, false, false);
+            Assert.True(host.TryCreatePortablePopup(request, out var popup));
+            var target = new PortableRect(120, 90, 20, 20);
+
+            // The process started with every display asleep and the window has no desktop position yet:
+            // nothing is known, so the query still reports that.
+            Assert.False(host.TryGetPortablePopupPlacementBounds(popup!, target, out _));
+
+            host.SetClientSize(800, 600);
+            host.SetPosition(100, 50);
+            Assert.True(host.TryGetPortablePopupPlacementBounds(popup!, target, out var bounds));
+            Assert.Equal(PortablePopupPlacementBoundsKind.NativeScreen, bounds.Kind);
+            Assert.Equal(new PortableRect(100, 50, 800, 600), bounds.Screen);
+            Assert.Equal(bounds.Screen, bounds.WorkArea);
+
+            // The displays wake up: real monitors take over again, and are what is remembered from then on.
+            monitorService.Empty = false;
+            Assert.True(host.TryGetPortablePopupPlacementBounds(popup!, target, out var awake));
+            Assert.Equal(new PortableRect(0, 0, 1920, 1080), awake.Screen);
+            monitorService.Empty = true;
+            Assert.True(host.TryGetPortablePopupPlacementBounds(popup!, target, out var asleepAgain));
+            Assert.Equal(awake, asleepAgain);
+        }
+        finally
+        {
+            WpfPortablePopupBridge.ForgetRememberedMonitors();
             WpfPortablePopupBridge.PortablePresentationSourceFactory = previousSourceFactory;
             WpfPortablePopupBridge.NativePopupHostFactory = previousNativeHostFactory;
         }

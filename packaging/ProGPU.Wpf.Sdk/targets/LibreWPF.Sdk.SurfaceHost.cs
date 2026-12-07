@@ -794,7 +794,14 @@ public static class PlatformTheme
     /// </summary>
     public static double FontScale { get; private set; } = 1.0;
 
-    /// <summary>The system appearance or <see cref="FontScale"/> changed.</summary>
+    /// <summary>
+    /// Whether the user asked for more contrast (iOS Increase Contrast; Android high-contrast text, or a raised contrast
+    /// level on Android 14 and later). The host does not restyle anything (<c>SystemParameters.HighContrast</c> stays
+    /// false off Windows): apps choose their own high-contrast colours.
+    /// </summary>
+    public static bool HighContrast { get; private set; }
+
+    /// <summary>The system appearance, <see cref="FontScale"/> or <see cref="HighContrast"/> changed.</summary>
     public static event EventHandler? Changed;
 
     internal static void Register() => s_registration ??= PortableWpfServiceRegistry.RegisterSystemThemeSource(s_source);
@@ -816,6 +823,15 @@ public static class PlatformTheme
         if (!(scale > 0) || Math.Abs(scale - FontScale) < 0.001)
             return;
         FontScale = scale;
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
+    // Called by the platform head at start and on every contrast change; repeated values raise nothing.
+    internal static void SetHighContrast(bool highContrast)
+    {
+        if (highContrast == HighContrast)
+            return;
+        HighContrast = highContrast;
         Changed?.Invoke(null, EventArgs.Empty);
     }
 

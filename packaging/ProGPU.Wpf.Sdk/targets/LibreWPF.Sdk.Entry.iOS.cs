@@ -271,7 +271,8 @@ internal sealed class LibreWpfMetalView : UIView
     public LibreWpfMetalView(LibreWpfViewController owner)
     {
         _owner = owner;
-        BackgroundColor = UIColor.White;
+        // Shown until the first WPF frame: follow the system appearance, so a dark launch does not flash white.
+        BackgroundColor = UIColor.SystemBackground;
         Layer.AddSublayer(_layer);
     }
 

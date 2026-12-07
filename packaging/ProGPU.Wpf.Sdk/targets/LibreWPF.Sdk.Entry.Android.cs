@@ -23,12 +23,16 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     private const string Tag = "LibreWPF";
     private LibreWpfSurfaceView? _view;
     private nint _nativeWindow;
-    private DawnGpuContext? _dawn;
-    private LibreWpfSurfaceHost? _host;
+    // One Dawn device and one WPF host per process: a recreated activity (a configuration change the activity does not
+    // handle, such as a locale switch) attaches its new surface to them instead of starting WPF a second time.
+    private static DawnGpuContext? s_dawn;
+    private static LibreWpfSurfaceHost? s_host;
     private uint _width, _height;
     private bool _frameScheduled;
     private bool _stopped;
     private bool _resumed;
+    // This activity has taken over the process's WPF host (Start, or Adopt after a recreation).
+    private bool _attached;
     // A SurfaceView shows black until its first buffer: cover it with the window background until a frame is presented.
     private bool _covered;
 
@@ -69,10 +73,10 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
 
     private void HandleBack()
     {
-        if (_host == null) { Finish(); return; }
+        if (s_host == null) { Finish(); return; }
         // A page that handles PlatformNavigation.BackRequested keeps its window.
-        if (_host.RequestBack()) { LibreWpfSurfaceHost.PumpDispatcher(); return; }
-        if (_host.RequestClose() && _host.ActiveWindow == null)
+        if (s_host.RequestBack()) { LibreWpfSurfaceHost.PumpDispatcher(); return; }
+        if (s_host.RequestClose() && s_host.ActiveWindow == null)
             Finish();
     }
 
@@ -83,14 +87,14 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
 #if LIBREWPF_MAUI_ESSENTIALS
         Microsoft.Maui.ApplicationModel.Platform.OnNewIntent(intent);
 #endif
-        if (_host != null && AppLifecycle.TryParseUri(intent?.DataString, out Uri uri)) AppLifecycle.RaiseUriActivated(uri);
+        if (s_host != null && AppLifecycle.TryParseUri(intent?.DataString, out Uri uri)) AppLifecycle.RaiseUriActivated(uri);
     }
 
     public override void OnTrimMemory(Android.Content.TrimMemory level)
     {
         base.OnTrimMemory(level);
         // Running low while in the foreground, or the process is on the kill list in the background.
-        if (_host != null && level is Android.Content.TrimMemory.RunningLow or Android.Content.TrimMemory.RunningCritical
+        if (s_host != null && level is Android.Content.TrimMemory.RunningLow or Android.Content.TrimMemory.RunningCritical
                 or Android.Content.TrimMemory.Complete)
             AppLifecycle.RaiseMemoryPressure();
     }
@@ -98,7 +102,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     public override void OnLowMemory()
     {
         base.OnLowMemory();
-        if (_host != null) AppLifecycle.RaiseMemoryPressure();
+        if (s_host != null) AppLifecycle.RaiseMemoryPressure();
     }
 
 #if LIBREWPF_MAUI_ESSENTIALS
@@ -113,10 +117,15 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     protected override void OnDestroy()
     {
         // The activity is going away for good (back, Finish, swipe from recents): WPF sees its windows close and the app end.
-        if (IsFinishing && _host != null)
+        if (IsFinishing && s_host != null)
         {
-            try { _host.CloseAll(); }
+            try { s_host.CloseAll(); }
             catch (Exception e) { Android.Util.Log.Error(Tag, "close failed: " + e); }
+            base.OnDestroy();
+            // The WPF application has ended and cannot run again in this process: end the process, so the next launch
+            // starts WPF afresh (Android would otherwise keep the process cached and start only a new activity).
+            Process.KillProcess(Process.MyPid());
+            return;
         }
         base.OnDestroy();
     }
@@ -134,8 +143,9 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         _height = (uint)Math.Max(1, height);
         try
         {
-            if (_dawn == null) Start(holder.Surface!);
+            if (s_dawn == null) Start(holder.Surface!);
             else if (_nativeWindow == 0) AttachSurface(holder.Surface!);
+            if (!_attached) Adopt();
         }
         catch (Exception e)
         {
@@ -151,10 +161,22 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     {
         CancelFrame();
         CoverSurface();
-        if (_dawn == null || _nativeWindow == 0) return;
-        _dawn.Context.DetachExternalNativePresentationSurface();
+        if (s_dawn == null || _nativeWindow == 0) return;
+        s_dawn.Context.DetachExternalNativePresentationSurface();
         ANativeWindowRelease(_nativeWindow);
         _nativeWindow = 0;
+    }
+
+    // The first surface of an activity that found WPF already running (it was recreated): follow this activity's
+    // configuration and resumed state.
+    private void Adopt()
+    {
+        _attached = true;
+        if (s_host == null) return;
+        UpdateTheme(Resources!.Configuration!);
+        ApplyInsets();
+        s_host.SetActive(_resumed);
+        ApplySystemBarIcons();
     }
 
     // A new surface for the same activity: attach it to the existing Dawn device and redraw the whole frame.
@@ -165,7 +187,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         try
         {
             using var source = DawnNativeWindowSource.CreateAndroid(_nativeWindow);
-            _dawn!.AttachNativePresentation(source, _width, _height);
+            s_dawn!.AttachNativePresentation(source, _width, _height);
         }
         catch
         {
@@ -174,7 +196,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
             _nativeWindow = 0;
             throw;
         }
-        _host?.InvalidateRender();
+        s_host?.InvalidateRender();
     }
 
     // Not visible: no dispatcher pump and no GPU work until the activity is started again. Leaving the screen is the app's
@@ -183,7 +205,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     {
         _stopped = true;
         CancelFrame();
-        if (_host != null) AppLifecycle.RaiseEnteredBackground();
+        if (s_host != null) AppLifecycle.RaiseEnteredBackground();
         base.OnStop();
     }
 
@@ -201,7 +223,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     {
         base.OnResume();
         _resumed = true;
-        _host?.SetActive(true);
+        s_host?.SetActive(true);
 #if LIBREWPF_MAUI_ESSENTIALS
         Microsoft.Maui.ApplicationModel.Platform.OnResume(this);
 #endif
@@ -210,7 +232,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     protected override void OnPause()
     {
         _resumed = false;
-        _host?.SetActive(false);
+        s_host?.SetActive(false);
         base.OnPause();
     }
 
@@ -219,22 +241,23 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         _nativeWindow = ANativeWindowFromSurface(JNIEnv.Handle, surface.Handle);
         if (_nativeWindow == 0) throw new InvalidOperationException("ANativeWindow_fromSurface returned null.");
         using var source = DawnNativeWindowSource.CreateAndroid(_nativeWindow);
-        _dawn = DawnGpuContext.CreateNativePresentation(source);
-        _dawn.AttachNativePresentation(source, _width, _height);
-        WgpuContext context = _dawn.Context;
+        s_dawn = DawnGpuContext.CreateNativePresentation(source);
+        s_dawn.AttachNativePresentation(source, _width, _height);
+        WgpuContext context = s_dawn.Context;
 
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
         RegisterFonts();
-        _host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
+        s_host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
         // Before Run, so an app that starts with ThemeMode.System gets the right colours on its first frame.
         UpdateTheme(Resources!.Configuration!);
-        _host.Resize(_width, _height, Resources!.DisplayMetrics!.Density);
+        s_host.Resize(_width, _height, Resources!.DisplayMetrics!.Density);
         ApplyInsets();
         // The platform owns the loop: Run raises Startup, shows the main window and returns; Choreographer keeps it going.
         LibreWpfEntry.CreateApplication().Run();
         // The activity was resumed before its surface existed.
-        _host.SetActive(_resumed);
+        s_host.SetActive(_resumed);
         ApplySystemBarIcons();
+        _attached = true;
     }
 
     // The SDK packs the app's and LibreWPF's fonts as assets; WPF reads fonts from files, so copy them out and register them.
@@ -255,14 +278,14 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
 
     private void ApplyInsets()
     {
-        if (_host == null || _view?.RootWindowInsets is not { } insets || !OperatingSystem.IsAndroidVersionAtLeast(30)) return;
+        if (s_host == null || _view?.RootWindowInsets is not { } insets || !OperatingSystem.IsAndroidVersionAtLeast(30)) return;
         var bars = insets.GetInsets(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout());
         // The soft keyboard reports as the IME inset over the bottom of the window.
         var ime = insets.GetInsets(WindowInsets.Type.Ime());
         // Insets are in pixels; the padding sits under the device-scale transform, so give it in dp.
         double d = Resources!.DisplayMetrics!.Density;
-        _host.SetSafeArea(bars.Left / d, bars.Top / d, bars.Right / d, bars.Bottom / d);
-        _host.SetInputPane(ime.Bottom / d);
+        s_host.SetSafeArea(bars.Left / d, bars.Top / d, bars.Right / d, bars.Bottom / d);
+        s_host.SetInputPane(ime.Bottom / d);
     }
 
     // A dark-mode or text size switch arrives here instead of recreating the activity (ConfigChanges.UiMode and FontScale in
@@ -276,22 +299,22 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     // Light or dark and the text size: WPF's system theme and PlatformTheme follow the configuration; the bar icons follow the new page background.
     private void UpdateTheme(Android.Content.Res.Configuration configuration)
     {
-        if (_host == null) return;
+        if (s_host == null) return;
         var night = configuration.UiMode & Android.Content.Res.UiMode.NightMask;
         PlatformTheme.Set(night == Android.Content.Res.UiMode.NightYes, known: night != Android.Content.Res.UiMode.NightUndefined);
         PlatformTheme.SetFontScale(configuration.FontScale);
         LibreWpfSurfaceHost.PumpDispatcher();
         // Every brush may have changed: redraw the whole frame.
-        _host.InvalidateRender();
+        s_host.InvalidateRender();
         ApplySystemBarIcons();
     }
 
     // The page runs under the system bars: dark icons over a light page, light ones over a dark page (the host decides from the background).
     private void ApplySystemBarIcons()
     {
-        if (_host == null || !OperatingSystem.IsAndroidVersionAtLeast(30) || Window?.InsetsController is not { } bars) return;
+        if (s_host == null || !OperatingSystem.IsAndroidVersionAtLeast(30) || Window?.InsetsController is not { } bars) return;
         const int light = (int)(WindowInsetsControllerAppearance.LightStatusBars | WindowInsetsControllerAppearance.LightNavigationBars);
-        bars.SetSystemBarsAppearance(_host.PrefersDarkSystemBarIcons ? light : 0, light);
+        bars.SetSystemBarsAppearance(s_host.PrefersDarkSystemBarIcons ? light : 0, light);
     }
 
     private void CoverSurface()
@@ -338,15 +361,15 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
 
     private void RenderFrame()
     {
-        if (_host == null || _dawn == null) return;
-        WgpuContext context = _dawn.Context;
-        _host.Resize(_width, _height, Resources!.DisplayMetrics!.Density);
+        if (s_host == null || s_dawn == null) return;
+        WgpuContext context = s_dawn.Context;
+        s_host.Resize(_width, _height, Resources!.DisplayMetrics!.Density);
         ApplyInsets();
         LibreWpfSurfaceHost.PumpDispatcher();
         // A TextBox or PasswordBox gained or lost keyboard focus: show, reconfigure or hide the keyboard.
-        if (_host.UpdateTextInput()) _view?.SetTextInput(_host.TextInput);
+        if (s_host.UpdateTextInput()) _view?.SetTextInput(s_host.TextInput);
         // Every vsync pumps the dispatcher (timers, bindings, input); the GPU frame runs only when WPF changed something.
-        if (!_host.NeedsRender) return;
+        if (!s_host.NeedsRender) return;
         if (!context.TryReconfigureIfNeeded(_width, _height)) return;
 
         var surfaceTexture = new SurfaceTexture();
@@ -354,7 +377,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         if (surfaceTexture.Status != SurfaceGetCurrentTextureStatus.Success)
         {
             if (surfaceTexture.Texture != null) context.Api.TextureRelease(surfaceTexture.Texture);
-            _host.InvalidateRender();
+            s_host.InvalidateRender();
             if (surfaceTexture.Status is SurfaceGetCurrentTextureStatus.Outdated or SurfaceGetCurrentTextureStatus.Lost)
                 context.TryConfigureSwapChain(_width, _height, refreshCapabilities: true);
             return;
@@ -370,7 +393,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         TextureView* view = context.Api.TextureCreateView(surfaceTexture.Texture, &viewDescriptor);
         try
         {
-            _host.Render(view);
+            s_host.Render(view);
             context.Api.SurfacePresent(context.Surface);
             // The surface has a frame now: let it show through.
             if (_covered)
@@ -389,19 +412,19 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     // MotionEvent coordinates are already in surface pixels.
     public bool OnTouch(View? v, MotionEvent? e)
     {
-        if (_host == null || e == null) return false;
+        if (s_host == null || e == null) return false;
         double x = e.GetX(), y = e.GetY();
         switch (e.ActionMasked)
         {
-            case MotionEventActions.Down: _host.PointerDown(x, y); break;
-            case MotionEventActions.Move: _host.PointerMove(x, y); break;
-            case MotionEventActions.Up: _host.PointerUp(x, y); _host.PointerLeave(); break;
-            case MotionEventActions.Cancel: _host.PointerLeave(); break;
+            case MotionEventActions.Down: s_host.PointerDown(x, y); break;
+            case MotionEventActions.Move: s_host.PointerMove(x, y); break;
+            case MotionEventActions.Up: s_host.PointerUp(x, y); s_host.PointerLeave(); break;
+            case MotionEventActions.Cancel: s_host.PointerLeave(); break;
         }
         return true;
     }
 
-    internal LibreWpfSurfaceHost? Host => _host;
+    internal LibreWpfSurfaceHost? Host => s_host;
 
     [System.Runtime.InteropServices.DllImport("android", EntryPoint = "ANativeWindow_fromSurface")]
     private static extern nint ANativeWindowFromSurface(nint environment, nint surface);

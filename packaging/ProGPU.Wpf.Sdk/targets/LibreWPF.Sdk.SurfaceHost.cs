@@ -69,8 +69,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     public LibreWpfSurfaceHost(WgpuContext context, TextureFormat renderFormat)
         : this(context, renderFormat, new Border())
     {
-        _input.Register(CreateWindowCallbacks());
-        PlatformInsets.Host = this;
+        LibreWpfWindowRouter.Add(this, _input);
         PlatformTheme.Register();
         // The platform owns the event loop: Application.Run starts the application (Startup, StartupUri, MainWindow)
         // and returns, and every frame's PumpDispatcher keeps it running (PresentationFramework reads this switch).
@@ -277,35 +276,29 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     /// </summary>
     public void CloseAll()
     {
+        CloseWindows();
+        System.Windows.Application.Current?.Shutdown();
+        PumpDispatcher();
+    }
+
+    /// <summary>
+    /// The platform is releasing this surface but not the app (an iPadOS scene of its own was closed): closes the windows on
+    /// it, top first, through WPF's own close (Closing, Closed).
+    /// </summary>
+    public void CloseWindows()
+    {
         for (int i = _windows.Count - 1; i >= 0; i--)
         {
             if (i < _windows.Count)
                 _windows[i].Close();
         }
-        System.Windows.Application.Current?.Shutdown();
-        PumpDispatcher();
     }
 
-    private PortableWindowActivationCallbacks CreateWindowCallbacks() => new(
-        activate: window => window as Window,
-        show: activation => ShowWindow((Window)activation),
-        hide: activation => RemoveWindow((Window)activation),
-        close: activation => RemoveWindow((Window)activation),
-        dispose: activation => RemoveWindow((Window)activation),
-        // A phone has no window frame, position or title bar: those requests are accepted and ignored.
-        setTitle: static (_, _) => { },
-        setClientSize: static (_, _, _) => { },
-        setPosition: static (_, _, _) => { },
-        setTopmost: static (_, _) => { },
-        setWindowState: static (_, _) => { },
-        setWindowBorder: static (_, _, _) => { },
-        requestActivation: static _ => true,
-        setIcon: static (_, _) => { })
-    {
-        RunDialog = RunDialog,
-        // The dialog's window is already off the surface when WPF releases it: nothing native to wait for.
-        ReleaseDialog = static (_, release) => release(),
-    };
+    /// <summary>Whether <paramref name="window"/> is shown on this surface.</summary>
+    public bool Contains(Window window) => _windows.Contains(window);
+
+    /// <summary>The last window on this surface was closed or hidden (a scene of its own then goes away).</summary>
+    public event EventHandler? Emptied;
 
     // A window shown over another one that asks for its own size (an Owner, a Width or Height, SizeToContent) floats: it is
     // drawn as a centred card over a dimmed picture of the window below (a VisualBrush), and only the card takes input, as a
@@ -318,7 +311,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     /// <summary>Whether <paramref name="window"/> is drawn as a centred card over the window below it.</summary>
     public bool IsFloating(Window window) => _floating.ContainsKey(window);
 
-    private void ShowWindow(Window window)
+    internal void ShowWindow(Window window)
     {
         if (!_windows.Contains(window) && _windows.Count > 0 && !_floating.ContainsKey(window) &&
             (window.Owner != null || !double.IsNaN(window.Width) || !double.IsNaN(window.Height) ||
@@ -333,7 +326,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         AttachActiveWindow();
     }
 
-    private void RemoveWindow(Window window)
+    internal void RemoveWindow(Window window)
     {
         if (!_windows.Remove(window))
             return;
@@ -349,6 +342,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             VisualTreeHelper.GetChild(window, 0) is FrameworkElement templateRoot)
             templateRoot.ClearValue(FrameworkElement.LayoutTransformProperty);
         AttachActiveWindow();
+        if (_windows.Count == 0)
+            Emptied?.Invoke(this, EventArgs.Empty);
     }
 
     private void AttachActiveWindow()
@@ -357,12 +352,14 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         if (!ReferenceEquals(_source.RootVisual, root))
             _source.RootVisual = root;
         LayOutWindow();
-        UpdateActivation();
+        LibreWpfWindowRouter.UpdateActivation();
         _needsRender = true;
     }
 
     private bool _appActive;
-    private Window? _activatedWindow;
+
+    /// <summary>Whether the platform reports this surface in the foreground and active (see <see cref="SetActive"/>).</summary>
+    internal bool IsAppActive => _appActive;
 
     /// <summary>
     /// The platform's foreground state (iOS scene active, Android activity resumed). While the app is active the window on
@@ -372,26 +369,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     public void SetActive(bool active)
     {
         _appActive = active;
-        // Application.Activated comes before the window's Activated, and Deactivated after it, as on Win32.
-        if (active)
-            _input.TrySetApplicationActivationState(true);
-        UpdateActivation();
-        if (!active)
-            _input.TrySetApplicationActivationState(false);
+        LibreWpfWindowRouter.UpdateActivation();
         PumpDispatcher();
-    }
-
-    private void UpdateActivation()
-    {
-        Window? target = _appActive ? ActiveWindow : null;
-        if (ReferenceEquals(target, _activatedWindow))
-            return;
-        if (_activatedWindow is { } previous &&
-            !(_input.TryIsWindowDisposed(previous, out bool disposed) && disposed))
-            _input.TrySetActivationState(previous, false);
-        _activatedWindow = target;
-        if (target != null)
-            _input.TrySetActivationState(target, true);
     }
 
     private void LayOutWindow()
@@ -484,7 +463,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     // ShowDialog blocks until the dialog ends, but the platform owns the event loop. On iOS the host runs the main run loop
     // nested (UIKit's own modal pattern): the display link keeps pumping WPF and rendering, touches keep arriving. Android has
     // no public way to nest its looper, so ShowDialog is refused there; show the window (it floats) and react to Closed.
-    private static void RunDialog(object activation, Func<bool> keepRunning)
+    internal static void RunDialog(object activation, Func<bool> keepRunning)
     {
         if (!OperatingSystem.IsIOS())
             throw new PlatformNotSupportedException(
@@ -555,6 +534,9 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     public bool UpdateTextInput()
     {
         IInputElement? focused = System.Windows.Input.Keyboard.FocusedElement;
+        // With several surfaces (iPadOS scenes) the keyboard belongs to the one showing the focused element.
+        if (!Owns(focused))
+            focused = null;
         TextInputOptions? options = focused switch
         {
             System.Windows.Controls.Primitives.TextBoxBase { IsEnabled: true, IsReadOnly: false } box =>
@@ -568,6 +550,15 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         _textTarget = target;
         TextInput = options;
         return true;
+    }
+
+    // One surface owns every element, as before scenes existed. With several, an element belongs to the surface of its
+    // window; one outside any window (a popup's content) to the key surface.
+    private bool Owns(IInputElement? element)
+    {
+        if (element is not DependencyObject d || LibreWpfWindowRouter.HostCount <= 1)
+            return element != null;
+        return Window.GetWindow(d) is { } window ? _windows.Contains(window) : LibreWpfWindowRouter.IsKeyHost(this);
     }
 
     private static TextInputScope ScopeOf(DependencyObject element)
@@ -758,9 +749,174 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
 
     public void Dispose()
     {
+        LibreWpfWindowRouter.Remove(this);
         _target.Dispose();
         _source.Dispose();
     }
+}
+
+/// <summary>
+/// Routes WPF windows to the surfaces that show them. LibreWPF has one window host, registered once; a phone has one surface,
+/// an iPad can have one per scene. A window goes to the surface of its owner, else to the surface the user works in (the key
+/// one), unless it asks for a surface of its own (<see cref="PlatformWindows.OpensNewSceneProperty"/>) and the platform can
+/// open one. The router also owns activation across surfaces: the application is active while any surface is, and the
+/// active window is the one on top of the key surface.
+/// </summary>
+internal static class LibreWpfWindowRouter
+{
+    private static IPortableWindowActivationServiceRegistrar? s_input;
+    private static readonly List<LibreWpfSurfaceHost> s_hosts = new();
+    // Windows waiting for the surface the platform is opening for them.
+    private static readonly HashSet<Window> s_pending = new();
+    private static LibreWpfSurfaceHost? s_keyHost;
+    private static bool s_appActive;
+    private static Window? s_activatedWindow;
+
+    /// <summary>
+    /// Set by a platform head that can open a surface per window (the iOS head on an iPad that supports multiple scenes):
+    /// asks the platform for one and returns true, or returns false to show the window on an existing surface. The new
+    /// surface takes the window with <see cref="TakePending"/>.
+    /// </summary>
+    internal static Func<Window, bool>? OpenSurface { get; set; }
+
+    internal static void Add(LibreWpfSurfaceHost host, IPortableWindowActivationServiceRegistrar input)
+    {
+        if (s_input == null)
+        {
+            s_input = input;
+            input.Register(CreateWindowCallbacks());
+        }
+        s_hosts.Add(host);
+        s_keyHost ??= host;
+    }
+
+    internal static void Remove(LibreWpfSurfaceHost host)
+    {
+        if (!s_hosts.Remove(host))
+            return;
+        if (ReferenceEquals(s_keyHost, host))
+            s_keyHost = s_hosts.Count > 0 ? s_hosts[0] : null;
+        UpdateActivation();
+    }
+
+    internal static LibreWpfSurfaceHost? HostOf(Window window) => s_hosts.Find(host => host.Contains(window));
+
+    internal static int HostCount => s_hosts.Count;
+
+    internal static bool IsKeyHost(LibreWpfSurfaceHost host) => ReferenceEquals(s_keyHost, host);
+
+    /// <summary>The surface the user works in (iOS: the key window's scene) changed.</summary>
+    internal static void SetKeyHost(LibreWpfSurfaceHost host)
+    {
+        if (ReferenceEquals(s_keyHost, host) || !s_hosts.Contains(host))
+            return;
+        s_keyHost = host;
+        UpdateActivation();
+    }
+
+    /// <summary>A new surface claims the window it was opened for; false when the window was closed meanwhile.</summary>
+    internal static bool TakePending(Window window) => s_pending.Remove(window);
+
+    private static PortableWindowActivationCallbacks CreateWindowCallbacks() => new(
+        activate: window => window as Window,
+        show: activation => Show((Window)activation),
+        hide: activation => Hide((Window)activation),
+        close: activation => Hide((Window)activation),
+        dispose: activation => Hide((Window)activation),
+        // A phone has no window frame, position or title bar: those requests are accepted and ignored.
+        setTitle: static (_, _) => { },
+        setClientSize: static (_, _, _) => { },
+        setPosition: static (_, _, _) => { },
+        setTopmost: static (_, _) => { },
+        setWindowState: static (_, _) => { },
+        setWindowBorder: static (_, _, _) => { },
+        requestActivation: static _ => true,
+        setIcon: static (_, _) => { })
+    {
+        RunDialog = LibreWpfSurfaceHost.RunDialog,
+        // The dialog's window is already off the surface when WPF releases it: nothing native to wait for.
+        ReleaseDialog = static (_, release) => release(),
+    };
+
+    private static void Show(Window window)
+    {
+        if (HostOf(window) is { } shown)
+        {
+            shown.ShowWindow(window);
+            return;
+        }
+        if (s_pending.Contains(window))
+            return;
+        if (PlatformWindows.GetOpensNewScene(window) && OpenSurface is { } open)
+        {
+            s_pending.Add(window);
+            if (open(window))
+                return;
+            s_pending.Remove(window);
+        }
+        ShowInPlace(window);
+    }
+
+    /// <summary>Shows <paramref name="window"/> on its owner's surface, else on the key one (the platform could not open one of its own).</summary>
+    internal static void ShowInPlace(Window window)
+    {
+        LibreWpfSurfaceHost? host = window.Owner is { } owner && HostOf(owner) is { } ownerHost ? ownerHost : s_keyHost;
+        (host ?? (s_hosts.Count > 0 ? s_hosts[0] : null))?.ShowWindow(window);
+    }
+
+    private static void Hide(Window window)
+    {
+        s_pending.Remove(window);
+        HostOf(window)?.RemoveWindow(window);
+    }
+
+    /// <summary>
+    /// Re-evaluates activation after a surface's foreground state, its windows or the key surface changed. Application.Activated
+    /// comes before the window's Activated, and Deactivated after it, as on Win32.
+    /// </summary>
+    internal static void UpdateActivation()
+    {
+        if (s_input is not { } input)
+            return;
+        LibreWpfSurfaceHost? focus = s_keyHost is { IsAppActive: true } ? s_keyHost : s_hosts.Find(host => host.IsAppActive);
+        if (focus != null && !s_appActive)
+        {
+            s_appActive = true;
+            input.TrySetApplicationActivationState(true);
+        }
+        Window? target = focus?.ActiveWindow;
+        if (!ReferenceEquals(target, s_activatedWindow))
+        {
+            if (s_activatedWindow is { } previous &&
+                !(input.TryIsWindowDisposed(previous, out bool disposed) && disposed))
+                input.TrySetActivationState(previous, false);
+            s_activatedWindow = target;
+            if (target != null)
+                input.TrySetActivationState(target, true);
+        }
+        if (focus == null && s_appActive)
+        {
+            s_appActive = false;
+            input.TrySetApplicationActivationState(false);
+        }
+    }
+}
+
+/// <summary>How a <see cref="Window"/> is placed where the platform has system windows of its own (iPadOS scenes).</summary>
+public static class PlatformWindows
+{
+    /// <summary>
+    /// When true, <see cref="Window.Show"/> opens the window in a scene of its own where the platform supports several
+    /// (iPadOS, with <c>UIApplicationSupportsMultipleScenes</c> in the app's <c>Info.plist</c>); the user can place it beside
+    /// the others, and closing the scene closes the window. Closing or hiding the window closes its scene; showing it again
+    /// opens a new one. Elsewhere, and when the system refuses, the window is shown as usual. False by default.
+    /// </summary>
+    public static readonly DependencyProperty OpensNewSceneProperty = DependencyProperty.RegisterAttached(
+        "OpensNewScene", typeof(bool), typeof(PlatformWindows), new PropertyMetadata(false));
+
+    public static bool GetOpensNewScene(Window window) => (bool)window.GetValue(OpensNewSceneProperty);
+
+    public static void SetOpensNewScene(Window window, bool value) => window.SetValue(OpensNewSceneProperty, value);
 }
 
 /// <summary>The platform's navigation gestures, as routed events on WPF elements.</summary>
@@ -871,8 +1027,6 @@ public static class PlatformTheme
 /// </summary>
 public static class PlatformInsets
 {
-    internal static LibreWpfSurfaceHost? Host;
-
     internal static readonly DependencyPropertyKey SafeAreaInsetsPropertyKey = DependencyProperty.RegisterAttachedReadOnly(
         "SafeAreaInsets", typeof(Thickness), typeof(PlatformInsets), new PropertyMetadata(default(Thickness)));
 
@@ -908,7 +1062,7 @@ public static class PlatformInsets
     private static void OnPreferenceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is Window window)
-            Host?.OnInsetsPreferenceChanged(window);
+            LibreWpfWindowRouter.HostOf(window)?.OnInsetsPreferenceChanged(window);
     }
 }
 

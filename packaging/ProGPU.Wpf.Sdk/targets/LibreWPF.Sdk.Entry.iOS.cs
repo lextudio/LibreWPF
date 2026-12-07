@@ -1,9 +1,12 @@
 // The iOS entry point LibreWPF.Sdk compiles into an iOS head (LibreWPF.Sdk.SingleProject.targets; turn off with
-// LibreWpfGenerateEntryPoint=false and write your own): one UIWindowScene, one CAMetalLayer, one Dawn device and one
-// LibreWpfSurfaceHost. It creates the project's Application (LibreWpfEntry.CreateApplication, generated from LibreWpfApplication)
-// and calls Run, which raises Startup and shows the main window; a CADisplayLink then pumps the dispatcher and renders.
+// LibreWpfGenerateEntryPoint=false and write your own): per UIWindowScene one CAMetalLayer, one Dawn device and one
+// LibreWpfSurfaceHost. The first scene creates the project's Application (LibreWpfEntry.CreateApplication, generated from
+// LibreWpfApplication) and calls Run, which raises Startup and shows the main window; a CADisplayLink then pumps the
+// dispatcher and renders. On an iPad whose app supports multiple scenes, a window marked PlatformWindows.OpensNewScene opens
+// in a scene of its own (LibreWpfScenes).
 #nullable enable
 using System;
+using System.Collections.Generic;
 using CoreAnimation;
 using CoreGraphics;
 using Foundation;
@@ -38,6 +41,103 @@ internal sealed class LibreWpfAppDelegate : UIApplicationDelegate
         new("Default", session.Role) { DelegateClass = new Class(typeof(LibreWpfSceneDelegate)) };
 }
 
+// Scenes of their own for WPF windows (iPadOS). Show on a window marked PlatformWindows.OpensNewScene asks UIKit for a new scene,
+// tagged with a user activity naming the window; the scene that connects with it shows that window alone (its own windows
+// float over it as usual), and closing the scene closes the window. A scene the app did not ask for (App Exposé's new window,
+// one restored from an earlier run) is destroyed again.
+internal static class LibreWpfScenes
+{
+    private const string ActivityType = "org.librewpf.window";
+    private const string WindowKey = "window";
+    private static int s_next;
+    private static readonly Dictionary<string, System.Windows.Window> s_requested = new();
+    private static int s_foreground;
+
+    // The first scene to start runs the application; every later one shows a window it was opened for.
+    internal static bool ApplicationStarted;
+
+    internal static void Install()
+    {
+        if (LibreWpfWindowRouter.OpenSurface != null) return;
+        LibreWpfWindowRouter.OpenSurface = Open;
+    }
+
+    private static bool Open(System.Windows.Window window)
+    {
+        if (!UIApplication.SharedApplication.SupportsMultipleScenes) return false;
+        string id = (++s_next).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        s_requested[id] = window;
+        var activity = new NSUserActivity(ActivityType);
+        activity.AddUserInfoEntries(NSDictionary.FromObjectAndKey(new NSString(id), new NSString(WindowKey)));
+#pragma warning disable CA1422 // Replaced by activateSceneSessionForRequest in iOS 17; this one covers iOS 15/16 too.
+        UIApplication.SharedApplication.RequestSceneSessionActivation(null, activity, null, error =>
+            CoreFoundation.DispatchQueue.MainQueue.DispatchAsync(() =>
+            {
+                // Refused (no room, or not supported here): show the window where it would have gone without a scene.
+                Console.Error.WriteLine("[LibreWPF] new scene refused: " + error?.LocalizedDescription);
+                if (s_requested.Remove(id) && LibreWpfWindowRouter.TakePending(window))
+                    LibreWpfWindowRouter.ShowInPlace(window);
+            }));
+#pragma warning restore CA1422
+        return true;
+    }
+
+    // The window a connecting scene was opened for; null for the first scene and for scenes nobody asked for.
+    internal static System.Windows.Window? Claim(UISceneConnectionOptions options)
+    {
+        foreach (NSUserActivity activity in options.UserActivities?.ToArray() ?? Array.Empty<NSUserActivity>())
+        {
+            if (activity.ActivityType != ActivityType || activity.UserInfo?[WindowKey] is not NSString id) continue;
+            if (s_requested.Remove(id.ToString(), out System.Windows.Window? window) && LibreWpfWindowRouter.TakePending(window))
+                return window;
+        }
+        return null;
+    }
+
+    internal static void Destroy(UISceneSession session)
+    {
+        UIApplication.SharedApplication.RequestSceneSessionDestruction(session, null, null);
+    }
+
+    // The app's scenes, the one active most recently last.
+    private static readonly List<LibreWpfViewController> s_recent = new();
+
+    internal static void BecameActive(LibreWpfViewController controller)
+    {
+        s_recent.Remove(controller);
+        s_recent.Add(controller);
+    }
+
+    internal static void Forget(LibreWpfViewController controller) => s_recent.Remove(controller);
+
+    // A scene in front is going away: bring the app's previous scene forward, as closing a window shows the one below it
+    // (destroying the scene alone would leave the home screen).
+    internal static void ReturnFrom(LibreWpfViewController closing)
+    {
+        for (int i = s_recent.Count - 1; i >= 0; i--)
+        {
+            if (ReferenceEquals(s_recent[i], closing)) continue;
+#pragma warning disable CA1422
+            UIApplication.SharedApplication.RequestSceneSessionActivation(s_recent[i].Session, null, null, null);
+#pragma warning restore CA1422
+            return;
+        }
+    }
+
+    // The app is in the background once none of its scenes is in the foreground.
+    internal static void SetForeground(bool foreground)
+    {
+        if (foreground)
+        {
+            if (s_foreground++ == 0) AppLifecycle.RaiseLeavingBackground();
+        }
+        else if (s_foreground > 0 && --s_foreground == 0)
+        {
+            AppLifecycle.RaiseEnteredBackground();
+        }
+    }
+}
+
 [Register("LibreWpfSceneDelegate")]
 internal sealed class LibreWpfSceneDelegate : UIResponder, IUIWindowSceneDelegate
 {
@@ -52,11 +152,14 @@ internal sealed class LibreWpfSceneDelegate : UIResponder, IUIWindowSceneDelegat
         // Cold start from a link or a document: the app reads it in OnStartup (AppLifecycle.LaunchUri).
         foreach (UIOpenUrlContext context in options.UrlContexts ?? new NSSet<UIOpenUrlContext>())
             if (AppLifecycle.TryParseUri(context.Url.AbsoluteString, out Uri uri)) AppLifecycle.SetLaunchUri(uri);
-        Window = new UIWindow(windowScene) { RootViewController = _controller = new LibreWpfViewController() };
+        LibreWpfScenes.Install();
+        _controller = new LibreWpfViewController(session, LibreWpfScenes.Claim(options));
+        Window = new UIWindow(windowScene) { RootViewController = _controller };
         Window.MakeKeyAndVisible();
     }
 
     private LibreWpfViewController? _controller;
+    private bool _foreground;
 
     // A document opened in place (LSSupportsOpeningDocumentsInPlace) lives in another app's container and is readable only
     // while security-scoped access is held: copy it then. Other file URLs (an Inbox copy) open as plain files.
@@ -80,22 +183,36 @@ internal sealed class LibreWpfSceneDelegate : UIResponder, IUIWindowSceneDelegat
     }
 
     // The system is releasing the scene (the app is quitting or the user swiped it away): WPF sees its windows close
-    // (Closing, Closed) and the application end.
+    // (Closing, Closed); for the application's own scene the application ends too.
     [Export("sceneDidDisconnect:")]
-    public void DidDisconnect(UIScene scene) => _controller?.CloseWpf();
+    public void DidDisconnect(UIScene scene)
+    {
+        if (_foreground)
+        {
+            _foreground = false;
+            LibreWpfScenes.SetForeground(false);
+        }
+        _controller?.CloseWpf();
+    }
 
     // iOS rejects GPU work from a backgrounded app: stop the frame clock while the scene is in the background.
     [Export("sceneDidEnterBackground:")]
     public void DidEnterBackground(UIScene scene)
     {
         _controller?.SetFramesPaused(true);
-        AppLifecycle.RaiseEnteredBackground();
+        if (!_foreground) return;
+        _foreground = false;
+        LibreWpfScenes.SetForeground(false);
     }
 
     [Export("sceneWillEnterForeground:")]
     public void WillEnterForeground(UIScene scene)
     {
-        AppLifecycle.RaiseLeavingBackground();
+        if (!_foreground)
+        {
+            _foreground = true;
+            LibreWpfScenes.SetForeground(true);
+        }
         _controller?.SetFramesPaused(false);
     }
 
@@ -110,7 +227,12 @@ internal sealed class LibreWpfSceneDelegate : UIResponder, IUIWindowSceneDelegat
     // Active: the window on top is the active WPF window. Resigning (app switcher, control centre, a call, a system alert)
     // deactivates it; the scene may stay visible.
     [Export("sceneDidBecomeActive:")]
-    public void DidBecomeActive(UIScene scene) => _controller?.SetActive(true);
+    public void DidBecomeActive(UIScene scene)
+    {
+        if (_controller == null) return;
+        LibreWpfScenes.BecameActive(_controller);
+        _controller.SetActive(true);
+    }
 
     [Export("sceneWillResignActive:")]
     public void WillResignActive(UIScene scene) => _controller?.SetActive(false);
@@ -119,6 +241,20 @@ internal sealed class LibreWpfSceneDelegate : UIResponder, IUIWindowSceneDelegat
 /// <summary>One CAMetalLayer, one Dawn device, one WPF PresentationSource; a CADisplayLink drives dispatcher, layout and frames.</summary>
 internal sealed unsafe class LibreWpfViewController : UIViewController
 {
+    private readonly UISceneSession _session;
+    // The window this scene was opened for (PlatformWindows.OpensNewScene); null for the application's scene.
+    private readonly System.Windows.Window? _sceneWindow;
+    private bool _rejected, _ownsApplication;
+    private NSObject? _keyObserver;
+
+    internal UISceneSession Session => _session;
+
+    public LibreWpfViewController(UISceneSession session, System.Windows.Window? sceneWindow)
+    {
+        _session = session;
+        _sceneWindow = sceneWindow;
+    }
+
     private LibreWpfMetalView? _view;
     private DawnGpuContext? _dawn;
     private LibreWpfSurfaceHost? _host;
@@ -142,7 +278,14 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
     public override void ViewDidAppear(bool animated)
     {
         base.ViewDidAppear(animated);
-        if (_host != null) return;
+        if (_host != null || _rejected) return;
+        // A scene nobody asked for: App Exposé's new window, or one restored from an earlier run.
+        if (_sceneWindow == null && LibreWpfScenes.ApplicationStarted)
+        {
+            _rejected = true;
+            LibreWpfScenes.Destroy(_session);
+            return;
+        }
         try
         {
             Start();
@@ -164,7 +307,34 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
         _host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
-        UsePasteboard();
+        _ownsApplication = _sceneWindow == null;
+        if (_ownsApplication)
+        {
+            LibreWpfScenes.ApplicationStarted = true;
+            UsePasteboard();
+        }
+        else
+        {
+            // Its window closed (by the app, or as its owner went): the scene goes too.
+            _host.Emptied += (_, _) =>
+            {
+                // Closing the scene's windows (CloseWpf) empties it too: the scene is already going.
+                if (_closed) return;
+                if (_view?.Window?.WindowScene?.ActivationState == UISceneActivationState.ForegroundActive)
+                    LibreWpfScenes.ReturnFrom(this);
+                LibreWpfScenes.Destroy(_session);
+                // UIKit does not report the disconnect of a scene the app destroyed itself: release it now, after this WPF
+                // close has returned (sceneDidDisconnect, should it come, finds nothing left).
+                CoreFoundation.DispatchQueue.MainQueue.DispatchAsync(CloseWpf);
+            };
+        }
+        // The scene the user works in decides which window is active (two scenes can be in the foreground side by side): the
+        // one whose window became key (iOS 15 and later keep a key window per scene, so this is a scene coming forward) or,
+        // in OnTouch, the one touched last.
+        _keyObserver = UIWindow.Notifications.ObserveDidBecomeKey((_, e) =>
+        {
+            if (_host != null && ReferenceEquals(e.Notification.Object, _view?.Window)) LibreWpfWindowRouter.SetKeyHost(_host);
+        });
         // Before Run, so an app that starts with ThemeMode.System gets the right colours on its first frame.
         UpdateTheme();
         _host.Resize(pw, ph, scale);
@@ -172,13 +342,19 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         // The soft keyboard's frame, as UIKit reports it (shown, moved, resized, hidden).
         _keyboardObservers = new[]
         {
-            UIKeyboard.Notifications.ObserveWillChangeFrame((_, e) => UpdateInputPane(e.FrameEnd)),
+            // Every scene hears about the keyboard; it covers only the one whose view it types into (its first responder).
+            UIKeyboard.Notifications.ObserveWillChangeFrame((_, e) =>
+            {
+                if (_view?.IsFirstResponder == true) UpdateInputPane(e.FrameEnd);
+            }),
             UIKeyboard.Notifications.ObserveWillHide((_, _) => _host?.SetInputPane(0)),
         };
         // The platform owns the loop: Run raises Startup, shows the main window and returns; the display link keeps it going.
-        LibreWpfEntry.CreateApplication().Run();
+        if (_ownsApplication) LibreWpfEntry.CreateApplication().Run();
+        else _host.ShowWindow(_sceneWindow!);
+        if (_view.Window?.IsKeyWindow == true) LibreWpfWindowRouter.SetKeyHost(_host);
         // The scene usually became active before the view appeared and the host existed.
-        _host.SetActive(UIApplication.SharedApplication.ApplicationState == UIApplicationState.Active);
+        _host.SetActive(_view.Window?.WindowScene?.ActivationState == UISceneActivationState.ForegroundActive);
         SetNeedsStatusBarAppearanceUpdate();
 
         _displayLink = CADisplayLink.Create(RenderFrame);
@@ -241,8 +417,12 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
     {
         if (_displayLink == null) return;
         _displayLink.Paused = paused;
-        if (!paused) _host?.InvalidateRender();
+        if (paused) return;
+        if (_themeStale) UpdateTheme(returning: true);
+        _host?.InvalidateRender();
     }
+
+    private bool _themeStale;
 
 #pragma warning disable CA1422 // TraitCollectionDidChange is deprecated in iOS 17 but still raised, and covers iOS 15/16.
     public override void TraitCollectionDidChange(UITraitCollection? previousTraitCollection)
@@ -256,9 +436,17 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 #pragma warning restore CA1422
 
     // Light or dark, the text size and the contrast: WPF's system theme and PlatformTheme follow the traits; the status bar follows the new page background.
-    private void UpdateTheme()
+    private void UpdateTheme(bool returning = false)
     {
         if (_host == null) return;
+        // A scene in the background has its traits flipped while iOS takes its app-switcher snapshots (light and dark):
+        // that is not the system's appearance. It reads them again when it comes back (SetFramesPaused).
+        if (!returning && _view?.Window?.WindowScene?.ActivationState == UISceneActivationState.Background)
+        {
+            _themeStale = true;
+            return;
+        }
+        _themeStale = false;
         UIUserInterfaceStyle style = TraitCollection.UserInterfaceStyle;
         PlatformTheme.Set(style == UIUserInterfaceStyle.Dark, known: style != UIUserInterfaceStyle.Unspecified);
         // Dynamic Type: how much the body text style (17 pt at the default size) is scaled.
@@ -289,14 +477,33 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         _host.SetInputPane(overlap.IsEmpty ? 0 : _view.Bounds.Bottom - overlap.Top);
     }
 
+    private bool _closed;
+
     internal void CloseWpf()
     {
+        if (_closed) return;
+        _closed = true;
         if (_keyboardObservers != null)
             foreach (NSObject observer in _keyboardObservers) observer.Dispose();
         _keyboardObservers = null;
+        LibreWpfScenes.Forget(this);
+        _keyObserver?.Dispose();
+        _keyObserver = null;
         _displayLink?.Invalidate();
         _displayLink = null;
-        try { _host?.CloseAll(); }
+        try
+        {
+            if (_ownsApplication) _host?.CloseAll();
+            else
+            {
+                _host?.CloseWindows();
+                LibreWpfSurfaceHost.PumpDispatcher();
+                _host?.Dispose();
+                _host = null;
+                _dawn?.Dispose();
+                _dawn = null;
+            }
+        }
         catch (Exception e) { Console.Error.WriteLine("[LibreWPF] close failed: " + e); }
     }
 
@@ -330,6 +537,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 
     private void CheckPasteboard()
     {
+        if (!_ownsApplication) return;
         nint count = UIPasteboard.General.ChangeCount;
         if (count == _pasteboardChangeCount) return;
         _pasteboardChangeCount = count;
@@ -369,6 +577,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
     internal void OnTouch(UITouch touch, UITouchPhase phase)
     {
         if (_host == null) return;
+        if (phase == UITouchPhase.Began) LibreWpfWindowRouter.SetKeyHost(_host);
         CGPoint p = touch.LocationInView(_view);
         double scale = _view!.ContentScaleFactor;
         double x = p.X * scale, y = p.Y * scale;

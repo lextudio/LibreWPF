@@ -579,6 +579,53 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
         }
     }
 
+    /// <summary>
+    /// Replaces the <paramref name="count"/> characters before the caret with <paramref name="text"/>: an input method
+    /// updating the text it is composing (iOS marked text, Android composing text) or committing its final text.
+    /// </summary>
+    public void ReplaceBeforeCaret(int count, string text)
+    {
+        for (int i = 0; i < count; i++)
+            SendKey("Back");
+        InsertText(text);
+    }
+
+    /// <summary>
+    /// The input method changed the text it is composing, which ends at the caret, from <paramref name="oldText"/> to
+    /// <paramref name="newText"/>: retypes only what follows their common prefix.
+    /// </summary>
+    public void ReplaceComposition(string oldText, string newText)
+    {
+        int same = 0;
+        while (same < oldText.Length && same < newText.Length && oldText[same] == newText[same])
+            same++;
+        ReplaceBeforeCaret(oldText.Length - same, newText[same..]);
+    }
+
+    /// <summary>
+    /// Where the caret of the focused editable element is, in surface pixels (the input method's candidate window goes
+    /// next to it); the element's bounds when it has no caret position; null without an editable element.
+    /// </summary>
+    public Rect? TextInputCaretRect()
+    {
+        if (_textTarget is not Visual visual)
+            return null;
+        Rect local = visual is TextBox box && box.GetRectFromCharacterIndex(box.CaretIndex) is { IsEmpty: false } caret
+            ? caret
+            : new Rect(((UIElement)visual).RenderSize);
+        DependencyObject top = visual;
+        while (VisualTreeHelper.GetParent(top) is { } parent)
+            top = parent;
+        try
+        {
+            return ReferenceEquals(top, visual) ? local : visual.TransformToAncestor((Visual)top).TransformBounds(local);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The keyboard's delete key: removes the selection or the character before the caret.</summary>
     public void DeleteBackward() => SendKey("Back");
 

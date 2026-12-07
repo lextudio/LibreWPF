@@ -272,6 +272,18 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 
     internal void DeleteBackward() => _host?.DeleteBackward();
 
+    internal void ReplaceBeforeCaret(int count, string text) => _host?.ReplaceBeforeCaret(count, text);
+
+    internal void ReplaceComposition(string oldText, string newText) => _host?.ReplaceComposition(oldText, newText);
+
+    // The focused element's caret in view points (the host works in pixels).
+    internal CGRect CaretRect()
+    {
+        if (_host?.TextInputCaretRect() is not { } r || _view == null) return CGRect.Empty;
+        double scale = _view.ContentScaleFactor;
+        return new CGRect(r.X / scale, r.Y / scale, Math.Max(1, r.Width / scale), r.Height / scale);
+    }
+
     // Touches arrive in points; the WPF source is sized in pixels.
     internal void OnTouch(UITouch touch, UITouchPhase phase)
     {
@@ -289,15 +301,21 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
     }
 }
 
-// The view is the keyboard's responder (UIKeyInput): typed text and the delete key go to the focused WPF element. Without
-// UITextInput the system cannot see or replace the text, so autocorrection is off and CJK keyboards commit whole strings.
-internal sealed class LibreWpfMetalView : UIView, IUIKeyInput
+// The view is the keyboard's responder (UITextInput): typed text, the delete key and input method composition (marked text)
+// go to the focused WPF element.
+internal sealed class LibreWpfMetalView : UIView, IUITextInput
 {
     private TextInputOptions? _textInput;
+    // UITextInput sees a document that holds only the text being composed (marked), with the WPF caret at its end: the
+    // keyboard replaces it while composing (pinyin, kana, ...) and commits it, and the host retypes the difference.
+    // Text the user typed earlier is not visible to the keyboard, so autocorrection and suggestions stay off.
+    private string _marked = "";
+    private NSRange _markedSelection;
 
     internal void SetTextInput(TextInputOptions? options)
     {
         _textInput = options;
+        _marked = "";
         if (options == null)
         {
             ResignFirstResponder();
@@ -313,11 +331,192 @@ internal sealed class LibreWpfMetalView : UIView, IUIKeyInput
     [Export("hasText")]
     public bool HasText => true;
 
+    // Final text: replaces any composition.
     [Export("insertText:")]
-    public void InsertText(string text) => _owner.InsertText(text);
+    public void InsertText(string text)
+    {
+        if (_marked.Length > 0)
+        {
+            Replace(0, _marked.Length, text);
+            _marked = "";
+        }
+        else
+        {
+            _owner.InsertText(text);
+        }
+    }
 
     [Export("deleteBackward")]
-    public void DeleteBackward() => _owner.DeleteBackward();
+    public void DeleteBackward()
+    {
+        if (_marked.Length > 0)
+        {
+            SetMarkedText(_marked[..^1], new NSRange(_marked.Length - 1, 0));
+            return;
+        }
+        _owner.DeleteBackward();
+    }
+
+    // Replaces [start, end) of the marked text; the WPF caret is at the end of the marked text.
+    private void Replace(int start, int end, string text)
+    {
+        start = Math.Clamp(start, 0, _marked.Length);
+        end = Math.Clamp(end, start, _marked.Length);
+        string tail = _marked[end..];
+        _owner.ReplaceBeforeCaret(_marked.Length - start, text + tail);
+        _marked = _marked[..start] + text + tail;
+    }
+
+    [Export("setMarkedText:selectedRange:")]
+    public void SetMarkedText(string? markedText, NSRange selectedRange)
+    {
+        markedText ??= "";
+        _owner.ReplaceComposition(_marked, markedText);
+        _marked = markedText;
+        _markedSelection = selectedRange;
+    }
+
+    [Export("unmarkText")]
+    public void UnmarkText() => _marked = "";
+
+    [Export("markedTextRange")]
+    public UITextRange? MarkedTextRange => _marked.Length == 0 ? null : TextRange.Create(0, _marked.Length);
+
+    [Export("markedTextStyle")]
+    public NSDictionary? MarkedTextStyle { get; set; }
+
+    [Export("selectedTextRange")]
+    public UITextRange? SelectedTextRange
+    {
+        get => _marked.Length == 0
+            ? TextRange.Create(0, 0)
+            : TextRange.Create((int)_markedSelection.Location, (int)(_markedSelection.Location + _markedSelection.Length));
+        set { }
+    }
+
+    [Export("textInRange:")]
+    public string TextInRange(UITextRange range)
+    {
+        var (start, end) = TextRange.Bounds(range, _marked.Length);
+        return _marked[start..end];
+    }
+
+    [Export("replaceRange:withText:")]
+    public void ReplaceText(UITextRange range, string text)
+    {
+        var (start, end) = TextRange.Bounds(range, _marked.Length);
+        if (_marked.Length == 0) { _owner.InsertText(text); return; }
+        Replace(start, end, text);
+    }
+
+    [Export("beginningOfDocument")]
+    public UITextPosition BeginningOfDocument => new TextPosition(0);
+
+    [Export("endOfDocument")]
+    public UITextPosition EndOfDocument => new TextPosition(_marked.Length);
+
+    [Export("textRangeFromPosition:toPosition:")]
+    public UITextRange? GetTextRange(UITextPosition fromPosition, UITextPosition toPosition) =>
+        TextRange.Create(TextPosition.Of(fromPosition), TextPosition.Of(toPosition));
+
+    [Export("positionFromPosition:offset:")]
+    public UITextPosition? GetPosition(UITextPosition fromPosition, nint offset)
+    {
+        long p = TextPosition.Of(fromPosition) + offset;
+        return p < 0 || p > _marked.Length ? null : new TextPosition((int)p);
+    }
+
+    [Export("positionFromPosition:inDirection:offset:")]
+    public UITextPosition? GetPosition(UITextPosition fromPosition, UITextLayoutDirection direction, nint offset) =>
+        GetPosition(fromPosition, direction is UITextLayoutDirection.Left or UITextLayoutDirection.Up ? -offset : offset);
+
+    [Export("comparePosition:toPosition:")]
+    public NSComparisonResult ComparePosition(UITextPosition first, UITextPosition second) =>
+        TextPosition.Of(first).CompareTo(TextPosition.Of(second)) switch
+        {
+            < 0 => NSComparisonResult.Ascending,
+            > 0 => NSComparisonResult.Descending,
+            _ => NSComparisonResult.Same,
+        };
+
+    [Export("offsetFromPosition:toPosition:")]
+    public nint GetOffsetFromPosition(UITextPosition fromPosition, UITextPosition toPosition) =>
+        TextPosition.Of(toPosition) - TextPosition.Of(fromPosition);
+
+    [Export("positionWithinRange:farthestInDirection:")]
+    public UITextPosition? GetPositionWithinRange(UITextRange range, UITextLayoutDirection direction)
+    {
+        var (start, end) = TextRange.Bounds(range, _marked.Length);
+        return new TextPosition(direction is UITextLayoutDirection.Left or UITextLayoutDirection.Up ? start : end);
+    }
+
+    [Export("characterRangeByExtendingPosition:inDirection:")]
+    public UITextRange? GetCharacterRange(UITextPosition byExtendingPosition, UITextLayoutDirection direction)
+    {
+        int p = TextPosition.Of(byExtendingPosition);
+        return direction is UITextLayoutDirection.Left or UITextLayoutDirection.Up
+            ? TextRange.Create(0, p)
+            : TextRange.Create(p, _marked.Length);
+    }
+
+    [Export("baseWritingDirectionForPosition:inDirection:")]
+    public NSWritingDirection GetBaseWritingDirection(UITextPosition position, UITextStorageDirection direction) =>
+        NSWritingDirection.LeftToRight;
+
+    [Export("setBaseWritingDirection:forRange:")]
+    public void SetBaseWritingDirectionforRange(NSWritingDirection writingDirection, UITextRange range) { }
+
+    // The candidate bar sits next to the WPF caret.
+    [Export("firstRectForRange:")]
+    public CGRect GetFirstRectForRange(UITextRange range) => _owner.CaretRect();
+
+    [Export("caretRectForPosition:")]
+    public CGRect GetCaretRectForPosition(UITextPosition? position) => _owner.CaretRect();
+
+    [Export("selectionRectsForRange:")]
+    public UITextSelectionRect[] GetSelectionRects(UITextRange range) => [];
+
+    [Export("closestPositionToPoint:")]
+    public UITextPosition? GetClosestPositionToPoint(CGPoint point) => new TextPosition(_marked.Length);
+
+    [Export("closestPositionToPoint:withinRange:")]
+    public UITextPosition? GetClosestPositionToPoint(CGPoint point, UITextRange withinRange) => new TextPosition(_marked.Length);
+
+    [Export("characterRangeAtPoint:")]
+    public UITextRange? GetCharacterRangeAtPoint(CGPoint point) => null;
+
+    [Export("inputDelegate")]
+    public IUITextInputDelegate? InputDelegate { get; set; }
+
+    private UITextInputStringTokenizer? _tokenizer;
+
+    [Export("tokenizer")]
+    public IUITextInputTokenizer Tokenizer => _tokenizer ??= new UITextInputStringTokenizer(this);
+
+    private sealed class TextPosition(int offset) : UITextPosition
+    {
+        public int Offset { get; } = offset;
+
+        public static int Of(UITextPosition? position) => (position as TextPosition)?.Offset ?? 0;
+    }
+
+    private sealed class TextRange(TextPosition start, TextPosition end) : UITextRange
+    {
+        public static TextRange Create(int a, int b) => new(new TextPosition(Math.Min(a, b)), new TextPosition(Math.Max(a, b)));
+
+        public static (int Start, int End) Bounds(UITextRange? range, int length)
+        {
+            if (range is not TextRange r) return (0, length);
+            int s = Math.Clamp(r.StartOffset, 0, length);
+            return (s, Math.Clamp(r.EndOffset, s, length));
+        }
+
+        public int StartOffset => start.Offset;
+        public int EndOffset => end.Offset;
+        public override UITextPosition Start => start;
+        public override UITextPosition End => end;
+        public override bool IsEmpty => start.Offset == end.Offset;
+    }
 
     [Export("keyboardType")]
     public UIKeyboardType KeyboardType => _textInput?.Scope switch

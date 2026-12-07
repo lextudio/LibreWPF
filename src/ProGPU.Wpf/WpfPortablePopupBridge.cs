@@ -119,8 +119,41 @@ internal sealed class WpfPortablePopupBridge : IDisposable
 
         // Placement and native window positions share platform screen coordinates.
         // Per-monitor framebuffer/content scales must not rescale desktop origins.
+        IReadOnlyList<WpfMonitorInfo> monitors = _host.PlatformServices.Monitors.GetMonitors();
+        if (TrySelectMonitor(targetBounds, monitors, out bounds))
+        {
+            RememberMonitors(monitors);
+            return true;
+        }
+
+        // The inventory has no usable monitor. That is an ordinary state, not an unsupported
+        // platform: a sleeping display (a locked or idle session, a closed lid) is absent from
+        // it, while the application keeps running and keeps opening popups. Windows never fails
+        // here either (MonitorFromRect falls back to the nearest monitor). Place the popup by the
+        // displays as they were last seen; they are the ones that come back on wake.
+        if (TrySelectMonitor(targetBounds, Volatile.Read(ref s_rememberedMonitors), out bounds))
+            return true;
+
+        // No display was ever seen by this process: keep the popup within its owner window,
+        // whose desktop position and size are in the same coordinate space as the monitors.
+        if (_host.Left is int ownerLeft && _host.Top is int ownerTop && _host.Width > 0 && _host.Height > 0)
+        {
+            var owner = new PortableRect(ownerLeft, ownerTop, _host.Width, _host.Height);
+            bounds = new(PortablePopupPlacementBoundsKind.NativeScreen, owner, owner);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static WpfMonitorInfo[] s_rememberedMonitors = [];
+
+    private static bool TrySelectMonitor(
+        PortableRect targetBounds,
+        IReadOnlyList<WpfMonitorInfo> monitors,
+        out PortablePopupPlacementBounds bounds)
+    {
         var selection = new PortablePopupMonitorSelection(targetBounds);
-        var monitors = _host.PlatformServices.Monitors.GetMonitors();
         for (int i = 0; i < monitors.Count; i++)
         {
             WpfMonitorInfo monitor = monitors[i];
@@ -131,6 +164,26 @@ internal sealed class WpfPortablePopupBridge : IDisposable
         }
         return selection.TryGetBounds(out bounds);
     }
+
+    // Called only with an inventory a monitor was just selected from. Popups query placement
+    // repeatedly while they are laid out, so an unchanged inventory must not allocate.
+    private static void RememberMonitors(IReadOnlyList<WpfMonitorInfo> monitors)
+    {
+        WpfMonitorInfo[] remembered = Volatile.Read(ref s_rememberedMonitors);
+        if (remembered.Length == monitors.Count)
+        {
+            int i = 0;
+            while (i < remembered.Length && remembered[i] == monitors[i]) i++;
+            if (i == remembered.Length) return;
+        }
+
+        var copy = new WpfMonitorInfo[monitors.Count];
+        for (int i = 0; i < copy.Length; i++) copy[i] = monitors[i];
+        Volatile.Write(ref s_rememberedMonitors, copy);
+    }
+
+    /// <summary>Drops the remembered display inventory, so a test starts from a process that has seen none.</summary>
+    internal static void ForgetRememberedMonitors() => Volatile.Write(ref s_rememberedMonitors, []);
 
     internal bool TryGetNativeMilOverlay(out WpfNativeMilVisualOverlay overlay)
     {

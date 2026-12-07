@@ -62,6 +62,17 @@ internal static class PortableClipboardService
         Volatile.Read(ref s_setText)?.Invoke(null);
     }
 
+    // What this process copied, or read from the platform, is no longer what the platform clipboard holds: forget it, and
+    // read the platform text again on the next request.
+    internal static void OnPlatformClipboardChanged()
+    {
+        lock (s_sync)
+        {
+            s_dataObject = null;
+            s_hasManagedClipboardState = false;
+        }
+    }
+
     internal static bool TryClear()
     {
         if (s_isWindows)
@@ -294,6 +305,11 @@ internal static class PortableClipboardService
         public void Clear()
         {
             PortableClipboardService.Clear();
+        }
+
+        public void PlatformClipboardChanged()
+        {
+            PortableClipboardService.OnPlatformClipboardChanged();
         }
     }
 }

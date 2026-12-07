@@ -16,6 +16,14 @@ public interface IPortableClipboardServiceRegistrar
     IDisposable Register(Func<string?> getText, Action<string?> setText);
 
     void Clear();
+
+    /// <summary>
+    /// The platform clipboard changed outside this process (another app copied): drop what was remembered of it, so the
+    /// next read asks the registered <c>getText</c> again.
+    /// </summary>
+    void PlatformClipboardChanged()
+    {
+    }
 }
 
 public interface IPortableLauncherServiceRegistrar

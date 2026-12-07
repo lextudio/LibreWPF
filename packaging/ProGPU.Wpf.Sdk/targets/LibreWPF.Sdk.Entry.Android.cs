@@ -224,6 +224,8 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         base.OnResume();
         _resumed = true;
         s_host?.SetActive(true);
+        // Another app may have copied while this one was away (Android tells only the app in front).
+        if (s_host != null) CheckClipboard();
 #if LIBREWPF_MAUI_ESSENTIALS
         Microsoft.Maui.ApplicationModel.Platform.OnResume(this);
 #endif
@@ -248,6 +250,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
         RegisterFonts();
         s_host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
+        UseClipboard();
         // Before Run, so an app that starts with ThemeMode.System gets the right colours on its first frame.
         UpdateTheme(Resources!.Configuration!);
         s_host.Resize(_width, _height, Resources!.DisplayMetrics!.Density);
@@ -368,6 +371,8 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         LibreWpfSurfaceHost.PumpDispatcher();
         // A TextBox or PasswordBox gained or lost keyboard focus: show, reconfigure or hide the keyboard.
         if (s_host.UpdateTextInput()) _view?.SetTextInput(s_host.TextInput);
+        // A long press, a handle drag or Select All opened, moved or closed the edit menu.
+        if (s_host.UpdateTextSelection()) _view?.SetEditMenu(s_host.EditMenu);
         // Every vsync pumps the dispatcher (timers, bindings, input); the GPU frame runs only when WPF changed something.
         if (!s_host.NeedsRender) return;
         if (!context.TryReconfigureIfNeeded(_width, _height)) return;
@@ -426,6 +431,44 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
 
     internal LibreWpfSurfaceHost? Host => s_host;
 
+    // The system clipboard behind WPF's Clipboard (text). The clip's timestamp tells when another app copied; reading it,
+    // unlike the clip itself, shows no "pasted from your clipboard" notice. The text is read only when WPF pastes.
+    private static long s_clipTimestamp;
+
+    private static Android.Content.ClipboardManager Clipboard =>
+        (Android.Content.ClipboardManager)Application.Context.GetSystemService(Android.Content.Context.ClipboardService)!;
+
+    private static long ClipTimestamp() => Clipboard.PrimaryClipDescription?.Timestamp ?? 0;
+
+    private static void UseClipboard()
+    {
+        s_clipTimestamp = ClipTimestamp();
+        LibreWpfSurfaceHost.UsePlatformClipboard(
+            static () => Clipboard.PrimaryClip is { ItemCount: > 0 } clip
+                ? clip.GetItemAt(0)?.CoerceToText(Application.Context)?.ToString()
+                : null,
+            static text =>
+            {
+                if (text == null) Clipboard.ClearPrimaryClip();
+                else Clipboard.PrimaryClip = Android.Content.ClipData.NewPlainText("text", text);
+                // The app's own copy is not a change from outside: WPF keeps its richer copy of it.
+                s_clipTimestamp = ClipTimestamp();
+            });
+    }
+
+    private static void CheckClipboard()
+    {
+        long timestamp = ClipTimestamp();
+        if (timestamp == s_clipTimestamp) return;
+        s_clipTimestamp = timestamp;
+        LibreWpfSurfaceHost.PlatformClipboardChanged();
+    }
+
+    internal static bool ClipboardHasText() =>
+        Clipboard.PrimaryClipDescription is { } description &&
+        (description.HasMimeType(Android.Content.ClipDescription.MimetypeTextPlain) ||
+         description.HasMimeType(Android.Content.ClipDescription.MimetypeTextHtml));
+
     [System.Runtime.InteropServices.DllImport("android", EntryPoint = "ANativeWindow_fromSurface")]
     private static extern nint ANativeWindowFromSurface(nint environment, nint surface);
 
@@ -467,6 +510,79 @@ internal sealed class LibreWpfSurfaceView : SurfaceView
     }
 
     public override bool OnCheckIsTextEditor() => _textInput != null;
+
+    // ---- Edit menu: the floating text toolbar (a floating ActionMode) with the standard Cut, Copy, Paste and Select All
+    // the focused element accepts; the chosen one runs as the WPF command.
+    private ActionMode? _actionMode;
+    private EditMenuRequest? _editMenu;
+
+    internal void SetEditMenu(EditMenuRequest? menu)
+    {
+        _editMenu = menu;
+        if (menu == null)
+        {
+            ActionMode? shown = _actionMode;
+            _actionMode = null;
+            shown?.Finish();
+            return;
+        }
+        if (_actionMode != null)
+        {
+            _actionMode.Invalidate();
+            _actionMode.InvalidateContentRect();
+            return;
+        }
+        _actionMode = StartActionMode(new EditMenuCallback(this), ActionModeType.Floating);
+    }
+
+    private sealed class EditMenuCallback(LibreWpfSurfaceView view) : ActionMode.Callback2
+    {
+        public override bool OnCreateActionMode(ActionMode? mode, IMenu? menu) => true;
+
+        public override bool OnPrepareActionMode(ActionMode? mode, IMenu? menu)
+        {
+            if (menu == null || view._editMenu is not { } edit) return false;
+            menu.Clear();
+            if (edit.CanCut) menu.Add(0, Android.Resource.Id.Cut, 0, Android.Resource.String.Cut);
+            if (edit.CanCopy) menu.Add(0, Android.Resource.Id.Copy, 1, Android.Resource.String.Copy);
+            if (edit.CanPaste && LibreWpfActivity.ClipboardHasText()) menu.Add(0, Android.Resource.Id.Paste, 2, Android.Resource.String.Paste);
+            if (edit.CanSelectAll) menu.Add(0, Android.Resource.Id.SelectAll, 3, Android.Resource.String.SelectAll);
+            return true;
+        }
+
+        public override bool OnActionItemClicked(ActionMode? mode, IMenuItem? item)
+        {
+            if (view._owner.Host is not { } host || item == null) return false;
+            EditAction? action = item.ItemId switch
+            {
+                Android.Resource.Id.Cut => EditAction.Cut,
+                Android.Resource.Id.Copy => EditAction.Copy,
+                Android.Resource.Id.Paste => EditAction.Paste,
+                Android.Resource.Id.SelectAll => EditAction.SelectAll,
+                _ => null,
+            };
+            if (action == null) return false;
+            host.ExecuteEdit(action.Value);
+            LibreWpfSurfaceHost.PumpDispatcher();
+            return true;
+        }
+
+        // Closed by the system (a tap outside, back), not because the host closed it.
+        public override void OnDestroyActionMode(ActionMode? mode)
+        {
+            if (mode == null || view._actionMode?.Handle != mode.Handle) return;
+            view._actionMode = null;
+            if (view._editMenu is { } menu) view._owner.Host?.DismissEditMenu(menu);
+        }
+
+        // Where the toolbar points: the selection, in the view's pixels.
+        public override void OnGetContentRect(ActionMode? mode, View? owner, Android.Graphics.Rect? outRect)
+        {
+            if (outRect == null || view._editMenu is not { } edit) return;
+            System.Windows.Rect r = edit.Target;
+            outRect.Set((int)r.Left, (int)r.Top, (int)Math.Ceiling(r.Right), (int)Math.Ceiling(r.Bottom));
+        }
+    }
 
     public override Android.Views.InputMethods.IInputConnection? OnCreateInputConnection(Android.Views.InputMethods.EditorInfo? outAttrs)
     {

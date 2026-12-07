@@ -140,6 +140,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
         _host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
+        UsePasteboard();
         // Before Run, so an app that starts with ThemeMode.System gets the right colours on its first frame.
         UpdateTheme();
         _host.Resize(pw, ph, scale);
@@ -169,6 +170,9 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         LibreWpfSurfaceHost.PumpDispatcher();
         // A TextBox or PasswordBox gained or lost keyboard focus: show, reconfigure or hide the keyboard.
         if (_host.UpdateTextInput()) _view.SetTextInput(_host.TextInput);
+        // A long press, a handle drag or Select All opened, moved or closed the edit menu.
+        if (_host.UpdateTextSelection()) _view.SetEditMenu(_host.EditMenu, ToPoints(_host.EditMenu?.Target));
+        CheckPasteboard();
         // Every vsync pumps the dispatcher (timers, bindings, input); the GPU frame runs only when WPF changed something.
         if (!_host.NeedsRender) return;
         if (!context.TryReconfigureIfNeeded(pw, ph)) return;
@@ -270,6 +274,47 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 
     internal void InsertText(string text) => _host?.InsertText(text);
 
+    internal void ExecuteEdit(EditAction action)
+    {
+        _host?.ExecuteEdit(action);
+        LibreWpfSurfaceHost.PumpDispatcher();
+    }
+
+    internal void DismissEditMenu(EditMenuRequest menu) => _host?.DismissEditMenu(menu);
+
+    // The system pasteboard behind WPF's Clipboard. Its change count tells when another app copied (the app reads it every
+    // frame; reading the count, unlike the contents, shows no paste prompt). Reading the text happens only when WPF pastes.
+    private nint _pasteboardChangeCount;
+
+    private void UsePasteboard()
+    {
+        _pasteboardChangeCount = UIPasteboard.General.ChangeCount;
+        LibreWpfSurfaceHost.UsePlatformClipboard(
+            static () => UIPasteboard.General.HasStrings ? UIPasteboard.General.String : null,
+            text =>
+            {
+                if (text == null) UIPasteboard.General.Items = Array.Empty<NSDictionary>();
+                else UIPasteboard.General.String = text;
+                // The app's own copy is not a change from outside: WPF keeps its richer copy of it.
+                _pasteboardChangeCount = UIPasteboard.General.ChangeCount;
+            });
+    }
+
+    private void CheckPasteboard()
+    {
+        nint count = UIPasteboard.General.ChangeCount;
+        if (count == _pasteboardChangeCount) return;
+        _pasteboardChangeCount = count;
+        LibreWpfSurfaceHost.PlatformClipboardChanged();
+    }
+
+    private CGRect ToPoints(System.Windows.Rect? pixels)
+    {
+        if (pixels is not { IsEmpty: false } r || _view == null) return CGRect.Empty;
+        double scale = _view.ContentScaleFactor;
+        return new CGRect(r.X / scale, r.Y / scale, r.Width / scale, r.Height / scale);
+    }
+
     internal void DeleteBackward() => _host?.DeleteBackward();
 
     internal void ReplaceBeforeCaret(int count, string text) => _host?.ReplaceBeforeCaret(count, text);
@@ -326,7 +371,87 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
         else BecomeFirstResponder();
     }
 
-    public override bool CanBecomeFirstResponder => _textInput != null;
+    // The view is the responder of the edit menu too, also for a read-only box: then it shows no keyboard.
+    public override bool CanBecomeFirstResponder => _textInput != null || _editMenu != null;
+
+    private static readonly UIView s_noKeyboard = new(CGRect.Empty);
+
+    public override UIView? InputView => _textInput == null ? s_noKeyboard : null;
+
+    // ---- Edit menu: UIKit shows the standard Cut, Copy, Paste and Select All this responder accepts (iOS 16
+    // UIEditMenuInteraction, iOS 15 UIMenuController); the chosen one runs as the WPF command.
+    private EditMenuRequest? _editMenu;
+    private CGRect _editMenuTarget;
+    private UIEditMenuInteraction? _editMenuInteraction;
+    // Presenting a new menu dismisses the one shown: that dismissal is not the user's.
+    private bool _presenting;
+
+    internal void SetEditMenu(EditMenuRequest? menu, CGRect target)
+    {
+        _editMenu = menu;
+        _editMenuTarget = target;
+        if (menu == null)
+        {
+            if (OperatingSystem.IsIOSVersionAtLeast(16)) _editMenuInteraction?.DismissMenu();
+#pragma warning disable CA1422 // UIMenuController is deprecated in iOS 16 and still the menu on iOS 15.
+            else UIMenuController.SharedMenuController.HideMenu();
+#pragma warning restore CA1422
+            return;
+        }
+        if (!IsFirstResponder) BecomeFirstResponder();
+        _presenting = true;
+        try { Present(target); }
+        finally { _presenting = false; }
+    }
+
+    private void Present(CGRect target)
+    {
+        if (OperatingSystem.IsIOSVersionAtLeast(16))
+        {
+            if (_editMenuInteraction == null)
+            {
+                _editMenuInteraction = new UIEditMenuInteraction(new EditMenuDelegate(this));
+                AddInteraction(_editMenuInteraction);
+            }
+            _editMenuInteraction.PresentEditMenu(
+                UIEditMenuConfiguration.Create(null, new CGPoint(target.GetMidX(), target.GetMinY())));
+        }
+#pragma warning disable CA1422
+        else UIMenuController.SharedMenuController.ShowMenu(this, target);
+#pragma warning restore CA1422
+    }
+
+    public override bool CanPerform(Selector action, NSObject? withSender)
+    {
+        if (_editMenu is not { } menu) return base.CanPerform(action, withSender);
+        return action.Name switch
+        {
+            "cut:" => menu.CanCut,
+            "copy:" => menu.CanCopy,
+            "paste:" => menu.CanPaste && UIPasteboard.General.HasStrings,
+            "selectAll:" => menu.CanSelectAll,
+            _ => false,
+        };
+    }
+
+    public override void Cut(NSObject? sender) => _owner.ExecuteEdit(EditAction.Cut);
+    public override void Copy(NSObject? sender) => _owner.ExecuteEdit(EditAction.Copy);
+    public override void Paste(NSObject? sender) => _owner.ExecuteEdit(EditAction.Paste);
+    public override void SelectAll(NSObject? sender) => _owner.ExecuteEdit(EditAction.SelectAll);
+
+    private sealed class EditMenuDelegate(LibreWpfMetalView view) : UIEditMenuInteractionDelegate
+    {
+        public override CGRect GetTargetRect(UIEditMenuInteraction interaction, UIEditMenuConfiguration configuration) =>
+            view._editMenuTarget;
+
+        public override void WillDismissMenu(UIEditMenuInteraction interaction, UIEditMenuConfiguration configuration,
+            IUIEditMenuInteractionAnimating animator)
+        {
+            // Dismissed by UIKit (a tap elsewhere), not because the host closed it.
+            if (view._editMenu is not { } menu || view._presenting) return;
+            view._owner.DismissEditMenu(menu);
+        }
+    }
 
     [Export("hasText")]
     public bool HasText => true;

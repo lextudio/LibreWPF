@@ -226,6 +226,8 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         s_host?.SetActive(true);
         // Another app may have copied while this one was away (Android tells only the app in front).
         if (s_host != null) CheckClipboard();
+        // Contrast is no configuration change: the user may have switched it in Settings while away.
+        UpdateHighContrast();
 #if LIBREWPF_MAUI_ESSENTIALS
         Microsoft.Maui.ApplicationModel.Platform.OnResume(this);
 #endif
@@ -306,10 +308,23 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         var night = configuration.UiMode & Android.Content.Res.UiMode.NightMask;
         PlatformTheme.Set(night == Android.Content.Res.UiMode.NightYes, known: night != Android.Content.Res.UiMode.NightUndefined);
         PlatformTheme.SetFontScale(configuration.FontScale);
+        UpdateHighContrast();
         LibreWpfSurfaceHost.PumpDispatcher();
         // Every brush may have changed: redraw the whole frame.
         s_host.InvalidateRender();
         ApplySystemBarIcons();
+    }
+
+    // High-contrast text (Settings > Accessibility; a secure setting with no public getter), or on Android 14 and later a
+    // contrast level above the default (0 is the default, 1 the highest).
+    private void UpdateHighContrast()
+    {
+        if (s_host == null) return;
+        bool high = Android.Provider.Settings.Secure.GetInt(ContentResolver, "high_text_contrast_enabled", 0) == 1;
+        if (!high && OperatingSystem.IsAndroidVersionAtLeast(34)
+            && GetSystemService(UiModeService) is Android.App.UiModeManager uiMode)
+            high = uiMode.Contrast > 0;
+        PlatformTheme.SetHighContrast(high);
     }
 
     // The page runs under the system bars: dark icons over a light page, light ones over a dark page (the host decides from the background).

@@ -507,11 +507,8 @@ internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost hos
 {
     private string _composing = "";
 
-    private void ReplaceComposing(string text)
-    {
-        for (int i = 0; i < _composing.Length; i++) host.DeleteBackward();
-        host.InsertText(text);
-    }
+    // The composing text ends at the WPF caret: retype only what changed after the common prefix.
+    private void ReplaceComposing(string text) => host.ReplaceComposition(_composing, text);
 
     public override bool CommitText(Java.Lang.ICharSequence? text, int newCursorPosition)
     {

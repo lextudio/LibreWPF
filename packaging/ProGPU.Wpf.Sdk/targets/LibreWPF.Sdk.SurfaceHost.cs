@@ -635,9 +635,11 @@ public static class PlatformNavigation
 }
 
 /// <summary>
-/// The phone's light or dark appearance. The host reports it to WPF as the system theme, so
+/// The phone's light or dark appearance and text size. The host reports the appearance to WPF as the system theme, so
 /// <c>Application.ThemeMode = ThemeMode.System</c> (Fluent) follows it; an app with its own theme dictionaries reads
-/// <see cref="IsDark"/> and handles <see cref="Changed"/> (raised on the UI thread).
+/// <see cref="IsDark"/> and handles <see cref="Changed"/> (raised on the UI thread). The text size is not applied by
+/// the host (WPF font sizes are absolute): an app that wants to follow it multiplies its font sizes by
+/// <see cref="FontScale"/>.
 /// </summary>
 public static class PlatformTheme
 {
@@ -647,7 +649,13 @@ public static class PlatformTheme
     /// <summary>Whether the system appearance is dark.</summary>
     public static bool IsDark { get; private set; }
 
-    /// <summary>The system appearance changed (the user or a schedule switched light and dark).</summary>
+    /// <summary>
+    /// The user's text size relative to the default, 1.0 at the default size (Android font scale; iOS Dynamic Type,
+    /// as the scaling of the 17-point body text).
+    /// </summary>
+    public static double FontScale { get; private set; } = 1.0;
+
+    /// <summary>The system appearance or <see cref="FontScale"/> changed.</summary>
     public static event EventHandler? Changed;
 
     internal static void Register() => s_registration ??= PortableWpfServiceRegistry.RegisterSystemThemeSource(s_source);
@@ -660,6 +668,15 @@ public static class PlatformTheme
         IsDark = isDark;
         s_source.Known = known;
         s_source.Raise();
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
+    // Called by the platform head at start and on every text size change; repeated values raise nothing.
+    internal static void SetFontScale(double scale)
+    {
+        if (!(scale > 0) || Math.Abs(scale - FontScale) < 0.001)
+            return;
+        FontScale = scale;
         Changed?.Invoke(null, EventArgs.Empty);
     }
 

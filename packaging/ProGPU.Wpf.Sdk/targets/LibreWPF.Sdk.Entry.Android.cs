@@ -265,19 +265,21 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         _host.SetInputPane(ime.Bottom / d);
     }
 
-    // A dark-mode switch arrives here instead of recreating the activity (ConfigChanges.UiMode in the generated [Activity]).
+    // A dark-mode or text size switch arrives here instead of recreating the activity (ConfigChanges.UiMode and FontScale in
+    // the generated [Activity]).
     public override void OnConfigurationChanged(Android.Content.Res.Configuration newConfig)
     {
         base.OnConfigurationChanged(newConfig);
         UpdateTheme(newConfig);
     }
 
-    // Light or dark: WPF's system theme and PlatformTheme follow the night mode; the bar icons follow the new page background.
+    // Light or dark and the text size: WPF's system theme and PlatformTheme follow the configuration; the bar icons follow the new page background.
     private void UpdateTheme(Android.Content.Res.Configuration configuration)
     {
         if (_host == null) return;
         var night = configuration.UiMode & Android.Content.Res.UiMode.NightMask;
         PlatformTheme.Set(night == Android.Content.Res.UiMode.NightYes, known: night != Android.Content.Res.UiMode.NightUndefined);
+        PlatformTheme.SetFontScale(configuration.FontScale);
         LibreWpfSurfaceHost.PumpDispatcher();
         // Every brush may have changed: redraw the whole frame.
         _host.InvalidateRender();

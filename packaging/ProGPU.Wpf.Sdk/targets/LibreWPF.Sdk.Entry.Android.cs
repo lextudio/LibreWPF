@@ -96,13 +96,18 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         // Running low while in the foreground, or the process is on the kill list in the background.
         if (s_host != null && level is Android.Content.TrimMemory.RunningLow or Android.Content.TrimMemory.RunningCritical
                 or Android.Content.TrimMemory.Complete)
+        {
+            s_host.TrimCaches();
             AppLifecycle.RaiseMemoryPressure();
+        }
     }
 
     public override void OnLowMemory()
     {
         base.OnLowMemory();
-        if (s_host != null) AppLifecycle.RaiseMemoryPressure();
+        if (s_host == null) return;
+        s_host.TrimCaches();
+        AppLifecycle.RaiseMemoryPressure();
     }
 
 #if LIBREWPF_MAUI_ESSENTIALS

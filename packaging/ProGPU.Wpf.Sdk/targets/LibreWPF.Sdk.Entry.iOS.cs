@@ -112,7 +112,9 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
     public override void DidReceiveMemoryWarning()
     {
         base.DidReceiveMemoryWarning();
-        if (_host != null) AppLifecycle.RaiseMemoryPressure();
+        if (_host == null) return;
+        _host.TrimCaches();
+        AppLifecycle.RaiseMemoryPressure();
     }
 
     public override void ViewDidAppear(bool animated)

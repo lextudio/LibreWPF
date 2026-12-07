@@ -31,7 +31,7 @@ internal enum TextInputScope { Text, Number, Phone, Email, Url }
 /// The public replay overloads record in pixel coordinates, so the device scale is applied inside WPF
 /// with a LayoutTransform just below the root and the source is sized in pixels. Input therefore arrives in pixels too.
 /// </remarks>
-internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
+internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
 {
     // WpfInputEventKind / WpfMouseButton values, as PortableWindowInputEvent carries them.
     private const int KindKeyDown = 0, KindKeyUp = 1, KindTextInput = 2;
@@ -567,6 +567,7 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
     /// <summary>Types <paramref name="text"/> into the focused element; a line break is the Enter key.</summary>
     public void InsertText(string text)
     {
+        HideEditMenu();
         for (int i = 0; i < text.Length; i++)
         {
             char c = text[i];
@@ -632,6 +633,7 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
     /// <summary>Presses and releases a WPF <see cref="System.Windows.Input.Key"/> by name ("Enter", "Left", "Delete", ...).</summary>
     public void SendKey(string key)
     {
+        HideEditMenu();
         Send(new PortableWindowInputEvent(KindKeyDown, key: key));
         Send(new PortableWindowInputEvent(KindKeyUp, key: key));
     }
@@ -642,13 +644,32 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
         return _input.TryProcessPresentationSourceInputEvent(_source, input);
     }
 
-    public bool PointerDown(double x, double y) => Send(KindMouseMove, x, y, 0) | Send(KindMouseDown, x, y, ButtonLeft);
+    // A touch is the left mouse button, except where the touch text selection (below) takes it: a long press, or a
+    // selection handle being dragged.
+    public bool PointerDown(double x, double y)
+    {
+        if (BeginTouch(x, y))
+            return true;
+        return Send(KindMouseMove, x, y, 0) | Send(KindMouseDown, x, y, ButtonLeft);
+    }
 
-    public bool PointerMove(double x, double y) => Send(KindMouseMove, x, y, 0);
+    public bool PointerMove(double x, double y) => MoveTouch(x, y) || Send(KindMouseMove, x, y, 0);
 
-    public bool PointerUp(double x, double y) => Send(KindMouseUp, x, y, ButtonLeft);
+    public bool PointerUp(double x, double y)
+    {
+        if (EndTouch(x, y, out bool tappedCaret))
+            return true;
+        bool handled = Send(KindMouseUp, x, y, ButtonLeft);
+        if (tappedCaret)
+            ShowEditMenu();
+        return handled;
+    }
 
-    public bool PointerLeave() => Send(KindMouseLeave, 0, 0, 0);
+    public bool PointerLeave()
+    {
+        CancelTouch();
+        return Send(KindMouseLeave, 0, 0, 0);
+    }
 
     private bool Send(int kind, double x, double y, int button)
     {
@@ -868,4 +889,422 @@ public static class AppLifecycle
 public sealed class UriActivatedEventArgs(Uri uri) : EventArgs
 {
     public Uri Uri { get; } = uri;
+}
+
+/// <summary>A command of the platform's edit menu.</summary>
+internal enum EditAction { Cut, Copy, Paste, SelectAll }
+
+/// <summary>
+/// The platform edit menu to show (<see cref="LibreWpfSurfaceHost.EditMenu"/>): the text it is about, in surface pixels, and
+/// which commands the focused element accepts. Paste is offered only when the platform clipboard also holds text.
+/// </summary>
+internal sealed record EditMenuRequest(Rect Target, bool CanCut, bool CanCopy, bool CanPaste, bool CanSelectAll);
+
+// ---- Touch text selection ----------------------------------------------------------------------------------------------
+// What a phone's text field does and a desktop TextBox does not: a long press selects the word under the finger and opens the
+// edit menu (Cut, Copy, Paste, Select All); two handles at the ends of a TextBox selection drag its ends; tapping the caret
+// of the box being edited opens the menu with Paste. The host decides and the platform head shows its native menu
+// (iOS UIEditMenuInteraction, Android floating ActionMode) and runs the chosen command through ExecuteEdit, which runs
+// WPF's own ApplicationCommands, so the clipboard is WPF's (the head registers the platform clipboard behind it).
+internal sealed unsafe partial class LibreWpfSurfaceHost
+{
+    private const double LongPressSeconds = 0.5;
+    // In device-independent units, scaled to pixels by the device scale.
+    private const double TouchSlop = 8, HandleRadius = 7, HandleHitRadius = 24;
+
+    private bool _touchDown, _touchMoved, _longPressed;
+    private double _touchX, _touchY;
+    private long _touchTimestamp;
+    // 1 or 2 while the start or the end handle of the selection is dragged.
+    private int _draggedHandle;
+    private IInputElement? _focusBeforeTouch;
+    private int _caretBeforeTouch = -1;
+    private SelectionHandles? _handles;
+    private bool _editMenuChanged;
+
+    /// <summary>The edit menu to show; null when none is (the head hides its menu).</summary>
+    public EditMenuRequest? EditMenu { get; private set; }
+
+    private double PixelsPerUnit => _deviceScale <= 0 ? 1 : _deviceScale;
+
+    /// <summary>
+    /// Runs the touch text selection after the dispatcher ran: a press held long enough becomes a long press, and the
+    /// handles follow the focused TextBox's selection. Returns true when <see cref="EditMenu"/> changed: the head then shows,
+    /// moves or hides its menu.
+    /// </summary>
+    public bool UpdateTextSelection()
+    {
+        if (_touchDown && !_touchMoved && !_longPressed &&
+            System.Diagnostics.Stopwatch.GetElapsedTime(_touchTimestamp).TotalSeconds >= LongPressSeconds)
+            LongPress();
+        UpdateHandles();
+        bool changed = _editMenuChanged;
+        _editMenuChanged = false;
+        return changed;
+    }
+
+    /// <summary>Runs an edit menu command on the focused element, as its keyboard shortcut would.</summary>
+    public void ExecuteEdit(EditAction action)
+    {
+        if (System.Windows.Input.Keyboard.FocusedElement is not IInputElement target)
+            return;
+        System.Windows.Input.RoutedUICommand command = action switch
+        {
+            EditAction.Cut => System.Windows.Input.ApplicationCommands.Cut,
+            EditAction.Copy => System.Windows.Input.ApplicationCommands.Copy,
+            EditAction.Paste => System.Windows.Input.ApplicationCommands.Paste,
+            _ => System.Windows.Input.ApplicationCommands.SelectAll,
+        };
+        if (command.CanExecute(null, target))
+            command.Execute(null, target);
+        _needsRender = true;
+        // Select All leaves a selection to act on, as a phone's text field does; the other commands close the menu.
+        if (action == EditAction.SelectAll)
+            ShowEditMenu();
+        else
+            HideEditMenu();
+    }
+
+    /// <summary>
+    /// The platform closed the menu it showed for <paramref name="menu"/> by itself (a tap elsewhere, the back gesture): forget
+    /// it without hiding it again. A newer menu (Select All opens one) stays.
+    /// </summary>
+    public void DismissEditMenu(EditMenuRequest menu)
+    {
+        if (ReferenceEquals(EditMenu, menu))
+            EditMenu = null;
+    }
+
+    private bool BeginTouch(double x, double y)
+    {
+        HideEditMenu();
+        _draggedHandle = HitHandle(x, y);
+        if (_draggedHandle != 0)
+        {
+            _needsRender = true;
+            return true;
+        }
+        _touchDown = true;
+        _touchMoved = _longPressed = false;
+        _touchX = x;
+        _touchY = y;
+        _touchTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+        _focusBeforeTouch = System.Windows.Input.Keyboard.FocusedElement;
+        _caretBeforeTouch = _focusBeforeTouch is TextBox { SelectionLength: 0 } box ? box.CaretIndex : -1;
+        return false;
+    }
+
+    // True when the touch selection consumed the move (a handle drag, the rest of a long press).
+    private bool MoveTouch(double x, double y)
+    {
+        if (_draggedHandle != 0)
+        {
+            DragHandle(x, y);
+            return true;
+        }
+        if (_longPressed)
+            return true;
+        if (_touchDown && !_touchMoved &&
+            Math.Abs(x - _touchX) + Math.Abs(y - _touchY) > TouchSlop * PixelsPerUnit)
+            _touchMoved = true;
+        return false;
+    }
+
+    private bool EndTouch(double x, double y, out bool tappedCaret)
+    {
+        tappedCaret = false;
+        if (_draggedHandle != 0)
+        {
+            _draggedHandle = 0;
+            ShowEditMenu();
+            return true;
+        }
+        bool tap = _touchDown && !_touchMoved && !_longPressed;
+        _touchDown = false;
+        if (_longPressed)
+            return true;
+        // A tap on the caret of the box being edited (WPF leaves the caret where it was): the head shows Paste there.
+        tappedCaret = tap && _caretBeforeTouch >= 0 &&
+            ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, _focusBeforeTouch) &&
+            _focusBeforeTouch is TextBox { SelectionLength: 0 } box && box.CaretIndex == _caretBeforeTouch;
+        return false;
+    }
+
+    private void CancelTouch()
+    {
+        _touchDown = _longPressed = false;
+        _draggedHandle = 0;
+    }
+
+    // The finger stayed down: end WPF's press where it began (it focused the element and placed the caret), select the word
+    // there and open the menu. The rest of the touch goes nowhere.
+    private void LongPress()
+    {
+        _longPressed = true;
+        Send(KindMouseUp, _touchX, _touchY, ButtonLeft);
+        if (System.Windows.Input.Keyboard.FocusedElement is not FrameworkElement focused ||
+            focused is not (TextBox or PasswordBox or RichTextBox) ||
+            !ElementBounds(focused).Contains(_touchX, _touchY))
+            return;
+        if (focused is TextBox box && ToElement(box, _touchX, _touchY) is { } point)
+            SelectWordAt(box, point);
+        ShowEditMenu();
+    }
+
+    private static void SelectWordAt(TextBox box, Point point)
+    {
+        string text = box.Text;
+        int index = box.GetCharacterIndexFromPoint(point, snapToText: true);
+        if (text.Length == 0 || index < 0)
+            return;
+        index = Math.Min(index, text.Length - 1);
+        if (!IsWordCharacter(text[index]) && index > 0 && IsWordCharacter(text[index - 1]))
+            index--;
+        if (!IsWordCharacter(text[index]))
+        {
+            // Punctuation selects itself; between words only the caret moves.
+            if (!char.IsWhiteSpace(text[index]))
+                box.Select(index, 1);
+            return;
+        }
+        int start = index, end = index + 1;
+        while (start > 0 && IsWordCharacter(text[start - 1]))
+            start--;
+        while (end < text.Length && IsWordCharacter(text[end]))
+            end++;
+        box.Select(start, end - start);
+    }
+
+    private static bool IsWordCharacter(char c) =>
+        char.IsLetterOrDigit(c) || c == '_' || char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.NonSpacingMark
+            or System.Globalization.UnicodeCategory.SpacingCombiningMark;
+
+    private void ShowEditMenu()
+    {
+        if (System.Windows.Input.Keyboard.FocusedElement is not FrameworkElement focused)
+            return;
+        EditMenuRequest? menu = focused switch
+        {
+            TextBox { IsEnabled: true } box => new EditMenuRequest(SelectionBounds(box),
+                CanCut: box.SelectionLength > 0 && !box.IsReadOnly, CanCopy: box.SelectionLength > 0, CanPaste: !box.IsReadOnly,
+                CanSelectAll: box.Text.Length > 0 && box.SelectionLength < box.Text.Length),
+            PasswordBox { IsEnabled: true } password => new EditMenuRequest(ElementBounds(password),
+                CanCut: false, CanCopy: false, CanPaste: true, CanSelectAll: password.Password.Length > 0),
+            RichTextBox { IsEnabled: true } rich => new EditMenuRequest(ElementBounds(rich),
+                CanCut: !rich.Selection.IsEmpty && !rich.IsReadOnly, CanCopy: !rich.Selection.IsEmpty, CanPaste: !rich.IsReadOnly,
+                CanSelectAll: true),
+            _ => null,
+        };
+        if (menu == null)
+            return;
+        EditMenu = menu;
+        _editMenuChanged = true;
+    }
+
+    private void HideEditMenu()
+    {
+        if (EditMenu == null)
+            return;
+        EditMenu = null;
+        _editMenuChanged = true;
+    }
+
+    // The selected text (or the caret) of a TextBox, in surface pixels; the box itself when its text has no layout yet.
+    private Rect SelectionBounds(TextBox box)
+    {
+        Rect start = box.GetRectFromCharacterIndex(box.SelectionStart);
+        Rect end = box.SelectionLength > 0 ? box.GetRectFromCharacterIndex(box.SelectionStart + box.SelectionLength) : start;
+        if (start.IsEmpty || end.IsEmpty)
+            return ElementBounds(box);
+        start.Union(end);
+        return ToSurface(box, start) ?? ElementBounds(box);
+    }
+
+    private Rect ElementBounds(FrameworkElement element) =>
+        ToSurface(element, new Rect(element.RenderSize)) ?? Rect.Empty;
+
+    // Surface pixels are the source root's space (the device scale sits below the root).
+    private static Visual? SurfaceRoot(Visual visual)
+    {
+        DependencyObject top = visual;
+        while (VisualTreeHelper.GetParent(top) is { } parent)
+            top = parent;
+        return top as Visual;
+    }
+
+    private static Rect? ToSurface(Visual visual, Rect local)
+    {
+        if (SurfaceRoot(visual) is not { } root)
+            return null;
+        try
+        {
+            return ReferenceEquals(root, visual) ? local : visual.TransformToAncestor(root).TransformBounds(local);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private static Point? ToElement(Visual visual, double x, double y)
+    {
+        if (SurfaceRoot(visual) is not { } root)
+            return null;
+        try
+        {
+            return ReferenceEquals(root, visual) ? new Point(x, y) : root.TransformToDescendant(visual)?.Transform(new Point(x, y));
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    // The handles belong to the focused TextBox while it has a selection.
+    private void UpdateHandles()
+    {
+        TextBox? box = System.Windows.Input.Keyboard.FocusedElement as TextBox;
+        if (box is not { SelectionLength: > 0, IsVisible: true })
+        {
+            RemoveHandles();
+            return;
+        }
+        if (!ReferenceEquals(_handles?.AdornedElement, box))
+        {
+            RemoveHandles();
+            if (System.Windows.Documents.AdornerLayer.GetAdornerLayer(box) is not { } layer)
+                return;
+            _handles = new SelectionHandles(box, HandleRadius);
+            layer.Add(_handles);
+        }
+        if (_handles!.Refresh())
+            _needsRender = true;
+    }
+
+    private void RemoveHandles()
+    {
+        if (_handles == null)
+            return;
+        System.Windows.Documents.AdornerLayer.GetAdornerLayer(_handles.AdornedElement)?.Remove(_handles);
+        _handles = null;
+        _needsRender = true;
+    }
+
+    // 1 for the start handle, 2 for the end handle, 0 for neither: the nearer one within reach of the finger.
+    private int HitHandle(double x, double y)
+    {
+        if (_handles == null)
+            return 0;
+        double reach = HandleHitRadius * PixelsPerUnit, best = double.MaxValue;
+        int hit = 0;
+        for (int handle = 1; handle <= 2; handle++)
+        {
+            if (ToSurface(_handles.AdornedElement, new Rect(_handles.Knob(handle), new Size(0, 0))) is not { } knob)
+                continue;
+            double distance = Math.Sqrt((knob.X - x) * (knob.X - x) + (knob.Y - y) * (knob.Y - y));
+            if (distance <= reach && distance < best)
+            {
+                best = distance;
+                hit = handle;
+            }
+        }
+        return hit;
+    }
+
+    // The finger holds the knob below the text: aim at the line above it. Moving one end past the other swaps the handles.
+    private void DragHandle(double x, double y)
+    {
+        if (_handles?.AdornedElement is not TextBox box || ToElement(box, x, y) is not { } point)
+            return;
+        Rect line = _handles.Edge(_draggedHandle);
+        point.Y -= HandleRadius + line.Height / 2;
+        int caret = CaretIndexAt(box, point);
+        int anchor = _draggedHandle == 1 ? box.SelectionStart + box.SelectionLength : box.SelectionStart;
+        if (caret < 0 || caret == anchor)
+            return;
+        box.Select(Math.Min(caret, anchor), Math.Abs(caret - anchor));
+        _draggedHandle = caret < anchor ? 1 : 2;
+        _needsRender = true;
+    }
+
+    // The caret position nearest to a point: before or after the character under it.
+    private static int CaretIndexAt(TextBox box, Point point)
+    {
+        int index = box.GetCharacterIndexFromPoint(point, snapToText: true);
+        if (index < 0)
+            return -1;
+        Rect leading = box.GetRectFromCharacterIndex(index);
+        Rect trailing = box.GetRectFromCharacterIndex(index, trailingEdge: true);
+        if (!leading.IsEmpty && !trailing.IsEmpty && point.X > (leading.X + trailing.X) / 2)
+            index++;
+        return Math.Min(index, box.Text.Length);
+    }
+
+    // Two handles in the TextBox's adorner layer: a line at each end of the selection with a round knob below it, in the
+    // selection colour. They take no input themselves: the host hit-tests the knobs before WPF sees the touch.
+    private sealed class SelectionHandles : System.Windows.Documents.Adorner
+    {
+        private readonly double _radius;
+        private Rect _start = Rect.Empty, _end = Rect.Empty;
+
+        public SelectionHandles(TextBox box, double radius) : base(box)
+        {
+            _radius = radius;
+            IsHitTestVisible = false;
+        }
+
+        private TextBox Box => (TextBox)AdornedElement;
+
+        public Rect Edge(int handle) => handle == 1 ? _start : _end;
+
+        public Point Knob(int handle)
+        {
+            Rect edge = Edge(handle);
+            return new Point(edge.X, edge.Bottom + _radius);
+        }
+
+        // Re-reads the ends of the selection; true when they moved (the adorner then redraws).
+        public bool Refresh()
+        {
+            Rect start = Box.GetRectFromCharacterIndex(Box.SelectionStart);
+            Rect end = Box.GetRectFromCharacterIndex(Box.SelectionStart + Box.SelectionLength);
+            if (start == _start && end == _end)
+                return false;
+            _start = start;
+            _end = end;
+            InvalidateVisual();
+            return true;
+        }
+
+        protected override void OnRender(DrawingContext drawingContext)
+        {
+            Brush brush = Box.SelectionBrush ?? SystemColors.HighlightBrush;
+            var pen = new Pen(brush, 2);
+            foreach (Rect edge in new[] { _start, _end })
+            {
+                if (edge.IsEmpty)
+                    continue;
+                drawingContext.DrawLine(pen, edge.TopLeft, edge.BottomLeft);
+                drawingContext.DrawEllipse(brush, null, new Point(edge.X, edge.Bottom + _radius), _radius, _radius);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Puts the platform clipboard behind WPF's <see cref="Clipboard"/> (text only): <paramref name="getText"/> reads it,
+    /// <paramref name="setText"/> writes it (null clears it). The head calls <see cref="PlatformClipboardChanged"/> when another
+    /// app changed it.
+    /// </summary>
+    public static void UsePlatformClipboard(Func<string?> getText, Action<string?> setText)
+    {
+        if (PortableWpfServiceRegistry.TryGetClipboardService(PortableWpfServiceKey.PresentationCore, out var clipboard))
+            clipboard.Register(getText, setText);
+    }
+
+    /// <summary>The platform clipboard changed outside the app: WPF reads it again on its next paste.</summary>
+    public static void PlatformClipboardChanged()
+    {
+        if (PortableWpfServiceRegistry.TryGetClipboardService(PortableWpfServiceKey.PresentationCore, out var clipboard))
+            clipboard.PlatformClipboardChanged();
+    }
 }

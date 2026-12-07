@@ -68,6 +68,8 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     private void HandleBack()
     {
         if (_host == null) { Finish(); return; }
+        // A page that handles PlatformNavigation.BackRequested keeps its window.
+        if (_host.RequestBack()) { LibreWpfSurfaceHost.PumpDispatcher(); return; }
         if (_host.RequestClose() && _host.ActiveWindow == null)
             Finish();
     }

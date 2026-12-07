@@ -15,6 +15,16 @@ using ProGpuCompositor = global::ProGPU.Scene.Compositor;
 // so it ships as source with the SDK instead of in a package assembly.
 namespace LibreWPF.Hosting;
 
+/// <summary>
+/// The text of the focused <see cref="TextBox"/> and its selection, as the platform keyboard sees it
+/// (<see cref="LibreWpfSurfaceHost.TextDocument"/>): autocorrection and suggestions read the words around the caret and
+/// replace them.
+/// </summary>
+internal sealed record TextDocumentState(string Text, int SelectionStart, int SelectionLength)
+{
+    public int SelectionEnd => SelectionStart + SelectionLength;
+}
+
 /// <summary>The keyboard an editable element asks for (<see cref="LibreWpfSurfaceHost.TextInput"/>).</summary>
 internal sealed record TextInputOptions(bool Password, bool Multiline, TextInputScope Scope);
 
@@ -625,6 +635,51 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The focused <see cref="TextBox"/>'s text and selection; null for a password, a rich text box or no editable
+    /// element, whose text the keyboard does not see (it then edits only what it is composing, at the caret).
+    /// </summary>
+    public TextDocumentState? TextDocument() =>
+        _textTarget is TextBox box ? new TextDocumentState(box.Text, box.SelectionStart, box.SelectionLength) : null;
+
+    /// <summary>
+    /// Replaces <paramref name="length"/> characters of the focused <see cref="TextBox"/> from <paramref name="start"/>
+    /// with <paramref name="text"/>, as typing over a selection (one undo step per change, the box's own rules apply):
+    /// an autocorrection or suggestion replacing a word, or an input method updating its composition. Only what follows
+    /// the common prefix is retyped.
+    /// </summary>
+    public void ReplaceTextRange(int start, int length, string text)
+    {
+        if (_textTarget is not TextBox box)
+        {
+            InsertText(text);
+            return;
+        }
+        string current = box.Text;
+        start = Math.Clamp(start, 0, current.Length);
+        length = Math.Clamp(length, 0, current.Length - start);
+        int same = 0;
+        while (same < length && same < text.Length && current[start + same] == text[same])
+            same++;
+        if (same == length && same == text.Length)
+            return;
+        box.Select(start + same, length - same);
+        if (same == text.Length)
+            SendKey("Back");
+        else
+            InsertText(text[same..]);
+    }
+
+    /// <summary>Moves the focused <see cref="TextBox"/>'s selection (the keyboard moved the caret or selected a word).</summary>
+    public void SelectTextRange(int start, int length)
+    {
+        if (_textTarget is not TextBox box)
+            return;
+        start = Math.Clamp(start, 0, box.Text.Length);
+        box.Select(start, Math.Clamp(length, 0, box.Text.Length - start));
+        _needsRender = true;
     }
 
     /// <summary>The keyboard's delete key: removes the selection or the character before the caret.</summary>

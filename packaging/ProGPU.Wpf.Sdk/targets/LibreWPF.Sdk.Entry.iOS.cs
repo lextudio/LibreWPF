@@ -170,6 +170,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         LibreWpfSurfaceHost.PumpDispatcher();
         // A TextBox or PasswordBox gained or lost keyboard focus: show, reconfigure or hide the keyboard.
         if (_host.UpdateTextInput()) _view.SetTextInput(_host.TextInput);
+        else _view.SyncTextDocument();
         // A long press, a handle drag or Select All opened, moved or closed the edit menu.
         if (_host.UpdateTextSelection()) _view.SetEditMenu(_host.EditMenu, ToPoints(_host.EditMenu?.Target));
         CheckPasteboard();
@@ -321,6 +322,12 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 
     internal void ReplaceComposition(string oldText, string newText) => _host?.ReplaceComposition(oldText, newText);
 
+    internal TextDocumentState? TextDocument() => _host?.TextDocument();
+
+    internal void ReplaceTextRange(int start, int length, string text) => _host?.ReplaceTextRange(start, length, text);
+
+    internal void SelectTextRange(int start, int length) => _host?.SelectTextRange(start, length);
+
     // The focused element's caret in view points (the host works in pixels).
     internal CGRect CaretRect()
     {
@@ -351,16 +358,23 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 internal sealed class LibreWpfMetalView : UIView, IUITextInput
 {
     private TextInputOptions? _textInput;
-    // UITextInput sees a document that holds only the text being composed (marked), with the WPF caret at its end: the
-    // keyboard replaces it while composing (pinyin, kana, ...) and commits it, and the host retypes the difference.
-    // Text the user typed earlier is not visible to the keyboard, so autocorrection and suggestions stay off.
-    private string _marked = "";
-    private NSRange _markedSelection;
+    // UITextInput's document is the focused TextBox's text and selection (TextDocument), so the keyboard sees the words
+    // around the caret: autocorrection and suggestions replace them, and composition (pinyin, kana, ...) marks a range
+    // in it. A password or a rich text box has no such document: UITextInput then sees only the text being composed
+    // (_virtual), with the WPF caret at its end, and autocorrection stays off.
+    private string _virtual = "";
+    private int _markStart, _markLength;
+    private NSRange _markSelection;
+    // The document as UIKit last saw it: a change made elsewhere (a tap moving the caret, a button clearing the box) is
+    // reported to the input delegate, so the keyboard re-reads the text around the caret.
+    private TextDocumentState? _known;
 
     internal void SetTextInput(TextInputOptions? options)
     {
         _textInput = options;
-        _marked = "";
+        _virtual = "";
+        _markLength = 0;
+        _known = _owner.TextDocument();
         if (options == null)
         {
             ResignFirstResponder();
@@ -453,17 +467,58 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
         }
     }
 
+    internal void SyncTextDocument()
+    {
+        if (_textInput == null) return;
+        TextDocumentState? document = _owner.TextDocument();
+        if (document == null || document == _known) return;
+        // Changed outside the keyboard: any composition is over.
+        _markLength = 0;
+        InputDelegate?.SelectionWillChange(this);
+        InputDelegate?.TextWillChange(this);
+        _known = document;
+        InputDelegate?.TextDidChange(this);
+        InputDelegate?.SelectionDidChange(this);
+    }
+
+    private TextDocumentState Document() =>
+        _owner.TextDocument() ?? new TextDocumentState(_virtual, (int)_markSelection.Location, (int)_markSelection.Length);
+
+    private bool HasMarked => _owner.TextDocument() == null ? _virtual.Length > 0 : _markLength > 0;
+
+    // Replaces [start, start + length) of the document with text.
+    private void Replace(int start, int length, string text)
+    {
+        if (_owner.TextDocument() != null)
+        {
+            _owner.ReplaceTextRange(start, length, text);
+            _known = _owner.TextDocument();
+            return;
+        }
+        // Only the composed text is visible; the WPF caret is at its end.
+        start = Math.Clamp(start, 0, _virtual.Length);
+        int end = Math.Clamp(start + length, start, _virtual.Length);
+        string tail = _virtual[end..];
+        _owner.ReplaceBeforeCaret(_virtual.Length - start, text + tail);
+        _virtual = _virtual[..start] + text + tail;
+    }
+
     [Export("hasText")]
     public bool HasText => true;
 
-    // Final text: replaces any composition.
+    // Final text: replaces the composition, else the selection.
     [Export("insertText:")]
     public void InsertText(string text)
     {
-        if (_marked.Length > 0)
+        if (HasMarked)
         {
-            Replace(0, _marked.Length, text);
-            _marked = "";
+            if (_owner.TextDocument() == null) Replace(0, _virtual.Length, text);
+            else Replace(_markStart, _markLength, text);
+            UnmarkText();
+        }
+        else if (_owner.TextDocument() is { } document)
+        {
+            Replace(document.SelectionStart, document.SelectionLength, text);
         }
         else
         {
@@ -474,38 +529,46 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
     [Export("deleteBackward")]
     public void DeleteBackward()
     {
-        if (_marked.Length > 0)
+        if (HasMarked)
         {
-            SetMarkedText(_marked[..^1], new NSRange(_marked.Length - 1, 0));
+            string marked = TextInRange(MarkedTextRange!);
+            SetMarkedText(marked[..^1], new NSRange(marked.Length - 1, 0));
             return;
         }
         _owner.DeleteBackward();
-    }
-
-    // Replaces [start, end) of the marked text; the WPF caret is at the end of the marked text.
-    private void Replace(int start, int end, string text)
-    {
-        start = Math.Clamp(start, 0, _marked.Length);
-        end = Math.Clamp(end, start, _marked.Length);
-        string tail = _marked[end..];
-        _owner.ReplaceBeforeCaret(_marked.Length - start, text + tail);
-        _marked = _marked[..start] + text + tail;
+        _known = _owner.TextDocument();
     }
 
     [Export("setMarkedText:selectedRange:")]
     public void SetMarkedText(string? markedText, NSRange selectedRange)
     {
         markedText ??= "";
-        _owner.ReplaceComposition(_marked, markedText);
-        _marked = markedText;
-        _markedSelection = selectedRange;
+        _markSelection = selectedRange;
+        if (_owner.TextDocument() is not { } document)
+        {
+            _owner.ReplaceComposition(_virtual, markedText);
+            _virtual = markedText;
+            return;
+        }
+        (int start, int length) = _markLength > 0
+            ? (_markStart, _markLength)
+            : (document.SelectionStart, document.SelectionLength);
+        Replace(start, length, markedText);
+        _markStart = start;
+        _markLength = markedText.Length;
     }
 
     [Export("unmarkText")]
-    public void UnmarkText() => _marked = "";
+    public void UnmarkText()
+    {
+        _virtual = "";
+        _markLength = 0;
+    }
 
     [Export("markedTextRange")]
-    public UITextRange? MarkedTextRange => _marked.Length == 0 ? null : TextRange.Create(0, _marked.Length);
+    public UITextRange? MarkedTextRange => _owner.TextDocument() == null
+        ? (_virtual.Length == 0 ? null : TextRange.Create(0, _virtual.Length))
+        : (_markLength == 0 ? null : TextRange.Create(_markStart, _markStart + _markLength));
 
     [Export("markedTextStyle")]
     public NSDictionary? MarkedTextStyle { get; set; }
@@ -513,32 +576,49 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
     [Export("selectedTextRange")]
     public UITextRange? SelectedTextRange
     {
-        get => _marked.Length == 0
-            ? TextRange.Create(0, 0)
-            : TextRange.Create((int)_markedSelection.Location, (int)(_markedSelection.Location + _markedSelection.Length));
-        set { }
+        get
+        {
+            if (HasMarked)
+            {
+                int start = (_owner.TextDocument() == null ? 0 : _markStart) + (int)_markSelection.Location;
+                return TextRange.Create(start, start + (int)_markSelection.Length);
+            }
+            return _owner.TextDocument() is { } document
+                ? TextRange.Create(document.SelectionStart, document.SelectionEnd)
+                : TextRange.Create(0, 0);
+        }
+        set
+        {
+            if (HasMarked || value is not TextRange range || _owner.TextDocument() == null) return;
+            _owner.SelectTextRange(range.StartOffset, range.EndOffset - range.StartOffset);
+            _known = _owner.TextDocument();
+        }
     }
 
     [Export("textInRange:")]
     public string TextInRange(UITextRange range)
     {
-        var (start, end) = TextRange.Bounds(range, _marked.Length);
-        return _marked[start..end];
+        string text = Document().Text;
+        var (start, end) = TextRange.Bounds(range, text.Length);
+        return text[start..end];
     }
 
     [Export("replaceRange:withText:")]
     public void ReplaceText(UITextRange range, string text)
     {
-        var (start, end) = TextRange.Bounds(range, _marked.Length);
-        if (_marked.Length == 0) { _owner.InsertText(text); return; }
-        Replace(start, end, text);
+        var (start, end) = TextRange.Bounds(range, Document().Text.Length);
+        if (_owner.TextDocument() == null && _virtual.Length == 0) { _owner.InsertText(text); return; }
+        Replace(start, end - start, text);
+        if (_owner.TextDocument() != null) _markLength = 0;
     }
+
+    private int DocumentLength => Document().Text.Length;
 
     [Export("beginningOfDocument")]
     public UITextPosition BeginningOfDocument => new TextPosition(0);
 
     [Export("endOfDocument")]
-    public UITextPosition EndOfDocument => new TextPosition(_marked.Length);
+    public UITextPosition EndOfDocument => new TextPosition(DocumentLength);
 
     [Export("textRangeFromPosition:toPosition:")]
     public UITextRange? GetTextRange(UITextPosition fromPosition, UITextPosition toPosition) =>
@@ -548,7 +628,7 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
     public UITextPosition? GetPosition(UITextPosition fromPosition, nint offset)
     {
         long p = TextPosition.Of(fromPosition) + offset;
-        return p < 0 || p > _marked.Length ? null : new TextPosition((int)p);
+        return p < 0 || p > DocumentLength ? null : new TextPosition((int)p);
     }
 
     [Export("positionFromPosition:inDirection:offset:")]
@@ -571,7 +651,7 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
     [Export("positionWithinRange:farthestInDirection:")]
     public UITextPosition? GetPositionWithinRange(UITextRange range, UITextLayoutDirection direction)
     {
-        var (start, end) = TextRange.Bounds(range, _marked.Length);
+        var (start, end) = TextRange.Bounds(range, DocumentLength);
         return new TextPosition(direction is UITextLayoutDirection.Left or UITextLayoutDirection.Up ? start : end);
     }
 
@@ -581,7 +661,7 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
         int p = TextPosition.Of(byExtendingPosition);
         return direction is UITextLayoutDirection.Left or UITextLayoutDirection.Up
             ? TextRange.Create(0, p)
-            : TextRange.Create(p, _marked.Length);
+            : TextRange.Create(p, DocumentLength);
     }
 
     [Export("baseWritingDirectionForPosition:inDirection:")]
@@ -602,10 +682,12 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
     public UITextSelectionRect[] GetSelectionRects(UITextRange range) => [];
 
     [Export("closestPositionToPoint:")]
-    public UITextPosition? GetClosestPositionToPoint(CGPoint point) => new TextPosition(_marked.Length);
+    public UITextPosition? GetClosestPositionToPoint(CGPoint point) => new TextPosition(CaretOffset);
 
     [Export("closestPositionToPoint:withinRange:")]
-    public UITextPosition? GetClosestPositionToPoint(CGPoint point, UITextRange withinRange) => new TextPosition(_marked.Length);
+    public UITextPosition? GetClosestPositionToPoint(CGPoint point, UITextRange withinRange) => new TextPosition(CaretOffset);
+
+    private int CaretOffset => _owner.TextDocument()?.SelectionEnd ?? _virtual.Length;
 
     [Export("characterRangeAtPoint:")]
     public UITextRange? GetCharacterRangeAtPoint(CGPoint point) => null;
@@ -657,10 +739,13 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
     public bool SecureTextEntry => _textInput?.Password == true;
 
     [Export("autocorrectionType")]
-    public UITextAutocorrectionType AutocorrectionType => UITextAutocorrectionType.No;
+    public UITextAutocorrectionType AutocorrectionType => SeesText ? UITextAutocorrectionType.Default : UITextAutocorrectionType.No;
+
+    // Autocorrection and spell checking need the text around the caret: plain text in a TextBox.
+    private bool SeesText => _textInput is { Password: false, Scope: TextInputScope.Text } && _owner.TextDocument() != null;
 
     [Export("spellCheckingType")]
-    public UITextSpellCheckingType SpellCheckingType => UITextSpellCheckingType.No;
+    public UITextSpellCheckingType SpellCheckingType => SeesText ? UITextSpellCheckingType.Default : UITextSpellCheckingType.No;
 
     [Export("autocapitalizationType")]
     public UITextAutocapitalizationType AutocapitalizationType =>

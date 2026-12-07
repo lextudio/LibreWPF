@@ -167,6 +167,8 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         var (pw, ph, scale) = _view!.DrawableMetrics();
         _host.Resize(pw, ph, scale);
         LibreWpfSurfaceHost.PumpDispatcher();
+        // A TextBox or PasswordBox gained or lost keyboard focus: show, reconfigure or hide the keyboard.
+        if (_host.UpdateTextInput()) _view.SetTextInput(_host.TextInput);
         // Every vsync pumps the dispatcher (timers, bindings, input); the GPU frame runs only when WPF changed something.
         if (!_host.NeedsRender) return;
         if (!context.TryReconfigureIfNeeded(pw, ph)) return;
@@ -263,6 +265,10 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         catch (Exception e) { Console.Error.WriteLine("[LibreWPF] close failed: " + e); }
     }
 
+    internal void InsertText(string text) => _host?.InsertText(text);
+
+    internal void DeleteBackward() => _host?.DeleteBackward();
+
     // Touches arrive in points; the WPF source is sized in pixels.
     internal void OnTouch(UITouch touch, UITouchPhase phase)
     {
@@ -280,8 +286,62 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
     }
 }
 
-internal sealed class LibreWpfMetalView : UIView
+// The view is the keyboard's responder (UIKeyInput): typed text and the delete key go to the focused WPF element. Without
+// UITextInput the system cannot see or replace the text, so autocorrection is off and CJK keyboards commit whole strings.
+internal sealed class LibreWpfMetalView : UIView, IUIKeyInput
 {
+    private TextInputOptions? _textInput;
+
+    internal void SetTextInput(TextInputOptions? options)
+    {
+        _textInput = options;
+        if (options == null)
+        {
+            ResignFirstResponder();
+            return;
+        }
+        // The traits are read when the keyboard attaches: reload them when the responder is already up.
+        if (IsFirstResponder) ReloadInputViews();
+        else BecomeFirstResponder();
+    }
+
+    public override bool CanBecomeFirstResponder => _textInput != null;
+
+    [Export("hasText")]
+    public bool HasText => true;
+
+    [Export("insertText:")]
+    public void InsertText(string text) => _owner.InsertText(text);
+
+    [Export("deleteBackward")]
+    public void DeleteBackward() => _owner.DeleteBackward();
+
+    [Export("keyboardType")]
+    public UIKeyboardType KeyboardType => _textInput?.Scope switch
+    {
+        TextInputScope.Number => UIKeyboardType.DecimalPad,
+        TextInputScope.Phone => UIKeyboardType.PhonePad,
+        TextInputScope.Email => UIKeyboardType.EmailAddress,
+        TextInputScope.Url => UIKeyboardType.Url,
+        _ => UIKeyboardType.Default,
+    };
+
+    [Export("secureTextEntry")]
+    public bool SecureTextEntry => _textInput?.Password == true;
+
+    [Export("autocorrectionType")]
+    public UITextAutocorrectionType AutocorrectionType => UITextAutocorrectionType.No;
+
+    [Export("spellCheckingType")]
+    public UITextSpellCheckingType SpellCheckingType => UITextSpellCheckingType.No;
+
+    [Export("autocapitalizationType")]
+    public UITextAutocapitalizationType AutocapitalizationType =>
+        _textInput is { Password: false, Scope: TextInputScope.Text } ? UITextAutocapitalizationType.Sentences : UITextAutocapitalizationType.None;
+
+    [Export("returnKeyType")]
+    public UIReturnKeyType ReturnKeyType => _textInput?.Multiline == true ? UIReturnKeyType.Default : UIReturnKeyType.Done;
+
     private readonly LibreWpfViewController _owner;
     private readonly CAMetalLayer _layer = new() { FramebufferOnly = true, Opaque = true, MaximumDrawableCount = 3 };
 

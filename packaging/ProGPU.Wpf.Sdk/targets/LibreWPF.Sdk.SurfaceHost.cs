@@ -15,6 +15,12 @@ using ProGpuCompositor = global::ProGPU.Scene.Compositor;
 // so it ships as source with the SDK instead of in a package assembly.
 namespace LibreWPF.Hosting;
 
+/// <summary>The keyboard an editable element asks for (<see cref="LibreWpfSurfaceHost.TextInput"/>).</summary>
+internal sealed record TextInputOptions(bool Password, bool Multiline, TextInputScope Scope);
+
+/// <summary>The keyboard layout, from the element's <c>InputScope</c>.</summary>
+internal enum TextInputScope { Text, Number, Phone, Email, Url }
+
 /// <summary>
 /// Hosts a WPF element on one GPU surface without a WPF <see cref="Window"/> and without the Silk-bound
 /// <c>ProGpuWpfWindowHost</c>: a portable PresentationSource owns layout and input, the public
@@ -28,6 +34,7 @@ namespace LibreWPF.Hosting;
 internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
 {
     // WpfInputEventKind / WpfMouseButton values, as PortableWindowInputEvent carries them.
+    private const int KindKeyDown = 0, KindKeyUp = 1, KindTextInput = 2;
     private const int KindMouseMove = 3, KindMouseDown = 4, KindMouseUp = 5, KindMouseLeave = 7;
     private const int ButtonLeft = 1;
 
@@ -285,6 +292,7 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
     // window full screen (its root is the source's root, so it always spans the surface).
     private sealed record FloatingWindow(double Width, double Height, SizeToContent SizeToContent, ControlTemplate? Template);
     private readonly Dictionary<Window, FloatingWindow> _floating = new();
+    private readonly Dictionary<Window, ControlTemplate> _floatingTemplates = new();
 
     /// <summary>Whether <paramref name="window"/> is drawn as a centred card over the window below it.</summary>
     public bool IsFloating(Window window) => _floating.ContainsKey(window);
@@ -308,6 +316,7 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
     {
         if (!_windows.Remove(window))
             return;
+        _floatingTemplates.Remove(window);
         if (_floating.Remove(window, out FloatingWindow? floating))
         {
             window.Template = floating.Template;
@@ -398,6 +407,8 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
         Thickness safe = PaddingFor(window);
         double maxWidth = Math.Max(1, _pixelWidth / scale - safe.Left - safe.Right - 32);
         double maxHeight = Math.Max(1, _pixelHeight / scale - safe.Top - safe.Bottom - 32);
+        // Centred in what the safe area and the keyboard leave, 16 from their edges.
+        var margin = new Thickness(safe.Left + 16, safe.Top + 16, safe.Right + 16, safe.Bottom + 16);
 
         var backdrop = new DrawingGroup();
         if (below != null)
@@ -405,6 +416,24 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
                 new RectangleGeometry(new Rect(0, 0, _pixelWidth, _pixelHeight))));
         backdrop.Children.Add(new GeometryDrawing(new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x66, 0, 0, 0)), null,
             new RectangleGeometry(new Rect(0, 0, _pixelWidth, _pixelHeight))));
+
+        // Re-layout (a keyboard, a rotation, new insets) keeps the card's template: a new one would rebuild the window's
+        // visual tree and take keyboard focus away from the element being typed into.
+        if (_floatingTemplates.TryGetValue(window, out ControlTemplate? existing) && ReferenceEquals(window.Template, existing) &&
+            VisualTreeHelper.GetChildrenCount(window) > 0 && VisualTreeHelper.GetChild(window, 0) is Grid { Children.Count: > 0 } grid &&
+            grid.Children[0] is Border built)
+        {
+            // The backdrop holds the window below and the surface size: refresh it, the template stays.
+            grid.Background = new DrawingBrush(backdrop) { Stretch = Stretch.Fill };
+            built.Margin = margin;
+            built.MaxWidth = maxWidth;
+            built.MaxHeight = maxHeight;
+            if (!double.IsNaN(floating.Width) && floating.SizeToContent is SizeToContent.Manual or SizeToContent.Height)
+                built.Width = Math.Min(floating.Width, maxWidth);
+            if (!double.IsNaN(floating.Height) && floating.SizeToContent is SizeToContent.Manual or SizeToContent.Width)
+                built.Height = Math.Min(floating.Height, maxHeight);
+            return;
+        }
 
         var root = new FrameworkElementFactory(typeof(Grid));
         root.SetValue(Panel.BackgroundProperty, new DrawingBrush(backdrop) { Stretch = Stretch.Fill });
@@ -414,6 +443,7 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
         card.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
         card.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
         card.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        card.SetValue(FrameworkElement.MarginProperty, margin);
         card.SetValue(FrameworkElement.MaxWidthProperty, maxWidth);
         card.SetValue(FrameworkElement.MaxHeightProperty, maxHeight);
         if (!double.IsNaN(floating.Width) && floating.SizeToContent is SizeToContent.Manual or SizeToContent.Height)
@@ -424,7 +454,9 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
         adorner.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
         card.AppendChild(adorner);
         root.AppendChild(card);
-        window.Template = new ControlTemplate(typeof(Window)) { VisualTree = root };
+        var template = new ControlTemplate(typeof(Window)) { VisualTree = root };
+        _floatingTemplates[window] = template;
+        window.Template = template;
         window.ApplyTemplate();
     }
 
@@ -481,6 +513,87 @@ internal sealed unsafe class LibreWpfSurfaceHost : IDisposable
         (VisualTreeHelper.GetChildrenCount(window) == 0 ||
          VisualTreeHelper.GetChild(window, 0) is not FrameworkElement templateRoot ||
          ReferenceEquals(templateRoot.LayoutTransform, _scale));
+
+    // ---- Text input --------------------------------------------------------------------------------------------------
+    // The platform keyboard (iOS UIKeyInput, Android InputConnection) types into the focused WPF element through the same
+    // portable key and text events as a desktop keyboard. The host only says when an editable element has keyboard focus.
+
+    private IInputElement? _textTarget;
+
+    /// <summary>What the platform keyboard should look like; null when no editable element has keyboard focus.</summary>
+    public TextInputOptions? TextInput { get; private set; }
+
+    /// <summary>
+    /// Re-reads the keyboard focus after the dispatcher ran. Returns true when the editable target changed (gained, lost or
+    /// moved to another element): the head then shows, reconfigures or hides its keyboard. Only a change is reported, so a
+    /// keyboard the user dismissed stays down until focus moves.
+    /// </summary>
+    public bool UpdateTextInput()
+    {
+        IInputElement? focused = System.Windows.Input.Keyboard.FocusedElement;
+        TextInputOptions? options = focused switch
+        {
+            System.Windows.Controls.Primitives.TextBoxBase { IsEnabled: true, IsReadOnly: false } box =>
+                new TextInputOptions(false, box.AcceptsReturn, ScopeOf(box)),
+            PasswordBox { IsEnabled: true } => new TextInputOptions(true, false, TextInputScope.Text),
+            _ => null,
+        };
+        IInputElement? target = options == null ? null : focused;
+        if (ReferenceEquals(target, _textTarget))
+            return false;
+        _textTarget = target;
+        TextInput = options;
+        return true;
+    }
+
+    private static TextInputScope ScopeOf(DependencyObject element)
+    {
+        if (System.Windows.Input.InputMethod.GetInputScope(element) is not { Names.Count: > 0 } scope ||
+            scope.Names[0] is not System.Windows.Input.InputScopeName name)
+            return TextInputScope.Text;
+        return name.NameValue switch
+        {
+            System.Windows.Input.InputScopeNameValue.Number or System.Windows.Input.InputScopeNameValue.Digits or
+                System.Windows.Input.InputScopeNameValue.NumberFullWidth => TextInputScope.Number,
+            System.Windows.Input.InputScopeNameValue.TelephoneNumber or
+                System.Windows.Input.InputScopeNameValue.TelephoneLocalNumber => TextInputScope.Phone,
+            System.Windows.Input.InputScopeNameValue.EmailSmtpAddress or
+                System.Windows.Input.InputScopeNameValue.EmailUserName => TextInputScope.Email,
+            System.Windows.Input.InputScopeNameValue.Url => TextInputScope.Url,
+            _ => TextInputScope.Text,
+        };
+    }
+
+    /// <summary>Types <paramref name="text"/> into the focused element; a line break is the Enter key.</summary>
+    public void InsertText(string text)
+    {
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '\n' && i > 0 && text[i - 1] == '\r')
+                continue;
+            if (c is '\n' or '\r')
+                SendKey("Enter");
+            else
+                Send(new PortableWindowInputEvent(KindTextInput, character: c));
+        }
+    }
+
+    /// <summary>The keyboard's delete key: removes the selection or the character before the caret.</summary>
+    public void DeleteBackward() => SendKey("Back");
+
+    /// <summary>Presses and releases a WPF <see cref="System.Windows.Input.Key"/> by name ("Enter", "Left", "Delete", ...).</summary>
+    public void SendKey(string key)
+    {
+        Send(new PortableWindowInputEvent(KindKeyDown, key: key));
+        Send(new PortableWindowInputEvent(KindKeyUp, key: key));
+    }
+
+    private bool Send(PortableWindowInputEvent input)
+    {
+        _needsRender = true;
+        return _input.TryProcessPresentationSourceInputEvent(_source, input);
+    }
 
     public bool PointerDown(double x, double y) => Send(KindMouseMove, x, y, 0) | Send(KindMouseDown, x, y, ButtonLeft);
 

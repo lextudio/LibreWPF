@@ -21,7 +21,7 @@ namespace LibreWPF.Hosting;
 internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolderCallback, Choreographer.IFrameCallback, View.IOnTouchListener
 {
     private const string Tag = "LibreWPF";
-    private SurfaceView? _view;
+    private LibreWpfSurfaceView? _view;
     private nint _nativeWindow;
     private DawnGpuContext? _dawn;
     private LibreWpfSurfaceHost? _host;
@@ -52,7 +52,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
 #endif
         // Cold start from a link (an [IntentFilter] the app adds to its partial LibreWpfActivity): read in OnStartup.
         if (AppLifecycle.TryParseUri(Intent?.DataString, out Uri launchUri)) AppLifecycle.SetLaunchUri(launchUri);
-        _view = new SurfaceView(this);
+        _view = new LibreWpfSurfaceView(this);
         _view.Holder!.AddCallback(this);
         _view.SetOnTouchListener(this);
         SetContentView(_view);
@@ -341,6 +341,8 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         _host.Resize(_width, _height, Resources!.DisplayMetrics!.Density);
         ApplyInsets();
         LibreWpfSurfaceHost.PumpDispatcher();
+        // A TextBox or PasswordBox gained or lost keyboard focus: show, reconfigure or hide the keyboard.
+        if (_host.UpdateTextInput()) _view?.SetTextInput(_host.TextInput);
         // Every vsync pumps the dispatcher (timers, bindings, input); the GPU frame runs only when WPF changed something.
         if (!_host.NeedsRender) return;
         if (!context.TryReconfigureIfNeeded(_width, _height)) return;
@@ -397,9 +399,159 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         return true;
     }
 
+    internal LibreWpfSurfaceHost? Host => _host;
+
     [System.Runtime.InteropServices.DllImport("android", EntryPoint = "ANativeWindow_fromSurface")]
     private static extern nint ANativeWindowFromSurface(nint environment, nint surface);
 
     [System.Runtime.InteropServices.DllImport("android", EntryPoint = "ANativeWindow_release")]
     private static extern void ANativeWindowRelease(nint window);
+}
+
+/// <summary>
+/// The SurfaceView is also the text editor the soft keyboard talks to: its InputConnection turns committed and composing
+/// text into WPF text and delete-key input for the focused element, and hardware keys go the same way.
+/// </summary>
+internal sealed class LibreWpfSurfaceView : SurfaceView
+{
+    private readonly LibreWpfActivity _owner;
+    private TextInputOptions? _textInput;
+
+    public LibreWpfSurfaceView(LibreWpfActivity owner) : base(owner)
+    {
+        _owner = owner;
+        Focusable = true;
+        FocusableInTouchMode = true;
+    }
+
+    private Android.Views.InputMethods.InputMethodManager Ime =>
+        (Android.Views.InputMethods.InputMethodManager)Context!.GetSystemService(Android.Content.Context.InputMethodService)!;
+
+    internal void SetTextInput(TextInputOptions? options)
+    {
+        _textInput = options;
+        if (options == null)
+        {
+            Ime.HideSoftInputFromWindow(WindowToken, Android.Views.InputMethods.HideSoftInputFlags.None);
+            return;
+        }
+        RequestFocus();
+        // A new editor configuration (another field, a password box): the keyboard reconnects and reads it.
+        Ime.RestartInput(this);
+        Ime.ShowSoftInput(this, Android.Views.InputMethods.ShowFlags.Implicit);
+    }
+
+    public override bool OnCheckIsTextEditor() => _textInput != null;
+
+    public override Android.Views.InputMethods.IInputConnection? OnCreateInputConnection(Android.Views.InputMethods.EditorInfo? outAttrs)
+    {
+        if (_textInput is not { } options || outAttrs == null || _owner.Host is not { } host)
+            return null;
+        var type = options.Scope switch
+        {
+            TextInputScope.Number => Android.Text.InputTypes.ClassNumber | Android.Text.InputTypes.NumberFlagDecimal | Android.Text.InputTypes.NumberFlagSigned,
+            TextInputScope.Phone => Android.Text.InputTypes.ClassPhone,
+            TextInputScope.Email => Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationEmailAddress,
+            TextInputScope.Url => Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationUri,
+            _ => Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextFlagCapSentences,
+        };
+        if (options.Password)
+            type = Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationPassword;
+        if (options.Multiline && (type & Android.Text.InputTypes.MaskClass) == Android.Text.InputTypes.ClassText)
+            type |= Android.Text.InputTypes.TextFlagMultiLine;
+        outAttrs.InputType = type;
+        var action = options.Multiline ? Android.Views.InputMethods.ImeAction.None : Android.Views.InputMethods.ImeAction.Done;
+        outAttrs.ImeOptions = (Android.Views.InputMethods.ImeFlags)(int)action | Android.Views.InputMethods.ImeFlags.NoExtractUi;
+        return new LibreWpfInputConnection(this, host);
+    }
+
+    // Hardware keyboards (and adb shell input text) arrive as key events rather than through the InputConnection.
+    public override bool OnKeyDown(Keycode keyCode, KeyEvent? e)
+    {
+        if (_textInput != null && _owner.Host is { } host && e != null && LibreWpfInputConnection.TrySendKey(host, e))
+            return true;
+        return base.OnKeyDown(keyCode, e);
+    }
+}
+
+/// <summary>
+/// The keyboard's editing commands, applied to the focused WPF element. The keyboard's view of the text is not kept: the
+/// composing text (a word being typed, a CJK reading) is replaced by deleting what was last composed and typing the new text.
+/// </summary>
+internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost host) : Android.Views.InputMethods.BaseInputConnection(view, false)
+{
+    private string _composing = "";
+
+    private void ReplaceComposing(string text)
+    {
+        for (int i = 0; i < _composing.Length; i++) host.DeleteBackward();
+        host.InsertText(text);
+    }
+
+    public override bool CommitText(Java.Lang.ICharSequence? text, int newCursorPosition)
+    {
+        ReplaceComposing(text?.ToString() ?? "");
+        _composing = "";
+        return true;
+    }
+
+    public override bool SetComposingText(Java.Lang.ICharSequence? text, int newCursorPosition)
+    {
+        string value = text?.ToString() ?? "";
+        ReplaceComposing(value);
+        _composing = value;
+        return true;
+    }
+
+    public override bool FinishComposingText()
+    {
+        _composing = "";
+        return true;
+    }
+
+    public override bool DeleteSurroundingText(int beforeLength, int afterLength)
+    {
+        _composing = "";
+        for (int i = 0; i < beforeLength; i++) host.DeleteBackward();
+        for (int i = 0; i < afterLength; i++) host.SendKey("Delete");
+        return true;
+    }
+
+    public override bool PerformEditorAction(Android.Views.InputMethods.ImeAction actionCode)
+    {
+        _composing = "";
+        host.SendKey("Enter");
+        return true;
+    }
+
+    public override bool SendKeyEvent(KeyEvent? e)
+    {
+        if (e != null && e.Action == KeyEventActions.Down)
+        {
+            _composing = "";
+            TrySendKey(host, e);
+        }
+        return true;
+    }
+
+    internal static bool TrySendKey(LibreWpfSurfaceHost host, KeyEvent e)
+    {
+        switch (e.KeyCode)
+        {
+            case Keycode.Del: host.DeleteBackward(); return true;
+            case Keycode.ForwardDel: host.SendKey("Delete"); return true;
+            case Keycode.Enter or Keycode.NumpadEnter: host.SendKey("Enter"); return true;
+            case Keycode.DpadLeft: host.SendKey("Left"); return true;
+            case Keycode.DpadRight: host.SendKey("Right"); return true;
+            case Keycode.DpadUp: host.SendKey("Up"); return true;
+            case Keycode.DpadDown: host.SendKey("Down"); return true;
+            case Keycode.MoveHome: host.SendKey("Home"); return true;
+            case Keycode.MoveEnd: host.SendKey("End"); return true;
+            case Keycode.Tab: host.SendKey("Tab"); return true;
+        }
+        int unicode = e.UnicodeChar;
+        if (unicode <= 0) return false;
+        host.InsertText(char.ConvertFromUtf32(unicode));
+        return true;
+    }
 }

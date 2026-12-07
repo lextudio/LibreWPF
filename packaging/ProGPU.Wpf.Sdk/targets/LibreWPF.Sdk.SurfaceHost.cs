@@ -620,7 +620,8 @@ public static class PlatformInsets
 /// <summary>
 /// The phone app's background state, raised by the LibreWPF.Sdk entry points (iOS scene, Android activity). WPF itself has
 /// no such notion: <see cref="Window.Activated"/> and <see cref="Window.Deactivated"/> follow interruptions, these events
-/// follow the app leaving and coming back to the screen.
+/// follow the app leaving and coming back to the screen. They also carry the links the app is opened with and the
+/// system's low-memory warnings.
 /// </summary>
 public static class AppLifecycle
 {
@@ -651,4 +652,43 @@ public static class AppLifecycle
         IsInBackground = false;
         LeavingBackground?.Invoke(null, EventArgs.Empty);
     }
+
+    /// <summary>
+    /// The link (custom scheme or app link) that started the app, if any; set before <c>Application.Startup</c>, so
+    /// <c>OnStartup</c> can open the right page. The app declares the schemes it handles (iOS <c>CFBundleURLTypes</c>,
+    /// Android an <c>[IntentFilter]</c> on its partial <c>LibreWPF.Hosting.LibreWpfActivity</c>).
+    /// </summary>
+    public static Uri? LaunchUri { get; private set; }
+
+    /// <summary>A link opened the app while it was already running (it may be coming back from the background).</summary>
+    public static event EventHandler<UriActivatedEventArgs>? UriActivated;
+
+    /// <summary>
+    /// The system is short of memory (iOS memory warning, Android <c>onTrimMemory</c> at a running-low level or
+    /// <c>onLowMemory</c>): drop caches and anything that can be rebuilt, or the process may be ended.
+    /// </summary>
+    public static event EventHandler? MemoryPressure;
+
+    // Before Run: the cold-start link. After: a warm one.
+    internal static void SetLaunchUri(Uri uri) => LaunchUri = uri;
+
+    internal static void RaiseUriActivated(Uri uri)
+    {
+        UriActivated?.Invoke(null, new UriActivatedEventArgs(uri));
+        LibreWpfSurfaceHost.PumpDispatcher();
+    }
+
+    internal static void RaiseMemoryPressure()
+    {
+        MemoryPressure?.Invoke(null, EventArgs.Empty);
+        LibreWpfSurfaceHost.PumpDispatcher();
+    }
+
+    internal static bool TryParseUri(string? text, out Uri uri) => Uri.TryCreate(text, UriKind.Absolute, out uri!);
+}
+
+/// <summary>The link an <see cref="AppLifecycle.UriActivated"/> carries.</summary>
+public sealed class UriActivatedEventArgs(Uri uri) : EventArgs
+{
+    public Uri Uri { get; } = uri;
 }

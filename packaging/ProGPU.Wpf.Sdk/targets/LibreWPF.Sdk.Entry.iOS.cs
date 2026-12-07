@@ -48,6 +48,9 @@ internal sealed class LibreWpfSceneDelegate : UIResponder, IUIWindowSceneDelegat
     public void WillConnect(UIScene scene, UISceneSession session, UISceneConnectionOptions options)
     {
         if (scene is not UIWindowScene windowScene) return;
+        // Cold start from a link: the app reads it in OnStartup (AppLifecycle.LaunchUri).
+        foreach (UIOpenUrlContext context in options.UrlContexts ?? new NSSet<UIOpenUrlContext>())
+            if (AppLifecycle.TryParseUri(context.Url.AbsoluteString, out Uri uri)) AppLifecycle.SetLaunchUri(uri);
         Window = new UIWindow(windowScene) { RootViewController = _controller = new LibreWpfViewController() };
         Window.MakeKeyAndVisible();
     }
@@ -74,6 +77,14 @@ internal sealed class LibreWpfSceneDelegate : UIResponder, IUIWindowSceneDelegat
         _controller?.SetFramesPaused(false);
     }
 
+    // A link opened the running app.
+    [Export("scene:openURLContexts:")]
+    public void OpenUrlContexts(UIScene scene, NSSet<UIOpenUrlContext> urlContexts)
+    {
+        foreach (UIOpenUrlContext context in urlContexts)
+            if (AppLifecycle.TryParseUri(context.Url.AbsoluteString, out Uri uri)) AppLifecycle.RaiseUriActivated(uri);
+    }
+
     // Active: the window on top is the active WPF window. Resigning (app switcher, control centre, a call, a system alert)
     // deactivates it; the scene may stay visible.
     [Export("sceneDidBecomeActive:")]
@@ -97,6 +108,12 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
     // The page runs under the status bar: dark text over a light page, light over a dark one (the host decides from the background).
     public override UIStatusBarStyle PreferredStatusBarStyle() =>
         _host?.PrefersDarkSystemBarIcons == false ? UIStatusBarStyle.LightContent : UIStatusBarStyle.DarkContent;
+
+    public override void DidReceiveMemoryWarning()
+    {
+        base.DidReceiveMemoryWarning();
+        if (_host != null) AppLifecycle.RaiseMemoryPressure();
+    }
 
     public override void ViewDidAppear(bool animated)
     {

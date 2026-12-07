@@ -29,6 +29,8 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     private bool _frameScheduled;
     private bool _stopped;
     private bool _resumed;
+    // A SurfaceView shows black until its first buffer: cover it with the window background until a frame is presented.
+    private bool _covered;
 
     static LibreWpfActivity()
     {
@@ -52,6 +54,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         _view.Holder!.AddCallback(this);
         _view.SetOnTouchListener(this);
         SetContentView(_view);
+        CoverSurface();
         // The host moves the WPF layout above the keyboard (PlatformInsets); the window should neither pan nor resize the surface.
         Window!.SetSoftInputMode(SoftInput.AdjustNothing);
         // The back gesture closes the WPF window first (Closing can cancel it); the activity ends when no window is left.
@@ -125,6 +128,7 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
     public void SurfaceDestroyed(ISurfaceHolder holder)
     {
         CancelFrame();
+        CoverSurface();
         if (_dawn == null || _nativeWindow == 0) return;
         _dawn.Context.DetachExternalNativePresentationSurface();
         ANativeWindowRelease(_nativeWindow);
@@ -266,6 +270,19 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         bars.SetSystemBarsAppearance(_host.PrefersDarkSystemBarIcons ? light : 0, light);
     }
 
+    private void CoverSurface()
+    {
+        if (_view == null || _covered) return;
+        var value = new Android.Util.TypedValue();
+        // The theme's window background (LibreWpfTheme: light or dark with the system); only a plain colour can cover it.
+        if (Theme!.ResolveAttribute(Android.Resource.Attribute.WindowBackground, value, true) &&
+            value.Type >= Android.Util.DataType.FirstColorInt && value.Type <= Android.Util.DataType.LastColorInt)
+        {
+            _view.SetBackgroundColor(new Android.Graphics.Color(value.Data));
+            _covered = true;
+        }
+    }
+
     private void ScheduleFrame()
     {
         if (_frameScheduled || _stopped || _nativeWindow == 0) return;
@@ -329,6 +346,12 @@ internal sealed unsafe partial class LibreWpfActivity : Activity, ISurfaceHolder
         {
             _host.Render(view);
             context.Api.SurfacePresent(context.Surface);
+            // The surface has a frame now: let it show through.
+            if (_covered)
+            {
+                _view?.SetBackgroundColor(Android.Graphics.Color.Transparent);
+                _covered = false;
+            }
         }
         finally
         {

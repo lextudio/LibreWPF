@@ -35,14 +35,20 @@
     $(RootNamespace).App; set LibreWpfApplication) whose OnStartup or StartupUri shows the main window. App.xaml
     (ApplicationDefinition) is initialized first. LibreWpfGenerateEntryPoint=false keeps the project's own entry code.
     Android: the activity's label is ApplicationTitle, its icon the LibreWpfAppIcon, its Java name
-    $(ApplicationId).LibreWpfActivity, its theme LibreWpfAndroidTheme.
+    $(ApplicationId).LibreWpfActivity, its theme LibreWpfAndroidTheme (default: the SDK's LibreWpfTheme, light or dark with the system).
   -->
   <PropertyGroup>
     <LibreWpfGenerateEntryPoint Condition="'$(LibreWpfGenerateEntryPoint)' == '' And '$(IsLibreWpfMobile)' == 'true' And ('$(OutputType)' == 'Exe' Or '$(AndroidApplication)' == 'true')">true</LibreWpfGenerateEntryPoint>
     <LibreWpfApplication Condition="'$(LibreWpfApplication)' == ''">$(RootNamespace).App</LibreWpfApplication>
-    <LibreWpfAndroidTheme Condition="'$(LibreWpfAndroidTheme)' == ''">@android:style/Theme.Material.Light.NoActionBar</LibreWpfAndroidTheme>
+    <!-- The SDK's own light/dark theme (android/values*/librewpf_theme.xml), added below only when the project sets none. -->
+    <_LibreWpfDefaultAndroidTheme Condition="'$(LibreWpfAndroidTheme)' == ''">true</_LibreWpfDefaultAndroidTheme>
+    <LibreWpfAndroidTheme Condition="'$(LibreWpfAndroidTheme)' == ''">@style/LibreWpfTheme</LibreWpfAndroidTheme>
     <_LibreWpfEntryFile>$(IntermediateOutputPath)LibreWpfEntry.g.cs</_LibreWpfEntryFile>
   </PropertyGroup>
+  <ItemGroup Condition="'$(LibreWpfGenerateEntryPoint)' == 'true' And '$(IsLibreWpfAndroid)' == 'true' And '$(_LibreWpfDefaultAndroidTheme)' == 'true'">
+    <AndroidResource Include="$(MSBuildThisFileDirectory)android/values/librewpf_theme.xml" Link="Resources/values/librewpf_theme.xml" Visible="false" />
+    <AndroidResource Include="$(MSBuildThisFileDirectory)android/values-night/librewpf_theme.xml" Link="Resources/values-night/librewpf_theme.xml" Visible="false" />
+  </ItemGroup>
   <ItemGroup Condition="'$(LibreWpfGenerateEntryPoint)' == 'true'">
     <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Entry.iOS.cs" Condition="'$(IsLibreWpfIOS)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Entry.iOS.cs" Visible="false" />
     <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Entry.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Entry.Android.cs" Visible="false" />

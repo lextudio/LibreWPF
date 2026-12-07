@@ -771,6 +771,11 @@ internal static class LibreWpfWindowRouter
     private static LibreWpfSurfaceHost? s_keyHost;
     private static bool s_appActive;
     private static Window? s_activatedWindow;
+    // Set while the platform moves the user from one of the app's surfaces to another at the app's request (iOS: a scene
+    // opened for a window, or the previous scene brought forward when one closes). No surface is active in between, for
+    // about a second; activation is held as it was until a surface becomes active or the hand-over ends.
+    private static int s_handOver;
+    private static int s_lastHandOver;
 
     /// <summary>
     /// Set by a platform head that can open a surface per window (the iOS head on an iPad that supports multiple scenes):
@@ -811,6 +816,22 @@ internal static class LibreWpfWindowRouter
         if (ReferenceEquals(s_keyHost, host) || !s_hosts.Contains(host))
             return;
         s_keyHost = host;
+        UpdateActivation();
+    }
+
+    /// <summary>
+    /// The platform is about to move the user to another of the app's surfaces at the app's request. Returns a token for
+    /// <see cref="EndHandOver"/>, which the platform calls when the request fails or after a timeout; a surface becoming active
+    /// ends the hand-over as well.
+    /// </summary>
+    internal static int BeginHandOver() => s_handOver = ++s_lastHandOver;
+
+    /// <summary>Ends the hand-over <paramref name="token"/> started (all of them when 0, e.g. the app went to the background).</summary>
+    internal static void EndHandOver(int token = 0)
+    {
+        if (s_handOver == 0 || (token != 0 && token != s_handOver))
+            return;
+        s_handOver = 0;
         UpdateActivation();
     }
 
@@ -879,6 +900,9 @@ internal static class LibreWpfWindowRouter
         if (s_input is not { } input)
             return;
         LibreWpfSurfaceHost? focus = s_keyHost is { IsAppActive: true } ? s_keyHost : s_hosts.Find(host => host.IsAppActive);
+        if (focus == null && s_handOver != 0)
+            return;
+        s_handOver = 0;
         if (focus != null && !s_appActive)
         {
             s_appActive = true;

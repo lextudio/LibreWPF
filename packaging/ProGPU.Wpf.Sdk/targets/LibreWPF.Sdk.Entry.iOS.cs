@@ -67,6 +67,7 @@ internal static class LibreWpfScenes
         if (!UIApplication.SharedApplication.SupportsMultipleScenes) return false;
         string id = (++s_next).ToString(System.Globalization.CultureInfo.InvariantCulture);
         s_requested[id] = window;
+        int handOver = HoldActivation();
         var activity = new NSUserActivity(ActivityType);
         activity.AddUserInfoEntries(NSDictionary.FromObjectAndKey(new NSString(id), new NSString(WindowKey)));
 #pragma warning disable CA1422 // Replaced by activateSceneSessionForRequest in iOS 17; this one covers iOS 15/16 too.
@@ -77,6 +78,8 @@ internal static class LibreWpfScenes
                 Console.Error.WriteLine("[LibreWPF] new scene refused: " + error?.LocalizedDescription);
                 if (s_requested.Remove(id) && LibreWpfWindowRouter.TakePending(window))
                     LibreWpfWindowRouter.ShowInPlace(window);
+                LibreWpfWindowRouter.EndHandOver(handOver);
+                LibreWpfSurfaceHost.PumpDispatcher();
             }));
 #pragma warning restore CA1422
         return true;
@@ -117,11 +120,28 @@ internal static class LibreWpfScenes
         for (int i = s_recent.Count - 1; i >= 0; i--)
         {
             if (ReferenceEquals(s_recent[i], closing)) continue;
+            HoldActivation();
 #pragma warning disable CA1422
             UIApplication.SharedApplication.RequestSceneSessionActivation(s_recent[i].Session, null, null, null);
 #pragma warning restore CA1422
             return;
         }
+    }
+
+    // Switching scenes at the app's request leaves no scene active for about a second: WPF keeps its activation meanwhile
+    // (no Application.Deactivated/Activated pair in between). The hold ends when a scene becomes active, the request
+    // fails, the app goes to the background, or after a few seconds.
+    private static int HoldActivation()
+    {
+        int token = LibreWpfWindowRouter.BeginHandOver();
+        CoreFoundation.DispatchQueue.MainQueue.DispatchAfter(
+            new CoreFoundation.DispatchTime(CoreFoundation.DispatchTime.Now, TimeSpan.FromSeconds(3)),
+            () =>
+            {
+                LibreWpfWindowRouter.EndHandOver(token);
+                LibreWpfSurfaceHost.PumpDispatcher();
+            });
+        return token;
     }
 
     // The app is in the background once none of its scenes is in the foreground.
@@ -133,6 +153,7 @@ internal static class LibreWpfScenes
         }
         else if (s_foreground > 0 && --s_foreground == 0)
         {
+            LibreWpfWindowRouter.EndHandOver();
             AppLifecycle.RaiseEnteredBackground();
         }
     }

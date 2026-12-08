@@ -1610,20 +1610,34 @@
           <RotateTransform Angle="0" />
         </TextBlock.RenderTransform>
       </TextBlock>
-      <Popup x:Name="PART_Popup" MinWidth="{TemplateBinding ActualWidth}" AllowsTransparency="True" Focusable="False" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="{TemplateBinding Popup.Placement}" PopupAnimation="{TemplateBinding Popup.PopupAnimation}" VerticalOffset="1">
-        <Border x:Name="DropDownBorder" Padding="0,4,0,6" Background="{DynamicResource ComboBoxDropDownBackground}" BorderBrush="{DynamicResource ComboBoxDropDownBorderBrush}" BorderThickness="1.5" CornerRadius="{DynamicResource PopupCornerRadius}" SnapsToDevicePixels="True">
-          <Border.RenderTransform>
-            <TranslateTransform />
-          </Border.RenderTransform>
-          <Grid>
-            <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" SnapsToDevicePixels="True" HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}" VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}" TextElement.FontSize="{TemplateBinding FontSize}" TextElement.FontWeight="{TemplateBinding FontWeight}" TextElement.Foreground="{TemplateBinding Foreground}">
-              <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
-            </ScrollViewer>
-          </Grid>
-          <Border.Effect>
-            <DropShadowEffect BlurRadius="20" Direction="270" Opacity="0.25" ShadowDepth="6" />
-          </Border.Effect>
-        </Border>
+      <!--
+                Fluent (Windows 11) drop-down, per the Windows design guidance and WinUI:
+                - Elevation: "Flyout: Elevation value 32", "Stroke width: 1"
+                  (https://learn.microsoft.com/windows/apps/design/signature-experiences/layering, "Elevation").
+                  ComboBox is listed among controls that "cast shadows from 32px depth unless otherwise specified"
+                  (https://learn.microsoft.com/windows/apps/design/layout/depth-shadow, "ThemeShadow in common controls").
+                  The border is 1 (WinUI ComboBoxDropdownBorderThickness = 1, ComboBox_themeresources.xaml).
+                - Content inset: WinUI ComboBoxDropdownContentMargin = 0,4.
+                - The shadow uses the same DropShadowEffect as the menu flyouts (MenuItem.xaml), and the Grid margin
+                  leaves room for it inside the popup window, as the menus do; HorizontalOffset -12 keeps the border
+                  aligned with the box.
+            -->
+      <Popup x:Name="PART_Popup" HorizontalOffset="-12" AllowsTransparency="True" Focusable="False" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="{TemplateBinding Popup.Placement}" PopupAnimation="{TemplateBinding Popup.PopupAnimation}" VerticalOffset="1">
+        <Grid>
+          <Border x:Name="DropDownBorder" Margin="12,0,12,18" MinWidth="{TemplateBinding ActualWidth}" Padding="0,4" Background="{DynamicResource ComboBoxDropDownBackground}" BorderBrush="{DynamicResource ComboBoxDropDownBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource PopupCornerRadius}" SnapsToDevicePixels="True">
+            <Border.RenderTransform>
+              <TranslateTransform />
+            </Border.RenderTransform>
+            <Grid>
+              <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" SnapsToDevicePixels="True" HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}" VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}" TextElement.FontSize="{TemplateBinding FontSize}" TextElement.FontWeight="{TemplateBinding FontWeight}" TextElement.Foreground="{TemplateBinding Foreground}">
+                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
+              </ScrollViewer>
+            </Grid>
+            <Border.Effect>
+              <DropShadowEffect BlurRadius="20" Direction="270" Opacity="0.25" ShadowDepth="6" />
+            </Border.Effect>
+          </Border>
+        </Grid>
       </Popup>
     </Grid>
     <ControlTemplate.Triggers>
@@ -1653,6 +1667,10 @@
       </Trigger>
       <Trigger SourceName="PART_Popup" Property="Popup.AllowsTransparency" Value="False">
         <Setter TargetName="DropDownBorder" Property="CornerRadius" Value="0" />
+        <!-- An opaque popup window would show the shadow room as a frame: no room, no shadow, no offset. -->
+        <Setter TargetName="DropDownBorder" Property="Margin" Value="0" />
+        <Setter TargetName="DropDownBorder" Property="Effect" Value="{x:Null}" />
+        <Setter TargetName="PART_Popup" Property="HorizontalOffset" Value="0" />
       </Trigger>
       <Trigger Property="IsGrouping" Value="True">
         <Setter Property="ScrollViewer.CanContentScroll" Value="False" />
@@ -1707,20 +1725,34 @@
           <RotateTransform Angle="0" />
         </TextBlock.RenderTransform>
       </TextBlock>
-      <Popup x:Name="PART_Popup" Focusable="False" AllowsTransparency="True" MinWidth="{TemplateBinding ActualWidth}" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="{TemplateBinding Popup.Placement}" PopupAnimation="{TemplateBinding Popup.PopupAnimation}" VerticalOffset="1">
-        <Border x:Name="DropDownBorder" Padding="0,4,0,6" BorderThickness="1.5" Background="{DynamicResource ComboBoxDropDownBackground}" BorderBrush="{DynamicResource ComboBoxDropDownBorderBrush}" CornerRadius="{DynamicResource PopupCornerRadius}" SnapsToDevicePixels="True">
-          <Border.RenderTransform>
-            <TranslateTransform />
-          </Border.RenderTransform>
-          <Grid>
-            <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" SnapsToDevicePixels="True" HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}" VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}" TextElement.FontSize="{TemplateBinding FontSize}" TextElement.FontWeight="{TemplateBinding FontWeight}" TextElement.Foreground="{TemplateBinding Foreground}">
-              <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
-            </ScrollViewer>
-          </Grid>
-          <Border.Effect>
-            <DropShadowEffect BlurRadius="20" Direction="270" Opacity="0.25" ShadowDepth="6" />
-          </Border.Effect>
-        </Border>
+      <!--
+                Fluent (Windows 11) drop-down, per the Windows design guidance and WinUI:
+                - Elevation: "Flyout: Elevation value 32", "Stroke width: 1"
+                  (https://learn.microsoft.com/windows/apps/design/signature-experiences/layering, "Elevation").
+                  ComboBox is listed among controls that "cast shadows from 32px depth unless otherwise specified"
+                  (https://learn.microsoft.com/windows/apps/design/layout/depth-shadow, "ThemeShadow in common controls").
+                  The border is 1 (WinUI ComboBoxDropdownBorderThickness = 1, ComboBox_themeresources.xaml).
+                - Content inset: WinUI ComboBoxDropdownContentMargin = 0,4.
+                - The shadow uses the same DropShadowEffect as the menu flyouts (MenuItem.xaml), and the Grid margin
+                  leaves room for it inside the popup window, as the menus do; HorizontalOffset -12 keeps the border
+                  aligned with the box.
+            -->
+      <Popup x:Name="PART_Popup" Focusable="False" AllowsTransparency="True" HorizontalOffset="-12" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="{TemplateBinding Popup.Placement}" PopupAnimation="{TemplateBinding Popup.PopupAnimation}" VerticalOffset="1">
+        <Grid>
+          <Border x:Name="DropDownBorder" Margin="12,0,12,18" MinWidth="{TemplateBinding ActualWidth}" Padding="0,4" BorderThickness="1" Background="{DynamicResource ComboBoxDropDownBackground}" BorderBrush="{DynamicResource ComboBoxDropDownBorderBrush}" CornerRadius="{DynamicResource PopupCornerRadius}" SnapsToDevicePixels="True">
+            <Border.RenderTransform>
+              <TranslateTransform />
+            </Border.RenderTransform>
+            <Grid>
+              <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" SnapsToDevicePixels="True" HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}" VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}" TextElement.FontSize="{TemplateBinding FontSize}" TextElement.FontWeight="{TemplateBinding FontWeight}" TextElement.Foreground="{TemplateBinding Foreground}">
+                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
+              </ScrollViewer>
+            </Grid>
+            <Border.Effect>
+              <DropShadowEffect BlurRadius="20" Direction="270" Opacity="0.25" ShadowDepth="6" />
+            </Border.Effect>
+          </Border>
+        </Grid>
       </Popup>
     </Grid>
     <ControlTemplate.Triggers>
@@ -1750,6 +1782,10 @@
       </Trigger>
       <Trigger SourceName="PART_Popup" Property="Popup.AllowsTransparency" Value="False">
         <Setter TargetName="DropDownBorder" Property="CornerRadius" Value="0" />
+        <!-- An opaque popup window would show the shadow room as a frame: no room, no shadow, no offset. -->
+        <Setter TargetName="DropDownBorder" Property="Margin" Value="0" />
+        <Setter TargetName="DropDownBorder" Property="Effect" Value="{x:Null}" />
+        <Setter TargetName="PART_Popup" Property="HorizontalOffset" Value="0" />
       </Trigger>
       <Trigger Property="IsGrouping" Value="True">
         <Setter Property="ScrollViewer.CanContentScroll" Value="False" />
@@ -1849,10 +1885,13 @@
     <Setter Property="Background" Value="{DynamicResource ContextMenuBackground}" />
     <Setter Property="BorderBrush" Value="{DynamicResource ContextMenuBorderBrush}" />
     <Setter Property="BorderThickness" Value="{StaticResource ContextMenuBorderThickness}" />
-    <Setter Property="MinWidth" Value="140" />
+    <!-- 140 for the menu border plus the 24 of shadow room in the template. -->
+    <Setter Property="MinWidth" Value="164" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="Margin" Value="0" />
     <Setter Property="HasDropShadow" Value="False" />
+    <!-- Keeps the border at the pointer: the template's Grid leaves 12 for the shadow on the left. -->
+    <Setter Property="HorizontalOffset" Value="-12" />
     <Setter Property="Grid.IsSharedSizeScope" Value="True" />
     <Setter Property="Popup.PopupAnimation" Value="None" />
     <Setter Property="SnapsToDevicePixels" Value="True" />
@@ -1860,14 +1899,26 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type ContextMenu}">
-          <Border x:Name="Border" Padding="0,3,0,3" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
-            <Border.RenderTransform>
-              <TranslateTransform />
-            </Border.RenderTransform>
-            <ScrollViewer CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-              <StackPanel ClipToBounds="True" IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" Orientation="Vertical" />
-            </ScrollViewer>
-          </Border>
+          <!--
+                        A context menu is a MenuFlyout: "MenuFlyout has a built in shadow with a depth of 32px"
+                        (https://learn.microsoft.com/windows/apps/design/layout/depth-shadow, "ThemeShadow"), and
+                        "Flyout: Elevation value 32" (https://learn.microsoft.com/windows/apps/design/signature-experiences/layering).
+                        It had no shadow (HasDropShadow is off and the template had no effect). It now uses the menu
+                        flyouts' DropShadowEffect (MenuItem.xaml), with the same room for it inside the popup window.
+                    -->
+          <Grid>
+            <Border x:Name="Border" Margin="12,0,12,18" Padding="0,3,0,3" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+              <Border.RenderTransform>
+                <TranslateTransform />
+              </Border.RenderTransform>
+              <ScrollViewer CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel ClipToBounds="True" IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" Orientation="Vertical" />
+              </ScrollViewer>
+              <Border.Effect>
+                <DropShadowEffect BlurRadius="20" Direction="270" Opacity="0.25" ShadowDepth="6" />
+              </Border.Effect>
+            </Border>
+          </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsOpen" Value="True">
               <Trigger.EnterActions>
@@ -3996,8 +4047,14 @@
             <ScrollViewer CanContentScroll="True" Style="{StaticResource MenuItemScrollViewerStyle}">
               <ItemsPresenter x:Name="ItemsPresenter" KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Cycle" Grid.IsSharedSizeScope="True" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
             </ScrollViewer>
+            <!--
+                            A submenu is a nested MenuFlyout at the same depth as its parent: "MenuFlyout has a built in
+                            shadow with a depth of 32px", which applies to nested menus too
+                            (https://learn.microsoft.com/windows/apps/design/layout/depth-shadow, "ThemeShadow").
+                            Same shadow as the top-level menu above (was Opacity 0.5).
+                        -->
             <Border.Effect>
-              <DropShadowEffect BlurRadius="20" Direction="270" Opacity="0.5" ShadowDepth="6" />
+              <DropShadowEffect BlurRadius="20" Direction="270" Opacity="0.25" ShadowDepth="6" />
             </Border.Effect>
           </Border>
         </Grid>
@@ -5697,8 +5754,19 @@
       <Setter.Value>
         <ControlTemplate TargetType="ToolTip">
           <Border Name="Border" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" SnapsToDevicePixels="True">
+            <!--
+                            "Tooltip: Elevation value 16", half of "Flyout: Elevation value 32"
+                            (https://learn.microsoft.com/windows/apps/design/signature-experiences/layering, "Elevation"),
+                            and ThemeShadow lists "Tooltip (16px)" against the 32px default
+                            (https://learn.microsoft.com/windows/apps/design/layout/depth-shadow).
+                            The tooltip had a heavier shadow than the flyouts (blur 30, opacity 0.4). The guidance gives
+                            elevations, not shadow geometry, so this halves the flyout shadow's blur and depth
+                            (MenuItem.xaml: 20 and 6) for half the elevation; the direction and opacity match the flyouts.
+                            The template leaves no room for the shadow inside the popup window (room would move the
+                            tooltip away from where WPF places it), so the window clips it to the border's bounds, as before.
+                        -->
             <Border.Effect>
-              <DropShadowEffect BlurRadius="30" Direction="0" Opacity="0.4" ShadowDepth="0" Color="#202020" />
+              <DropShadowEffect BlurRadius="10" Direction="270" Opacity="0.25" ShadowDepth="3" />
             </Border.Effect>
             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
               <ContentPresenter.Resources>

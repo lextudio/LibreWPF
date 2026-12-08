@@ -7,5 +7,5 @@ public interface IWpfVisualCacheCommandSink
 
 internal interface IWpfNativeVisualCacheCommandSink
 {
-    bool PushNativeVisualCache(WpfReplayRect? bounds = null);
+    bool PushNativeVisualCache(WpfReplayRect? bounds = null, global::ProGPU.Wpf.Interop.PortableBitmapCache? cache = null);
 }

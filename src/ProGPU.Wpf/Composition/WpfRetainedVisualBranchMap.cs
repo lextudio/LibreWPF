@@ -1591,7 +1591,8 @@ internal readonly struct WpfRetainedVisualState
         MediaBrush? opacityMask = null,
         WpfReplayRect? opacityMaskBounds = null,
         WpfReplayRect? outerClipBounds = null,
-        bool isVisible = true)
+        bool isVisible = true,
+        global::ProGPU.Wpf.Interop.PortableBitmapCache? layerCache = null)
     {
         Offset = offset;
         _isHidden = !isVisible;
@@ -1602,6 +1603,7 @@ internal readonly struct WpfRetainedVisualState
         Size = size;
         Effect = effect;
         CacheAsLayer = cacheAsLayer;
+        LayerCache = layerCache;
         ContentBounds = contentBounds;
         OpacityMask = opacityMask;
         OpacityMaskBounds = opacityMaskBounds;
@@ -1624,6 +1626,9 @@ internal readonly struct WpfRetainedVisualState
     public global::ProGPU.Scene.EffectBase? Effect { get; }
 
     public bool CacheAsLayer { get; }
+
+    // The BitmapCache settings of a cached layer (RenderAtScale, SnapsToDevicePixels); null for a default cache.
+    public global::ProGPU.Wpf.Interop.PortableBitmapCache? LayerCache { get; }
 
     public WpfReplayRect? ContentBounds { get; }
 

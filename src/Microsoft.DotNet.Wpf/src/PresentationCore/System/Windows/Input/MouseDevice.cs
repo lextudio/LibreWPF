@@ -892,20 +892,6 @@ namespace System.Windows.Input
             // System.Console.WriteLine("Synchronize");
 //             VerifyAccess();
 
-            // While an element holds mouse capture (an in-progress drag), input routing is fixed to
-            // the captured element and driven by real move events. Synthesizing a re-hittest "mouse
-            // move" here is unnecessary and, on the portable backend, unreliable: GetClientPosition()
-            // derives the position from CriticalActiveSource, and showing a transient top-level window
-            // (e.g. an AvalonDock resizer-ghost overlay) mid-drag flips the active source to that new
-            // window, so the synthesized position collapses to (0,0). Delivered to the captured Thumb
-            // that reads as a teleport to the window corner and produces a huge bogus DragDelta that
-            // snaps the drag to the edge. Win32 WPF gets the true OS cursor position here (GetCursorPos)
-            // so its synchronize-during-capture is harmless; ours is not, so skip it while captured.
-            if (Captured != null)
-            {
-                return;
-            }
-
             // Simulate a mouse move
             PresentationSource activeSource = CriticalActiveSource;
             // No OS position is available to re-hit-test after a native leave.
@@ -913,9 +899,12 @@ namespace System.Windows.Input
             if (this is PortableMouseDevice { NativePointerOutside: true })
                 return;
             // A portable element-captured drag has no trustworthy OS cursor position when
-            // a transient window switches the active source. Do not synthesize a move in
-            // that narrow case. Subtree capture (used by menus and popups) still needs the
-            // normal re-hit-test when the pointer enters its separate native surface.
+            // a transient window switches the active source: GetClientPosition() reads the
+            // new source (e.g. an AvalonDock resizer-ghost overlay) and collapses to (0,0),
+            // which a captured Thumb reads as a jump to the window corner. Do not synthesize
+            // a move in that narrow case. Subtree capture (used by menus, ComboBox drop-downs
+            // and popups) still needs the normal re-hit-test when the pointer enters its
+            // separate surface, or mouse-over stays on the owner and the press goes there.
             // Win32 also retains its original synchronization path.
             if (Captured != null &&
                 _captureMode == CaptureMode.Element &&

@@ -715,20 +715,29 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         return _input.TryProcessPresentationSourceInputEvent(_source, input);
     }
 
-    // A touch is the left mouse button, except where the touch text selection (below) takes it: a long press, or a
-    // selection handle being dragged.
+    // A touch is the left mouse button, except where the touch text selection (below) takes it (a long press, or a
+    // selection handle being dragged) or a ScrollViewer pans with it (further below).
     public bool PointerDown(double x, double y)
     {
+        // A finger on the screen stops a coasting ScrollViewer.
+        _panCoasting = false;
         if (BeginTouch(x, y))
             return true;
-        return Send(KindMouseMove, x, y, 0) | Send(KindMouseDown, x, y, ButtonLeft);
+        bool handled = Send(KindMouseMove, x, y, 0) | Send(KindMouseDown, x, y, ButtonLeft);
+        // After the press, so a Thumb that took the mouse keeps the drag.
+        BeginPan();
+        return handled;
     }
 
-    public bool PointerMove(double x, double y) => MoveTouch(x, y) || Send(KindMouseMove, x, y, 0);
+    public bool PointerMove(double x, double y) => MoveTouch(x, y) || MovePan(x, y) || Send(KindMouseMove, x, y, 0);
 
     public bool PointerUp(double x, double y)
     {
-        if (EndTouch(x, y, out bool tappedCaret))
+        // The lift is the touch's last position: a platform may report no move before it (a quick flick, a busy thread).
+        if (_draggedHandle == 0 && !_longPressed && !MoveTouch(x, y))
+            MovePan(x, y);
+        bool panned = EndPan();
+        if (EndTouch(x, y, out bool tappedCaret) || panned)
             return true;
         bool handled = Send(KindMouseUp, x, y, ButtonLeft);
         if (tappedCaret)
@@ -1446,6 +1455,199 @@ internal enum EditAction { Cut, Copy, Paste, SelectAll }
 /// </summary>
 internal sealed record EditMenuRequest(Rect Target, bool CanCut, bool CanCopy, bool CanPaste, bool CanSelectAll);
 
+// ---- Touch panning -----------------------------------------------------------------------------------------------------
+// A finger dragged across a ScrollViewer scrolls it, as WPF's manipulation-based panning does on a touch screen: only a
+// ScrollViewer whose PanningMode is not None pans, along the axes that mode allows, by PanningRatio times the finger's
+// travel, and it keeps moving after the finger lifts, slowing by PanningDeceleration. LibreWPF delivers a touch as the
+// left mouse button; once the finger has moved past the slop and a ScrollViewer takes the drag, the host releases WPF's
+// mouse capture (a pressed Button then does not click) and ends the press where it began, and the rest of the touch
+// scrolls instead of moving the mouse. A drag that began on a Thumb (a Slider's or a ScrollBar's) stays the Thumb's.
+internal sealed unsafe partial class LibreWpfSurfaceHost
+{
+    // The ScrollViewers that may pan under the finger, innermost first (empty when none may).
+    private readonly List<ScrollViewer> _panCandidates = [];
+    private ScrollViewer? _panViewer;
+    private bool _panHorizontal, _panVertical, _panning;
+    private Point _panLast;
+    private double _panX, _panY, _panVelocityX, _panVelocityY, _panUnitX = 1, _panUnitY = 1;
+    private long _panTimestamp;
+    private bool _panCoasting;
+
+    private void BeginPan()
+    {
+        _panning = false;
+        _panViewer = null;
+        _panCandidates.Clear();
+        if (System.Windows.Input.Mouse.Captured is System.Windows.Controls.Primitives.Thumb)
+            return;
+        // The press just went to the element under the finger.
+        for (DependencyObject? node = System.Windows.Input.Mouse.DirectlyOver as DependencyObject; node != null; node = ParentOf(node))
+        {
+            if (node is ScrollViewer { PanningMode: not PanningMode.None } viewer)
+                _panCandidates.Add(viewer);
+        }
+    }
+
+    private static DependencyObject? ParentOf(DependencyObject node) =>
+        node is Visual or System.Windows.Media.Media3D.Visual3D
+            ? VisualTreeHelper.GetParent(node)
+            : LogicalTreeHelper.GetParent(node);
+
+    // True when the move scrolled a ScrollViewer: the finger has passed the slop (MoveTouch decided that) along an axis that
+    // one of the candidates may pan and still has room to scroll in.
+    private bool MovePan(double x, double y)
+    {
+        if (_panning)
+        {
+            if (_panViewer is not { } panned || ToElement(panned, x, y) is not { } point)
+                return true;
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            double seconds = System.Diagnostics.Stopwatch.GetElapsedTime(_panTimestamp, now).TotalSeconds;
+            double ratio = panned.PanningRatio;
+            double dx = _panHorizontal ? -(point.X - _panLast.X) * ratio / _panUnitX : 0;
+            double dy = _panVertical ? -(point.Y - _panLast.Y) * ratio / _panUnitY : 0;
+            ScrollBy(panned, dx, dy);
+            if (seconds > 0)
+            {
+                // A short average, so the speed at the lift is the finger's last motion, not a single jittery sample.
+                _panVelocityX = 0.6 * (dx / seconds) + 0.4 * _panVelocityX;
+                _panVelocityY = 0.6 * (dy / seconds) + 0.4 * _panVelocityY;
+            }
+            _panLast = point;
+            _panTimestamp = now;
+            return true;
+        }
+        if (!_touchMoved || _panCandidates.Count == 0)
+            return false;
+        foreach (ScrollViewer viewer in _panCandidates)
+        {
+            if (ToElement(viewer, x, y) is not { } point || ToElement(viewer, _touchX, _touchY) is not { } start)
+                continue;
+            bool across = Math.Abs(point.X - start.X) > Math.Abs(point.Y - start.Y);
+            PanningMode mode = viewer.PanningMode;
+            bool horizontal = mode != PanningMode.VerticalOnly && viewer.ScrollableWidth > 0;
+            bool vertical = mode != PanningMode.HorizontalOnly && viewer.ScrollableHeight > 0;
+            // The direction the finger went first decides: a sideways drag in a vertical list is not a scroll of the list.
+            if (across ? !horizontal : !vertical)
+                continue;
+            StartPan(viewer, start, point, horizontal, vertical);
+            return true;
+        }
+        // No candidate scrolls this way: the touch stays a mouse drag for the rest of its life.
+        _panCandidates.Clear();
+        return false;
+    }
+
+    private void StartPan(ScrollViewer viewer, Point start, Point point, bool horizontal, bool vertical)
+    {
+        _panning = true;
+        _panViewer = viewer;
+        _panHorizontal = horizontal;
+        _panVertical = vertical;
+        _panCandidates.Clear();
+        _panLast = point;
+        _panTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+        _panX = viewer.HorizontalOffset;
+        _panY = viewer.VerticalOffset;
+        _panVelocityX = _panVelocityY = 0;
+        // Offsets are device-independent units, or items when the panel scrolls by item: then one item is the viewport's
+        // size over the items it shows, as WPF's own panning measures it.
+        var presenter = viewer.Template?.FindName("PART_ScrollContentPresenter", viewer) as FrameworkElement;
+        _panUnitX = UnitSize(presenter?.ActualWidth ?? viewer.ActualWidth, viewer.ViewportWidth);
+        _panUnitY = UnitSize(presenter?.ActualHeight ?? viewer.ActualHeight, viewer.ViewportHeight);
+        // End WPF's press without a click: losing the capture releases a pressed Button, and the release then lands where
+        // the press began.
+        System.Windows.Input.Mouse.Capture(null);
+        Send(KindMouseUp, _touchX, _touchY, ButtonLeft);
+        // The travel past the slop scrolls at once, and its speed is the first sample of the fling: a quick flick may
+        // bring only a move or two after the slop.
+        Vector travel = point - start;
+        if (travel.Length > TouchSlop)
+        {
+            travel *= 1 - TouchSlop / travel.Length;
+            double ratio = viewer.PanningRatio;
+            double dx = horizontal ? -travel.X * ratio / _panUnitX : 0, dy = vertical ? -travel.Y * ratio / _panUnitY : 0;
+            ScrollBy(viewer, dx, dy);
+            double seconds = System.Diagnostics.Stopwatch.GetElapsedTime(_touchTimestamp).TotalSeconds;
+            if (seconds > 0)
+            {
+                _panVelocityX = dx / seconds;
+                _panVelocityY = dy / seconds;
+            }
+        }
+    }
+
+    private static double UnitSize(double size, double viewport) =>
+        viewport > 0 && size > 0 && Math.Abs(size - viewport) > 0.5 ? size / viewport : 1;
+
+    // Offsets are kept here, because a ScrollViewer applies a requested offset only at its next layout.
+    private void ScrollBy(ScrollViewer viewer, double dx, double dy)
+    {
+        if (dx != 0)
+        {
+            _panX = Math.Clamp(_panX + dx, 0, Math.Max(0, viewer.ScrollableWidth));
+            viewer.ScrollToHorizontalOffset(_panX);
+        }
+        if (dy != 0)
+        {
+            _panY = Math.Clamp(_panY + dy, 0, Math.Max(0, viewer.ScrollableHeight));
+            viewer.ScrollToVerticalOffset(_panY);
+        }
+        _needsRender = true;
+    }
+
+    // True when the touch was a pan: the lift then goes nowhere, and the ScrollViewer coasts at the finger's last speed.
+    private bool EndPan()
+    {
+        _panCandidates.Clear();
+        if (!_panning)
+            return false;
+        _panning = false;
+        // A finger that stopped before lifting does not fling.
+        bool still = System.Diagnostics.Stopwatch.GetElapsedTime(_panTimestamp).TotalSeconds > 0.1;
+        _panCoasting = !still && (Math.Abs(_panVelocityX) * _panUnitX > MinimumFlingSpeed ||
+            Math.Abs(_panVelocityY) * _panUnitY > MinimumFlingSpeed);
+        _panTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+        return true;
+    }
+
+    private void CancelPan()
+    {
+        _panCandidates.Clear();
+        _panning = false;
+    }
+
+    // In device-independent units per second.
+    private const double MinimumFlingSpeed = 60;
+
+    // Runs every frame: moves a coasting ScrollViewer and slows it by its PanningDeceleration (device-independent units
+    // per square millisecond, as in WPF) until it stops or reaches an end.
+    private void CoastPan()
+    {
+        if (!_panCoasting)
+            return;
+        if (_panViewer is not { IsLoaded: true } viewer)
+        {
+            _panCoasting = false;
+            return;
+        }
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        double seconds = Math.Min(System.Diagnostics.Stopwatch.GetElapsedTime(_panTimestamp, now).TotalSeconds, 0.05);
+        _panTimestamp = now;
+        double deceleration = viewer.PanningDeceleration * 1e6;
+        _panVelocityX = Slow(_panVelocityX, deceleration / _panUnitX * seconds);
+        _panVelocityY = Slow(_panVelocityY, deceleration / _panUnitY * seconds);
+        double x = _panX, y = _panY;
+        ScrollBy(viewer, _panHorizontal ? _panVelocityX * seconds : 0, _panVertical ? _panVelocityY * seconds : 0);
+        // Stopped, or held at both ends of what it was moving along.
+        if ((_panVelocityX == 0 && _panVelocityY == 0) || (x == _panX && y == _panY))
+            _panCoasting = false;
+    }
+
+    private static double Slow(double velocity, double by) =>
+        Math.Abs(velocity) <= by ? 0 : velocity - Math.Sign(velocity) * by;
+}
+
 // ---- Touch text selection ----------------------------------------------------------------------------------------------
 // What a phone's text field does and a desktop TextBox does not: a long press selects the word under the finger and opens the
 // edit menu (Cut, Copy, Paste, Select All); two handles at the ends of a TextBox selection drag its ends; tapping the caret
@@ -1480,6 +1682,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     /// </summary>
     public bool UpdateTextSelection()
     {
+        // Every frame: a ScrollViewer still coasting after a pan moves on.
+        CoastPan();
         if (_touchDown && !_touchMoved && !_longPressed &&
             System.Diagnostics.Stopwatch.GetElapsedTime(_touchTimestamp).TotalSeconds >= LongPressSeconds)
             LongPress();
@@ -1579,6 +1783,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
 
     private void CancelTouch()
     {
+        CancelPan();
         _touchDown = _longPressed = false;
         _draggedHandle = 0;
     }

@@ -159,6 +159,12 @@ declares that activity multi-instance (`android.window.PROPERTY_SUPPORTS_MULTI_I
 "New window"; the new instance raises `PlatformWindows.NewWindowRequested`, as the iPad's "New Window" does. An iOS head still brings its `Info.plist`
 (with a `UIApplicationSceneManifest`). `LibreWpfGenerateEntryPoint=false` keeps the project's own entry code.
 
+A touch is WPF's left mouse button, except that a drag across a `ScrollViewer` whose `PanningMode` is not `None` scrolls it, as
+WPF's touch panning does: along the axes the mode allows, by `PanningRatio`, coasting after the lift and slowing by
+`PanningDeceleration`. The press under the finger is then released without a click; a drag that begins on a `Thumb` (a
+`Slider`, a `ScrollBar`) stays the `Thumb`'s. As in WPF, a `ScrollViewer` pans only when its `PanningMode` (or the
+`ScrollViewer.PanningMode` attached to the control that templates it) is set.
+
 ### Fonts, app icon, native engine and metadata
 
 - **Fonts.** Package fonts (`Content` linked under `LibreWPF/Fonts/`) and the project's `LibreWpfFont` items go where each

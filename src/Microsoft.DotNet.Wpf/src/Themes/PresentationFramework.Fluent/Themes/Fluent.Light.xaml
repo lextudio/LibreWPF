@@ -87,7 +87,9 @@
   <Thickness x:Key="DatePickerHostPadding">0,1,0,2</Thickness>
   <Thickness x:Key="DatePickerHostMonthPadding">9,0,0,1</Thickness>
   <Thickness x:Key="TextControlErrorBorderPadding">1</Thickness>
-  <system:Double x:Key="ComboBoxMinHeight">24</system:Double>
+  <!-- WinUI: <x:Double x:Key="ComboBoxMinHeight">32</x:Double> (ComboBox_themeresources.xaml), the same as
+         TextControlThemeMinHeight, which the Fluent ComboBox style uses for its MinHeight. -->
+  <system:Double x:Key="ComboBoxMinHeight">32</system:Double>
   <system:Double x:Key="NavigationViewItemOnLeftMinHeight">32</system:Double>
   <!--
         Microsoft UI XAML

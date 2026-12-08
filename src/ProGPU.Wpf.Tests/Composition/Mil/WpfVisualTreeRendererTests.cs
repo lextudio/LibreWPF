@@ -1765,7 +1765,7 @@ public sealed partial class WpfVisualTreeRendererTests
         Assert.Equal(new object[] { root }, sink.VisualOwners);
         var state = Assert.Single(sink.RetainedVisualStates);
         var blur = Assert.IsType<ProGpuBlurEffect>(state.Effect);
-        Assert.Equal(4, blur.BlurRadius);
+        Assert.Equal((float)(4d / 3d), blur.BlurRadius);
         Assert.True(state.CacheAsLayer);
         Assert.Equal(new Vector2(12, 23), state.Offset);
         Assert.Equal(new Vector2(30, 40), state.Size);
@@ -2377,7 +2377,7 @@ public sealed partial class WpfVisualTreeRendererTests
         Assert.Equal(new object[] { root }, sink.VisualOwners);
         var state = Assert.Single(sink.RetainedVisualStates);
         var blur = Assert.IsType<ProGpuBlurEffect>(state.Effect);
-        Assert.Equal(4, blur.BlurRadius);
+        Assert.Equal((float)(4d / 3d), blur.BlurRadius);
         Assert.False(state.CacheAsLayer);
         Assert.Equal(new Vector2(11, 13), state.Offset);
         Assert.Equal(8, state.Transform.M41);
@@ -4807,7 +4807,7 @@ public sealed partial class WpfVisualTreeRendererTests
 
         Assert.Equal(new[] { "PushVisualEffect", "DrawRectangle", "Pop" }, sink.Operations);
         var effect = Assert.IsType<ProGpuBlurEffect>(Assert.Single(sink.VisualEffects));
-        Assert.Equal(12.5f, effect.BlurRadius);
+        Assert.Equal((float)(12.5d / 3d), effect.BlurRadius);
         Assert.Equal(0, result.UnsupportedVisualStateCount);
         Assert.Equal(new WpfMilDecodeResult(1, 1, 0, 0), result.RenderData);
     }
@@ -4824,7 +4824,7 @@ public sealed partial class WpfVisualTreeRendererTests
 
         Assert.Equal(new[] { "PushVisualEffect", "DrawRectangle", "Pop" }, sink.Operations);
         var effect = Assert.IsType<ProGpuBlurEffect>(Assert.Single(sink.VisualEffects));
-        Assert.Equal(9.5f, effect.BlurRadius);
+        Assert.Equal((float)(9.5d / 3d), effect.BlurRadius);
         Assert.Equal(0, result.UnsupportedVisualStateCount);
         Assert.Equal(new WpfMilDecodeResult(1, 1, 0, 0), result.RenderData);
     }
@@ -4866,7 +4866,7 @@ public sealed partial class WpfVisualTreeRendererTests
 
         Assert.Equal(new[] { "PushVisualEffect", "DrawRectangle", "Pop" }, sink.Operations);
         var effect = Assert.IsType<ProGpuDropShadowEffect>(Assert.Single(sink.VisualEffects));
-        Assert.Equal(7f, effect.BlurRadius);
+        Assert.Equal((float)(7d / 3d), effect.BlurRadius);
         Assert.InRange(effect.Offset.X, 7.06f, 7.08f);
         Assert.InRange(effect.Offset.Y, 7.06f, 7.08f);
         Assert.Equal(10f / 255f, effect.Color.X);
@@ -4889,7 +4889,7 @@ public sealed partial class WpfVisualTreeRendererTests
 
         Assert.Equal(new[] { "PushVisualEffect", "DrawRectangle", "Pop" }, sink.Operations);
         var effect = Assert.IsType<ProGpuBlurEffect>(Assert.Single(sink.VisualEffects));
-        Assert.Equal(6f, effect.BlurRadius);
+        Assert.Equal(2f, effect.BlurRadius);
         Assert.Equal(0, result.UnsupportedVisualStateCount);
         Assert.Equal(new WpfMilDecodeResult(1, 1, 0, 0), result.RenderData);
     }

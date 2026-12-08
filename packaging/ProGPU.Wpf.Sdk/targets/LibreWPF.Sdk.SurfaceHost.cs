@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -1155,11 +1156,12 @@ public static class AppLifecycle
     public static bool IsInBackground { get; private set; }
 
     /// <summary>
-    /// The app left the screen. Save state here, synchronously: the system may end the process at any time afterwards
-    /// without another callback (iOS gives the app a few seconds; Android may kill a stopped process). Frames are paused,
-    /// so work posted to the dispatcher from here runs when the app comes back, if at all.
+    /// The app left the screen. Save state here: the system may end the process at any time afterwards without another
+    /// callback (iOS suspends it within seconds; Android may kill a stopped process). Frames are paused. Work that has to
+    /// finish asynchronously takes a deferral (<see cref="EnteredBackgroundEventArgs.GetDeferral"/>): until it is completed
+    /// the dispatcher keeps running (no frames), so awaited continuations run, and iOS grants its background time.
     /// </summary>
-    public static event EventHandler? EnteredBackground;
+    public static event EventHandler<EnteredBackgroundEventArgs>? EnteredBackground;
 
     /// <summary>The app is coming back to the screen; frames resume right after.</summary>
     public static event EventHandler? LeavingBackground;
@@ -1168,8 +1170,147 @@ public static class AppLifecycle
     {
         if (IsInBackground) return;
         IsInBackground = true;
-        EnteredBackground?.Invoke(null, EventArgs.Empty);
+        var args = new EnteredBackgroundEventArgs();
+        try
+        {
+            EnteredBackground?.Invoke(null, args);
+        }
+        finally
+        {
+            args.Close();
+        }
         LibreWpfSurfaceHost.PumpDispatcher();
+    }
+
+    // ---- Background deferrals ----
+    // Set by the phone head. BeginPlatformBackgroundWork starts the platform's grace period (iOS beginBackgroundTask) and
+    // returns how to read its deadline (on the main thread; null while the platform reports none) and how to end it; the
+    // callback it is given runs on the main thread when the system is about to end the grace period. PostToMainThread
+    // queues an action on the main thread from any thread. With no frames in the background nothing runs the dispatcher,
+    // so while deferrals are held every operation posted to it (an awaited continuation, a BeginInvoke) wakes the main
+    // thread to run it.
+    internal static Func<Action, (Func<DateTimeOffset?> Deadline, Action End)>? BeginPlatformBackgroundWork;
+    internal static Action<Action>? PostToMainThread;
+
+    private static readonly object s_deferralGate = new();
+    private static int s_deferrals, s_deferralGeneration;
+    private static Action? s_endPlatformWork;
+    private static Func<DateTimeOffset?>? s_deferralDeadline;
+    private static DateTimeOffset? s_lastDeadline;
+    private static CancellationTokenSource? s_deferralExpiring;
+    private static Dispatcher? s_deferralDispatcher;
+    private static int s_wakePosted;
+    private static bool s_pumpingDeferredWork;
+
+    /// <summary>Whether background work holds a deferral (the dispatcher keeps running without frames).</summary>
+    internal static bool HasBackgroundDeferrals
+    {
+        get { lock (s_deferralGate) return s_deferrals > 0; }
+    }
+
+    internal static BackgroundDeferral BeginDeferral()
+    {
+        BackgroundDeferral deferral;
+        lock (s_deferralGate)
+        {
+            if (s_deferrals++ == 0)
+            {
+                s_deferralGeneration++;
+                s_deferralExpiring = new CancellationTokenSource();
+                (s_deferralDeadline, s_endPlatformWork) = BeginPlatformBackgroundWork?.Invoke(OnPlatformBackgroundExpiring) ?? (null, null);
+                s_deferralDispatcher = Dispatcher.CurrentDispatcher;
+                s_deferralDispatcher.Hooks.OperationPosted += OnDeferredOperationPosted;
+            }
+            deferral = new BackgroundDeferral(s_deferralGeneration, s_deferralExpiring!.Token);
+        }
+        return deferral;
+    }
+
+    internal static void CompleteDeferral(int generation)
+    {
+        Action? end = null;
+        lock (s_deferralGate)
+        {
+            if (generation != s_deferralGeneration || s_deferrals == 0) return;
+            if (--s_deferrals == 0) end = ReleaseDeferralsLocked();
+        }
+        end?.Invoke();
+    }
+
+    // The system is ending the grace period: tell the outstanding work (its token), let the cancellations run, then end it
+    // (iOS ends an app that keeps a background task past its expiration). Deferrals still held complete as no-ops.
+    private static void OnPlatformBackgroundExpiring()
+    {
+        CancellationTokenSource? expiring;
+        lock (s_deferralGate) expiring = s_deferrals > 0 ? s_deferralExpiring : null;
+        if (expiring == null) return;
+        expiring.Cancel();
+        LibreWpfSurfaceHost.PumpDispatcher();
+        Action? end;
+        lock (s_deferralGate)
+        {
+            if (s_deferralExpiring != expiring) return;
+            s_deferrals = 0;
+            end = ReleaseDeferralsLocked();
+        }
+        end?.Invoke();
+    }
+
+    private static Action? ReleaseDeferralsLocked()
+    {
+        Action? end = s_endPlatformWork;
+        s_endPlatformWork = null;
+        s_deferralDeadline = null;
+        s_lastDeadline = null;
+        // Not disposed: the expiration handler may still cancel it, and the work may still hold its token (a source with no
+        // timer owns nothing to release).
+        s_deferralExpiring = null;
+        s_deferralGeneration++;
+        if (s_deferralDispatcher != null) s_deferralDispatcher.Hooks.OperationPosted -= OnDeferredOperationPosted;
+        s_deferralDispatcher = null;
+        return end;
+    }
+
+    // Read on the UI thread it asks the platform (iOS reports its deadline only once the app is fully in the background);
+    // elsewhere it gives the last value read.
+    internal static DateTimeOffset? GetDeferralDeadline(int generation)
+    {
+        Func<DateTimeOffset?>? query;
+        lock (s_deferralGate)
+        {
+            if (generation != s_deferralGeneration) return null;
+            query = s_deferralDispatcher?.CheckAccess() == true ? s_deferralDeadline : null;
+            if (query == null) return s_lastDeadline;
+        }
+        DateTimeOffset? deadline = query();
+        lock (s_deferralGate)
+        {
+            if (generation != s_deferralGeneration) return null;
+            if (deadline != null) s_lastDeadline = deadline;
+            return s_lastDeadline;
+        }
+    }
+
+    // Any thread. One wake at a time; the pump's own marker operation (PumpDispatcher) does not wake it again.
+    private static void OnDeferredOperationPosted(object? sender, DispatcherHookEventArgs e)
+    {
+        if (s_pumpingDeferredWork && s_deferralDispatcher?.CheckAccess() == true) return;
+        if (Interlocked.Exchange(ref s_wakePosted, 1) == 0) PostToMainThread?.Invoke(PumpDeferredWork);
+    }
+
+    private static void PumpDeferredWork()
+    {
+        Volatile.Write(ref s_wakePosted, 0);
+        if (!HasBackgroundDeferrals) return;
+        s_pumpingDeferredWork = true;
+        try
+        {
+            LibreWpfSurfaceHost.PumpDispatcher();
+        }
+        finally
+        {
+            s_pumpingDeferredWork = false;
+        }
     }
 
     internal static void RaiseLeavingBackground()
@@ -1229,6 +1370,62 @@ public static class AppLifecycle
     }
 
     internal static bool TryParseUri(string? text, out Uri uri) => Uri.TryCreate(text, UriKind.Absolute, out uri!);
+}
+
+/// <summary>What <see cref="AppLifecycle.EnteredBackground"/> carries: a way to finish saving asynchronously.</summary>
+public sealed class EnteredBackgroundEventArgs : EventArgs
+{
+    private bool _closed;
+
+    internal EnteredBackgroundEventArgs() { }
+
+    /// <summary>
+    /// Keeps the app running until the returned deferral is completed (or disposed), so asynchronous saving can finish:
+    /// operations posted to the dispatcher (awaited continuations) keep running without frames and, on iOS, the app asks
+    /// for background time. A <see cref="DispatcherTimer"/> does not tick in the background; use <c>Task.Delay</c>. Call it from the
+    /// handler, before awaiting. The deferral's <see cref="BackgroundDeferral.Deadline"/> says when the system ends that time
+    /// (iOS; Android has none and may still end a stopped process), and its
+    /// <see cref="BackgroundDeferral.ExpiringToken"/> is cancelled just before.
+    /// </summary>
+    public BackgroundDeferral GetDeferral()
+    {
+        if (_closed)
+            throw new InvalidOperationException("Take the deferral in the EnteredBackground handler, before it returns or awaits.");
+        return AppLifecycle.BeginDeferral();
+    }
+
+    internal void Close() => _closed = true;
+}
+
+/// <summary>Background work in progress (<see cref="EnteredBackgroundEventArgs.GetDeferral"/>). Complete it when done.</summary>
+public sealed class BackgroundDeferral : IDisposable
+{
+    private readonly int _generation;
+    private int _completed;
+
+    internal BackgroundDeferral(int generation, CancellationToken expiringToken)
+    {
+        _generation = generation;
+        ExpiringToken = expiringToken;
+    }
+
+    /// <summary>
+    /// When the system ends the app's background time, as iOS reports it (read on the UI thread). Null where the platform
+    /// gives no deadline (Android), while iOS has not reported one yet (it does so once the app is fully in the background,
+    /// shortly after <see cref="AppLifecycle.EnteredBackground"/>), and after the deferral is completed.
+    /// </summary>
+    public DateTimeOffset? Deadline => _completed == 0 ? AppLifecycle.GetDeferralDeadline(_generation) : null;
+
+    /// <summary>Cancelled when the system is about to end the background time; stop and leave things consistent.</summary>
+    public CancellationToken ExpiringToken { get; }
+
+    /// <summary>The work is done (it may be called from any thread, more than once).</summary>
+    public void Complete()
+    {
+        if (Interlocked.Exchange(ref _completed, 1) == 0) AppLifecycle.CompleteDeferral(_generation);
+    }
+
+    public void Dispose() => Complete();
 }
 
 /// <summary>The link an <see cref="AppLifecycle.UriActivated"/> carries.</summary>

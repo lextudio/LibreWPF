@@ -143,6 +143,9 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         _deviceScale = scale;
         _scale.ScaleX = _scale.ScaleY = scale;
         _source.SetDeviceScale(1, 1);
+        // The device scale is the transform above, so the compositor stays at scale 1. Layer caches (BitmapCache) still
+        // rasterise at the device scale, as WPF's do at the device DPI.
+        _target.Compositor.HostContentScale = (float)scale;
         _source.SetClientSize(_pixelWidth, _pixelHeight);
         // The occluded rect is in the window's units, so it follows the size.
         ApplyInsets();

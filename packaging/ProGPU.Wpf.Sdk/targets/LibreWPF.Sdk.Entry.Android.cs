@@ -93,6 +93,9 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
             ? Android.App.Application.Context.ContentResolver!.OpenInputStream(Android.Net.Uri.Parse(uri.OriginalString)!)
                 ?? throw new System.IO.FileNotFoundException("The content provider returned no stream.", uri.OriginalString)
             : null;
+        // AppLifecycle deferrals: Android gives no background time to ask for; work posted to the dispatcher still runs
+        // (no frames) while they are held. A stopped process can still be ended.
+        AppLifecycle.PostToMainThread ??= static action => new Handler(Looper.MainLooper!).Post(action);
         if (IsApplicationActivity && s_application != null)
         {
             // A second instance of the application activity in a task of its own (a launcher's "New window" for an app that

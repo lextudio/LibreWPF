@@ -170,6 +170,8 @@ internal sealed class LibreWpfSceneDelegate : UIResponder, IUIWindowSceneDelegat
     {
         if (scene is not UIWindowScene windowScene) return;
         AppLifecycle.PlatformOpenRead ??= OpenSecurityScoped;
+        AppLifecycle.BeginPlatformBackgroundWork ??= BeginBackgroundTask;
+        AppLifecycle.PostToMainThread ??= static action => CoreFoundation.DispatchQueue.MainQueue.DispatchAsync(action);
         // Cold start from a link or a document: the app reads it in OnStartup (AppLifecycle.LaunchUri).
         foreach (UIOpenUrlContext context in options.UrlContexts ?? new NSSet<UIOpenUrlContext>())
             if (AppLifecycle.TryParseUri(context.Url.AbsoluteString, out Uri uri)) AppLifecycle.SetLaunchUri(uri);
@@ -184,6 +186,25 @@ internal sealed class LibreWpfSceneDelegate : UIResponder, IUIWindowSceneDelegat
 
     // A document opened in place (LSSupportsOpeningDocumentsInPlace) lives in another app's container and is readable only
     // while security-scoped access is held: copy it then. Other file URLs (an Inbox copy) open as plain files.
+    // AppLifecycle deferrals: background time from UIKit, ended when the work completes or when UIKit's expiration handler
+    // has let the work see its cancellation.
+    private static (Func<DateTimeOffset?> Deadline, Action End) BeginBackgroundTask(Action expiring)
+    {
+        UIApplication application = UIApplication.SharedApplication;
+        nint task = application.BeginBackgroundTask("LibreWPF.EnteredBackground", expiring);
+        if (task == UIApplication.BackgroundTaskInvalid) return (static () => null, static () => { });
+        int ended = 0;
+        return (() =>
+        {
+            // DBL_MAX until the app is fully in the background (still so in sceneDidEnterBackground): no deadline yet.
+            double remaining = application.BackgroundTimeRemaining;
+            return remaining < TimeSpan.FromDays(1).TotalSeconds ? DateTimeOffset.UtcNow.AddSeconds(remaining) : null;
+        }, () =>
+        {
+            if (System.Threading.Interlocked.Exchange(ref ended, 1) == 0) application.EndBackgroundTask(task);
+        });
+    }
+
     private static System.IO.Stream? OpenSecurityScoped(Uri uri)
     {
         if (!uri.IsFile) return null;

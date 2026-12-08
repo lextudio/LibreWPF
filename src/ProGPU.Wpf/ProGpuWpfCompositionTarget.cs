@@ -317,7 +317,9 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             ? registration
             : null;
         WpfVisualReplayResult result;
-        using (var sink = drawingFrame.OpenCompositionCommandSink(null))
+        // The retained sink, as the desktop window host and the overlays below use: a flat sink has no visual effect or
+        // cache scopes, so an Effect or a BitmapCache on the main surface would be dropped.
+        using (var sink = new ProGpuRetainedCompositionCommandSink(drawingFrame, Context, Viewport3DTextureCache))
         {
             result = ReplayVisualSubtreeCore(rootVisual, sink, resources: null, activeImageSourceAdapter);
         }
@@ -1256,6 +1258,8 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         visual.Opacity = 1f;
         visual.Transform = Matrix4x4.Identity;
         visual.CacheAsLayer = false;
+        visual.LayerCacheRenderScale = 1f;
+        visual.LayerCacheSnapsToDevicePixels = false;
         visual.Scale = Vector3.One;
         visual.Rotation = 0f;
         visual.CenterPoint = Vector3.Zero;

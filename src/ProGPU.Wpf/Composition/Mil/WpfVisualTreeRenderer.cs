@@ -736,6 +736,16 @@ public sealed class WpfVisualTreeRenderer
         return false;
     }
 
+    // The visual's BitmapCache settings; a cache mode that does not publish them renders as a default BitmapCache.
+    private static PortableBitmapCache GetVisualBitmapCache(object visual)
+    {
+        return TryGetVisualCacheMode(visual, out var cacheMode)
+            && cacheMode is IPortableBitmapCacheSource source
+            && source.TryGetPortableBitmapCache(out var cache)
+                ? cache
+                : new PortableBitmapCache(1, false, false);
+    }
+
     private static bool TryGetVisualBitmapScalingMode(object visual, out object? bitmapScalingMode)
     {
         if (TryGetPortableVisualState(visual, out var visualState))
@@ -847,9 +857,11 @@ public sealed class WpfVisualTreeRenderer
             return false;
         }
 
+        PortableBitmapCache? layerCache = null;
         if (HasVisualCacheMode(visual))
         {
             cacheAsLayer = true;
+            layerCache = GetVisualBitmapCache(visual);
         }
 
         if (effectStateCount == 0 && !cacheAsLayer)
@@ -896,7 +908,8 @@ public sealed class WpfVisualTreeRenderer
             contentBounds,
             opacityMask,
             retainedOpacityMaskBounds,
-            outerClipBounds);
+            outerClipBounds,
+            layerCache: layerCache);
         return true;
     }
 
@@ -1304,7 +1317,8 @@ public sealed class WpfVisualTreeRenderer
         {
             if (WpfPortableCommandSinkBridge.TryPushVisualCache(
                 sink,
-                TryGetVisualStateBounds(out var cacheBounds) ? cacheBounds : null))
+                TryGetVisualStateBounds(out var cacheBounds) ? cacheBounds : null,
+                GetVisualBitmapCache(visual)))
             {
                 popCount++;
             }

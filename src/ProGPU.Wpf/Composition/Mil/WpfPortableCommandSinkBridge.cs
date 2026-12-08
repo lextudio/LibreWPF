@@ -58,11 +58,12 @@ internal static class WpfPortableCommandSinkBridge
 
     public static bool TryPushVisualCache(
         IWpfCompositionCommandSink sink,
-        WpfReplayRect? bounds)
+        WpfReplayRect? bounds,
+        global::ProGPU.Wpf.Interop.PortableBitmapCache? cache = null)
     {
         if (sink is IWpfNativeVisualCacheCommandSink nativeSink)
         {
-            return nativeSink.PushNativeVisualCache(bounds);
+            return nativeSink.PushNativeVisualCache(bounds, cache);
         }
 
         return sink is IWpfVisualCacheCommandSink cacheSink

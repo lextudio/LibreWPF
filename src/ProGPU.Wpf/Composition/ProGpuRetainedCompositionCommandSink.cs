@@ -349,6 +349,17 @@ internal sealed class ProGpuRetainedCompositionCommandSink :
         visual.Effect = state.Effect;
         visual.EffectSourceTranslation = sourceTranslation;
         visual.CacheAsLayer = state.CacheAsLayer;
+        ApplyLayerCache(visual, state.CacheAsLayer ? state.LayerCache : null);
+    }
+
+    // A WPF BitmapCache renders at the display scale times RenderAtScale and, with SnapsToDevicePixels, lands on whole
+    // device pixels. Without settings the layer is a default cache (scale 1, not snapped).
+    private static void ApplyLayerCache(ProGpuRetainedDrawingVisual visual, global::ProGPU.Wpf.Interop.PortableBitmapCache? cache)
+    {
+        visual.LayerCacheRenderScale = cache is { } settings && double.IsFinite(settings.RenderAtScale)
+            ? (float)settings.RenderAtScale
+            : 1f;
+        visual.LayerCacheSnapsToDevicePixels = cache is { SnapsToDevicePixels: true };
     }
 
     private static bool TryGetEffectSourceTranslation(ProGpuEffectBase? effect, WpfReplayRect? bounds,
@@ -693,9 +704,9 @@ internal sealed class ProGpuRetainedCompositionCommandSink :
         return PushNativeCacheVisual(ToReplayRect(bounds), ScopeKind.DrawingCache);
     }
 
-    public bool PushNativeVisualCache(WpfReplayRect? bounds = null)
+    public bool PushNativeVisualCache(WpfReplayRect? bounds = null, global::ProGPU.Wpf.Interop.PortableBitmapCache? cache = null)
     {
-        return PushNativeCacheVisual(bounds, ScopeKind.VisualCache);
+        return PushNativeCacheVisual(bounds, ScopeKind.VisualCache, cache);
     }
 
     public bool PushNativeDrawingCache(WpfReplayRect? bounds = null)
@@ -703,7 +714,8 @@ internal sealed class ProGpuRetainedCompositionCommandSink :
         return PushNativeCacheVisual(bounds, ScopeKind.DrawingCache);
     }
 
-    private bool PushNativeCacheVisual(WpfReplayRect? bounds, ScopeKind scopeKind)
+    private bool PushNativeCacheVisual(WpfReplayRect? bounds, ScopeKind scopeKind,
+        global::ProGPU.Wpf.Interop.PortableBitmapCache? cache = null)
     {
         ThrowIfClosed();
         var cacheBounds = NormalizeBounds(bounds);
@@ -713,6 +725,7 @@ internal sealed class ProGpuRetainedCompositionCommandSink :
             Offset = new Vector2((float)cacheBounds.X, (float)cacheBounds.Y),
             Size = new Vector2((float)cacheBounds.Width, (float)cacheBounds.Height)
         };
+        ApplyLayerCache(cacheVisual, cache);
 
         PushVisualScope(cacheVisual, cacheBounds, scopeKind);
         return true;

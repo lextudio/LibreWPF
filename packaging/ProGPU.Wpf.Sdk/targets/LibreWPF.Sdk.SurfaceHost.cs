@@ -314,6 +314,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
 
     internal void ShowWindow(Window window)
     {
+        LibreWpfWindowRouter.EnsureMediaContextRender(window);
         if (!_windows.Contains(window) && _windows.Count > 0 && !_floating.ContainsKey(window) &&
             (window.Owner != null || !double.IsNaN(window.Width) || !double.IsNaN(window.Height) ||
              window.SizeToContent != SizeToContent.Manual))
@@ -817,6 +818,28 @@ internal static class LibreWpfWindowRouter
     }
 
     internal static LibreWpfSurfaceHost? HostOf(Window window) => s_hosts.Find(host => host.Contains(window));
+
+    // MediaContext ticks animations and raises CompositionTarget.Rendering (which also drives manipulation frames) only
+    // while a host has registered for its render requests, as the desktop window host does. It posts its own dispatcher
+    // operations (promoted by dispatcher timers); every frame's PumpDispatcher runs them, so a request only needs to mark
+    // the surfaces for a frame when it names a changed source. Registered once, with the first window shown, for the
+    // life of the process: the dispatcher outlives every surface.
+    private static IDisposable? s_mediaContextRender;
+
+    internal static void EnsureMediaContextRender(Window window)
+    {
+        if (s_mediaContextRender != null || s_input == null)
+            return;
+        s_input.TryRegisterMediaContextRenderService(window, OnMediaContextRenderRequested, out s_mediaContextRender);
+    }
+
+    private static void OnMediaContextRenderRequested(object? invalidatedSource, TimeSpan delay)
+    {
+        if (invalidatedSource == null)
+            return;
+        foreach (LibreWpfSurfaceHost host in s_hosts)
+            host.InvalidateRender();
+    }
 
     internal static int HostCount => s_hosts.Count;
 

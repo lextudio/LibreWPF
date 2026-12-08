@@ -355,7 +355,8 @@ namespace System.Windows.Input
             // InputEventArgs timestamps are Int32 while the processors take Int64
             // GetMessageTime() is used for all other InputEventArgs, such as mouse and keyboard input.
             // And it does not match QueryPerformanceCounter(), my experiments show GetMessageTime() is ~ 120ms ahead.
-            LastTimestamp = SafeNativeMethods.GetMessageTime(); 
+            // Without user32, the portable hosts stamp their input with Environment.TickCount, as TouchDevice does.
+            LastTimestamp = OperatingSystem.IsWindows() ? SafeNativeMethods.GetMessageTime() : Environment.TickCount;
 
             int numManipulators = manipulators.Count;
             if (IsInertiaActive && (numManipulators > 0))

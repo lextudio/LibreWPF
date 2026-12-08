@@ -1048,8 +1048,17 @@ namespace LibreWPF.Xaml.SourceGenerator
             {
                 nameAttr = el.Attributes().FirstOrDefault(a => a.Name.LocalName == "Name");
             }
-            // A loose ResourceDictionary has no fields: a plain Name (VisualState.Name, ...) is only the property assigned above.
-            if (nameAttr != null && s_context is not { LooseDictionary: true })
+            // A loose ResourceDictionary (a theme) has no fields and no NameScope, but an x:Name is still the object's Name, as BAML sets it:
+            // VisualStateManager.GoToState finds Fluent's <VisualState x:Name="Indeterminate"> by it. A plain Name="..." was assigned above.
+            if (nameAttr != null && s_context is { LooseDictionary: true })
+            {
+                if (nameAttr.Name.NamespaceName.Contains("xaml")
+                    && (IsFrameworkElementOrContentElement(typeName) || FindClrProperty(TypeSymbol(typeName), "Name") is { Type.SpecialType: SpecialType.System_String, SetMethod.DeclaredAccessibility: Accessibility.Public }))
+                {
+                    sb.AppendLine($"{pad}{varName}.Name = \"{EscapeString(nameAttr.Value)}\";");
+                }
+            }
+            else if (nameAttr != null)
             {
                 sb.AppendLine($"{pad}this.{FieldIdentifier(nameAttr.Value)} = {varName};");
                 // As BAML does: x:Name is also the element's Name and an entry in the root's

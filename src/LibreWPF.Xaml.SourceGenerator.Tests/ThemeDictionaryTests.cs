@@ -1065,6 +1065,28 @@ public class ThemeDictionaryTests
         Assert.Matches(@"(?m)^\s*__VisualState_\d+\.Name = ""Normal"";", code);
     }
 
+    [Fact]
+    public void AnXNameOnAVisualState_InALooseDictionary_IsItsNameProperty()
+    {
+        // A theme (a loose ResourceDictionary) has no fields to assign, but VisualStateManager.GoToState still finds a state by its
+        // Name: Fluent's <VisualState x:Name="Indeterminate"> of the ProgressBar template must keep it.
+        var xaml = Header + """
+            <Border x:Key="b">
+              <Border.Tag>
+                <VisualState x:Name="Indeterminate" />
+              </Border.Tag>
+            </Border>
+            </ResourceDictionary>
+            """;
+
+        var (code, _) = GenerateXaml(xaml, ("MSBuildProjectDirectory", "/src/Theme"));
+
+        Assert.Matches(@"(?m)^\s*__VisualState_\d+\.Name = ""Indeterminate"";", code);
+        // Still no field and no NameScope registration: a dictionary has neither.
+        Assert.DoesNotContain("this.Indeterminate", code);
+        Assert.DoesNotContain("RegisterName(\"Indeterminate\"", code);
+    }
+
     private sealed class Options(Dictionary<string, string> global) : AnalyzerConfigOptionsProvider
     {
         public override AnalyzerConfigOptions GlobalOptions { get; } = new Values(global);

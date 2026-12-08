@@ -1321,9 +1321,12 @@ public static class AppLifecycle
     }
 
     /// <summary>
-    /// The link (custom scheme or app link) that started the app, if any; set before <c>Application.Startup</c>, so
-    /// <c>OnStartup</c> can open the right page. The app declares the schemes it handles (iOS <c>CFBundleURLTypes</c>,
-    /// Android an <c>[IntentFilter]</c> on its partial <c>LibreWPF.Hosting.LibreWpfActivity</c>).
+    /// The link (custom scheme, iOS universal link or Android app link) that started the app, if any; set before
+    /// <c>Application.Startup</c>, so <c>OnStartup</c> can open the right page. The app declares the schemes it handles
+    /// (iOS <c>CFBundleURLTypes</c>, Android an <c>[IntentFilter]</c> on its partial
+    /// <c>LibreWPF.Hosting.LibreWpfActivity</c>) and the web domains it opens: on iOS the associated-domains entitlement
+    /// (<c>applinks:</c>) and the site's <c>apple-app-site-association</c> file, on Android an <c>https</c>
+    /// <c>[IntentFilter(AutoVerify = true)]</c> and the site's <c>assetlinks.json</c>.
     /// </summary>
     public static Uri? LaunchUri { get; private set; }
 

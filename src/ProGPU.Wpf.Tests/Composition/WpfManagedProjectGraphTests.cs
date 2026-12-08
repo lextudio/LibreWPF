@@ -20836,6 +20836,9 @@ public sealed class WpfManagedProjectGraphTests
             pressedButtonGuard > portableCaptureGuard &&
             syntheticPositionRead > pressedButtonGuard,
             "Only portable element-captured pressed drags may skip synthetic cursor resynchronization; popup subtree capture and Win32 must retain their paths.");
+        var simulatedMove = mouseDevice.IndexOf("// Simulate a mouse move", synchronizeStart, StringComparison.Ordinal);
+        Assert.True(simulatedMove > synchronizeStart, "MouseDevice.Synchronize must simulate a mouse move.");
+        Assert.DoesNotContain("if (Captured != null)\n", mouseDevice[synchronizeStart..simulatedMove].Replace("\r\n", "\n"), StringComparison.Ordinal);
 
         var thumb = File.ReadAllText(FindRepoPath(
             "src",

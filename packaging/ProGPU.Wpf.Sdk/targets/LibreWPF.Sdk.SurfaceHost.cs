@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -47,7 +48,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     // WpfInputEventKind / WpfMouseButton values, as PortableWindowInputEvent carries them.
     private const int KindKeyDown = 0, KindKeyUp = 1, KindTextInput = 2;
     private const int KindMouseMove = 3, KindMouseDown = 4, KindMouseUp = 5, KindMouseLeave = 7;
-    private const int ButtonLeft = 1;
+    private const int ButtonLeft = 1, ButtonRight = 2;
 
     private readonly IPortablePresentationSourceHost _source;
     private readonly IPortableWindowActivationServiceRegistrar _input;
@@ -103,6 +104,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         _source.RenderRequested += (_, _) => _needsRender = true;
         _target = new ProGpuWpfCompositionTarget(
             context, new ProGpuCompositor(context, renderFormat), ownsContext: false, ownsCompositor: true);
+        LibreWpfPopupService.Attach(this);
     }
 
     public UIElement Root => _root;
@@ -509,7 +511,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         // Pick up visual state that changed without new render data (a caret arranged to a new offset), as the desktop
         // host does each frame; otherwise the retained branch replays its previous position.
         _target.DetectWpfSourceChanges();
-        _target.ReplayVisualSubtree(root, _pixelWidth, _pixelHeight);
+        _target.ReplayVisualSubtree(root, _pixelWidth, _pixelHeight, CollectionsMarshal.AsSpan(CollectPopupOverlays()));
         _target.Render(_pixelWidth, _pixelHeight, _pixelWidth, _pixelHeight, 1f, targetView);
     }
 
@@ -720,7 +722,15 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     // selection handle being dragged) or a manipulation keeps the mouse away from it ("Touch to mouse", further below).
     public bool PointerDown(double x, double y)
     {
-        if (BeginTouch(x, y))
+        // A touch on a popup (a drop-down, a menu) has no text selection: it is only the mouse.
+        if (PopupAt(x, y) != null)
+        {
+            HideEditMenu();
+            // Where the touch began, for telling a pan from a tap.
+            _touchX = x;
+            _touchY = y;
+        }
+        else if (BeginTouch(x, y))
         {
             TouchTakenBySelection();
             return true;
@@ -754,14 +764,37 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         return heldBack || Send(KindMouseLeave, 0, 0, 0);
     }
 
+    // A pointer event goes to the topmost popup under it, in that popup's own units, else to the surface's source; WPF's
+    // mouse device keeps a capture across the sources (a drop-down that captured the mouse sees the tap outside it).
     private bool Send(int kind, double x, double y, int button)
     {
         _needsRender = true;
-        return _input.TryProcessPresentationSourceInputEvent(_source, new PortableWindowInputEvent(kind, x: x, y: y, button: button));
+        if (kind != KindMouseLeave && PopupAt(x, y) is { } popup)
+        {
+            Point local = popup.ToLocal(x, y);
+            return SendTo(popup.Source, kind, local.X, local.Y, button);
+        }
+        return SendTo(_source, kind, x, y, button);
+    }
+
+    private object? _pointerSource;
+
+    // A touch lands where it lands: the pointer jumps into another source (a popup, or back out of it) with no motion before
+    // it. WPF takes the activating event's point as the pointer's last position and hit-tests again only when it moves, so the
+    // element under the pointer would stay the one in the source it left; synchronizing the mouse hit-tests where it is now.
+    private bool SendTo(object source, int kind, double x, double y, int button)
+    {
+        bool entered = kind != KindMouseLeave && !ReferenceEquals(source, _pointerSource);
+        _pointerSource = kind == KindMouseLeave ? null : source;
+        bool handled = _input.TryProcessPresentationSourceInputEvent(source, new PortableWindowInputEvent(kind, x: x, y: y, button: button));
+        if (entered && kind == KindMouseMove)
+            System.Windows.Input.Mouse.Synchronize();
+        return handled;
     }
 
     public void Dispose()
     {
+        LibreWpfPopupService.Detach(this);
         LibreWpfWindowRouter.Remove(this);
         _target.Dispose();
         _source.Dispose();
@@ -1639,13 +1672,20 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     {
         _needsRender = true;
         if (_touchDevices.Remove(id, out var stale) && stale.IsActive)
-            stale.Up(new Point(x, y));
-        var device = new LibreWpfTouchDevice(_nextTouchDeviceId++, (System.Windows.PresentationSource)_source);
+            stale.Up(TouchPoint(id, x, y));
+        // A finger is a touch of the source under it where it touches down (a popup's, in its units) for the rest of it.
+        HostedPopup? popup = PopupAt(x, y);
+        if (popup != null)
+            _touchPopups[id] = popup;
+        else
+            _touchPopups.Remove(id);
+        var device = new LibreWpfTouchDevice(_nextTouchDeviceId++,
+            (System.Windows.PresentationSource)(popup?.Source ?? _source));
         bool first = _touchDevices.Count == 0;
         _touchDevices[id] = device;
         _lastManipulated.TryGetTarget(out UIElement? last);
         bool coasting = first && last != null && System.Windows.Input.Manipulation.IsManipulationActive(last);
-        device.Down(new Point(x, y));
+        device.Down(TouchPoint(id, x, y));
         if (!first)
             return;
         _mouseTouch = device;
@@ -1664,16 +1704,24 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     {
         _needsRender = true;
         if (_touchDevices.TryGetValue(id, out var device))
-            device.Move(new Point(x, y));
+            device.Move(TouchPoint(id, x, y));
     }
 
     /// <summary>The finger lifted, or the platform cancelled it (then at its last position).</summary>
     public void TouchUp(long id, double x, double y)
     {
         _needsRender = true;
+        Point point = TouchPoint(id, x, y);
+        _touchPopups.Remove(id);
         if (_touchDevices.Remove(id, out var device) && device.IsActive)
-            device.Up(new Point(x, y));
+            device.Up(point);
     }
+
+    private readonly Dictionary<long, HostedPopup> _touchPopups = [];
+
+    // The finger's position in the units of the source it touches.
+    private Point TouchPoint(long id, double x, double y) =>
+        _touchPopups.TryGetValue(id, out HostedPopup? popup) ? popup.ToLocal(x, y) : new Point(x, y);
 
     // Called by PointerDown after the touch text selection passed on the touch: false when the press is withheld.
     private bool PromotePress(double x, double y, out bool handled)
@@ -1922,6 +1970,16 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     {
         _longPressed = true;
         TouchTakenBySelection();
+        // Press and hold on an element with a context menu is its right click, as on Windows: the press ends without a click
+        // (its capture goes first, so a Button under the finger is not clicked) and the menu opens.
+        if (HasContextMenuAt(_touchX, _touchY))
+        {
+            System.Windows.Input.Mouse.Capture(null);
+            Send(KindMouseUp, _touchX, _touchY, ButtonLeft);
+            Send(KindMouseDown, _touchX, _touchY, ButtonRight);
+            Send(KindMouseUp, _touchX, _touchY, ButtonRight);
+            return;
+        }
         Send(KindMouseUp, _touchX, _touchY, ButtonLeft);
         if (System.Windows.Input.Keyboard.FocusedElement is not FrameworkElement focused ||
             focused is not (TextBox or PasswordBox or RichTextBox) ||
@@ -2412,5 +2470,304 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     {
         if (PortableWpfServiceRegistry.TryGetClipboardService(PortableWpfServiceKey.PresentationCore, out var clipboard))
             clipboard.PlatformClipboardChanged();
+    }
+}
+
+// ---- Popups ------------------------------------------------------------------------------------------------------------
+// A phone has no windows to put a Popup in (a ComboBox drop-down, a ContextMenu, a ToolTip, a Popup of the app's own), so
+// every popup is drawn on its owner's surface, above the window, as the desktop host draws owner-surface popups: each is a
+// portable PresentationSource of its own that WPF lays out, positions and sizes through the portable popup service, and
+// the host replays its root on the frame's popup layer and routes the pointer to the topmost one under it.
+//
+// Units: the surface's source works in pixels (the device scale is a LayoutTransform inside it), and so does the popup
+// placement WPF computes (positions, the screen and its work area). What is inside a popup depends on where its Popup is:
+// a Popup in the visual tree (a ComboBox's) scales its content by the transform above it, which already holds the device
+// scale, so its source is in pixels too; a Popup outside it (a ContextMenu's, a ToolTip's) leaves its content in
+// device-independent units, and its source carries the device scale, which the host applies when it draws the popup and
+// takes out of the pointer positions it gives it.
+internal sealed class HostedPopup(LibreWpfSurfaceHost owner, IPortablePresentationSourceHost source, bool transparent)
+{
+    public LibreWpfSurfaceHost Owner { get; } = owner;
+    public IPortablePresentationSourceHost Source { get; } = source;
+    public bool Transparent { get; } = transparent;
+    // Position in the owner's pixels; size in the popup source's own units (Scale pixels each).
+    public int X { get; set; }
+    public int Y { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
+    public double Scale { get; set; }
+    public bool Visible { get; set; }
+    public bool HitTestable { get; set; } = true;
+    public EventHandler? RenderRequested { get; set; }
+
+    public bool Contains(double x, double y) =>
+        x >= X && y >= Y && x < X + Width * Scale && y < Y + Height * Scale;
+
+    public Point ToLocal(double x, double y) => new((x - X) / Scale, (y - Y) / Scale);
+}
+
+internal sealed unsafe partial class LibreWpfSurfaceHost
+{
+    // Shown order: the last one is on top.
+    private readonly List<HostedPopup> _popups = [];
+    private readonly List<WpfOverlayRoot> _popupOverlays = [];
+
+    internal IReadOnlyList<HostedPopup> Popups => _popups;
+
+    internal bool OwnsSource(object? source) => ReferenceEquals(source, _source);
+
+    internal double PopupDeviceScale => PixelsPerUnit;
+
+    internal void AddPopup(HostedPopup popup)
+    {
+        _popups.Add(popup);
+        _needsRender = true;
+    }
+
+    internal void RemovePopup(HostedPopup popup)
+    {
+        _popups.Remove(popup);
+        foreach (var (id, touched) in _touchPopups)
+        {
+            if (ReferenceEquals(touched, popup))
+                _touchPopups.Remove(id);
+        }
+        _needsRender = true;
+    }
+
+    internal void BringPopupToFront(HostedPopup popup)
+    {
+        if (_popups.Remove(popup))
+            _popups.Add(popup);
+        _needsRender = true;
+    }
+
+    // The topmost visible popup that takes the pointer at (x, y), in the surface's pixels; a transparent popup takes it only
+    // where its content is.
+    private HostedPopup? PopupAt(double x, double y)
+    {
+        for (int i = _popups.Count - 1; i >= 0; i--)
+        {
+            HostedPopup popup = _popups[i];
+            if (!popup.Visible || !popup.HitTestable || !popup.Contains(x, y))
+                continue;
+            if (popup.Transparent)
+            {
+                Point local = popup.ToLocal(x, y);
+                if (!popup.Source.TryHitTestInput(local.X, local.Y, out bool isHit) || !isHit)
+                    continue;
+            }
+            return popup;
+        }
+        return null;
+    }
+
+    // Lays out the visible popups and lists them for the frame's popup layer, bottom first.
+    private List<WpfOverlayRoot> CollectPopupOverlays()
+    {
+        _popupOverlays.Clear();
+        foreach (HostedPopup popup in _popups.ToArray())
+        {
+            if (!popup.Visible || popup.Source.RootVisual is not UIElement root)
+                continue;
+            root.UpdateLayout();
+            _popupOverlays.Add(new WpfOverlayRoot(root, popup.X, popup.Y, popup.Width, popup.Height, popup.Scale));
+        }
+        return _popupOverlays;
+    }
+
+    /// <summary>
+    /// Where WPF may place a popup: the surface, and as its work area the part the system bars, the cutouts and the keyboard
+    /// leave, in pixels.
+    /// </summary>
+    internal PortablePopupPlacementBounds PopupPlacementBounds()
+    {
+        double scale = PixelsPerUnit;
+        double left = _safeArea.Left * scale, top = _safeArea.Top * scale;
+        double right = _safeArea.Right * scale, bottom = Math.Max(_safeArea.Bottom, _inputPaneHeight) * scale;
+        double width = Math.Max(1, _pixelWidth - left - right), height = Math.Max(1, _pixelHeight - top - bottom);
+        left = Math.Min(left, _pixelWidth - width);
+        top = Math.Min(top, _pixelHeight - height);
+        return new PortablePopupPlacementBounds(PortablePopupPlacementBoundsKind.NativeScreen,
+            new PortableRect(0, 0, _pixelWidth, _pixelHeight), new PortableRect(left, top, width, height));
+    }
+
+    // Whether press and hold at (x, y) on the surface's source opens a context menu: an element under it has one, and no text
+    // editor (whose press and hold selects a word) comes first.
+    private bool HasContextMenuAt(double x, double y)
+    {
+        if (_source.RootVisual is not Visual root)
+            return false;
+        for (DependencyObject? element = VisualTreeHelper.HitTest(root, new Point(x, y))?.VisualHit; element != null;
+             element = VisualTreeHelper.GetParent(element) ?? LogicalTreeHelper.GetParent(element))
+        {
+            if (element is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox)
+                return false;
+            if (element is FrameworkElement { ContextMenu: not null })
+                return true;
+        }
+        return false;
+    }
+}
+
+/// <summary>
+/// LibreWPF's portable popup service for the surface hosts (see "Popups" above). Registered with the first host; a popup
+/// belongs to the host whose source owns it.
+/// </summary>
+internal sealed class LibreWpfPopupService : IPortablePopupServiceRegistrar
+{
+    private static readonly LibreWpfPopupService s_instance = new();
+    private static readonly List<LibreWpfSurfaceHost> s_hosts = [];
+    private static IDisposable? s_registration;
+    private readonly Dictionary<object, HostedPopup> _popups = new(ReferenceEqualityComparer.Instance);
+
+    internal static void Attach(LibreWpfSurfaceHost host)
+    {
+        s_hosts.Add(host);
+        s_registration ??= PortableWpfServiceRegistry.RegisterPopupService(s_instance);
+    }
+
+    internal static void Detach(LibreWpfSurfaceHost host)
+    {
+        foreach (HostedPopup popup in host.Popups.ToArray())
+            s_instance.TryDestroyPopup(popup.Source);
+        s_hosts.Remove(host);
+    }
+
+    public PortableWpfServiceKey ServiceKey => PortableWpfServiceKey.PresentationFramework;
+
+    public bool TryCreatePopup(PortablePopupCreateRequest request, out object? presentationSource)
+    {
+        presentationSource = null;
+        LibreWpfSurfaceHost? owner = s_hosts.Find(host => host.OwnsSource(request.OwnerPresentationSource));
+        if (owner == null)
+            return false;
+        IPortablePresentationSourceHost source = PortablePresentationSourceHost.Create();
+        var popup = new HostedPopup(owner, source, request.IsTransparent)
+        {
+            X = request.PopupScreenDeviceX,
+            Y = request.PopupScreenDeviceY,
+        };
+        popup.RenderRequested = (_, _) => owner.InvalidateRender();
+        source.RenderRequested += popup.RenderRequested;
+        _popups.Add(source, popup);
+        owner.AddPopup(popup);
+        UpdateGeometry(popup);
+        presentationSource = source;
+        return true;
+    }
+
+    public bool TrySetPopupPosition(object presentationSource, int x, int y)
+    {
+        if (!_popups.TryGetValue(presentationSource, out HostedPopup? popup))
+            return false;
+        popup.X = x;
+        popup.Y = y;
+        UpdateGeometry(popup);
+        popup.Owner.InvalidateRender();
+        return true;
+    }
+
+    public bool TrySetPopupSize(object presentationSource, int width, int height)
+    {
+        if (!_popups.TryGetValue(presentationSource, out HostedPopup? popup))
+            return false;
+        popup.Width = Math.Max(1, width);
+        popup.Height = Math.Max(1, height);
+        popup.Source.SetClientSize(popup.Width, popup.Height);
+        // WPF has given the source its root by now: the scale of its content is known before WPF places it.
+        UpdateGeometry(popup);
+        popup.Owner.InvalidateRender();
+        return true;
+    }
+
+    public bool TryShowPopup(object presentationSource)
+    {
+        if (!_popups.TryGetValue(presentationSource, out HostedPopup? popup))
+            return false;
+        UpdateGeometry(popup);
+        popup.Visible = true;
+        popup.Owner.BringPopupToFront(popup);
+        return true;
+    }
+
+    public bool TryHidePopup(object presentationSource)
+    {
+        if (!_popups.TryGetValue(presentationSource, out HostedPopup? popup))
+            return false;
+        popup.Visible = false;
+        popup.Owner.InvalidateRender();
+        return true;
+    }
+
+    public bool TrySetPopupHitTestable(object presentationSource, bool hitTestable)
+    {
+        if (!_popups.TryGetValue(presentationSource, out HostedPopup? popup))
+            return false;
+        popup.HitTestable = hitTestable;
+        return true;
+    }
+
+    public bool TryGetPopupPlacementBounds(object presentationSource, PortableRect targetBounds,
+        out PortablePopupPlacementBounds bounds)
+    {
+        bounds = default;
+        if (!_popups.TryGetValue(presentationSource, out HostedPopup? popup))
+            return false;
+        bounds = popup.Owner.PopupPlacementBounds();
+        return true;
+    }
+
+    public bool TryDestroyPopup(object presentationSource)
+    {
+        if (!_popups.Remove(presentationSource, out HostedPopup? popup))
+            return false;
+        popup.Source.RenderRequested -= popup.RenderRequested;
+        popup.Owner.RemovePopup(popup);
+        popup.Source.Dispose();
+        return true;
+    }
+
+    public void Clear()
+    {
+        foreach (object source in new List<object>(_popups.Keys))
+            TryDestroyPopup(source);
+    }
+
+    // The popup's scale (see "Popups" above) and its place on the owner's surface, as the source's device scale and desktop
+    // transform: WPF converts the popup's size and position with them, and PointToScreen inside the popup lands on the surface.
+    private static void UpdateGeometry(HostedPopup popup)
+    {
+        // Until WPF gives the source its root the scale is unknown: 1 then, so the first measure is not limited to a screen
+        // the device scale smaller than the surface.
+        double scale = popup.Source.RootVisual is not Visual root || InheritsDeviceScale(root) ? 1 : popup.Owner.PopupDeviceScale;
+        if (popup.Scale != scale)
+        {
+            popup.Scale = scale;
+            popup.Source.SetDeviceScale(scale, scale);
+        }
+        if (popup.Source is IPortableDesktopGeometryHost geometry)
+            geometry.SetDesktopTransform(new PortableDesktopTransform(popup.X, popup.Y, scale, scale));
+        else
+            popup.Source.SetClientOrigin(popup.X / scale, popup.Y / scale);
+    }
+
+    // Whether the Popup that owns this popup root sits in a visual tree: WPF then scales its content by the transform above it.
+    private static bool InheritsDeviceScale(Visual root)
+    {
+        var pending = new Queue<(DependencyObject Element, int Depth)>();
+        pending.Enqueue((root, 0));
+        while (pending.Count > 0)
+        {
+            var (element, depth) = pending.Dequeue();
+            if (element is FrameworkElement { Parent: System.Windows.Controls.Primitives.Popup popup })
+                return VisualTreeHelper.GetParent(popup) != null;
+            if (depth >= 4)
+                continue;
+            int count = VisualTreeHelper.GetChildrenCount(element);
+            for (int i = 0; i < count; i++)
+                pending.Enqueue((VisualTreeHelper.GetChild(element, i), depth + 1));
+        }
+        return false;
     }
 }

@@ -172,6 +172,12 @@ released without a click. A drag that begins on a `Thumb` (a `Slider`, a `Scroll
 another element's manipulation, or one that stops a coasting `ScrollViewer`, presses nothing, as in WPF; when that manipulation
 is cancelled, the press is replayed from where the touch began.
 
+Popups (a `Popup`, a `ComboBox` drop-down, a `ContextMenu`) are drawn on the surface of the window that owns
+them, above its content, where WPF places them; the screen and work area WPF places them in are the surface less its safe
+area and the on-screen keyboard. A touch on a popup goes to the popup, and a touch elsewhere is the click outside that
+closes a light-dismiss popup or a drop-down. A long press on an element with a `ContextMenu` (not in a text box, which shows
+the platform's edit menu) opens that menu at the finger, as a right click does.
+
 ### Fonts, app icon, native engine and metadata
 
 - **Fonts.** Package fonts (`Content` linked under `LibreWPF/Fonts/`) and the project's `LibreWpfFont` items go where each

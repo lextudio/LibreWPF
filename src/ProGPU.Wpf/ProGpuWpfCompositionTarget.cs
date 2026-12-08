@@ -52,6 +52,11 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
 
     public WpfVisualInvalidationTracker WpfInvalidationTracker { get; } = new();
 
+    // One tracker per overlay root drawn by the overlay ReplayVisualSubtree, so a change inside a popup (a template
+    // storyboard, a bound value) is seen by DetectWpfSourceChanges the way a change in the main root is.
+    private readonly Dictionary<object, WpfVisualInvalidationTracker> _overlayTrackers = new(ReferenceEqualityComparer.Instance);
+    private readonly List<object> _staleOverlayRoots = new();
+
     public WpfRetainedVisualBranchMap RetainedVisualBranchMap { get; } = new();
 
     public WpfGpuHitTestOwnerMap GpuHitTestOwnerMap { get; } = new();
@@ -285,6 +290,77 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             sink,
             resources,
             activeImageSourceAdapter);
+    }
+
+    /// <summary>
+    /// Replays <paramref name="rootVisual"/> as <see cref="ReplayVisualSubtree(object, uint, uint, IWpfMilResourceResolver?, IWpfImageSourceAdapter?)"/>
+    /// does, then each overlay root above it, in order, on the frame's popup layer: what a host that shows popups on its own
+    /// surface (a phone) draws. An overlay is placed at its X and Y in the frame's logical units and scaled by its Scale.
+    /// Each overlay root is tracked for changes until a frame no longer lists it, so <see cref="DetectWpfSourceChanges"/>
+    /// reports a change inside a popup as well.
+    /// </summary>
+    public WpfVisualReplayResult ReplayVisualSubtree(
+        object rootVisual,
+        uint pixelWidth,
+        uint pixelHeight,
+        ReadOnlySpan<WpfOverlayRoot> overlays)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(rootVisual);
+
+        WpfInvalidationTracker.AttachIfChanged(rootVisual);
+        ProGpuWpfDrawingFrame drawingFrame = BeginDrawingFrame(pixelWidth, pixelHeight);
+        IWpfImageSourceAdapter? activeImageSourceAdapter = CreateFrameImageSourceAdapter(
+            WpfImageSourceAdapter, 1f,
+            CreateDrawingTargetFrame(drawingFrame));
+        using IDisposable? renderDataSinkProviderRegistration = drawingFrame.TryRegisterRenderDataSinkProvider(activeImageSourceAdapter, out IDisposable? registration)
+            ? registration
+            : null;
+        WpfVisualReplayResult result;
+        using (var sink = drawingFrame.OpenCompositionCommandSink(null))
+        {
+            result = ReplayVisualSubtreeCore(rootVisual, sink, resources: null, activeImageSourceAdapter);
+        }
+
+        _staleOverlayRoots.Clear();
+        _staleOverlayRoots.AddRange(_overlayTrackers.Keys);
+        foreach (WpfOverlayRoot overlay in overlays)
+        {
+            if (overlay.RootVisual == null || !double.IsFinite(overlay.Scale) || overlay.Scale <= 0)
+            {
+                continue;
+            }
+
+            _staleOverlayRoots.Remove(overlay.RootVisual);
+            if (!_overlayTrackers.TryGetValue(overlay.RootVisual, out WpfVisualInvalidationTracker? tracker))
+            {
+                tracker = new WpfVisualInvalidationTracker();
+                tracker.Invalidated += OnOverlaySourceInvalidated;
+                tracker.Attach(overlay.RootVisual);
+                _overlayTrackers.Add(overlay.RootVisual, tracker);
+            }
+
+            using var sink = new ProGpuRetainedCompositionCommandSink(
+                drawingFrame, Context, Viewport3DTextureCache, ProGpuRetainedCompositionLayer.Popup);
+            sink.RootVisual.Offset = new Vector2((float)overlay.X, (float)overlay.Y);
+            sink.RootVisual.Size = new Vector2((float)Math.Max(0, overlay.Width), (float)Math.Max(0, overlay.Height));
+            sink.RootVisual.Transform = Matrix4x4.Identity;
+            sink.RootVisual.Scale = new Vector3((float)overlay.Scale, (float)overlay.Scale, 1f);
+            sink.RootVisual.RenderTransformOrigin = Vector2.Zero;
+            // The overlay root is a popup's own source root: it is drawn, not skipped as a popup nested in the main tree.
+            ReplayVisualSubtreeCore(overlay.RootVisual, sink, resources: null, activeImageSourceAdapter,
+                trackInvalidationRoot: false, includePortablePopupRoots: true);
+            tracker.ConsumeDirty();
+        }
+
+        foreach (object staleRoot in _staleOverlayRoots)
+        {
+            RemoveOverlayTracker(staleRoot);
+        }
+
+        _staleOverlayRoots.Clear();
+
+        return result;
     }
 
     public WpfVisualReplayResult ReplayVisualSubtreeRetained(
@@ -900,7 +976,28 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
     public bool DetectWpfSourceChanges()
     {
         ThrowIfDisposed();
-        return WpfInvalidationTracker.DetectVersionChanges();
+        bool changed = WpfInvalidationTracker.DetectVersionChanges();
+        foreach (WpfVisualInvalidationTracker tracker in _overlayTrackers.Values)
+        {
+            changed |= tracker.DetectVersionChanges();
+        }
+
+        return changed;
+    }
+
+    private void OnOverlaySourceInvalidated(object? sender, EventArgs e)
+    {
+        RootVisual.Invalidate();
+        RenderInvalidated?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RemoveOverlayTracker(object root)
+    {
+        if (_overlayTrackers.Remove(root, out WpfVisualInvalidationTracker? tracker))
+        {
+            tracker.Invalidated -= OnOverlaySourceInvalidated;
+            tracker.Dispose();
+        }
     }
 
     public bool ShouldReplayVisualSubtree(object rootVisual)
@@ -1022,6 +1119,10 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
 
         WpfInvalidationTracker.Invalidated -= OnWpfSourceInvalidated;
         WpfInvalidationTracker.Dispose();
+        foreach (object overlayRoot in new List<object>(_overlayTrackers.Keys))
+        {
+            RemoveOverlayTracker(overlayRoot);
+        }
         RenderInvalidated = null;
         WpfImageSourceAdapter = null;
         _frameImageSourceAdapter = null;
@@ -1260,3 +1361,9 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         SceneRootVisual.AddChild(PopupRetainedWpfVisualRoot);
     }
 }
+
+/// <summary>
+/// A root drawn above the main tree by <see cref="ProGpuWpfCompositionTarget.ReplayVisualSubtree(object, uint, uint, ReadOnlySpan{WpfOverlayRoot})"/>:
+/// a popup shown on its owner's surface. X, Y, Width and Height are in the frame's logical units; Scale maps the root's own units to them.
+/// </summary>
+public readonly record struct WpfOverlayRoot(object RootVisual, double X, double Y, double Width, double Height, double Scale);

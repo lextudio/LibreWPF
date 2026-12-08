@@ -445,7 +445,8 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
     private static readonly System.Collections.Generic.List<LibreWpfSurfaceActivity> s_windowActivities = new();
     private static LibreWpfSurfaceActivity? s_front;
 
-    // PlatformWindows.OpensNewScene: start a window activity as a task of its own, next to the one in front, where Android
+    // PlatformWindows.OpensNewScene: start a window activity as a task of its own, next to the one in front (or as another
+    // freeform window when the one in front is freeform), where Android
     // shows several windows: in split screen or a freeform window, on a device with freeform windows, or on a large screen
     // (600 dp and wider, where Android 12L and later open it side by side). On a phone in full screen the window is shown over
     // the application's activity as before.
@@ -459,8 +460,13 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         string id = (++s_nextWindow).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var intent = new Android.Content.Intent(front, typeof(LibreWpfWindowActivity));
         intent.PutExtra(WindowExtra, id);
-        intent.AddFlags(Android.Content.ActivityFlags.NewDocument | Android.Content.ActivityFlags.MultipleTask |
-            Android.Content.ActivityFlags.LaunchAdjacent);
+        var flags = Android.Content.ActivityFlags.NewDocument | Android.Content.ActivityFlags.MultipleTask;
+        // From a freeform window, Android (API 35) put a launch-adjacent task in split screen's side stage, off screen, and
+        // hid the freeform window; without the flag the task opens as another freeform window. The windowing mode is not
+        // public API, but Configuration.toString() has printed it ("mWindowingMode=freeform") since Android 9.
+        if (!front.Resources!.Configuration!.ToString().Contains("mWindowingMode=freeform", StringComparison.Ordinal))
+            flags |= Android.Content.ActivityFlags.LaunchAdjacent;
+        intent.AddFlags(flags);
         s_requested[id] = window;
         int handOver = LibreWpfWindowRouter.BeginHandOver();
         try

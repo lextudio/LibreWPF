@@ -230,19 +230,34 @@
                 </TextBlock.RenderTransform>
             </TextBlock>
             
+            <!--
+                Fluent (Windows 11) drop-down, per the Windows design guidance and WinUI:
+                - Elevation: "Flyout: Elevation value 32", "Stroke width: 1"
+                  (https://learn.microsoft.com/windows/apps/design/signature-experiences/layering, "Elevation").
+                  ComboBox is listed among controls that "cast shadows from 32px depth unless otherwise specified"
+                  (https://learn.microsoft.com/windows/apps/design/layout/depth-shadow, "ThemeShadow in common controls").
+                  The border is 1 (WinUI ComboBoxDropdownBorderThickness = 1, ComboBox_themeresources.xaml).
+                - Content inset: WinUI ComboBoxDropdownContentMargin = 0,4.
+                - The shadow uses the same DropShadowEffect as the menu flyouts (MenuItem.xaml), and the Grid margin
+                  leaves room for it inside the popup window, as the menus do; HorizontalOffset -12 keeps the border
+                  aligned with the box.
+            -->
             <Popup x:Name="PART_Popup"
-                   MinWidth="{TemplateBinding ActualWidth}"
+                   HorizontalOffset="-12"
                    AllowsTransparency="True"
                    Focusable="False"
                    IsOpen="{TemplateBinding IsDropDownOpen}"
                    Placement="{TemplateBinding Popup.Placement}"
                    PopupAnimation="{TemplateBinding Popup.PopupAnimation}"
                    VerticalOffset="1">
+                <Grid>
                 <Border x:Name="DropDownBorder"
-                        Padding="0,4,0,6"
+                        Margin="12,0,12,18"
+                        MinWidth="{TemplateBinding ActualWidth}"
+                        Padding="0,4"
                         Background="{DynamicResource ComboBoxDropDownBackground}"
                         BorderBrush="{DynamicResource ComboBoxDropDownBorderBrush}"
-                        BorderThickness="1.5"
+                        BorderThickness="1"
                         CornerRadius="{DynamicResource PopupCornerRadius}"
                         SnapsToDevicePixels="True">
                     <Border.RenderTransform>
@@ -267,6 +282,7 @@
                                           ShadowDepth="6" />
                     </Border.Effect>
                 </Border>
+                </Grid>
             </Popup>
         </Grid>
         <ControlTemplate.Triggers>
@@ -313,6 +329,10 @@
 
             <Trigger SourceName="PART_Popup" Property="Popup.AllowsTransparency" Value="False">
                 <Setter TargetName="DropDownBorder" Property="CornerRadius" Value="0" />
+                <!-- An opaque popup window would show the shadow room as a frame: no room, no shadow, no offset. -->
+                <Setter TargetName="DropDownBorder" Property="Margin" Value="0" />
+                <Setter TargetName="DropDownBorder" Property="Effect" Value="{x:Null}" />
+                <Setter TargetName="PART_Popup" Property="HorizontalOffset" Value="0" />
             </Trigger>
 
             <Trigger Property="IsGrouping" Value="True">
@@ -410,17 +430,32 @@
                 </TextBlock.RenderTransform>
             </TextBlock>
 
+            <!--
+                Fluent (Windows 11) drop-down, per the Windows design guidance and WinUI:
+                - Elevation: "Flyout: Elevation value 32", "Stroke width: 1"
+                  (https://learn.microsoft.com/windows/apps/design/signature-experiences/layering, "Elevation").
+                  ComboBox is listed among controls that "cast shadows from 32px depth unless otherwise specified"
+                  (https://learn.microsoft.com/windows/apps/design/layout/depth-shadow, "ThemeShadow in common controls").
+                  The border is 1 (WinUI ComboBoxDropdownBorderThickness = 1, ComboBox_themeresources.xaml).
+                - Content inset: WinUI ComboBoxDropdownContentMargin = 0,4.
+                - The shadow uses the same DropShadowEffect as the menu flyouts (MenuItem.xaml), and the Grid margin
+                  leaves room for it inside the popup window, as the menus do; HorizontalOffset -12 keeps the border
+                  aligned with the box.
+            -->
             <Popup x:Name="PART_Popup"
                    Focusable="False"
                    AllowsTransparency="True"
-                   MinWidth="{TemplateBinding ActualWidth}"
+                   HorizontalOffset="-12"
                    IsOpen="{TemplateBinding IsDropDownOpen}"
                    Placement="{TemplateBinding Popup.Placement}"
                    PopupAnimation="{TemplateBinding Popup.PopupAnimation}"
                    VerticalOffset="1">
+                <Grid>
                 <Border x:Name="DropDownBorder"
-                        Padding="0,4,0,6"
-                        BorderThickness="1.5"
+                        Margin="12,0,12,18"
+                        MinWidth="{TemplateBinding ActualWidth}"
+                        Padding="0,4"
+                        BorderThickness="1"
                         Background="{DynamicResource ComboBoxDropDownBackground}"
                         BorderBrush="{DynamicResource ComboBoxDropDownBorderBrush}"
                         CornerRadius="{DynamicResource PopupCornerRadius}"
@@ -447,6 +482,7 @@
                                           ShadowDepth="6" />
                     </Border.Effect>
                 </Border>
+                </Grid>
             </Popup>
         </Grid>
         <ControlTemplate.Triggers>
@@ -493,6 +529,10 @@
 
             <Trigger SourceName="PART_Popup" Property="Popup.AllowsTransparency" Value="False">
                 <Setter TargetName="DropDownBorder" Property="CornerRadius" Value="0" />
+                <!-- An opaque popup window would show the shadow room as a frame: no room, no shadow, no offset. -->
+                <Setter TargetName="DropDownBorder" Property="Margin" Value="0" />
+                <Setter TargetName="DropDownBorder" Property="Effect" Value="{x:Null}" />
+                <Setter TargetName="PART_Popup" Property="HorizontalOffset" Value="0" />
             </Trigger>
 
             <Trigger Property="IsGrouping" Value="True">

@@ -154,7 +154,9 @@ status-bar colour wired up. The project supplies its `Application`, as on the de
 (default `$(RootNamespace).App`; an `App.xaml` is initialized first), and its `OnStartup` or `StartupUri` shows the main window.
 A build-time file (`obj/.../LibreWpfEntry.g.cs`) carries what depends on the project: the application class, the fonts the
 Android head registers from its assets, and the Android `[Activity]` (label `ApplicationTitle`, icon from `LibreWpfAppIcon`,
-Java name `$(ApplicationId).LibreWpfActivity`, theme `LibreWpfAndroidTheme`). An iOS head still brings its `Info.plist`
+Java name `$(ApplicationId).LibreWpfActivity`, theme `LibreWpfAndroidTheme`). `LibreWpfAndroidMultiInstance=true`
+declares that activity multi-instance (`android.window.PROPERTY_SUPPORTS_MULTI_INSTANCE_SYSTEM_UI`), for launchers that offer
+"New window"; the new instance raises `PlatformWindows.NewWindowRequested`, as the iPad's "New Window" does. An iOS head still brings its `Info.plist`
 (with a `UIApplicationSceneManifest`). `LibreWpfGenerateEntryPoint=false` keeps the project's own entry code.
 
 ### Fonts, app icon, native engine and metadata

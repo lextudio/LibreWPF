@@ -2712,7 +2712,7 @@ public sealed class WpfCompositionDrawingContextTests
         Assert.Equal(new WpfCompositionDrawingContextResult(1, 1, 0), context.Result);
         Assert.Equal(new[] { "PushVisualEffect" }, sink.Operations);
         var effect = Assert.IsType<ProGpuBlurEffect>(Assert.Single(sink.VisualEffects));
-        Assert.Equal(7f, effect.BlurRadius);
+        Assert.Equal((float)(7d / 3d), effect.BlurRadius);
 
         context.Pop();
 
@@ -2749,7 +2749,7 @@ public sealed class WpfCompositionDrawingContextTests
         Assert.Equal(new WpfCompositionDrawingContextResult(1, 1, 0), context.Result);
         Assert.Equal(new[] { "PushVisualEffect" }, sink.Operations);
         var effect = Assert.IsType<ProGpuBlurEffect>(Assert.Single(sink.VisualEffects));
-        Assert.Equal(9f, effect.BlurRadius);
+        Assert.Equal(3f, effect.BlurRadius);
     }
 
     [Fact]

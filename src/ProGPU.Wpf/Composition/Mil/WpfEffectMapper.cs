@@ -65,6 +65,9 @@ internal static partial class WpfEffectMapper
         return TryCreateProGpuEffect(effect, out proGpuEffect, imageSourceAdapter, effectBounds, effectOwner);
     }
 
+    // The standard deviation WPF uses for a Gaussian kernel of the given radius.
+    private static double GaussianStandardDeviation(double radius) => radius / 3d;
+
     private static bool TryCreatePortableEffect(PortableEffect effect, out global::ProGPU.Scene.EffectBase proGpuEffect)
     {
         switch (effect.Kind)
@@ -84,8 +87,14 @@ internal static partial class WpfEffectMapper
                     proGpuEffect = null!;
                     return false;
                 }
+                // WPF's Radius is the kernel radius; a Gaussian kernel's standard deviation is a third of it
+                // (WpfGfx BlurEffect.cpp, CalculateSamplingWeights: "double sd = radius / 3.0;"). ProGPU's Gaussian
+                // BlurRadius is that standard deviation, and its box BlurRadius is the kernel radius.
+                double blurRadius = Math.Max(0d, effect.Radius);
                 proGpuEffect = new global::ProGPU.Scene.BlurEffect(
-                    (float)Math.Max(0d, effect.Radius))
+                    (float)(resolvedKernelType == global::ProGPU.Scene.BlurKernelType.Gaussian
+                        ? GaussianStandardDeviation(blurRadius)
+                        : blurRadius))
                 {
                     KernelType = resolvedKernelType
                 };
@@ -96,8 +105,10 @@ internal static partial class WpfEffectMapper
                 var offset = new Vector2(
                     (float)(effect.ShadowDepth * Math.Cos(radians)),
                     (float)(-effect.ShadowDepth * Math.Sin(radians)));
+                // WPF blurs the shadow with the same Gaussian kernel (WpfGfx DropShadowEffect.cpp,
+                // CalculateGaussianSamplingWeightsFullKernel); ProGPU's shadow BlurRadius is its standard deviation.
                 proGpuEffect = new global::ProGPU.Scene.DropShadowEffect(
-                    (float)Math.Max(0d, effect.BlurRadius),
+                    (float)GaussianStandardDeviation(Math.Max(0d, effect.BlurRadius)),
                     offset,
                     ToVectorColor(effect.Color, Math.Clamp(effect.Opacity, 0d, 1d)));
                 return true;

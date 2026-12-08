@@ -3018,7 +3018,7 @@ public sealed partial class WpfResourceResolverTests
         Assert.Equal(new WpfMilDecodeResult(1, 1, 0, 0), result);
         Assert.Equal(new[] { "PushVisualEffect", "DrawGeometry", "Pop" }, sink.Operations);
         var effect = Assert.IsType<ProGpuBlurEffect>(Assert.Single(sink.VisualEffects));
-        Assert.Equal(8, effect.BlurRadius);
+        Assert.Equal((float)(8d / 3d), effect.BlurRadius);
         Assert.Equal(new Rect(1, 2, 30, 40), Assert.Single(sink.VisualEffectBounds));
     }
 
@@ -3048,7 +3048,7 @@ public sealed partial class WpfResourceResolverTests
         Assert.Equal(new WpfMilDecodeResult(1, 1, 0, 0), result);
         Assert.Equal(new[] { "PushVisualEffect", "DrawGeometry", "Pop" }, sink.Operations);
         var effect = Assert.IsType<ProGpuBlurEffect>(Assert.Single(sink.VisualEffects));
-        Assert.Equal(6, effect.BlurRadius);
+        Assert.Equal(2f, effect.BlurRadius);
         Assert.Equal(new Rect(2, 3, 10, 20), Assert.Single(sink.VisualEffectBounds));
     }
 

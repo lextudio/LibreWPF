@@ -175,6 +175,10 @@ internal sealed class LibreWpfSceneDelegate : UIResponder, IUIWindowSceneDelegat
         // Cold start from a link or a document: the app reads it in OnStartup (AppLifecycle.LaunchUri).
         foreach (UIOpenUrlContext context in options.UrlContexts ?? new NSSet<UIOpenUrlContext>())
             if (AppLifecycle.TryParseUri(context.Url.AbsoluteString, out Uri uri)) AppLifecycle.SetLaunchUri(uri);
+        // A universal link (an https link to a domain the app's associated-domains entitlement names) arrives as a web
+        // browsing activity instead.
+        foreach (NSUserActivity activity in options.UserActivities?.ToArray() ?? Array.Empty<NSUserActivity>())
+            if (TryGetUniversalLink(activity, out Uri link)) AppLifecycle.SetLaunchUri(link);
         LibreWpfScenes.Install();
         _controller = new LibreWpfViewController(session, LibreWpfScenes.Claim(options));
         Window = new UIWindow(windowScene) { RootViewController = _controller };
@@ -264,6 +268,20 @@ internal sealed class LibreWpfSceneDelegate : UIResponder, IUIWindowSceneDelegat
     {
         foreach (UIOpenUrlContext context in urlContexts)
             if (AppLifecycle.TryParseUri(context.Url.AbsoluteString, out Uri uri)) AppLifecycle.RaiseUriActivated(uri);
+    }
+
+    // A universal link opened the running app.
+    [Export("scene:continueUserActivity:")]
+    public void ContinueUserActivity(UIScene scene, NSUserActivity userActivity)
+    {
+        if (TryGetUniversalLink(userActivity, out Uri uri)) AppLifecycle.RaiseUriActivated(uri);
+    }
+
+    internal static bool TryGetUniversalLink(NSUserActivity activity, out Uri uri)
+    {
+        uri = null!;
+        return activity.ActivityType == NSUserActivityType.BrowsingWeb &&
+            AppLifecycle.TryParseUri(activity.WebPageUrl?.AbsoluteString, out uri);
     }
 
     // Active: the window on top is the active WPF window. Resigning (app switcher, control centre, a call, a system alert)

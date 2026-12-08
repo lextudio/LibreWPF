@@ -257,6 +257,14 @@ namespace System.Windows.Controls
                         {
                             cb.NavigateToItem(cb.InternalSelectedInfo, ItemNavigateArgs.Empty, true /* alwaysAtTopOfViewport */);
                         }
+
+                        // Scrolling the selected item into view does not resize the popup, so a placement that follows
+                        // the item (PlaceDropDown) is computed again once that layout has run.
+                        if (cb._dropDownPopup is { Placement: PlacementMode.Custom } popup &&
+                            cb._dropDownPlacement != null && popup.CustomPopupPlacementCallback == cb._dropDownPlacement)
+                        {
+                            cb.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(popup.Reposition));
+                        }
                         return null;
                     },
                     comboBox);
@@ -1654,7 +1662,83 @@ namespace System.Windows.Controls
 
             _dropDownPopup?.Closed += OnPopupClosed;
 
+            // A drop-down whose template leaves Placement to the style (Popup.Placement = Custom, as the Fluent style
+            // sets it) is placed as WinUI places it, unless the template brings a callback of its own.
+            if (_dropDownPopup != null &&
+                DependencyPropertyHelper.GetValueSource(_dropDownPopup, Popup.CustomPopupPlacementCallbackProperty).BaseValueSource == BaseValueSource.Default)
+            {
+                _dropDownPopup.CustomPopupPlacementCallback = _dropDownPlacement ??= PlaceDropDown;
+            }
+
             Update();
+        }
+
+        // WinUI places the drop-down of a non-editable ComboBox so that the selected item (the first item when none is
+        // selected) is centred on the box: ComboBox::ArrangeOverride calls ArrangePopup(!IsEditable()) ("Don't center the
+        // selected item for Editable mode"), and GetNonPannablePopupLayout puts the item at
+        // "cbY + cbHeight/2 - currentItemHeight/2" (microsoft-ui-xaml, ComboBox_Partial.cpp). The popup is then kept inside
+        // the window, which Popup does here by nudging the result onto the screen. An editable ComboBox opens below its box,
+        // or above it when there is no room (GetEditableComboBoxPopupLayout).
+        // Popup has already moved the target by HorizontalOffset and VerticalOffset, and the sizes are in screen units.
+        private CustomPopupPlacement[] PlaceDropDown(Size popupSize, Size targetSize, Point offset)
+        {
+            if (!IsEditable && TryGetDropDownCenterItemMiddle(popupSize, out double itemMiddle))
+            {
+                return new[]
+                {
+                    new CustomPopupPlacement(new Point(0, targetSize.Height / 2 - itemMiddle), PopupPrimaryAxis.None),
+                };
+            }
+
+            return new[]
+            {
+                new CustomPopupPlacement(new Point(0, targetSize.Height), PopupPrimaryAxis.Horizontal),
+                new CustomPopupPlacement(new Point(0, -popupSize.Height), PopupPrimaryAxis.Horizontal),
+            };
+        }
+
+        // The vertical middle of the item WinUI centres on the box, from the top of the popup's child, in the units of
+        // popupSize. Layout offsets only: a render transform (the Fluent open animation slides the list) does not move it.
+        private bool TryGetDropDownCenterItemMiddle(Size popupSize, out double itemMiddle)
+        {
+            itemMiddle = 0;
+            if (_dropDownPopup?.Child is not UIElement child || child.RenderSize.Height <= 0 || popupSize.Height <= 0 || !HasItems)
+            {
+                return false;
+            }
+
+            int index = SelectedIndex;
+            if (index < 0 || index >= Items.Count)
+            {
+                index = 0;
+            }
+
+            if (ItemContainerGenerator.ContainerFromIndex(index) is not UIElement item ||
+                !item.IsArrangeValid || item.RenderSize.Height <= 0)
+            {
+                return false;
+            }
+
+            double top = 0;
+            DependencyObject current = item;
+            while (current != child)
+            {
+                if (current is not Visual visual)
+                {
+                    return false;
+                }
+
+                top += VisualTreeHelper.GetOffset(visual).Y;
+                current = VisualTreeHelper.GetParent(visual);
+                if (current == null)
+                {
+                    return false;
+                }
+            }
+
+            double middle = Math.Clamp(top + item.RenderSize.Height / 2, 0, child.RenderSize.Height);
+            itemMiddle = middle * popupSize.Height / child.RenderSize.Height;
+            return true;
         }
 
         internal override void OnTemplateChangedInternal(FrameworkTemplate oldTemplate, FrameworkTemplate newTemplate)
@@ -2024,6 +2108,7 @@ namespace System.Windows.Controls
 
         private TextBox _editableTextBoxSite;
         private Popup _dropDownPopup;
+        private CustomPopupPlacementCallback _dropDownPlacement;
         private int _textBoxSelectionStart; // the location of selection before call to TextUpdated.
         private BitVector32 _cacheValid = new BitVector32(0);   // Condense boolean bits
         private ItemInfo _highlightedInfo; // info about the ComboBoxItem which is "highlighted"

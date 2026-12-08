@@ -669,21 +669,53 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         }
     }
 
-    // MotionEvent coordinates are already in surface pixels.
+    // The pointer that drives the mouse: the first finger down while no other is (-1 when none).
+    private int _primaryPointer = -1;
+
+    // MotionEvent coordinates are already in surface pixels. Every pointer is a WPF touch device; the first one is also
+    // the mouse.
     public bool OnTouch(View? v, MotionEvent? e)
     {
         if (Host is not { } host || e == null) return false;
-        double x = e.GetX(), y = e.GetY();
+        int index = e.ActionIndex;
+        int id = e.GetPointerId(index);
+        double x = e.GetX(index), y = e.GetY(index);
         switch (e.ActionMasked)
         {
-            case MotionEventActions.Down:
+            case MotionEventActions.Down or MotionEventActions.PointerDown:
                 // Side by side, the window touched is the one the user works in.
                 LibreWpfWindowRouter.SetKeyHost(host);
-                host.PointerDown(x, y);
+                host.TouchDown(id, x, y);
+                if (_primaryPointer < 0)
+                {
+                    _primaryPointer = id;
+                    host.PointerDown(x, y);
+                }
                 break;
-            case MotionEventActions.Move: host.PointerMove(x, y); break;
-            case MotionEventActions.Up: host.PointerUp(x, y); host.PointerLeave(); break;
-            case MotionEventActions.Cancel: host.PointerLeave(); break;
+            case MotionEventActions.Move:
+                for (int i = 0; i < e.PointerCount; i++)
+                    host.TouchMove(e.GetPointerId(i), e.GetX(i), e.GetY(i));
+                if (_primaryPointer >= 0 && e.FindPointerIndex(_primaryPointer) is int primary and >= 0)
+                    host.PointerMove(e.GetX(primary), e.GetY(primary));
+                break;
+            case MotionEventActions.Up or MotionEventActions.PointerUp:
+                host.TouchUp(id, x, y);
+                if (id == _primaryPointer)
+                {
+                    _primaryPointer = -1;
+                    host.PointerUp(x, y);
+                    host.PointerLeave();
+                }
+                break;
+            case MotionEventActions.Cancel:
+                for (int i = 0; i < e.PointerCount; i++)
+                    host.TouchUp(e.GetPointerId(i), e.GetX(i), e.GetY(i));
+                if (_primaryPointer >= 0)
+                {
+                    _primaryPointer = -1;
+                    host.PointerLeave();
+                }
+                break;
         }
         return true;
     }

@@ -641,7 +641,11 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         return new CGRect(r.X / scale, r.Y / scale, Math.Max(1, r.Width / scale), r.Height / scale);
     }
 
-    // Touches arrive in points; the WPF source is sized in pixels.
+    // The touch that drives the mouse: the first finger down while no other is.
+    private nint _primaryTouch;
+
+    // Touches arrive in points; the WPF source is sized in pixels. Every finger is a WPF touch device; the first one is also
+    // the mouse.
     internal void OnTouch(UITouch touch, UITouchPhase phase)
     {
         if (_host == null) return;
@@ -649,6 +653,15 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         CGPoint p = touch.LocationInView(_view);
         double scale = _view!.ContentScaleFactor;
         double x = p.X * scale, y = p.Y * scale;
+        switch (phase)
+        {
+            case UITouchPhase.Began: _host.TouchDown(touch.Handle, x, y); break;
+            case UITouchPhase.Moved: _host.TouchMove(touch.Handle, x, y); break;
+            case UITouchPhase.Ended or UITouchPhase.Cancelled: _host.TouchUp(touch.Handle, x, y); break;
+        }
+        if (phase == UITouchPhase.Began && _primaryTouch == 0) _primaryTouch = touch.Handle;
+        if (touch.Handle != _primaryTouch) return;
+        if (phase is UITouchPhase.Ended or UITouchPhase.Cancelled) _primaryTouch = 0;
         switch (phase)
         {
             case UITouchPhase.Began: _host.PointerDown(x, y); break;
@@ -1084,6 +1097,7 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
         // Shown until the first WPF frame: follow the system appearance, so a dark launch does not flash white.
         BackgroundColor = UIColor.SystemBackground;
         Layer.AddSublayer(_layer);
+        MultipleTouchEnabled = true;
     }
 
     public nint MetalLayerHandle => _layer.Handle;

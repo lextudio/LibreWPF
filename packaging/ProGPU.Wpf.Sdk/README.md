@@ -159,11 +159,18 @@ declares that activity multi-instance (`android.window.PROPERTY_SUPPORTS_MULTI_I
 "New window"; the new instance raises `PlatformWindows.NewWindowRequested`, as the iPad's "New Window" does. An iOS head still brings its `Info.plist`
 (with a `UIApplicationSceneManifest`). `LibreWpfGenerateEntryPoint=false` keeps the project's own entry code.
 
-A touch is WPF's left mouse button, except that a drag across a `ScrollViewer` whose `PanningMode` is not `None` scrolls it, as
-WPF's touch panning does: along the axes the mode allows, by `PanningRatio`, coasting after the lift and slowing by
-`PanningDeceleration`. The press under the finger is then released without a click; a drag that begins on a `Thumb` (a
-`Slider`, a `ScrollBar`) stays the `Thumb`'s. As in WPF, a `ScrollViewer` pans only when its `PanningMode` (or the
-`ScrollViewer.PanningMode` attached to the control that templates it) is set.
+Every finger is a WPF `TouchDevice`: `TouchDown`/`TouchMove`/`TouchUp` and the manipulation events reach elements as on a
+Windows touch screen (two fingers pinch an element with `IsManipulationEnabled`), and `CompositionTarget.Rendering` ticks, so
+animations run and manipulations get their frames. A `ScrollViewer` whose `PanningMode` is not `None` (or the
+`ScrollViewer.PanningMode` attached to the control that templates it) pans through its own manipulation handling: along the
+axes the mode allows, by `PanningRatio`, with inertia slowed by `PanningDeceleration` and boundary feedback. A `ScrollViewer`
+with nothing to scroll (the Fluent theme sets `PanningMode` on the one inside a `TextBox`) passes the touch to the next one out.
+
+The first finger is also the left mouse button. It presses at once in a `ScrollViewer`, so a `Button` or a caret responds under
+the finger; once the `ScrollViewer` scrolls with it (or the finger lifts past the slop along an axis it pans), the press is
+released without a click. A drag that begins on a `Thumb` (a `Slider`, a `ScrollBar`) stays the `Thumb`'s. A touch taken by
+another element's manipulation, or one that stops a coasting `ScrollViewer`, presses nothing, as in WPF; when that manipulation
+is cancelled, the press is replayed from where the touch began.
 
 ### Fonts, app icon, native engine and metadata
 

@@ -1287,10 +1287,35 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("new DispatcherTimer(DispatcherPriority.Loaded)", popup, StringComparison.Ordinal);
         Assert.DoesNotContain("new DispatcherTimer(DispatcherPriority.Render)\n            {\n                Interval = PortablePlacementTrackingInterval", popup, StringComparison.Ordinal);
         Assert.Contains("_portableSettledPosition.Tick += OnPortableSettledPosition;", popup, StringComparison.Ordinal);
-        Assert.Contains("Reposition();\n            if (Environment.TickCount64 >= _portablePlacementTrackingDeadline)", popup, StringComparison.Ordinal);
+        Assert.Contains("Reposition();\n            long now = Environment.TickCount64;", popup, StringComparison.Ordinal);
+        // Tracking ends once the placement has held still for the settle delay (or at the hard limit), not on the
+        // clock alone: a slow device's entrance animation outlasts the delay.
+        Assert.Contains("now - _portablePlacementLastMove >= (long)PortablePlacementSettleDelay.TotalMilliseconds", popup, StringComparison.Ordinal);
+        Assert.Contains("now >= _portablePlacementTrackingLimit", popup, StringComparison.Ordinal);
+        // ...and for a few rendered frames: a slow first frame holds the animation clock, so the clock alone looks still.
+        Assert.Contains("CompositionTarget.Rendering += OnPortablePlacementFrame;", popup, StringComparison.Ordinal);
+        Assert.Contains("CompositionTarget.Rendering -= OnPortablePlacementFrame;", popup, StringComparison.Ordinal);
+        Assert.Contains("_portablePlacementFramesSinceMove >= PortablePlacementSettleFrames", popup, StringComparison.Ordinal);
         Assert.Contains("else\n                {\n                    // A portable popup shares the owner compositor", popup, StringComparison.Ordinal);
         Assert.Contains("OnWindowResize(_popupRoot, new AutoResizedEventArgs(clientSize));\n                    // Size can remain constant", popup, StringComparison.Ordinal);
         Assert.Contains("UpdatePosition();", popup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RetainedEffectAndCacheScopesKeepTheSinkTransform()
+    {
+        var sinkPath = FindRepoPath(
+            "src",
+            "ProGPU.Wpf",
+            "Composition",
+            "ProGpuRetainedCompositionCommandSink.cs");
+        var sink = File.ReadAllText(sinkPath);
+
+        // A flattened replay pushes a visual's offset and transform (a popup root's DPI scale) into the current sink.
+        // An effect or cache scope becomes a child visual composed by its own transform, so it must take the sink's,
+        // or it draws unscaled at its bounds.
+        Assert.Contains(".TryGetProGpuSceneDrawingContextState(\n                out _, out Matrix4x4 sinkTransform)", sink, StringComparison.Ordinal);
+        Assert.Contains("Matrix4x4.CreateTranslation((float)bounds.X, (float)bounds.Y, 0f) *\n                sinkTransform *\n                Matrix4x4.CreateTranslation((float)-bounds.X, (float)-bounds.Y, 0f);", sink, StringComparison.Ordinal);
     }
 
     [Fact]

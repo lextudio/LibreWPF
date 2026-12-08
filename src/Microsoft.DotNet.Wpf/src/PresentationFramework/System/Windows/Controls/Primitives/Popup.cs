@@ -1824,8 +1824,11 @@ namespace System.Windows.Controls.Primitives
             }
 
             CancelPortableSettledPosition();
-            _portablePlacementTrackingDeadline =
-                Environment.TickCount64 + (long)PortablePlacementSettleDelay.TotalMilliseconds;
+            long now = Environment.TickCount64;
+            _portablePlacementTrackingDeadline = now + (long)PortablePlacementSettleDelay.TotalMilliseconds;
+            _portablePlacementLastMove = now;
+            _portablePlacementTrackingLimit = now + (long)PortablePlacementTrackingLimit.TotalMilliseconds;
+            _portablePlacementFramesSinceMove = 0;
             // Menu and ComboBox Opened handlers can invalidate popup content after the
             // initial position has already been applied.  A Render-priority tracking tick
             // can then observe the new target state with the old PopupRoot size and expose
@@ -1837,6 +1840,7 @@ namespace System.Windows.Controls.Primitives
             };
             _portableSettledPosition.Tick += OnPortableSettledPosition;
             _portableSettledPosition.Start();
+            CompositionTarget.Rendering += OnPortablePlacementFrame;
         }
 
         private void CancelPortableSettledPosition()
@@ -1849,12 +1853,37 @@ namespace System.Windows.Controls.Primitives
             _portableSettledPosition.Stop();
             _portableSettledPosition.Tick -= OnPortableSettledPosition;
             _portableSettledPosition = null;
+            CompositionTarget.Rendering -= OnPortablePlacementFrame;
+        }
+
+        private void OnPortablePlacementFrame(object sender, EventArgs e)
+        {
+            _portablePlacementFramesSinceMove++;
         }
 
         private void OnPortableSettledPosition(object sender, EventArgs e)
         {
+            int x = _positionInfo?.X ?? 0;
+            int y = _positionInfo?.Y ?? 0;
             Reposition();
-            if (Environment.TickCount64 >= _portablePlacementTrackingDeadline)
+            long now = Environment.TickCount64;
+            if (_positionInfo != null && (_positionInfo.X != x || _positionInfo.Y != y))
+            {
+                _portablePlacementLastMove = now;
+                _portablePlacementFramesSinceMove = 0;
+            }
+
+            // An entrance animation (the Fluent drop-down's slide) moves the child, and each tick compensates for it.
+            // The animation runs on frames, not on this timer: on a slow device it outlasts the settle delay, and
+            // stopping on the clock alone left the popup at a mid-animation offset. Track until the placement has
+            // held still for the settle delay and for a few rendered frames, within a hard limit. The frame count
+            // matters when the first frame is slow (shader compilation, a shadow effect): the animation clock does
+            // not advance until a frame renders, so the placement looks still on the clock while the child is
+            // still at its starting offset.
+            if ((now >= _portablePlacementTrackingDeadline &&
+                 now - _portablePlacementLastMove >= (long)PortablePlacementSettleDelay.TotalMilliseconds &&
+                 _portablePlacementFramesSinceMove >= PortablePlacementSettleFrames) ||
+                now >= _portablePlacementTrackingLimit)
             {
                 CancelPortableSettledPosition();
             }
@@ -3179,6 +3208,8 @@ namespace System.Windows.Controls.Primitives
         internal static TimeSpan AnimationDelayTime = new TimeSpan(0, 0, 0, 0, AnimationDelay);
         private static readonly TimeSpan PortablePlacementTrackingInterval = TimeSpan.FromMilliseconds(16);
         private static readonly TimeSpan PortablePlacementSettleDelay = TimeSpan.FromMilliseconds(250);
+        private static readonly TimeSpan PortablePlacementTrackingLimit = TimeSpan.FromSeconds(3);
+        private const int PortablePlacementSettleFrames = 3;
         internal static RoutedEventHandler CloseOnUnloadedHandler;
         private static readonly UncommonField<PopupRoot> ParentPopupRootField = new UncommonField<PopupRoot>();
 
@@ -3191,6 +3222,9 @@ namespace System.Windows.Controls.Primitives
         private Window _portablePopupOwnerWindow;
         private DispatcherOperation _portableOwnerDeactivation;
         private long _portablePlacementTrackingDeadline;
+        private long _portablePlacementLastMove;
+        private long _portablePlacementTrackingLimit;
+        private int _portablePlacementFramesSinceMove;
         private bool _isPortablePopupRootLayoutUpdateAttached;
         private bool _isUpdatingPortablePopupRootLayout;
 

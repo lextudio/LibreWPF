@@ -1821,6 +1821,14 @@ namespace System.Windows.Media
                 {
                     RenderDisconnectedMessageHandlerCore(resizedCompositionTarget);
                 }
+                else
+                {
+                    // This operation has run: forget it, or every later PostRender and ScheduleNextRenderOp only
+                    // re-prioritizes it and nothing renders again. A portable host that registers its render
+                    // service after the first render operation (the mobile surface host registers when the first
+                    // window is shown) would otherwise never see CompositionTarget.Rendering or an animation tick.
+                    _currentRenderOp = null;
+                }
 
                 return;
             }

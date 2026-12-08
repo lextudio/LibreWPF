@@ -798,6 +798,21 @@ internal sealed class ProGpuRetainedCompositionCommandSink :
 
     private void PushVisualScope(ProGpuRetainedDrawingVisual visual, WpfReplayRect bounds, ScopeKind scopeKind)
     {
+        // The scope's content was positioned by the transforms already pushed into the current sink (a flattened
+        // replay pushes each visual's offset and transform there, such as a popup root's DPI scale). The new child
+        // visual is composed by its own local transform, not by that sink, so it takes the sink's transform here;
+        // otherwise an effect or cache scope draws unscaled at its bounds. Local transform is Transform * T(Offset)
+        // and the child's origin is bounds.TopLeft in sink space, so Transform = T(b) * sink * T(-b).
+        if (((IWpfProGpuSceneDrawingContextSource)Current.Sink).TryGetProGpuSceneDrawingContextState(
+                out _, out Matrix4x4 sinkTransform) &&
+            !sinkTransform.IsIdentity)
+        {
+            visual.Transform =
+                Matrix4x4.CreateTranslation((float)bounds.X, (float)bounds.Y, 0f) *
+                sinkTransform *
+                Matrix4x4.CreateTranslation((float)-bounds.X, (float)-bounds.Y, 0f);
+        }
+
         Current.Visual.AddChild(visual);
 
         var visualScopeKind = scopeKind == ScopeKind.VisualEffect ? VisualScopeKind.Effect : VisualScopeKind.Cache;

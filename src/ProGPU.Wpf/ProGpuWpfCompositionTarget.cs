@@ -31,6 +31,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
     internal Func<global::System.Windows.Media.ProGPU.Platform.IWpfMonitorService> CacheRasterMonitors { get; set; } =
         static () => global::System.Windows.Media.ProGPU.Platform.CrossPlatformWpfPlatformServices.Instance.Monitors;
     private IWpfImageSourceAdapter? _frameImageSourceAdapterSource;
+    private float _frameHostContentScale = 1f;
     private WpfShaderEffectSamplerImageSourceAdapter? _frameImageSourceAdapter;
     private bool _isDisposed;
 
@@ -1354,12 +1355,14 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         if (_frameImageSourceAdapter == null ||
             !ReferenceEquals(_frameImageSourceAdapterSource, imageSourceAdapter) ||
             _frameImageSourceAdapter.DpiScale != dpiScale ||
-            _frameImageSourceAdapter.TargetFrame != targetFrame)
+            _frameImageSourceAdapter.TargetFrame != targetFrame ||
+            _frameHostContentScale != Compositor.HostContentScale)
         {
             // Target projection/viewport can change even when semantic DPI is
             // unchanged. Rebuild all affected source sampler/effect generations.
             bool hadAdapter = _frameImageSourceAdapter != null;
             _frameImageSourceAdapterSource = imageSourceAdapter;
+            _frameHostContentScale = Compositor.HostContentScale; // sampler textures are sized with it
             _frameImageSourceAdapter = targetFrame is { } actualFrame
                 ? new WpfShaderEffectSamplerImageSourceAdapter(imageSourceAdapter,
                     _shaderEffectSamplerTextureCache, dpiScale, actualFrame)

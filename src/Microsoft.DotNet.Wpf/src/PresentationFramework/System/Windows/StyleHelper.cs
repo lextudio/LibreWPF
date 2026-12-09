@@ -104,7 +104,10 @@ namespace System.Windows
 
                 // Check if the theme style has the OverridesDefaultStyle  property set on the target tag or any of its
                 // visual triggers. It is an error to specify the OverridesDefaultStyle  in your own ThemeStyle.
-                if (StyleHelper.IsSetOnContainer(FrameworkElement.OverridesDefaultStyleProperty, ref newThemeStyle.ContainerDependents, true))
+                // Fluent sets it, being written for Application.Resources. As the system theme that has no effect, since the property never
+                // takes a value from a theme style (ShouldGetValueFromThemeStyle).
+                if (!SystemResources.IsFluentSystemTheme &&
+                    StyleHelper.IsSetOnContainer(FrameworkElement.OverridesDefaultStyleProperty, ref newThemeStyle.ContainerDependents, true))
                 {
                     throw new InvalidOperationException(SR.CannotHaveOverridesDefaultStyleInThemeStyle);
                 }

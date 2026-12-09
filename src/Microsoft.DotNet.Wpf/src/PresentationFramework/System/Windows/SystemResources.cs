@@ -13,7 +13,6 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Threading;
-using System.Text;
 using MS.Utility;
 using System.Windows.Controls.Primitives;
 using System.Windows.Markup;
@@ -124,7 +123,9 @@ namespace System.Windows
             }
 
 
-            if ((typeKey == null) && (resourceKey == null))
+            // Fluent's styles reach their brushes by string keys, normally in Application.Resources (ThemeMode). When Fluent is the system
+            // theme, an application without ThemeMode finds them here.
+            if ((typeKey == null) && (resourceKey == null) && !(IsFluentSystemTheme && key is string))
             {
                 // Not a valid key
                 if (isTraceEnabled)
@@ -261,6 +262,20 @@ namespace System.Windows
 
         #region Implementation
 
+        /// <summary>
+        ///     Whether Fluent may stand in for a missing platform theme. Only on a phone, where every window is on one UI thread: some of
+        ///     Fluent's styles hold brushes with dynamic colors, which cannot be frozen and so cannot serve a second UI thread.
+        ///     The switch is for tests.
+        /// </summary>
+        private static bool CanUseFluentAsSystemTheme =>
+            OperatingSystem.IsIOS() || OperatingSystem.IsAndroid() ||
+            (AppContext.TryGetSwitch("LibreWPF.Themes.FluentAsSystemTheme", out bool enabled) && enabled);
+
+        /// <summary>
+        ///     True once Fluent stands in for a platform theme the application does not ship (a phone app has only Fluent).
+        /// </summary>
+        internal static bool IsFluentSystemTheme { get; private set; }
+
         //[CodeAnalysis("AptcaMethodsShouldOnlyCallAptcaMethods")] //Tracking Bug: 29647
         internal static void CacheResource(object key, object resource, bool isTraceEnabled)
         {
@@ -347,11 +362,11 @@ namespace System.Windows
         {
             // Thread safety handled by FindResourceInternal. Be sure to have locked _resourceCache.SyncRoot.
 
-            Debug.Assert(typeKey != null || resourceKey != null, "typeKey or resourceKey should be non-null");
+            Debug.Assert(typeKey != null || resourceKey != null || IsFluentSystemTheme, "typeKey or resourceKey should be non-null");
 
             canCache = true;
             object resource = null;
-            Assembly assembly = (typeKey != null) ? typeKey.Assembly : resourceKey.Assembly;
+            Assembly assembly = (typeKey != null) ? typeKey.Assembly : (resourceKey != null) ? resourceKey.Assembly : typeof(SystemResources).Assembly;
 
             if ((assembly == null) || IgnoreAssembly(assembly))
             {
@@ -430,7 +445,8 @@ namespace System.Windows
         private static void Freeze(object resource)
         {
             Freezable freezable = resource as Freezable;
-            if (freezable != null && !freezable.IsFrozen)
+            // A Fluent brush with a dynamic color cannot be frozen (see CanUseFluentAsSystemTheme).
+            if (freezable != null && !freezable.IsFrozen && (!IsFluentSystemTheme || freezable.CanFreeze))
             {
                 freezable.Freeze();
             }
@@ -638,6 +654,19 @@ namespace System.Windows
                             }
                         }
 
+                        if ((dictionary == null) && external && _assemblyName == PresentationFrameworkName && CanUseFluentAsSystemTheme)
+                        {
+                            // A phone application ships Fluent only (LibreWPF.Sdk).
+                            LoadThemeAssembly("Fluent", out Assembly fluentAssembly, out string fluentAssemblyName);
+                            dictionary = LoadDictionaryOrGenerated(fluentAssembly, fluentAssemblyName, FluentResourceName, isTraceEnabled, out _themedDictionarySourceUri);
+                            if (dictionary != null)
+                            {
+                                _themedDictionaryAssembly = fluentAssembly;
+                                CompleteFluentDictionary(dictionary);
+                                IsFluentSystemTheme = true;
+                            }
+                        }
+
                         if ((dictionary == null) && UxThemeWrapper.IsActive)
                         {
                             // If a non-classic dictionary failed to load, then try to load classic.
@@ -754,25 +783,36 @@ namespace System.Windows
             /// </summary>
             private void LoadExternalAssembly(bool classic, bool generic, out Assembly assembly, out string assemblyName)
             {
-                StringBuilder sb = new StringBuilder(_assemblyName.Length + 10);
+                string themeName = generic ? "generic" : classic ? "classic" : UxThemeWrapper.ThemeName;
+                LoadThemeAssembly(themeName, out assembly, out assemblyName);
+            }
 
-                sb.Append(_assemblyName);
-                sb.Append('.');
+            /// <summary>
+            ///     Makes Fluent complete enough to be the system theme. Its DataGrid and Calendar styles hand these parts their style
+            ///     explicitly, so it has no implicit style for them, and a part used on its own or derived from would get none.
+            /// </summary>
+            private static void CompleteFluentDictionary(ResourceDictionary dictionary)
+            {
+                ReadOnlySpan<Type> parts =
+                [
+                    typeof(CalendarButton), typeof(CalendarDayButton), typeof(CalendarItem), typeof(Controls.DataGridCell),
+                    typeof(DataGridCellsPresenter), typeof(Controls.DataGridRow), typeof(DataGridRowHeader)
+                ];
+                foreach (Type part in parts)
+                {
+                    if (!dictionary.Contains(part) && dictionary[$"Default{part.Name}Style"] is Style style)
+                    {
+                        dictionary[part] = style;
+                    }
+                }
+            }
 
-                if (generic)
-                {
-                    sb.Append("generic");
-                }
-                else if (classic)
-                {
-                    sb.Append("classic");
-                }
-                else
-                {
-                    sb.Append(UxThemeWrapper.ThemeName);
-                }
-
-                assemblyName = sb.ToString();
+            /// <summary>
+            ///     Loads the assembly that holds the main assembly's dictionaries for the given theme.
+            /// </summary>
+            private void LoadThemeAssembly(string themeName, out Assembly assembly, out string assemblyName)
+            {
+                assemblyName = $"{_assemblyName}.{themeName}";
                 string fullName = ReflectionUtils.GetFullAssemblyNameFromPartialName(_assembly, assemblyName);
 
                 assembly = null;
@@ -1711,6 +1751,7 @@ namespace System.Windows
 
         internal const string GenericResourceName = "themes/generic";
         internal const string ClassicResourceName = "themes/classic";
+        private const string FluentResourceName = "themes/fluent.light";
 
         private static Assembly _mscorlib;
         private static Assembly _presentationFramework;

@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.IO;
+using System.Threading;
 using System.Windows;
 using System.Windows.Markup;
 
@@ -38,6 +40,60 @@ public class SystemResourcesGeneratedDictionaryTests
         dictionary.Should().NotBeNull();
         dictionary[typeof(Probe)].Should().Be("generated");
     }
+
+    [Fact]
+    public void PresentationFramework_WithoutThePlatformTheme_UsesFluentOnAPhone()
+    {
+        // In a process of its own: the system theme is process-wide.
+        Microsoft.DotNet.RemoteExecutor.RemoteExecutor.Invoke(() =>
+        {
+            AppContext.SetSwitch("LibreWPF.Themes.FluentAsSystemTheme", true);
+            Exception? failure = null;
+            var thread = new Thread(() =>
+            {
+                try { CheckFluentAsTheSystemTheme(); }
+                catch (Exception exception) { failure = exception; }
+            });
+            if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+            failure.Should().BeNull();
+        }).Dispose();
+    }
+
+    private static void CheckFluentAsTheSystemTheme()
+    {
+        // This test host has PresentationFramework.Fluent next to it and no other theme, like a phone application.
+        File.Exists(Path.Combine(AppContext.BaseDirectory, "PresentationFramework.Aero2.dll")).Should().BeFalse();
+
+        // A derived type finds its template only through the system theme, and Fluent's styles set OverridesDefaultStyle.
+        var control = new DerivedUserControl { Content = "x" };
+        control.ApplyTemplate().Should().BeTrue();
+        control.Template.Should().NotBeNull();
+
+        SystemResources.IsFluentSystemTheme.Should().BeTrue();
+        SystemResources.FindResourceInternal("ControlFillColorDefaultBrush").Should().BeAssignableTo<System.Windows.Media.Brush>();
+        // This one takes its color dynamically and cannot be frozen.
+        SystemResources.FindResourceInternal("AccentButtonBorderBrushPressed").Should().BeAssignableTo<System.Windows.Media.Brush>();
+        SystemResources.FindResourceInternal(System.Windows.Controls.DataGridComboBoxColumn.TextBlockComboBoxStyleKey).Should().BeOfType<Style>();
+        SystemResources.FindResourceInternal(System.Windows.Controls.DataGrid.FocusBorderBrushKey).Should().BeAssignableTo<System.Windows.Media.Brush>();
+        foreach (var part in new[]
+        {
+            typeof(System.Windows.Controls.DataGridCell), typeof(System.Windows.Controls.DataGridRow),
+            typeof(System.Windows.Controls.Primitives.DataGridRowHeader), typeof(System.Windows.Controls.Primitives.DataGridCellsPresenter),
+            typeof(System.Windows.Controls.Primitives.CalendarItem), typeof(System.Windows.Controls.Primitives.CalendarButton),
+            typeof(System.Windows.Controls.Primitives.CalendarDayButton)
+        })
+        {
+            SystemResources.FindResourceInternal(part).Should().BeOfType<Style>(part.Name).Which.TargetType.Should().Be(part);
+            var element = (System.Windows.Controls.Control)Activator.CreateInstance(part)!;
+            element.BeginInit();
+            element.EndInit();
+            element.ApplyTemplate().Should().BeTrue(part.Name);
+        }
+    }
+
+    private sealed class DerivedUserControl : System.Windows.Controls.UserControl { }
 
     private static (ResourceDictionary? Dictionary, object?[] Args) LoadByName(string assemblyName, string resourceName)
     {

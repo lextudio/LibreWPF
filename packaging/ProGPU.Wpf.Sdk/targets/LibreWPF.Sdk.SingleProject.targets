@@ -133,13 +133,30 @@ internal sealed partial class LibreWpfWindowActivity
       <ReferenceCopyLocalPaths Remove="@(_LibreWpfDesktopShim)" />
     </ItemGroup>
   </Target>
+  <!-- The app package is made from the publish list, which takes the packages' assemblies from here and not from ReferenceCopyLocalPaths. -->
+  <Target Name="_LibreWpfDropExcludedPackageAssemblies" AfterTargets="ResolvePackageAssets" Condition="'$(IsLibreWpfMobile)' == 'true'">
+    <PropertyGroup>
+      <_LibreWpfMobileExcluded>;@(LibreWpfMobileExcludedReference);</_LibreWpfMobileExcluded>
+    </PropertyGroup>
+    <ItemGroup>
+      <_LibreWpfExcludedPackageAssembly Include="@(RuntimeCopyLocalItems)"
+                                        Condition="'%(RuntimeCopyLocalItems.Extension)' == '.dll' And $(_LibreWpfMobileExcluded.Contains(';%(RuntimeCopyLocalItems.Filename);'))" />
+      <RuntimeCopyLocalItems Remove="@(_LibreWpfExcludedPackageAssembly)" />
+    </ItemGroup>
+  </Target>
   <!--
-    The themes a phone can use: Aero2, the system theme on every portable host, and Fluent (ThemeMode). WPF loads both by assembly
-    name at run time, which the trimmer cannot see, so a trimmed app would lose them. It has no effect on an app that does not trim
-    them. LibreWpfXsgRootThemes=false leaves them to the app, as for NativeAOT (ProGPU.Wpf.Sdk.XamlSourceGeneratorNativeAot.targets).
+    A phone app ships one theme, Fluent, to stay small: WPF uses it as the system theme when Aero2 is absent, with or without
+    ThemeMode. LibreWpfMobileFluentOnly=false ships every theme the packages have, for an app or a library that uses types of
+    another theme assembly (Microsoft.Windows.Themes in PresentationFramework.Aero2).
+    WPF loads a theme by assembly name at run time, which the trimmer cannot see, so a trimmed app would lose it: root it. That has
+    no effect on an app that does not trim it. LibreWpfXsgRootThemes=false leaves it to the app, as for NativeAOT
+    (ProGPU.Wpf.Sdk.XamlSourceGeneratorNativeAot.targets).
   -->
-  <ItemGroup Condition="'$(IsLibreWpfMobile)' == 'true' And '$(LibreWpfXsgRootThemes)' != 'false'">
-    <TrimmerRootAssembly Include="PresentationFramework.Aero2;PresentationFramework.Fluent" RootMode="All" />
+  <ItemGroup Condition="'$(IsLibreWpfMobile)' == 'true'">
+    <LibreWpfMobileExcludedReference Include="PresentationFramework.Aero;PresentationFramework.Aero2;PresentationFramework.AeroLite;PresentationFramework.Classic;PresentationFramework.Luna;PresentationFramework.Royale"
+                                     Condition="'$(LibreWpfMobileFluentOnly)' != 'false'" />
+    <TrimmerRootAssembly Include="PresentationFramework.Fluent" RootMode="All" Condition="'$(LibreWpfXsgRootThemes)' != 'false'" />
+    <TrimmerRootAssembly Include="PresentationFramework.Aero2" RootMode="All" Condition="'$(LibreWpfXsgRootThemes)' != 'false' And '$(LibreWpfMobileFluentOnly)' == 'false'" />
   </ItemGroup>
   <Target Name="_LibreWpfDropLinuxNativeAssets" AfterTargets="ResolvePackageAssets" Condition="'$(IsLibreWpfAndroid)' == 'true'">
     <ItemGroup>

@@ -26,7 +26,7 @@ internal abstract class WpfRecordedShaderSampler(int register, TextureSamplingMo
     {
         internal override WpfShaderEffectSampler Prepare(ShaderEffectPreparationContext context)
         {
-            if (!ReferenceEquals(image.GpuTexture.Context, context.Compositor.Context))
+            if (!ReferenceEquals(image.Owner.Texture.Context, context.Compositor.Context))
                 throw new InvalidOperationException("The recorded shader image belongs to another device.");
             return WpfShaderEffectSampler.FromOwnedTexture(Register, image.Owner, Sampling);
         }
@@ -76,7 +76,8 @@ internal abstract class WpfRecordedShaderSampler(int register, TextureSamplingMo
             try
             {
                 sink = new ProGpuCompositionCommandSink(visual.Context, device, null);
-                texture = new GpuTexture(device, width, height, TextureFormat.Rgba8Unorm,
+                // In the compositor's render format: its offscreen pipelines are built for that format only.
+                texture = new GpuTexture(device, width, height, context.Compositor.RenderFormat,
                     TextureUsage.RenderAttachment | TextureUsage.TextureBinding,
                     "Owned nested source shader sampler");
                 var status = WpfDrawingReplay.ReplayRecordedShaderTile(brush, content, image,
@@ -152,13 +153,24 @@ internal sealed class WpfShaderRecordingImageSourceAdapter : IWpfImageSourceAdap
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (value is null) return null;
         if (_images.TryGetValue(value, out var image)) return image;
-        var adapted = _inner?.AdaptImageSource(value) ?? value as ImageSource;
+        var adapted = ResolveImage(value);
         if (adapted is null || WpfCaptureReplayGuard.ValidateHiddenSources) return adapted;
         var snapshot = WpfOwnedShaderImage.Capture(adapted, _context);
         try { _images.Add(value, snapshot); }
         catch { snapshot.Dispose(); throw; }
         return snapshot;
     }
+
+    // A snapshot copies an existing texture. An image that does not have one yet (a BitmapSource whose pixels were
+    // never drawn) is uploaded through the pixel adapter first; otherwise the capture fails and the frame throws.
+    private ImageSource? ResolveImage(object? value)
+    {
+        var image = _inner?.AdaptImageSource(value) ?? value as ImageSource;
+        if (image is not null && WpfBitmapSourceImageAdapter.TryGetGpuTexture(image, out _)) return image;
+        return s_pixelAdapter.AdaptImageSource(value) ?? image;
+    }
+
+    private static readonly WpfBitmapSourceImageAdapter s_pixelAdapter = new();
 
     internal WpfRecordedShaderSampler CaptureSampler(PortableShaderSampler sampler)
     {
@@ -167,7 +179,7 @@ internal sealed class WpfShaderRecordingImageSourceAdapter : IWpfImageSourceAdap
             ? TextureSamplingMode.Nearest : TextureSamplingMode.Linear;
         if (sampler.Kind == PortableShaderSamplerKind.ImageSource && sampler.Brush is null)
         {
-            var image = _inner?.AdaptImageSource(sampler.ImageSource) ?? sampler.ImageSource as ImageSource;
+            var image = ResolveImage(sampler.ImageSource);
             if (image is null) throw new NotSupportedException("The original shader image is unavailable.");
             if (WpfCaptureReplayGuard.ValidateHiddenSources)
             {
@@ -199,7 +211,7 @@ internal sealed class WpfShaderRecordingImageSourceAdapter : IWpfImageSourceAdap
                 content = RecordContent(tile);
             else
             {
-                var image = _inner?.AdaptImageSource(tile.Content) ?? tile.Content as ImageSource;
+                var image = ResolveImage(tile.Content);
                 if (image is null) throw new NotSupportedException("The original ImageBrush image is unavailable.");
                 if (WpfImageSourceFrame.HasTypedMetrics(tile.Content!))
                 {

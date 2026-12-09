@@ -116,6 +116,32 @@ public sealed class WpfOwnedShaderRecipeTests
         }
     }
 
+    // A BitmapSource whose pixels were never drawn has no texture yet: the recording adapter uploads it through the pixel
+    // adapter before taking its snapshot. It used to fail the capture, and with it the frame, on the phones.
+    [Fact]
+    public void RecordingAdapterUploadsAnImageThatHasNoTextureYet()
+    {
+        using var target = ProGpuWpfCompositionTarget.CreateHeadless();
+        var image = new PixelOnlyImage(new PortableBitmapSourcePixels(2, 1, 96, 96, 8, PortablePixelDataFormat.Pbgra32,
+            new byte[] { 0, 0, 255, 255, 0, 255, 0, 255 }));
+        Assert.False(WpfBitmapSourceImageAdapter.TryGetGpuTexture(image, out _));
+        using var adapter = new WpfShaderRecordingImageSourceAdapter(null, target.Context, null, null);
+        var snapshot = Assert.IsAssignableFrom<BitmapSource>(adapter.AdaptImageSource(image));
+        Assert.NotSame(image, snapshot);
+        Assert.Equal(2, snapshot.PixelWidth);
+        Assert.Equal(1, snapshot.PixelHeight);
+        Assert.Same(snapshot, adapter.AdaptImageSource(image));
+    }
+
+    private sealed class PixelOnlyImage(PortableBitmapSourcePixels pixels) : ImageSource, IPortableBitmapSourcePixelsSource
+    {
+        public bool TryGetPortableBitmapSourcePixels(out PortableBitmapSourcePixels value)
+        {
+            value = pixels;
+            return true;
+        }
+    }
+
     [Theory]
     [InlineData(0)] // negative register
     [InlineData(1)] // out-of-range register

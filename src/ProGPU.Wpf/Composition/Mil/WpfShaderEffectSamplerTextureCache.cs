@@ -5,7 +5,6 @@ using System.Windows;
 using ProGPU.Backend;
 using ProGPU.Scene;
 using Silk.NET.WebGPU;
-using MediaDrawingContext = System.Windows.Media.DrawingContext;
 using MediaImageSource = System.Windows.Media.ImageSource;
 using ProGpuCompositor = ProGPU.Scene.Compositor;
 using ProGpuDrawingVisual = ProGPU.Scene.DrawingVisual;
@@ -258,7 +257,7 @@ internal sealed class WpfShaderEffectSamplerTextureCache : IDisposable
         var entries = effectOwner is null ? _entries : _effectEntries.GetValue(effectOwner, static _ => new());
         if (!entries.TryGetValue(brush, out var entry))
         {
-            entry = new TextureEntry(_context, pixelWidth, pixelHeight);
+            entry = new TextureEntry(_context, pixelWidth, pixelHeight, _compositor.RenderFormat);
             entries.Add(brush, entry);
             return entry;
         }
@@ -281,9 +280,10 @@ internal sealed class WpfShaderEffectSamplerTextureCache : IDisposable
         Exception? failure = null;
         try
         {
-            using var drawingContext = new MediaDrawingContext(visual.Context);
+            // Record into ProGPU's own drawing context: only the compatibility PresentationCore can wrap it in a WPF
+            // DrawingContext, and LibreWPF's real one has no such constructor (MissingMethodException on phones).
             using var sink = new ProGpuCompositionCommandSink(
-                drawingContext,
+                visual.Context,
                 _context,
                 _viewport3DTextureCache);
 
@@ -550,10 +550,14 @@ internal sealed class WpfShaderEffectSamplerTextureCache : IDisposable
     private sealed class TextureEntry : IDisposable
     {
         private readonly WgpuContext _context;
+        private readonly TextureFormat _format;
 
-        public TextureEntry(WgpuContext context, uint width, uint height)
+        // The compositor renders into this texture with pipelines built for its own render format (the surface's, BGRA
+        // on Apple), so the texture must use that format; a fixed RGBA texture fails WebGPU validation there.
+        public TextureEntry(WgpuContext context, uint width, uint height, TextureFormat format)
         {
             _context = context;
+            _format = format;
             Texture = CreateTexture(width, height);
         }
 
@@ -585,7 +589,7 @@ internal sealed class WpfShaderEffectSamplerTextureCache : IDisposable
                 _context,
                 width,
                 height,
-                TextureFormat.Rgba8Unorm,
+                _format,
                 TextureUsage.RenderAttachment | TextureUsage.TextureBinding,
                 "WPF ShaderEffect Brush Sampler Texture");
         }

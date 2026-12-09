@@ -155,7 +155,11 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
             CompositorOptions = new CompositorOptions
             {
                 GlyphAtlasSize = 1024,
-                PathAtlasSize = 1024,
+                // The path atlas starts at 512 and grows on demand, so this is only a ceiling. A
+                // drop-down is small in pixels but not in paths: 60 list rows at 2x do not fit
+                // 1024, and paths that do not fit the ceiling are not drawn. Keep the compositor
+                // default instead of a smaller popup limit.
+                PathAtlasSize = CompositorOptions.Default.PathAtlasSize,
                 InitialVertexCount = 4096,
                 InitialIndexCount = 6144,
                 EnableGpuHitTesting = true,

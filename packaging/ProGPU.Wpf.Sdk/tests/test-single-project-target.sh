@@ -21,6 +21,7 @@ cat > "$work/$1" <<P
   <Target Name="Run">
     <Message Importance="high" Text="PLATFORM=\$(LibreWpfPlatform) DESKTOPSDK=\$(_LibreWpfUseDesktopSdk) MOBILE=\$(IsLibreWpfMobile) TPS=\$(TargetPlatformSupported) TPV=\$(TargetPlatformVersion)" />
     <Message Importance="high" Text="COMPILE=@(Compile->'%(Identity)', ',')" />
+    <Message Importance="high" Text="ROOTS=@(TrimmerRootAssembly->'%(Identity)', ',')" />
   </Target>
 </Project>
 P
@@ -66,6 +67,14 @@ project l.csproj 'net10.0-ios' '<OutputType>Library</OutputType>'
 hasnt "$(run l.csproj net10.0-ios)" 'LibreWPF.Sdk.Entry' "a library gets no entry point"
 project o2.csproj 'net10.0-android' '<OutputType>Exe</OutputType><LibreWpfGenerateEntryPoint>false</LibreWpfGenerateEntryPoint>'
 hasnt "$(run o2.csproj net10.0-android)" 'LibreWPF.Sdk.Entry' "LibreWpfGenerateEntryPoint=false keeps the project's own entry"
+
+# WPF loads its themes by name: a phone app roots the two it can use, the desktop and an opted-out app do not.
+project r.csproj 'net10.0-ios;net10.0-android;net10.0-desktop' ''
+has "$(run r.csproj net10.0-ios)" 'ROOTS=PresentationFramework.Aero2,PresentationFramework.Fluent' "iOS keeps the themes when it trims"
+has "$(run r.csproj net10.0-android)" 'ROOTS=PresentationFramework.Aero2,PresentationFramework.Fluent' "Android keeps the themes when it trims"
+hasnt "$(run r.csproj net10.0-desktop)" 'ROOTS=PresentationFramework' "the desktop roots no theme here"
+project r2.csproj 'net10.0-ios' '<LibreWpfXsgRootThemes>false</LibreWpfXsgRootThemes>'
+hasnt "$(run r2.csproj net10.0-ios)" 'ROOTS=PresentationFramework' "LibreWpfXsgRootThemes=false leaves the themes to the app"
 
 project d.csproj 'net10.0;net10.0-windows' ''
 out="$(run d.csproj net10.0)"

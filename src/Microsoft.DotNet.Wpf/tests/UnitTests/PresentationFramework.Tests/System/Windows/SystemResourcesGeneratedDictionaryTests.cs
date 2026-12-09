@@ -50,6 +50,50 @@ public class SystemResourcesGeneratedDictionaryTests
         return (result, args);
     }
 
+    private static int s_themeInitializerRuns;
+
+    /// <summary>Called by the module initializer of the theme assembly emitted below.</summary>
+    public static void OnThemeInitialized() => s_themeInitializerRuns++;
+
+    [Fact]
+    public void AnExternalThemeAssembly_WithoutKnownTypeHelper_HasItsModuleInitializerRun()
+    {
+        // A theme a trimmer has been over: its dictionaries register from the module initializer, and the KnownTypeHelper type WPF
+        // looks up by name is gone, so nothing else uses the assembly's code.
+        const string name = "PresentationFramework.Tests.generic";
+        var builder = new System.Reflection.Emit.PersistedAssemblyBuilder(new System.Reflection.AssemblyName(name), typeof(object).Assembly);
+        var module = builder.DefineDynamicModule(name);
+        var il = module.DefineGlobalMethod(".cctor",
+            System.Reflection.MethodAttributes.Static | System.Reflection.MethodAttributes.SpecialName | System.Reflection.MethodAttributes.RTSpecialName,
+            typeof(void), Type.EmptyTypes).GetILGenerator();
+        il.Emit(System.Reflection.Emit.OpCodes.Call, typeof(SystemResourcesGeneratedDictionaryTests).GetMethod(nameof(OnThemeInitialized))!);
+        il.Emit(System.Reflection.Emit.OpCodes.Ret);
+        module.CreateGlobalFunctions();
+        var image = new System.IO.MemoryStream();
+        builder.Save(image);
+        image.Position = 0;
+
+        System.Reflection.Assembly? Resolve(System.Runtime.Loader.AssemblyLoadContext context, System.Reflection.AssemblyName requested) =>
+            requested.Name == name ? context.LoadFromStream(image) : null;
+
+        var context = System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(typeof(SystemResources).Assembly)!;
+        context.Resolving += Resolve;
+        try
+        {
+            var method = typeof(SystemResources.ResourceDictionaries).GetMethod("LoadExternalAssembly",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var args = new object?[] { false, true, null, null };
+            method.Invoke(new SystemResources.ResourceDictionaries(typeof(Probe).Assembly), args);
+
+            args[2].Should().NotBeNull();
+            s_themeInitializerRuns.Should().Be(1);
+        }
+        finally
+        {
+            context.Resolving -= Resolve;
+        }
+    }
+
     [Fact]
     public void ByName_WhenTheAssemblyCannotBeLoaded_TheRegisteredDictionaryIsFound()
     {

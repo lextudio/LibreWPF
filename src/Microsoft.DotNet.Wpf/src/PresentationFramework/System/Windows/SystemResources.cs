@@ -790,6 +790,14 @@ namespace System.Windows
                 {
                 }
 
+                // A theme compiled by the XAML source generator registers its dictionaries from its module initializer, which the runtime
+                // runs only with the first use of the assembly's code. Nothing may have used it yet: the KnownTypeHelper lookup below
+                // is by name, so a trimmed application can lack that type, and the theme would never register.
+                if (assembly != null)
+                {
+                    RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+                }
+
                 // Wires themes KnownTypeHelper
                 if (_assemblyName == PresentationFrameworkName && assembly != null)
                 {

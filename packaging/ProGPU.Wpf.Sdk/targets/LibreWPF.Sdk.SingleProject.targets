@@ -133,6 +133,14 @@ internal sealed partial class LibreWpfWindowActivity
       <ReferenceCopyLocalPaths Remove="@(_LibreWpfDesktopShim)" />
     </ItemGroup>
   </Target>
+  <!--
+    The themes a phone can use: Aero2, the system theme on every portable host, and Fluent (ThemeMode). WPF loads both by assembly
+    name at run time, which the trimmer cannot see, so a trimmed app would lose them. It has no effect on an app that does not trim
+    them. LibreWpfXsgRootThemes=false leaves them to the app, as for NativeAOT (ProGPU.Wpf.Sdk.XamlSourceGeneratorNativeAot.targets).
+  -->
+  <ItemGroup Condition="'$(IsLibreWpfMobile)' == 'true' And '$(LibreWpfXsgRootThemes)' != 'false'">
+    <TrimmerRootAssembly Include="PresentationFramework.Aero2;PresentationFramework.Fluent" RootMode="All" />
+  </ItemGroup>
   <Target Name="_LibreWpfDropLinuxNativeAssets" AfterTargets="ResolvePackageAssets" Condition="'$(IsLibreWpfAndroid)' == 'true'">
     <ItemGroup>
       <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)"

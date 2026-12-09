@@ -415,12 +415,16 @@ namespace System.Windows.Media
         {
             Rect contentBounds = VisualContentBounds;
             Rect descendantBounds = VisualDescendantBounds;
+            Rect outerSpaceBounds = InnerToOuterSpaceBounds(descendantBounds);
             bounds = new PortableVisualBounds
             {
                 HasContentBounds = HasPortableVisualBounds(contentBounds),
                 ContentBounds = ToPortableRect(contentBounds),
                 HasDescendantBounds = HasPortableVisualBounds(descendantBounds),
-                DescendantBounds = ToPortableRect(descendantBounds)
+                DescendantBounds = ToPortableRect(descendantBounds),
+                // HasPortableVisualBounds rejects bounds that are not finite: they are reported as unknown, never guessed.
+                HasOuterSpaceBounds = HasPortableVisualBounds(outerSpaceBounds),
+                OuterSpaceBounds = ToPortableRect(outerSpaceBounds)
             };
             return true;
         }
@@ -562,13 +566,18 @@ namespace System.Windows.Media
         /// </summary>
         private Rect CalculateSubgraphBoundsOuterSpace(bool renderBounds)
         {
-            Rect bboxSubgraph = Rect.Empty;
-
             // Get the inner space bounding box of this node and then transform it into outer
             // space.
 
-            bboxSubgraph = CalculateSubgraphBoundsInnerSpace(renderBounds);
+            return InnerToOuterSpaceBounds(CalculateSubgraphBoundsInnerSpace(renderBounds));
+        }
 
+        /// <summary>
+        /// Maps a sub-graph bounding box from this Visual's inner space to its outer space: effect, clip, transform, offset
+        /// and scrollable-area clip, as CalculateSubgraphBoundsOuterSpace applies them.
+        /// </summary>
+        private Rect InnerToOuterSpaceBounds(Rect bboxSubgraph)
+        {
             // Apply Effect
 
             if (CheckFlagsAnd(VisualFlags.NodeHasEffect))

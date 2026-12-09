@@ -1584,7 +1584,7 @@ internal static partial class WpfDrawingReplay
             || !TryGetOptionalRelativeBrushTransform(brush, geometryBounds, out var relativeTransform)
             || !(recordedContent is { } recording
                 ? recording.TryGetBounds(out visualBounds, out _)
-                : TryGetVisualBounds(visualValue!, out visualBounds))
+                : TryGetVisualBrushContentBounds(visualValue!, out visualBounds))
             || !TryGetTileBrushDestinationBounds(brush, geometryBounds, out var destinationBounds)
             || !TryGetTileBrushSourceBounds(brush, visualBounds, out var sourceBounds, out var hasSourceClip)
             || !TryGetTileBounds(destinationBounds, geometryBounds, tileMode, out var tileBounds))
@@ -3838,6 +3838,26 @@ internal static partial class WpfDrawingReplay
 
         bounds = default;
         return false;
+    }
+
+    /// <summary>
+    /// The bounds a VisualBrush maps its viewbox against. WPF takes them in the root visual's outer space
+    /// (<c>VisualBrush.GetContentBounds</c>), and the tile replay draws the root with its own state (offset, transform,
+    /// clip, effect), so inner-space bounds would scale and shift a root that has a transform, such as a window's template
+    /// root under a device-scale LayoutTransform. A source without outer-space bounds keeps the inner-space bounds.
+    /// </summary>
+    internal static bool TryGetVisualBrushContentBounds(object visual, out Rect bounds)
+    {
+        if (visual is PortableVisualBoundsSource boundsSource
+            && boundsSource.TryGetPortableVisualBounds(out var portableBounds)
+            && portableBounds.HasOuterSpaceBounds
+            && TryReadPortableRect(portableBounds.OuterSpaceBounds, out bounds)
+            && IsUsableRect(bounds, out bounds))
+        {
+            return true;
+        }
+
+        return TryGetVisualBounds(visual, out bounds);
     }
 
     private static bool TryReadPortableVisualBounds(PortableVisualBounds portableBounds, out Rect bounds)

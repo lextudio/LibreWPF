@@ -21,7 +21,7 @@ cat > "$work/$1" <<P
   <Target Name="Run">
     <Message Importance="high" Text="PLATFORM=\$(LibreWpfPlatform) DESKTOPSDK=\$(_LibreWpfUseDesktopSdk) MOBILE=\$(IsLibreWpfMobile) TPS=\$(TargetPlatformSupported) TPV=\$(TargetPlatformVersion)" />
     <Message Importance="high" Text="COMPILE=@(Compile->'%(Identity)', ',')" />
-    <Message Importance="high" Text="ROOTS=@(TrimmerRootAssembly->'%(Identity)', ',')" />
+    <Message Importance="high" Text="ROOTS=@(TrimmerRootAssembly->'%(Identity)', ',');" />
   </Target>
 </Project>
 P
@@ -68,13 +68,15 @@ hasnt "$(run l.csproj net10.0-ios)" 'LibreWPF.Sdk.Entry' "a library gets no entr
 project o2.csproj 'net10.0-android' '<OutputType>Exe</OutputType><LibreWpfGenerateEntryPoint>false</LibreWpfGenerateEntryPoint>'
 hasnt "$(run o2.csproj net10.0-android)" 'LibreWPF.Sdk.Entry' "LibreWpfGenerateEntryPoint=false keeps the project's own entry"
 
-# WPF loads its themes by name: a phone app roots the two it can use, the desktop and an opted-out app do not.
+# WPF loads its themes by name: a phone app roots the one it ships, the desktop and an opted-out app do not.
 project r.csproj 'net10.0-ios;net10.0-android;net10.0-desktop' ''
-has "$(run r.csproj net10.0-ios)" 'ROOTS=PresentationFramework.Aero2,PresentationFramework.Fluent' "iOS keeps the themes when it trims"
-has "$(run r.csproj net10.0-android)" 'ROOTS=PresentationFramework.Aero2,PresentationFramework.Fluent' "Android keeps the themes when it trims"
+has "$(run r.csproj net10.0-ios)" 'ROOTS=PresentationFramework.Fluent;' "iOS keeps Fluent when it trims"
+has "$(run r.csproj net10.0-android)" 'ROOTS=PresentationFramework.Fluent;' "Android keeps Fluent when it trims"
 hasnt "$(run r.csproj net10.0-desktop)" 'ROOTS=PresentationFramework' "the desktop roots no theme here"
 project r2.csproj 'net10.0-ios' '<LibreWpfXsgRootThemes>false</LibreWpfXsgRootThemes>'
-hasnt "$(run r2.csproj net10.0-ios)" 'ROOTS=PresentationFramework' "LibreWpfXsgRootThemes=false leaves the themes to the app"
+hasnt "$(run r2.csproj net10.0-ios)" 'ROOTS=PresentationFramework' "LibreWpfXsgRootThemes=false leaves the theme to the app"
+project r3.csproj 'net10.0-ios' '<LibreWpfMobileFluentOnly>false</LibreWpfMobileFluentOnly>'
+has "$(run r3.csproj net10.0-ios)" 'ROOTS=PresentationFramework.Fluent,PresentationFramework.Aero2;' "LibreWpfMobileFluentOnly=false keeps Aero2 too"
 
 project d.csproj 'net10.0;net10.0-windows' ''
 out="$(run d.csproj net10.0)"
@@ -89,10 +91,11 @@ has "$(run f.csproj net10.0-ios)" 'Platforms/Desktop/D.cs' "EnableLibreWpfPlatfo
 filters() {
 cat > "$work/$1" <<P
 <Project DefaultTargets="Run">
-  <PropertyGroup><TargetFramework>$2</TargetFramework></PropertyGroup>
+  <PropertyGroup><TargetFramework>$2</TargetFramework>${3:-}</PropertyGroup>
   <Import Project="$props" />
   <ItemGroup>
-    <ReferenceCopyLocalPaths Include="/p/lib/net10.0/kernel32.dll;/p/lib/net10.0/user32.dll;/p/lib/net10.0/PresentationCore.dll;/p/lib/net10.0/kernel32.pdb" />
+    <ReferenceCopyLocalPaths Include="/p/lib/net10.0/kernel32.dll;/p/lib/net10.0/user32.dll;/p/lib/net10.0/PresentationCore.dll;/p/lib/net10.0/kernel32.pdb;/p/lib/net10.0/PresentationFramework.Aero2.dll;/p/lib/net10.0/PresentationFramework.Fluent.dll" />
+    <RuntimeCopyLocalItems Include="/p/lib/net10.0/PresentationFramework.Aero2.dll;/p/lib/net10.0/PresentationFramework.Fluent.dll" />
     <NativeCopyLocalItems Include="/p/runtimes/linux-arm64/native/libprogpu_native_dawn.so;/p/runtimes/android-arm64/native/libSDL2.so" />
   </ItemGroup>
   <Import Project="$targets" />
@@ -100,6 +103,7 @@ cat > "$work/$1" <<P
   <Target Name="ResolvePackageAssets" />
   <Target Name="Run" DependsOnTargets="ResolvePackageAssets;ResolveAssemblyReferences">
     <Message Importance="high" Text="COPY=@(ReferenceCopyLocalPaths->'%(Filename)%(Extension)', ',')" />
+    <Message Importance="high" Text="PUBLISH=@(RuntimeCopyLocalItems->'%(Filename)%(Extension)', ',')" />
     <Message Importance="high" Text="NATIVE=@(NativeCopyLocalItems->'%(Filename)%(Extension)', ',')" />
   </Target>
 </Project>
@@ -107,15 +111,19 @@ P
 }
 filters a.csproj net10.0-android
 out="$(cd "$work" && "$dotnet_cmd" msbuild a.csproj -nologo 2>&1 || true)"
-has "$out" 'COPY=PresentationCore.dll,kernel32.pdb' "Android drops the Win32 shim assemblies only"
+has "$out" 'COPY=PresentationCore.dll,kernel32.pdb,PresentationFramework.Fluent.dll' "Android drops only the Win32 shim assemblies and every theme but Fluent"
+has "$out" 'PUBLISH=PresentationFramework.Fluent.dll' "Android publishes Fluent only"
 has "$out" 'NATIVE=libSDL2.so' "Android drops runtimes/linux-* natives"
 filters i.csproj net10.0-ios
 out="$(cd "$work" && "$dotnet_cmd" msbuild i.csproj -nologo 2>&1 || true)"
-has "$out" 'COPY=PresentationCore.dll,kernel32.pdb' "iOS drops the Win32 shim assemblies"
+has "$out" 'COPY=PresentationCore.dll,kernel32.pdb,PresentationFramework.Fluent.dll' "iOS drops the Win32 shim assemblies and every theme but Fluent"
+has "$out" 'PUBLISH=PresentationFramework.Fluent.dll' "iOS publishes Fluent only"
 has "$out" 'NATIVE=libprogpu_native_dawn.so,libSDL2.so' "iOS keeps native items (no Linux fallback there)"
 filters w.csproj net10.0-desktop
 out="$(cd "$work" && "$dotnet_cmd" msbuild w.csproj -nologo 2>&1 || true)"
-has "$out" 'COPY=kernel32.dll,user32.dll,PresentationCore.dll,kernel32.pdb' "the desktop keeps the shims"
+has "$out" 'COPY=kernel32.dll,user32.dll,PresentationCore.dll,kernel32.pdb,PresentationFramework.Aero2.dll,PresentationFramework.Fluent.dll' "the desktop keeps the shims and the themes"
+filters t.csproj net10.0-ios '<LibreWpfMobileFluentOnly>false</LibreWpfMobileFluentOnly>'
+has "$(cd "$work" && "$dotnet_cmd" msbuild t.csproj -nologo 2>&1 || true)" 'PresentationFramework.Aero2.dll,PresentationFramework.Fluent.dll' "LibreWpfMobileFluentOnly=false ships Aero2"
 # Fonts, the app icon and the native engine, item by item per platform.
 assets() {
 cat > "$work/$1" <<P

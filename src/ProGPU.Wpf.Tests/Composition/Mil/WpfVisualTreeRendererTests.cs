@@ -3928,6 +3928,43 @@ public sealed partial class WpfVisualTreeRendererTests
         Assert.Same(Brushes.Red, Assert.Single(sink.DrawRectangles).Brush);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReplayMapsPortableVisualBrushFromOuterSpaceBounds(bool hasOuterSpaceBounds)
+    {
+        // WPF maps a VisualBrush's viewbox against the root's outer-space bounds (its own transform and offset applied),
+        // the space the replay draws the root in. Inner bounds 10x12 under a 2x root transform are 20x24 outside: filling a
+        // 20x24 rectangle needs no further scale. A source that reports no outer-space bounds keeps the inner ones.
+        var visual = new FakeDrawingVisual(CreateRenderData(Brushes.Red))
+        {
+            Bounds = new PortableRect(0, 0, 10, 12),
+            OuterSpaceBounds = hasOuterSpaceBounds ? new PortableRect(0, 0, 20, 24) : null
+        };
+        var tileBrush = new FakeVisualTileBrush(
+            visual,
+            viewport: new PortableRect(0, 0, 1, 1),
+            tileMode: PortableTileMode.None);
+        var drawing = new ThrowingPortableGeometryDrawing(new PortableGeometryDrawingState
+        {
+            HasGeometry = true,
+            Geometry = new PortableRectangleClipGeometry(0, 0, 20, 24),
+            HasBrush = true,
+            Brush = tileBrush
+        });
+        var sink = new NativeGeometryTestSink();
+
+        var status = WpfDrawingReplay.Replay(drawing, sink);
+
+        Assert.Equal(WpfDrawingReplayStatus.Applied, status);
+        var mapping = Assert.Single(sink.NativeTransforms);
+        double expectedScale = hasOuterSpaceBounds ? 1 : 2;
+        Assert.Equal(expectedScale, mapping.M11);
+        Assert.Equal(expectedScale, mapping.M22);
+        Assert.Equal(0, mapping.M41);
+        Assert.Equal(0, mapping.M42);
+    }
+
     [Fact]
     public void ReplayAppliesPortableGeometryDrawingStateWithoutTypeNameShape()
     {
@@ -5671,6 +5708,8 @@ public sealed partial class WpfVisualTreeRendererTests
 
         public object? Bounds { get; set; }
 
+        public PortableRect? OuterSpaceBounds { get; init; }
+
         public object? OpacityMask { get; init; }
 
         public object? ScrollableAreaClip { get; init; }
@@ -5698,7 +5737,9 @@ public sealed partial class WpfVisualTreeRendererTests
                     HasContentBounds = true,
                     ContentBounds = portableBounds,
                     HasDescendantBounds = true,
-                    DescendantBounds = portableBounds
+                    DescendantBounds = portableBounds,
+                    HasOuterSpaceBounds = OuterSpaceBounds.HasValue,
+                    OuterSpaceBounds = OuterSpaceBounds ?? PortableRect.Empty
                 };
                 return true;
             }

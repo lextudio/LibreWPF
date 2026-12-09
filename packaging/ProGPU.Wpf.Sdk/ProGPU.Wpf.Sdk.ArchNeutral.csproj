@@ -24,12 +24,14 @@
     <PackagingContent Include="Sdk\*" SubFolder="root\Sdk" />
     <PackagingContent Include="targets\*" SubFolder="root\targets" />
     <None Update="README.md" Pack="true" PackagePath="\" />
-    <None Include="Sdk\**\*" Pack="true" PackagePath="Sdk\%(RecursiveDir)" />
+    <!-- A PackagePath that ends in a folder makes NuGet append the file's RecursiveDir again (targets\android\values\
+         became targets/android/values/android/values/), so name each file's full path. -->
+    <None Include="Sdk\**\*" Pack="true" PackagePath="Sdk\%(RecursiveDir)%(Filename)%(Extension)" />
     <None Include="$(IntermediateOutputPath)LibreWPF.Sdk.Version.props"
           Pack="true"
           PackagePath="Sdk\"
           Visible="false" />
-    <None Include="targets\**\*" Pack="true" PackagePath="targets\%(RecursiveDir)" />
+    <None Include="targets\**\*" Pack="true" PackagePath="targets\%(RecursiveDir)%(Filename)%(Extension)" />
     <None Include="$(ArtifactsBinDir)PresentationBuildTasks\$(Configuration)\net10.0\**\*"
           Pack="true"
           PackagePath="tools\net10.0"

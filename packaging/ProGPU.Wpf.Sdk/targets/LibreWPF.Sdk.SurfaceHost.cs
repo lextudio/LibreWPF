@@ -453,8 +453,21 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
 
         var backdrop = new DrawingGroup();
         if (below != null)
-            backdrop.Children.Add(new GeometryDrawing(new VisualBrush(below) { Stretch = Stretch.Fill }, null,
+        {
+            // Brush the window's template root, not the window: once this window is the source's root, the window below has
+            // no parent and is no source's root, and a VisualBrush lays such an element out itself at its natural size
+            // (VisualBrush.DoLayout: Measure(infinity), Arrange(DesiredSize)). The page below then switched to a narrow
+            // layout and Stretch.Fill blew it up. The template root keeps the window as its parent, so it keeps the
+            // full-surface layout the window had while it was on top. The viewbox is the surface in the template root's outer
+            // space (its device-scale LayoutTransform included), where a VisualBrush's content lives, so the picture lines up
+            // with the surface whatever the content's own bounds are.
+            Visual picture = VisualTreeHelper.GetChildrenCount(below) > 0 && VisualTreeHelper.GetChild(below, 0) is Visual belowRoot ? belowRoot : below;
+            backdrop.Children.Add(new GeometryDrawing(new VisualBrush(picture)
+            {
+                Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, _pixelWidth, _pixelHeight),
+            }, null,
                 new RectangleGeometry(new Rect(0, 0, _pixelWidth, _pixelHeight))));
+        }
         backdrop.Children.Add(new GeometryDrawing(new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x66, 0, 0, 0)), null,
             new RectangleGeometry(new Rect(0, 0, _pixelWidth, _pixelHeight))));
 

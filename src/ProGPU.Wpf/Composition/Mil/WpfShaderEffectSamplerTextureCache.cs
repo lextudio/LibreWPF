@@ -76,6 +76,9 @@ internal sealed class WpfShaderEffectSamplerTextureCache : IDisposable
         sampler = null!;
         if (request.SourceCapture.HasValue || request.Owner is null || !EffectCaptureFrame.TryCreate(request.ContentBounds, request.Padding,
                 dpiScale, out var frame)) return false;
+        float contentScale = ResolveContentScale(frame);
+        if (contentScale > 1f && !EffectCaptureFrame.TryCreate(request.ContentBounds, request.Padding,
+                dpiScale * contentScale, out frame)) return false;
         return TryCreateSamplerCore(brush, registerIndex, samplingMode, imageSourceAdapter,
             request.Owner, frame, out sampler);
     }
@@ -88,8 +91,25 @@ internal sealed class WpfShaderEffectSamplerTextureCache : IDisposable
         if (request.Owner is null || request.SourceCapture is not { } source ||
             request.TargetFrame is not { } targetFrame || !targetFrame.TryGetPixelsPerUnit(out var pixelsPerUnit) ||
             !EffectCaptureFrame.TryCreateSource(source, Vector2.Zero, pixelsPerUnit, dpiScale, out var frame)) return false;
+        float contentScale = ResolveContentScale(frame);
+        if (contentScale > 1f && !EffectCaptureFrame.TryCreateSource(source, Vector2.Zero,
+                pixelsPerUnit * contentScale, dpiScale, out frame)) return false;
         return TryCreateSamplerCore(brush, registerIndex, samplingMode, imageSourceAdapter,
             request.Owner, frame, out sampler, targetFrame);
+    }
+
+    /// <summary>
+    /// The compositor renders an effect's input at the visual's world scale. A mobile host puts the device scale in a
+    /// transform above the content, so the target mapping does not hold it: without it a sampler texture has one pixel per
+    /// unit and is stretched on screen. Lowered where the texture would exceed the limit, never below one.
+    /// </summary>
+    private float ResolveContentScale(EffectCaptureFrame frame)
+    {
+        float scale = _compositor.HostContentScale;
+        if (!(scale > 1f)) return 1f;
+        // Outward rounding can add a pixel on each side.
+        float limit = (MaxSamplerTextureDimension - 2f) / Math.Max(frame.PixelWidth, frame.PixelHeight);
+        return limit >= scale ? scale : MathF.Max(1f, MathF.Floor(limit * 8f) / 8f);
     }
 
     private bool TryCreateSamplerCore(object? brush, int registerIndex, TextureSamplingMode samplingMode,

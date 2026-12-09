@@ -217,6 +217,52 @@ public sealed partial class ProGpuShaderEffectTargetFrameTests
         GC.KeepAlive(brush);
     }
 
+    // A mobile host puts the device scale in a transform above the content and tells the compositor. The sampler texture
+    // must hold it, or a VisualBrush's text has one pixel per unit and is stretched on screen.
+    [Theory]
+    [InlineData(1f, 100, 100u, 20u)]
+    [InlineData(3f, 100, 300u, 60u)]
+    [InlineData(0.5f, 100, 100u, 20u)]
+    // 3 x 1500 exceeds the 4096 limit: the largest eighth that fits is used instead of losing the sampler.
+    [InlineData(3f, 1500, 3938u, 53u)]
+    public void ActualSamplerCacheTextureHoldsTheHostContentScale(float hostScale, double width, uint pixelWidth, uint pixelHeight)
+    {
+        using var target = ProGpuWpfCompositionTarget.CreateHeadless();
+        target.Compositor.HostContentScale = hostScale;
+        using var cache = new WpfShaderEffectSamplerTextureCache(target.Context, target.Compositor,
+            target.Viewport3DTextureCache);
+        var frame = new WpfShaderEffectTargetFrame(256, 256, 256, 256, Scene.RenderTargetViewport.Full(256, 256));
+        var adapter = new WpfShaderEffectSamplerImageSourceAdapter(null, cache, 1f, frame);
+        var owner = new object();
+        var brush = new EmptyVisualSampler();
+        Assert.True(adapter.TryAdaptSourceShaderEffectSamplerBrush(brush, 1, Scene.TextureSamplingMode.Linear,
+            WpfShaderEffectSamplerFrame.FromSource(owner, new Scene.ShaderEffectSourceCapture(8, 10, width, 20, 0, 0, 0, 0)),
+            out var sampler));
+        Assert.Equal((pixelWidth, pixelHeight), (sampler.Texture!.Width, sampler.Texture.Height));
+        sampler.Dispose();
+        Assert.True(adapter.TryAdaptShaderEffectSamplerBrush(brush, 1, Scene.TextureSamplingMode.Linear,
+            new WpfShaderEffectSamplerFrame(owner, new Scene.Rect(8, 10, (float)width, 20), 0f), out sampler));
+        Assert.Equal((pixelWidth, pixelHeight), (sampler.Texture!.Width, sampler.Texture.Height));
+        sampler.Dispose();
+        GC.KeepAlive(owner);
+        GC.KeepAlive(brush);
+    }
+
+    [Fact]
+    public void HostContentScaleChangeReplaysSourceSamplers()
+    {
+        using var target = ProGpuWpfCompositionTarget.CreateHeadless();
+        var root = new object();
+        target.WpfInvalidationTracker.Attach(root);
+        var first = target.CreateFrameImageSourceAdapter(null, 1f, AsymmetricFrame());
+        target.WpfInvalidationTracker.ConsumeDirty();
+        Assert.Same(first, target.CreateFrameImageSourceAdapter(null, 1f, AsymmetricFrame()));
+        target.Compositor.HostContentScale = 2f;
+        Assert.NotSame(first, target.CreateFrameImageSourceAdapter(null, 1f, AsymmetricFrame()));
+        Assert.True(target.ShouldReplayVisualSubtree(root));
+        Assert.True(target.LastRetainedBranchInvalidationUsedFallback);
+    }
+
     private static WpfShaderEffectTargetFrame AsymmetricFrame() =>
         new(128, 64, 256, 256, new Scene.RenderTargetViewport(8, 16, 192, 128));
 

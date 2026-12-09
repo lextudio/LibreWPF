@@ -77,6 +77,24 @@ public sealed class WpfVisualTreeRenderer
         return stats.ToResult();
     }
 
+    // A VisualBrush paints its visual inside the drawing scopes the brush pushed (fill clip, stretch and tile transforms) and
+    // in drawing order. It is replayed inline, as the flat sink always does: a retained sink's owner scopes would make each
+    // source visual a retained child visual, outside those scopes and drawn above the content after the brush.
+    internal WpfVisualReplayResult ReplayTileBrushSource(
+        object rootVisual,
+        IWpfCompositionCommandSink sink,
+        IWpfImageSourceAdapter? imageSourceAdapter = null)
+    {
+        ArgumentNullException.ThrowIfNull(rootVisual);
+        ArgumentNullException.ThrowIfNull(sink);
+
+        using var visualStateCacheScope = BeginVisualStateReplayCache();
+        var stats = new ReplayStats();
+        ReplaySubtreeCore(rootVisual, sink, null, imageSourceAdapter, stats, RetainedOwnerScopeMode.None,
+            includePortablePopupRoots: false);
+        return stats.ToResult();
+    }
+
     internal WpfVisualReplayResult ReplayBitmapCacheBrushSource(
         object rootVisual,
         IWpfCompositionCommandSink sink,

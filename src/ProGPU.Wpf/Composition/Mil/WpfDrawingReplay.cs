@@ -1658,9 +1658,8 @@ internal static partial class WpfDrawingReplay
 
             var tileStatus = recordedContent is { } retained
                 ? retained.Replay(sink)
-                : ToDrawingReplayStatus(visualBrushRenderer.ReplaySubtree(
-                    visualValue!, sink, resources: null,
-                    imageSourceAdapter: visualBrushImageSourceAdapter));
+                : ToDrawingReplayStatus(visualBrushRenderer.ReplayTileBrushSource(
+                    visualValue!, sink, imageSourceAdapter: visualBrushImageSourceAdapter));
             appliedAny |= tileStatus == WpfDrawingReplayStatus.Applied
                 || tileStatus == WpfDrawingReplayStatus.PartiallyApplied;
             unsupportedAny |= tileStatus == WpfDrawingReplayStatus.Unsupported

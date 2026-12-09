@@ -122,6 +122,40 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     /// <summary>Forces the next tick to render (a new surface, a lost swap chain).</summary>
     public void InvalidateRender() => _needsRender = true;
 
+    // As the desktop window host does with a MediaContext invalidation: name the changed source to the target, whose next
+    // frame then replays only the retained branches drawn from it (a frame with no dirty source keeps the retained scene).
+    // A visual in a popup is drawn on the popup layer, which is replayed every frame, so it only needs a frame: naming it would
+    // make the main tree replay in full. Any other source is named, also one outside the main tree: the window below a
+    // floating window is drawn into the main tree through a VisualBrush.
+    internal void InvalidateSource(object source)
+    {
+        if (source is not DependencyObject node || node is not (Visual or System.Windows.Media.Media3D.Visual3D) ||
+            !IsPopupRoot(GetVisualTreeTop(node)))
+        {
+            _target.WpfInvalidationTracker.MarkDirty(source);
+        }
+
+        _needsRender = true;
+    }
+
+    private bool IsPopupRoot(DependencyObject visual)
+    {
+        foreach (HostedPopup popup in _popups)
+        {
+            if (ReferenceEquals(popup.Source.RootVisual, visual))
+                return true;
+        }
+        return false;
+    }
+
+    private static DependencyObject GetVisualTreeTop(DependencyObject node)
+    {
+        DependencyObject top = node;
+        for (DependencyObject? parent = VisualTreeHelper.GetParent(node); parent != null; parent = VisualTreeHelper.GetParent(parent))
+            top = parent;
+        return top;
+    }
+
     // Memory pressure: shrink the grown glyph atlases back to their initial size. Their generation changes, so
     // retained pictures rebuild and the next frame rasterizes the glyphs it still needs.
     public void TrimCaches()
@@ -514,7 +548,10 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         // Pick up visual state that changed without new render data (a caret arranged to a new offset), as the desktop
         // host does each frame; otherwise the retained branch replays its previous position.
         _target.DetectWpfSourceChanges();
-        _target.ReplayVisualSubtree(root, _pixelWidth, _pixelHeight, CollectionsMarshal.AsSpan(CollectPopupOverlays()));
+        // A floating window's backdrop draws the window below through a VisualBrush, which follows that window only when the
+        // whole tree is replayed: nothing names the window below as changed (it is not the source's root).
+        bool replayAll = ActiveWindow is { } top && _floating.ContainsKey(top);
+        _target.ReplayVisualSubtree(root, _pixelWidth, _pixelHeight, CollectionsMarshal.AsSpan(CollectPopupOverlays()), replayAll);
         _target.Render(_pixelWidth, _pixelHeight, _pixelWidth, _pixelHeight, 1f, targetView);
     }
 
@@ -876,7 +913,7 @@ internal static class LibreWpfWindowRouter
         if (invalidatedSource == null)
             return;
         foreach (LibreWpfSurfaceHost host in s_hosts)
-            host.InvalidateRender();
+            host.InvalidateSource(invalidatedSource);
     }
 
     internal static IReadOnlyList<LibreWpfSurfaceHost> Hosts => s_hosts;

@@ -56,6 +56,9 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
     // storyboard, a bound value) is seen by DetectWpfSourceChanges the way a change in the main root is.
     private readonly Dictionary<object, WpfVisualInvalidationTracker> _overlayTrackers = new(ReferenceEqualityComparer.Instance);
     private readonly List<object> _staleOverlayRoots = new();
+    private uint _overlayReplayPixelWidth;
+    private uint _overlayReplayPixelHeight;
+    private WpfVisualReplayResult _overlayReplayLastResult;
 
     public WpfRetainedVisualBranchMap RetainedVisualBranchMap { get; } = new();
 
@@ -293,9 +296,10 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
     }
 
     /// <summary>
-    /// Replays <paramref name="rootVisual"/> as <see cref="ReplayVisualSubtree(object, uint, uint, IWpfMilResourceResolver?, IWpfImageSourceAdapter?)"/>
-    /// does, then each overlay root above it, in order, on the frame's popup layer: what a host that shows popups on its own
-    /// surface (a phone) draws. An overlay is placed at its X and Y in the frame's logical units and scaled by its Scale.
+    /// Replays <paramref name="rootVisual"/> into the retained scene, as the desktop window host does: only the branches whose
+    /// sources changed since the last frame (a new root or size replays it all), then each overlay root above it, in order,
+    /// on the frame's popup layer: what a host that shows popups on its own surface (a phone) draws. An overlay is placed at
+    /// its X and Y in the frame's logical units and scaled by its Scale.
     /// Each overlay root is tracked for changes until a frame no longer lists it, so <see cref="DetectWpfSourceChanges"/>
     /// reports a change inside a popup as well.
     /// </summary>
@@ -305,11 +309,36 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         uint pixelHeight,
         ReadOnlySpan<WpfOverlayRoot> overlays)
     {
+        return ReplayVisualSubtree(rootVisual, pixelWidth, pixelHeight, overlays, replayAll: false);
+    }
+
+    /// <summary>
+    /// As <see cref="ReplayVisualSubtree(object, uint, uint, ReadOnlySpan{WpfOverlayRoot})"/>; <paramref name="replayAll"/>
+    /// replays the whole main tree, as a frame with a new root or size does, for content its change tracking does not follow
+    /// (a VisualBrush of a visual outside the tree).
+    /// </summary>
+    public WpfVisualReplayResult ReplayVisualSubtree(
+        object rootVisual,
+        uint pixelWidth,
+        uint pixelHeight,
+        ReadOnlySpan<WpfOverlayRoot> overlays,
+        bool replayAll)
+    {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(rootVisual);
 
-        WpfInvalidationTracker.AttachIfChanged(rootVisual);
-        ProGpuWpfDrawingFrame drawingFrame = BeginDrawingFrame(pixelWidth, pixelHeight);
+        // As the desktop window host does: a clean main tree keeps its retained visuals, a dirty one replays only the
+        // branches whose sources changed, and only a new root, a new size or an untargetable change replays it all.
+        // The popup layer is rebuilt every frame, so the overlays below are always replayed.
+        bool forceFull = replayAll || pixelWidth != _overlayReplayPixelWidth || pixelHeight != _overlayReplayPixelHeight;
+        bool shouldReplay = forceFull || ShouldReplayVisualSubtree(rootVisual);
+        IReadOnlyList<WpfRetainedVisualBranchReplayTarget> dirtyTargets = Array.Empty<WpfRetainedVisualBranchReplayTarget>();
+        bool canReplayDirty = shouldReplay && !forceFull &&
+            TryPrepareDirtyRetainedVisualBranchReplayTargets(rootVisual, WpfImageSourceAdapter, out dirtyTargets);
+        ProGpuWpfDrawingFrame drawingFrame = BeginDrawingFrame(
+            pixelWidth, pixelHeight, clearRetainedWpfVisualRoot: shouldReplay && !canReplayDirty);
+        _overlayReplayPixelWidth = pixelWidth;
+        _overlayReplayPixelHeight = pixelHeight;
         IWpfImageSourceAdapter? activeImageSourceAdapter = CreateFrameImageSourceAdapter(
             WpfImageSourceAdapter, 1f,
             CreateDrawingTargetFrame(drawingFrame));
@@ -317,12 +346,25 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             ? registration
             : null;
         WpfVisualReplayResult result;
-        // The retained sink, as the desktop window host and the overlays below use: a flat sink has no visual effect or
-        // cache scopes, so an Effect or a BitmapCache on the main surface would be dropped.
-        using (var sink = new ProGpuRetainedCompositionCommandSink(drawingFrame, Context, Viewport3DTextureCache))
+        if (!shouldReplay)
         {
+            result = _overlayReplayLastResult;
+        }
+        else if (canReplayDirty &&
+            TryReplayDirtyRetainedVisualBranches(rootVisual, drawingFrame, dirtyTargets, resources: null,
+                activeImageSourceAdapter, out WpfVisualReplayResult branchResult))
+        {
+            result = branchResult;
+        }
+        else
+        {
+            // The retained sink, as the desktop window host and the overlays below use: a flat sink has no visual effect
+            // or cache scopes, so an Effect or a BitmapCache on the main surface would be dropped.
+            using var sink = new ProGpuRetainedCompositionCommandSink(drawingFrame, Context, Viewport3DTextureCache);
             result = ReplayVisualSubtreeCore(rootVisual, sink, resources: null, activeImageSourceAdapter);
         }
+
+        _overlayReplayLastResult = result;
 
         _staleOverlayRoots.Clear();
         _staleOverlayRoots.AddRange(_overlayTrackers.Keys);

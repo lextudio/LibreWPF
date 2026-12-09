@@ -1,4 +1,5 @@
 using System;
+using System.Windows;
 using System.Windows.Media.Imaging;
 using ProGPU.Backend;
 using ProGPU.Scene;
@@ -14,9 +15,16 @@ internal sealed class WpfOwnedShaderImage : BitmapSource, IProGpuTextureLeaseSou
     private WpfOwnedShaderImage(OwnedShaderEffectTexture owner) => _owner = owner;
 
     internal OwnedShaderEffectTexture Owner => _owner ?? throw new ObjectDisposedException(nameof(WpfOwnedShaderImage));
+    // BitmapSource.GpuTexture exists only in the compatibility PresentationCore: read the texture through Owner so
+    // these members also run on LibreWPF's real PresentationCore.
     public override GpuTexture GpuTexture => Owner.Texture;
-    public override int PixelWidth => checked((int)GpuTexture.Width);
-    public override int PixelHeight => checked((int)GpuTexture.Height);
+    public override int PixelWidth => checked((int)Owner.Texture.Width);
+    public override int PixelHeight => checked((int)Owner.Texture.Height);
+
+    // The real Freezable declares this abstract, so without it the type cannot load there. A retained snapshot owns
+    // its texture and is never cloned or frozen into a copy.
+    protected override Freezable CreateInstanceCore() =>
+        throw new NotSupportedException("A retained shader image cannot be cloned.");
 
     internal static WpfOwnedShaderImage Capture(ImageSource image, WgpuContext context)
     {

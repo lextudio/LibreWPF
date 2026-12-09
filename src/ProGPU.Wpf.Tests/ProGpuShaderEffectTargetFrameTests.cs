@@ -191,6 +191,32 @@ public sealed partial class ProGpuShaderEffectTargetFrameTests
         GC.KeepAlive(brush);
     }
 
+    // The cache renders a sampler brush through the target's compositor, whose offscreen pipelines exist only for its
+    // render format. A fixed RGBA texture failed WebGPU validation on the BGRA surfaces of macOS and iOS, and the
+    // invalid command buffer blanked every effect of the frame.
+    [Theory]
+    [InlineData(Silk.NET.WebGPU.TextureFormat.Rgba8Unorm)]
+    [InlineData(Silk.NET.WebGPU.TextureFormat.Bgra8Unorm)]
+    public void ActualSamplerCacheTextureUsesTheCompositorRenderFormat(Silk.NET.WebGPU.TextureFormat format)
+    {
+        using var target = ProGpuWpfCompositionTarget.CreateHeadless(format);
+        Assert.Equal(format, target.Compositor.RenderFormat);
+        using var cache = new WpfShaderEffectSamplerTextureCache(target.Context, target.Compositor,
+            target.Viewport3DTextureCache);
+        var adapter = new WpfShaderEffectSamplerImageSourceAdapter(null, cache, 1f, AsymmetricFrame());
+        var owner = new object();
+        var brush = new EmptyVisualSampler();
+        var request = WpfShaderEffectSamplerFrame.FromSource(owner,
+            new Scene.ShaderEffectSourceCapture(8, 10, 8, 6, 0, 0, 0, 0));
+        Assert.True(adapter.TryAdaptSourceShaderEffectSamplerBrush(brush, 1,
+            Scene.TextureSamplingMode.Nearest, request, out var sampler));
+        Assert.NotNull(sampler.Texture);
+        Assert.Equal(format, sampler.Texture.Format);
+        sampler.Dispose();
+        GC.KeepAlive(owner);
+        GC.KeepAlive(brush);
+    }
+
     private static WpfShaderEffectTargetFrame AsymmetricFrame() =>
         new(128, 64, 256, 256, new Scene.RenderTargetViewport(8, 16, 192, 128));
 

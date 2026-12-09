@@ -271,6 +271,9 @@ public sealed partial class ProGpuWpfWindowHostTests
         Assert.Contains("RendererMode = ownerHost.RendererMode", popupSource);
         Assert.Contains("SharedRenderDeviceOwner = ownerHost", popupSource);
         Assert.DoesNotContain("SharedRenderDeviceContext = ownerHost.CompositionTarget?.Context", popupSource);
+        // A drop-down holds many paths (one or more per list row): its path atlas ceiling is the
+        // compositor default, not a smaller popup limit.
+        Assert.Contains("PathAtlasSize = CompositorOptions.Default.PathAtlasSize", popupSource);
         string ownerSource = File.ReadAllText(FindRepoPath("src", "ProGPU.Wpf", "ProGpuWpfWindowHost.cs"));
         Assert.DoesNotContain("Native MIL mode does not yet compose portable popup roots.", ownerSource);
         Assert.Contains("CaptureNativeMilPopupOverlays(_nativeMilPopupScratch)", ownerSource);

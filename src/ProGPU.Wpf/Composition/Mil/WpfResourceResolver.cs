@@ -2552,8 +2552,20 @@ public sealed class WpfResourceResolver :
             }
         }
 
-        return TryResolveFontFamily("Arial");
+        foreach (var fallback in s_fallbackFontFamilies)
+        {
+            if (TryResolveFontFamily(fallback) is { } fallbackFont)
+            {
+                return fallbackFont;
+            }
+        }
+
+        return null;
     }
+
+    // Common sans faces across the hosts, tried in order when the run names no family that is installed.
+    private static readonly string[] s_fallbackFontFamilies =
+        ["Arial", "Helvetica", "Helvetica Neue", "Roboto", "Liberation Sans", "DejaVu Sans", "Noto Sans", "Segoe UI"];
 
     public static MediaGeometry? AdaptGeometry(object? resource)
     {
@@ -2975,21 +2987,39 @@ public sealed class WpfResourceResolver :
             or NotSupportedException;
     }
 
+    // ProGPU's own system font catalog, so this works on LibreWPF's real PresentationCore too: FontFamily.NativeFont,
+    // used here before, exists only in the compatibility PresentationCore and threw MissingMethodException on the phones.
+    // A WPF family string may list fallbacks ("Segoe UI, Arial"); the first installed one wins.
     private static TtfFont? TryResolveFontFamily(string familyName)
+    {
+        foreach (var name in familyName.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (TryResolveSingleFontFamily(name) is { } font)
+            {
+                return font;
+            }
+        }
+
+        return null;
+    }
+
+    private static TtfFont? TryResolveSingleFontFamily(string familyName)
     {
         try
         {
-            return new FontFamily(familyName).NativeFont;
+            if (FontApi.FindSystemFont(familyName) is not { FilePath.Length: > 0 } font)
+            {
+                return null;
+            }
+
+            var fullPath = Path.GetFullPath(font.FilePath);
+            int faceIndex = font.FaceIndex;
+            return faceIndex == 0
+                ? s_fontFileCache.GetOrAdd(fullPath, static fontPath => new TtfFont(fontPath))
+                : s_fontFileCache.GetOrAdd(fullPath + "#" + faceIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    _ => new TtfFont(fullPath, faceIndex));
         }
-        catch (FormatException)
-        {
-            return null;
-        }
-        catch (IOException)
-        {
-            return null;
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception ex) when (IsRecoverableFontLoadException(ex))
         {
             return null;
         }

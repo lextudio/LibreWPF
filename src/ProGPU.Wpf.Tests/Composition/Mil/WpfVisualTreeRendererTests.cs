@@ -3899,6 +3899,36 @@ public sealed partial class WpfVisualTreeRendererTests
     }
 
     [Fact]
+    public void ReplayDrawsPortableVisualBrushContentInlineOnRetainedOwnerSink()
+    {
+        // A VisualBrush paints inside the scopes the brush pushes: on a retained sink its visuals must not become retained
+        // owner visuals, which would sit outside the fill clip and stretch transform.
+        var visual = new FakeDrawingVisual(CreateRenderData(Brushes.Red))
+        {
+            Bounds = new PortableRect(0, 0, 10, 12)
+        };
+        var tileBrush = new FakeVisualTileBrush(
+            visual,
+            viewport: new PortableRect(0, 0, 1, 1),
+            tileMode: PortableTileMode.None);
+        var drawing = new ThrowingPortableGeometryDrawing(new PortableGeometryDrawingState
+        {
+            HasGeometry = true,
+            Geometry = new PortableRectangleClipGeometry(0, 0, 20, 24),
+            HasBrush = true,
+            Brush = tileBrush
+        });
+        var sink = new NativeGeometryTestSink { AcceptRetainedVisualOwners = true };
+
+        var status = WpfDrawingReplay.Replay(drawing, sink);
+
+        Assert.Equal(WpfDrawingReplayStatus.Applied, status);
+        Assert.DoesNotContain("PushVisualOwner", sink.Operations);
+        Assert.Empty(sink.RetainedVisualStates);
+        Assert.Same(Brushes.Red, Assert.Single(sink.DrawRectangles).Brush);
+    }
+
+    [Fact]
     public void ReplayAppliesPortableGeometryDrawingStateWithoutTypeNameShape()
     {
         var drawing = new PortableGeometryStateHost(new PortableGeometryDrawingState

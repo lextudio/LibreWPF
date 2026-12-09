@@ -23,13 +23,9 @@ internal static class LibreWpfIOSProgram
     private static void Main(string[] args)
     {
         // ProGPU's native renderer and text engine are linked statically into the app (progpu_native_dawn.xcframework).
-        // ProGPU.Backend.Native maps only "progpu_native_dawn" to the main program on iOS; its text and geometry entry points
-        // import "progpu_native", which must resolve there too.
-        System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(
-            typeof(ProGPU.Backend.Native.NativeDawnAdapter).Assembly,
-            static (name, _, _) => name is "progpu_native" or "progpu_native_dawn"
-                ? System.Runtime.InteropServices.NativeLibrary.GetMainProgramHandle()
-                : 0);
+        // ProGPU.Backend.Native resolves both of its import names ("progpu_native_dawn" and "progpu_native") to the main
+        // program itself, from its module initializer. Do not set a resolver for that assembly here: only one is allowed, and
+        // a second one makes the module initializer throw on the first native call.
         UIApplication.Main(args, null, typeof(LibreWpfAppDelegate));
     }
 }

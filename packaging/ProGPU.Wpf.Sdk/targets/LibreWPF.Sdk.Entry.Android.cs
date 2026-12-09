@@ -70,16 +70,9 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
     // A SurfaceView shows black until its first buffer: cover it with the window background until a frame is presented.
     private bool _covered;
 
-    static LibreWpfSurfaceActivity()
-    {
-        // ProGPU's text, geometry and document entry points import "progpu_native"; on Android the C++ engine ships as
-        // libprogpu_native_dawn.so, so resolve that name to it.
-        System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(
-            typeof(ProGPU.Backend.Native.NativeDawnAdapter).Assembly,
-            static (name, _, _) => name is "progpu_native"
-                ? System.Runtime.InteropServices.NativeLibrary.Load("libprogpu_native_dawn.so")
-                : 0);
-    }
+    // ProGPU's text, geometry and document entry points import "progpu_native", while the C++ engine ships as
+    // libprogpu_native_dawn.so. ProGPU.Backend.Native maps that name itself, from its module initializer; do not set a
+    // resolver for that assembly here: only one is allowed, and a second one makes the module initializer throw.
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {

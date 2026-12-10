@@ -322,23 +322,36 @@ namespace System.Windows.Media.Imaging
                 throw new NotSupportedException("Portable color conversion needs two valid color profiles and a pixel format without a palette.");
             }
 
+            // Four samples hold red, green, blue and alpha, or the four inks.
+            int sourceChannels = CountColors(source.Format, sourceProfile), targetChannels = CountColors(format, targetProfile);
+
             Buffer pixels = Copy(source);
             var result = new Buffer(pixels.Width, pixels.Height, format, null);
             ushort[] samples = new ushort[checked(pixels.Width * 4)];
-            Span<float> color = stackalloc float[3];
-            Span<float> converted = stackalloc float[3];
+            Span<float> color = stackalloc float[4];
+            Span<float> converted = stackalloc float[4];
             for (int y = 0; y < pixels.Height; y++)
             {
-                PortablePixelRow.Read(pixels.Row(y), pixels.Format, pixels.Palette, samples);
-                long previous = -1;
+                if (sourceChannels == 4)
+                {
+                    ReadInks(pixels.Row(y), samples);
+                }
+                else
+                {
+                    PortablePixelRow.Read(pixels.Row(y), pixels.Format, pixels.Palette, samples);
+                }
+
+                bool isFirst = true;
+                long previous = 0;
                 for (int x = 0; x < samples.Length; x += 4)
                 {
                     // Neighbors often have the same color.
-                    long key = ((long)samples[x] << 32) | ((long)samples[x + 1] << 16) | samples[x + 2];
-                    if (key != previous)
+                    long key = ((long)samples[x] << 32) | ((long)samples[x + 1] << 16) | samples[x + 2] | (sourceChannels == 4 ? (long)samples[x + 3] << 48 : 0);
+                    if (key != previous || isFirst)
                     {
+                        isFirst = false;
                         previous = key;
-                        for (int i = 0; i < 3; i++)
+                        for (int i = 0; i < sourceChannels; i++)
                         {
                             color[i] = samples[x + i] / (float)ushort.MaxValue;
                         }
@@ -350,16 +363,55 @@ namespace System.Windows.Media.Imaging
                         }
                     }
 
-                    for (int i = 0; i < 3; i++)
+                    for (int i = 0; i < targetChannels; i++)
                     {
                         samples[x + i] = PortablePixelRow.FromUnit(converted[i]);
                     }
+
+                    if (sourceChannels == 4 && targetChannels == 3)
+                    {
+                        samples[x + 3] = ushort.MaxValue;
+                    }
                 }
 
-                PortablePixelRow.Write(samples, format, result.Row(y));
+                if (targetChannels == 4)
+                {
+                    WriteInks(samples, result.Row(y));
+                }
+                else
+                {
+                    PortablePixelRow.Write(samples, format, result.Row(y));
+                }
             }
 
             return result;
+        }
+
+        private static int CountColors(PixelFormat format, PortableColorProfile profile)
+        {
+            bool hasInks = format.Format == PixelFormatEnum.Cmyk32;
+            if (profile.Channels is not (1 or 3 or 4) || hasInks != (profile.Channels == 4))
+            {
+                throw new NotSupportedException($"The color profile does not fit the pixel format '{format}'.");
+            }
+
+            return hasInks ? 4 : 3;
+        }
+
+        private static void ReadInks(ReadOnlySpan<byte> row, Span<ushort> samples)
+        {
+            for (int i = 0; i < samples.Length; i++)
+            {
+                samples[i] = (ushort)(row[i] * 257);
+            }
+        }
+
+        private static void WriteInks(ReadOnlySpan<ushort> samples, Span<byte> row)
+        {
+            for (int i = 0; i < samples.Length; i++)
+            {
+                row[i] = PortablePixelRow.ToByte(samples[i]);
+            }
         }
 
         private static bool HaveSameColors(BitmapPalette first, BitmapPalette second)

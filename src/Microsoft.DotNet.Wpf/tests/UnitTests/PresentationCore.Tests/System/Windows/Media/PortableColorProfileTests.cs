@@ -150,12 +150,92 @@ public sealed class PortableColorProfileTests
         Assert.Equal(color.ScR, color.ScB, 2);
     }
 
-    [Fact(Skip = OnlyPortable, SkipUnless = nameof(IsPortable))]
-    public void AProfileWithTables_OpensButDoesNotConvert()
+    private static byte[] Samples(int count, Func<int, int> sample) =>
+        [.. Enumerable.Range(0, count).Select(sample).SelectMany(value => new[] { (byte)(value >> 8), (byte)value })];
+
+    // The corners of the table: black ink alone makes a color dark, and a dark color is printed with black ink alone.
+    private static byte[] InkToLab(int white, int neutral) => Samples(16 * 3, i => i % 3 == 0 ? (i / 3 % 2 == 0 ? white : 0) : neutral);
+
+    private static byte[] LabToInk() => Samples(8 * 4, i => i % 4 == 3 && i / 16 == 0 ? 0xFFFF : 0);
+
+    private static byte[] OldTable(int inputs, int outputs, byte[] table)
     {
-        ColorContext cmyk = Open(Profile("CMYK", ("A2B0", new byte[16])));
-        Assert.NotEqual(cmyk, new ColorContext(PixelFormats.Bgra32));
-        Assert.Throws<NotSupportedException>(() => Convert(cmyk, new ColorContext(PixelFormats.Bgra32), 1, 2, 3, 4));
+        byte[] head = new byte[52];
+        "mft2"u8.CopyTo(head);
+        (head[8], head[9], head[10], head[49], head[51]) = ((byte)inputs, (byte)outputs, 2, 2, 2);
+        return [.. head, .. Samples(inputs * 2, i => i % 2 * 0xFFFF), .. table, .. Samples(outputs * 2, i => i % 2 * 0xFFFF)];
+    }
+
+    private static byte[] NewTable(string type, int inputs, int outputs, byte[] table)
+    {
+        byte[] identity = [.. "curv"u8, 0, 0, 0, 0, 0, 0, 0, 0];
+        byte[] grid = new byte[20];
+        grid.AsSpan(0, inputs).Fill(2);
+        grid[16] = 2;
+        byte[] curves = [.. identity, .. identity, .. identity]; // at 32, used for B and M
+        byte[] matrix = Tag("", 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)[8..]; // at 68
+        byte[] head = [.. Encoding.ASCII.GetBytes(type), 0, 0, 0, 0, (byte)inputs, (byte)outputs, 0, 0, 0, 0, 0, 32, 0, 0, 0, 68, 0, 0, 0, 32, 0, 0, 0, 116, 0, 0, 0, 0];
+        return [.. head, .. curves, .. matrix, .. grid, .. table];
+    }
+
+    private static byte[] Cmyk(byte[] toLab, byte[] fromLab)
+    {
+        byte[] profile = Profile("CMYK", ("A2B0", toLab), ("B2A0", fromLab));
+        "Lab "u8.CopyTo(profile.AsSpan(20));
+        return profile;
+    }
+
+    private static byte[] Convert(ColorContext from, PixelFormat fromFormat, ColorContext to, PixelFormat toFormat, params byte[] pixels)
+    {
+        int size = fromFormat.BitsPerPixel / 8, width = pixels.Length / size;
+        var converted = new ColorConvertedBitmap(BitmapSource.Create(width, 1, 96, 96, fromFormat, null, pixels, pixels.Length), from, to, toFormat);
+        byte[] result = new byte[width * toFormat.BitsPerPixel / 8];
+        converted.CopyPixels(result, result.Length, 0);
+        return result;
+    }
+
+    [Theory(Skip = OnlyPortable, SkipUnless = nameof(IsPortable))]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACmykProfile_ConvertsWithItsTables(bool isNewTable)
+    {
+        byte[] profile = isNewTable
+            ? Cmyk(NewTable("mAB ", 4, 3, InkToLab(0xFFFF, 0x8080)), NewTable("mBA ", 3, 4, LabToInk()))
+            : Cmyk(OldTable(4, 3, InkToLab(0xFF00, 0x8000)), OldTable(3, 4, LabToInk()));
+        ColorContext srgb = new(PixelFormats.Bgra32);
+        Color color = default;
+        ColorContext cmyk = Open(profile, uri => color = Color.FromValues([0, 0, 0, 0.5f], uri));
+
+        // Half of the black ink is an L of 50, and that is a gray of 119.
+        AssertClose([255, 255, 255, 255, 119, 119, 119, 255, 0, 0, 0, 255],
+            Convert(cmyk, PixelFormats.Cmyk32, srgb, PixelFormats.Bgra32, 0, 0, 0, 0, 0, 0, 0, 128, 0, 0, 0, 255), 2);
+        AssertClose([0, 0, 0, 0, 0, 0, 0, 128, 0, 0, 0, 255],
+            Convert(srgb, PixelFormats.Bgra32, cmyk, PixelFormats.Cmyk32, 255, 255, 255, 255, 119, 119, 119, 255, 0, 0, 0, 255), 2);
+        Assert.Equal([1, 2, 3, 4], Convert(cmyk, PixelFormats.Cmyk32, cmyk, PixelFormats.Cmyk32, 1, 2, 3, 4));
+
+        Assert.InRange(color.R, 117, 121);
+        Assert.Equal(color.R, color.G);
+        float[] ink = (color * 1).GetNativeColorValues();
+        Assert.Equal(4, ink.Length);
+        Assert.Equal(0.5f, ink[3], 0.02f);
+    }
+
+    [Fact(Skip = OnlyPortable, SkipUnless = nameof(IsPortable))]
+    public void AProfileThatDoesNotFit_IsRefused()
+    {
+        byte[] toLab = OldTable(4, 3, InkToLab(0xFF00, 0x8000)), fromLab = OldTable(3, 4, LabToInk());
+        ColorContext srgb = new(PixelFormats.Bgra32), cmyk = Open(Cmyk(toLab, fromLab));
+        Assert.NotEqual(cmyk, srgb);
+        Assert.Throws<NotSupportedException>(() => Convert(cmyk, srgb, 1, 2, 3, 4));
+        Assert.Throws<NotSupportedException>(() => Convert(srgb, PixelFormats.Cmyk32, srgb, PixelFormats.Bgra32, 1, 2, 3, 4));
+        Assert.Throws<NotSupportedException>(() => Convert(srgb, PixelFormats.Bgra32, cmyk, PixelFormats.Bgra32, 1, 2, 3, 4));
+
+        foreach (byte[] broken in new[] { toLab[..^1], toLab[..100], toLab[..40], new byte[64], fromLab, NewTable("mAB ", 4, 3, new byte[9]) })
+        {
+            ColorContext context = Open(Cmyk(broken, fromLab));
+            Assert.Throws<FileFormatException>(() => Convert(context, PixelFormats.Cmyk32, srgb, PixelFormats.Bgra32, 1, 2, 3, 4));
+        }
+
         Assert.Throws<FileFormatException>(() => Open([1, 2, 3]));
     }
 

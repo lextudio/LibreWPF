@@ -164,6 +164,13 @@ namespace System.Windows.Media.Imaging
 
                 stream.Position = startPosition;
                 (double dpiX, double dpiY) = ReadJfifResolution(stream);
+                stream.Position = startPosition;
+                var queries = new Dictionary<string, object>(StringComparer.Ordinal);
+                PortableExif.Read(ReadExif(stream), PortableExif.JpegRoot, queries);
+                if (dpiX == 0)
+                {
+                    (dpiX, dpiY) = GetExifResolution(queries);
+                }
 
                 stream.Position = startPosition;
                 ImageResult image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
@@ -181,7 +188,7 @@ namespace System.Windows.Media.Imaging
                     pixels,
                     stride);
 
-                frame = BitmapFrame.Create(source);
+                frame = BitmapFrame.Create(source, null, new BitmapMetadata("jpg", MILGuidData.GUID_ContainerFormatJpeg, queries), null);
                 if (!frame.IsFrozen && frame.CanFreeze)
                 {
                     frame.Freeze();
@@ -252,7 +259,53 @@ namespace System.Windows.Media.Imaging
                 }
             }
 
-            return (96.0, 96.0);
+            return (0, 0);
+        }
+
+        // Photos of cameras have their resolution here.
+        private static (double X, double Y) GetExifResolution(Dictionary<string, object> queries)
+        {
+            double perInch = queries.GetValueOrDefault(PortableExif.JpegRoot + "/{ushort=296}") switch { (ushort)1 => 0, (ushort)3 => 2.54, _ => 1 };
+            double x = Get("/{ushort=282}"), y = Get("/{ushort=283}");
+            return x > 0 && y > 0 ? (x, y) : (96.0, 96.0);
+
+            double Get(string tag) => queries.GetValueOrDefault(PortableExif.JpegRoot + tag) is ulong value && value >> 32 != 0
+                ? (uint)value / (double)(value >> 32) * perInch
+                : 0;
+        }
+
+        /// <summary>The content of the Exif segment, which stands before the pixels; empty if there is none.</summary>
+        private static byte[] ReadExif(Stream stream)
+        {
+            Span<byte> header = stackalloc byte[4];
+            stream.Position += 2;
+            while (TryReadExactly(stream, header) && header[0] == 0xFF && header[1] is not (0xDA or 0xD9 or 0xFF))
+            {
+                int length = ((header[2] << 8) | header[3]) - 2;
+                if (length < 0)
+                {
+                    break;
+                }
+
+                if (header[1] != 0xE1)
+                {
+                    stream.Position += length;
+                    continue;
+                }
+
+                byte[] segment = new byte[length];
+                if (!TryReadExactly(stream, segment))
+                {
+                    break;
+                }
+
+                if (segment.AsSpan().StartsWith("Exif\0"u8) && length > 6)
+                {
+                    return segment[6..];
+                }
+            }
+
+            return [];
         }
 
         private static bool IsJpegSignature(ReadOnlySpan<byte> signature)

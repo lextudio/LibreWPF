@@ -224,7 +224,7 @@ namespace System.Windows.Media.Imaging
                     }
 
                     TiffDirectory directory = ReadDirectory(stream, startPosition, currentIfdOffset, littleEndian);
-                    portableFrames.Add(CreateFrame(stream, startPosition, directory, littleEndian));
+                    portableFrames.Add(CreateFrame(stream, startPosition, currentIfdOffset, directory, littleEndian));
                     currentIfdOffset = directory.NextIfdOffset;
                 }
 
@@ -351,10 +351,6 @@ namespace System.Windows.Media.Imaging
                     case StripOffsetsTag:
                         directory.StripOffsets = ReadUnsignedValues(stream, startPosition, entry, littleEndian);
                         break;
-                    case OrientationTag:
-                        directory.Orientation = ReadSingleUnsignedValue(stream, startPosition, entry, littleEndian);
-                        directory.HasOrientation = true;
-                        break;
                     case SamplesPerPixelTag:
                         directory.SamplesPerPixel = ReadSingleUnsignedValue(stream, startPosition, entry, littleEndian);
                         break;
@@ -390,7 +386,7 @@ namespace System.Windows.Media.Imaging
             return directory;
         }
 
-        private static BitmapFrame CreateFrame(Stream stream, long startPosition, TiffDirectory directory, bool littleEndian)
+        private static BitmapFrame CreateFrame(Stream stream, long startPosition, uint ifdOffset, TiffDirectory directory, bool littleEndian)
         {
             if (directory.Width == 0 || directory.Height == 0 ||
                 directory.Width > int.MaxValue || directory.Height > int.MaxValue)
@@ -525,7 +521,9 @@ namespace System.Windows.Media.Imaging
                 pixels,
                 targetStride);
 
-            BitmapMetadata metadata = CreateFrameMetadata(directory);
+            var queries = new Dictionary<string, object>(StringComparer.Ordinal);
+            PortableExif.Read(stream, startPosition, ifdOffset, littleEndian, PortableExif.TiffRoot, queries);
+            var metadata = new BitmapMetadata("tiff", MILGuidData.GUID_ContainerFormatTiff, queries);
             BitmapFrame frame = BitmapFrame.Create(source, null, metadata, null);
             if (!frame.IsFrozen && frame.CanFreeze)
             {
@@ -533,22 +531,6 @@ namespace System.Windows.Media.Imaging
             }
 
             return frame;
-        }
-
-        private static BitmapMetadata CreateFrameMetadata(TiffDirectory directory)
-        {
-            var queries = new Dictionary<string, object>(StringComparer.Ordinal);
-            if (directory.HasOrientation)
-            {
-                queries["/ifd/{ushort=274}"] = ConvertTiffMetadataValue(directory.Orientation);
-            }
-
-            return new BitmapMetadata("tiff", MILGuidData.GUID_ContainerFormatTiff, queries);
-        }
-
-        private static object ConvertTiffMetadataValue(uint value)
-        {
-            return value <= ushort.MaxValue ? (object)(ushort)value : value;
         }
 
         private static void CopyPaletteTiffRowToBgra(
@@ -797,10 +779,6 @@ namespace System.Windows.Media.Imaging
 
             public uint[] StripOffsets { get; set; }
 
-            public uint Orientation { get; set; } = 1;
-
-            public bool HasOrientation { get; set; }
-
             public uint SamplesPerPixel { get; set; }
 
             public uint RowsPerStrip { get; set; }
@@ -826,7 +804,6 @@ namespace System.Windows.Media.Imaging
         private const ushort CompressionTag = 259;
         private const ushort PhotometricInterpretationTag = 262;
         private const ushort StripOffsetsTag = 273;
-        private const ushort OrientationTag = 274;
         private const ushort SamplesPerPixelTag = 277;
         private const ushort RowsPerStripTag = 278;
         private const ushort StripByteCountsTag = 279;

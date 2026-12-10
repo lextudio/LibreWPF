@@ -15,6 +15,8 @@ namespace System.Windows.Media.Imaging
     /// </summary>
     internal static class PortableJpegWriter
     {
+        private const int MaximumExifLength = ushort.MaxValue - 8; // the segment counts its own length and a name of six bytes
+
         private static ReadOnlySpan<byte> ZigZag =>
         [
             0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28,
@@ -59,7 +61,7 @@ namespace System.Windows.Media.Imaging
 
         private static readonly float[] s_cosines = CreateCosines();
 
-        internal static void Write(Stream stream, BitmapSource source, int qualityLevel, Rotation rotation, bool flipHorizontal, bool flipVertical)
+        internal static void Write(Stream stream, BitmapSource source, IReadOnlyDictionary<string, object> metadata, int qualityLevel, Rotation rotation, bool flipHorizontal, bool flipVertical)
         {
             bool gray = source.Format.Format is PixelFormatEnum.BlackWhite or PixelFormatEnum.Gray2 or PixelFormatEnum.Gray4 or PixelFormatEnum.Gray8
                 or PixelFormatEnum.Gray16 or PixelFormatEnum.Gray32Float;
@@ -68,6 +70,12 @@ namespace System.Windows.Media.Imaging
             if (width > ushort.MaxValue || height > ushort.MaxValue)
             {
                 throw new NotSupportedException($"A JPEG image cannot be larger than {ushort.MaxValue} pixels in either direction.");
+            }
+
+            byte[] exif = metadata == null ? null : PortableExif.Write(metadata);
+            if (exif?.Length > MaximumExifLength)
+            {
+                throw new NotSupportedException($"The metadata of a JPEG image cannot be larger than {MaximumExifLength} bytes.");
             }
 
             byte[][] planes = GetPlanes(source, gray ? 1 : 3);
@@ -80,7 +88,7 @@ namespace System.Windows.Media.Imaging
 
             byte[] luminance = ScaleQuantization(LuminanceQuantization, qualityLevel);
             byte[] chrominance = ScaleQuantization(ChrominanceQuantization, qualityLevel);
-            WriteHeaders(stream, width, height, dpiX, dpiY, luminance, chrominance, planes.Length);
+            WriteHeaders(stream, width, height, dpiX, dpiY, luminance, chrominance, planes.Length, exif);
 
             // Not disposed: that would close the caller's stream.
             var output = new BufferedStream(stream, 1 << 16);
@@ -201,13 +209,21 @@ namespace System.Windows.Media.Imaging
             return result;
         }
 
-        private static void WriteHeaders(Stream stream, int width, int height, double dpiX, double dpiY, byte[] luminance, byte[] chrominance, int components)
+        private static void WriteHeaders(Stream stream, int width, int height, double dpiX, double dpiY, byte[] luminance, byte[] chrominance, int components, byte[] exif)
         {
             using var header = new MemoryStream();
             header.Write([0xFF, 0xD8, 0xFF, 0xE0, 0, 16, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0, 1, 1, 1]);
             WriteUInt16(header, ToDensity(dpiX));
             WriteUInt16(header, ToDensity(dpiY));
             header.Write([0, 0]);
+
+            if (exif != null)
+            {
+                header.Write([0xFF, 0xE1]);
+                WriteUInt16(header, (ushort)(exif.Length + 8));
+                header.Write("Exif\0\0"u8);
+                header.Write(exif);
+            }
 
             bool color = components > 1;
             header.Write([0xFF, 0xDB, 0, color ? (byte)132 : (byte)67]);

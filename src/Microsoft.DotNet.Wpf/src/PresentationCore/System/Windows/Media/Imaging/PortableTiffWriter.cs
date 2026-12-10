@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers.Binary;
 using System.IO;
 using MS.Internal;
 
@@ -15,30 +16,28 @@ namespace System.Windows.Media.Imaging
         private const ushort Short = 3, Long = 4, Rational = 5;
         private const uint BlackIsZero = 1, Rgb = 2, PaletteColor = 3;
 
-        internal static void Write(Stream stream, IList<BitmapFrame> frames)
+        internal static void Write(Stream stream, IList<BitmapFrame> frames, Func<BitmapFrame, IReadOnlyDictionary<string, object>> getMetadata)
         {
             // Offsets count from the start of the file. Building it in memory also leaves the target untouched if a frame cannot be written.
             using var file = new MemoryStream();
-            using var writer = new BinaryWriter(file); // little-endian
-            writer.Write("II*\0"u8);
-            long pointer = file.Position;
-            writer.Write(0u);
+            file.Write([(byte)'I', (byte)'I', 42, 0, 0, 0, 0, 0]); // little-endian
+            long pointer = 4;
             foreach (BitmapFrame frame in frames)
             {
-                pointer = WritePage(file, writer, frame, pointer);
+                pointer = WritePage(file, frame, getMetadata(frame), pointer);
             }
 
             file.WriteTo(stream);
         }
 
         /// <summary>Appends a page and stores its place at <paramref name="pointer"/>. Returns where the place of the next page belongs.</summary>
-        private static long WritePage(MemoryStream file, BinaryWriter writer, BitmapSource source, long pointer)
+        private static long WritePage(MemoryStream file, BitmapSource source, IReadOnlyDictionary<string, object> metadata, long pointer)
         {
             byte[] rows = GetRows(source, out uint photometric, out int channels, out int bits);
             uint data = checked((uint)file.Position);
-            writer.Write(rows);
-            var tags = new List<(ushort Tag, ushort Type, uint[] Values)>
-            {
+            file.Write(rows);
+            List<(ushort Tag, ushort Type, uint[] Values)> tags =
+            [
                 (256, Long, [(uint)source.PixelWidth]),
                 (257, Long, [(uint)source.PixelHeight]),
                 (258, Short, channels switch { 1 => [(uint)bits], 3 => [8, 8, 8], _ => [8, 8, 8, 8] }),
@@ -51,7 +50,7 @@ namespace System.Windows.Media.Imaging
                 (282, Rational, GetResolution(source.DpiX)),
                 (283, Rational, GetResolution(source.DpiY)),
                 (296, Short, [2]), // per inch
-            };
+            ];
             if (photometric == PaletteColor)
             {
                 tags.Add((320, Short, GetColorMap(source.Palette, bits)));
@@ -62,43 +61,19 @@ namespace System.Windows.Media.Imaging
                 tags.Add((338, Short, [2])); // the fourth sample is straight alpha
             }
 
-            // Values of more than four bytes stand outside the directory.
-            var offsets = new uint[tags.Count];
-            for (int i = 0; i < offsets.Length; i++)
+            List<PortableExif.Entry> entries = tags.ConvertAll(tag => new PortableExif.Entry(tag.Tag, tag.Type, GetBytes(tag.Type, tag.Values)));
+            if (metadata != null)
             {
-                if (GetSize(tags[i].Type, tags[i].Values) > 4)
-                {
-                    offsets[i] = Align(file, writer);
-                    WriteValues(writer, tags[i].Type, tags[i].Values);
-                }
+                entries.AddRange(PortableExif.GetEntries(metadata, PortableExif.TiffRoot, file).FindAll(entry => !DescribesPixels(entry.Tag)));
             }
 
-            uint directory = Align(file, writer);
-            writer.Write((ushort)tags.Count);
-            for (int i = 0; i < offsets.Length; i++)
-            {
-                (ushort tag, ushort type, uint[] values) = tags[i];
-                writer.Write(tag);
-                writer.Write(type);
-                writer.Write((uint)(type == Rational ? values.Length / 2 : values.Length));
-                if (offsets[i] != 0)
-                {
-                    writer.Write(offsets[i]);
-                }
-                else
-                {
-                    WriteValues(writer, type, values);
-                    writer.Write(new byte[4 - GetSize(type, values)]);
-                }
-            }
-
-            long next = file.Position;
-            writer.Write(0u);
-            file.Position = pointer;
-            writer.Write(directory);
-            file.Position = file.Length;
-            return next;
+            PortableExif.WriteDirectory(file, entries, pointer);
+            return file.Length - 4;
         }
+
+        // Where and how the pixels are stored depends on this writer, not on the file that the metadata comes from.
+        private static bool DescribesPixels(ushort tag) => tag is (>= 254 and <= 259) or 262 or 266 or 273 or (>= 277 and <= 284) or (>= 288 and <= 293)
+            or 296 or 301 or 317 or (>= 320 and <= 325) or 330 or (>= 338 and <= 347) or (>= 512 and <= 532) or 34675;
 
         private static byte[] GetRows(BitmapSource source, out uint photometric, out int channels, out int bits)
         {
@@ -170,31 +145,23 @@ namespace System.Windows.Media.Imaging
 
         private static uint[] GetResolution(double dpi) => [(uint)Math.Clamp(Math.Round(dpi * 1000), 1, uint.MaxValue), 1000];
 
-        private static int GetSize(ushort type, uint[] values) => values.Length * (type == Short ? 2 : 4);
-
-        private static uint Align(MemoryStream file, BinaryWriter writer)
+        private static byte[] GetBytes(ushort type, uint[] values)
         {
-            if ((file.Position & 1) != 0)
-            {
-                writer.Write((byte)0);
-            }
-
-            return checked((uint)file.Position);
-        }
-
-        private static void WriteValues(BinaryWriter writer, ushort type, uint[] values)
-        {
-            foreach (uint value in values)
+            int size = type == Short ? 2 : 4;
+            byte[] bytes = new byte[values.Length * size];
+            for (int i = 0; i < values.Length; i++)
             {
                 if (type == Short)
                 {
-                    writer.Write((ushort)value);
+                    BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i * size), (ushort)values[i]);
                 }
                 else
                 {
-                    writer.Write(value);
+                    BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(i * size), values[i]);
                 }
             }
+
+            return bytes;
         }
     }
 }

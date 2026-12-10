@@ -102,6 +102,28 @@ public class FSharpTranslationTests
     }
 
     [Fact]
+    public void AClass_RegistersItsResourcePath()
+    {
+        // Application.StartupUri, LoadComponent and navigation find it; the generated class is the whole one, so there is no code-behind to look at.
+        var (exit, dir) = RunTool("<UserControl x:Class=\"A.B\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" />");
+        Assert.Equal(0, exit);
+        Assert.Matches("XsgComponent\\(\"[^\"]*\", \"p0.xaml\", false, true\\)", File.ReadAllText(Path.Combine(dir, "A_B.g.fs")));
+    }
+
+    [Fact]
+    public void ADictionary_ComesAfterTheDictionariesItMerges()
+    {
+        const string ns = "xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"";
+        var (exit, dir) = RunTool(
+            $"<ResourceDictionary {ns}><ResourceDictionary.MergedDictionaries><ResourceDictionary Source=\"p2.xaml\"/></ResourceDictionary.MergedDictionaries></ResourceDictionary>",
+            $"<ResourceDictionary {ns} />",
+            $"<ResourceDictionary {ns}><ResourceDictionary.MergedDictionaries><ResourceDictionary Source=\"p1.xaml\"/></ResourceDictionary.MergedDictionaries></ResourceDictionary>");
+        Assert.Equal(0, exit);
+        Assert.Equal(["0-XsgSupport.g.fs", "__XsgResourceDictionary_p1_xaml.g.fs", "__XsgResourceDictionary_p2_xaml.g.fs", "__XsgResourceDictionary_p0_xaml.g.fs"],
+            File.ReadAllLines(Path.Combine(dir, "compile.txt")));
+    }
+
+    [Fact]
     public void TheTool_WritesNothing_WhenATranslationFails()
     {
         // x:Code is C#: the printer has no F# form for it, so the translation fails.

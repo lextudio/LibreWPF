@@ -112,6 +112,13 @@ namespace LibreWPF.Xaml.SourceGenerator
             // The resource paths of every XAML file of the project: translated output (VB, F#) has no module initializer to register dictionaries, so a
             // Source="x.xaml" of a dictionary of this project is constructed directly.
             var allPaths = files.Select(static (f, _) => f.ResourcePath).Collect();
+            context.RegisterSourceOutput(allPaths.Combine(context.CompilationProvider.Select(static (c, _) => c.Language == LanguageNames.VisualBasic)), static (spc, input) =>
+            {
+                if (input.Right && input.Left.Length > 0)
+                {
+                    spc.AddSource("XsgSupport.g.vb", SourceText.From(VisualBasicSupport, Encoding.UTF8));
+                }
+            });
             context.RegisterSourceOutput(files.Combine(features).Combine(context.CompilationProvider).Combine(allPaths), static (spc, combined) =>
             {
                 var input = combined.Left;
@@ -521,7 +528,7 @@ namespace LibreWPF.Xaml.SourceGenerator
             var registersComponents = IsVisualBasic && TypeSymbol(ResolveTypeName(root, defaultNs)) is { } applicationClass && DerivesFrom(applicationClass, "System.Windows.Application");
             if (registersComponents)
             {
-                sb.AppendLine($"            __XsgRegisterComponents(typeof({globalClassName}).Assembly);");
+                sb.AppendLine($"            global::LibreWPF.Xaml.Generated.XsgSupport.registerComponents(typeof({globalClassName}).Assembly);");
             }
             if (TypeSymbol(ResolveTypeName(root, defaultNs)) is { } rootClass && DerivesFrom(rootClass, "System.Windows.DependencyObject"))
             {
@@ -553,11 +560,6 @@ namespace LibreWPF.Xaml.SourceGenerator
             sb.AppendLine("            __xsgDeferred?.Invoke();");
             sb.AppendLine("            // End generated object graph");
             sb.AppendLine("        }");
-            if (registersComponents)
-            {
-                // Only a name here: the Visual Basic printer writes the method (RegisterComponentsHelper).
-                sb.AppendLine("        private static void __XsgRegisterComponents(global::System.Reflection.Assembly assembly) { }");
-            }
             if (classDictionary)
             {
                 sb.AppendLine();
@@ -588,9 +590,11 @@ namespace LibreWPF.Xaml.SourceGenerator
 
             // The root object of this file is registered under its resource path, so Application.StartupUri / LoadComponent(Uri) create it
             // without a BAML resource. Only when the code-behind class exists with a parameterless constructor, and not for the Application.
-            if (s_context!.Within is { IsAbstract: false } component
-                && ResolveTypeName(root, defaultNs) != "System.Windows.Application"
-                && component.InstanceConstructors.Any(c => c.Parameters.Length == 0 && c.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal))
+            // F# has no partial classes: the generated class is the whole one, with such a constructor.
+            var canBeCreated = s_context!.Features.TargetsFSharp
+                || (s_context.Within is { IsAbstract: false } component
+                    && component.InstanceConstructors.Any(c => c.Parameters.Length == 0 && c.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal));
+            if (canBeCreated && ResolveTypeName(root, defaultNs) != "System.Windows.Application")
             {
                 var registrar = "__XsgComponent_" + fullClassName.Replace('.', '_');
                 sb.AppendLine("    #pragma warning disable CA2255 // module initializer in a library: it only registers a factory");
@@ -618,14 +622,7 @@ namespace LibreWPF.Xaml.SourceGenerator
             var hintName = fullClassName.Replace('.', '_') + ".g.cs";
             if (IsVisualBasic)
             {
-                if (TryTranslateToVisualBasic(sb.ToString(), out var visualBasic, out var vbError))
-                {
-                    spc.AddSource(fullClassName.Replace('.', '_') + ".g.vb", SourceText.From(visualBasic, Encoding.UTF8));
-                }
-                else
-                {
-                    spc.ReportDiagnostic(Diagnostic.Create(s_notTranslatableToVb, Location.None, file.Path, vbError));
-                }
+                AddVisualBasicSource(spc, fullClassName.Replace('.', '_'), sb.ToString(), file.Path);
                 return;
             }
             spc.AddSource(hintName, SourceText.From(sb.ToString(), Encoding.UTF8));

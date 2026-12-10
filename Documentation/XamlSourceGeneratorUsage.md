@@ -24,7 +24,7 @@ project globs its own in `ProGPU.Wpf.Sdk.XamlSourceGeneratorFSharp.targets`.
 
 ### The entry point
 
-As with BAML, an `Application` root in a C# executable that declares no entry point gets one:
+As with BAML, an `Application` root in a C# or Visual Basic executable that declares no entry point gets one:
 
 ```csharp
 [STAThread] public static void Main() { var app = new App(); app.InitializeComponent(); app.Run(); }
@@ -157,6 +157,10 @@ With no BAML, nothing can be loaded from a resource at run time, so what BAML re
   assembly name and resource path by a module initializer (`XamlSourceGeneratedResources.RegisterComponent`); the `Application` is not. At run time
   `Application.LoadComponent(Uri)` asks that registry first, and with it `Application.StartupUri="MainWindow.xaml"` creates the window with no
   BAML resource. The registry is empty in an application that does not use the generator: `LoadComponent` then returns to the resource path at once.
+  A library registers with the first use of its code. When a URI is the first use (`LoadComponent`, `Frame.Source`, `ResourceDictionary.Source`) and
+  names no resource, WPF loads the assembly, lets it register and asks again. Visual Basic and F# have no module initializer: their generated code
+  registers from `LibreWPF.Xaml.Generated.XsgSupport.registerComponents`, which the first generated class (F#) or the `Application` (Visual Basic)
+  calls, and WPF for a library.
 - A `Uri`-typed value is generated as `new Uri("...", UriKind.RelativeOrAbsolute)`; an `ImageSource`-typed text (`<Image Source="Assets/logo.png"/>`)
   as `new BitmapImage(new Uri(...))`.
 - **`<Resource Include="..."/>` items** (images, fonts, any file read through `pack://application:,,,/path`): the BAML path embeds them in

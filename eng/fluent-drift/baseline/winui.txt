@@ -118,6 +118,9 @@ resource	ButtonPadding	Light,Dark,HC	11,5,11,6
 resource	CalendarViewBackground	Light	#FFFFFFFF
 resource	CalendarViewBackground	Dark	#B31E1E1E
 resource	CalendarViewBackground	HC	@SystemColorButtonFaceColor
+resource	CalendarViewBlackoutStrikethroughBrush	Light	#72000000
+resource	CalendarViewBlackoutStrikethroughBrush	Dark	#8BFFFFFF
+resource	CalendarViewBlackoutStrikethroughBrush	HC	@SystemColorButtonTextColor
 resource	CalendarViewBorderBrush	Light	#0F000000
 resource	CalendarViewBorderBrush	Dark	#12FFFFFF
 resource	CalendarViewBorderBrush	HC	@SystemColorButtonTextColor
@@ -127,6 +130,9 @@ resource	CalendarViewForeground	HC	@SystemColorHotlightColor
 resource	CalendarViewNavigationButtonForeground	Light	#72000000
 resource	CalendarViewNavigationButtonForeground	Dark	#8BFFFFFF
 resource	CalendarViewNavigationButtonForeground	HC	@SystemColorButtonTextColor
+resource	CalendarViewOutOfScopeForeground	Light	#9E000000
+resource	CalendarViewOutOfScopeForeground	Dark	#C5FFFFFF
+resource	CalendarViewOutOfScopeForeground	HC	@SystemColorHotlightColor
 resource	CalendarViewSelectedBorderBrush	Light	@SystemAccentColorDark1
 resource	CalendarViewSelectedBorderBrush	Dark	@SystemAccentColorLight2
 resource	CalendarViewSelectedBorderBrush	HC	@SystemColorHighlightColor

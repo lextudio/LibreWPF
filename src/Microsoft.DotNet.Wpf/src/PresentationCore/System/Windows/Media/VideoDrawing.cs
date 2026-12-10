@@ -7,12 +7,14 @@
 //              video into a destination rectangle.
 //
 
+using ProGPU.Wpf.Interop;
+
 namespace System.Windows.Media
 {
     /// <summary>
     /// The class definition for VideoDrawing
     /// </summary>
-    public sealed partial class VideoDrawing : Drawing
+    public sealed partial class VideoDrawing : Drawing, IPortableVideoDrawingStateSource
     {
         #region Constructors
 
@@ -25,6 +27,15 @@ namespace System.Windows.Media
         }
 
         #endregion      
+
+        bool IPortableVideoDrawingStateSource.TryGetPortableVideoDrawingState(out PortableVideoDrawingState state)
+        {
+            Rect rect = Rect;
+            bool isUsable = double.IsFinite(rect.X) && double.IsFinite(rect.Y) && double.IsFinite(rect.Width) && double.IsFinite(rect.Height) &&
+                rect.Width > 0 && rect.Height > 0;
+            state = new PortableVideoDrawingState(Player, isUsable ? new PortableRect(rect.X, rect.Y, rect.Width, rect.Height) : null);
+            return true;
+        }
 
         #region Internal methods
 

@@ -2503,6 +2503,17 @@ public sealed partial class WpfNativeMilSceneCompiler
             return handle;
         }
 
+        private uint AddVideoDrawing(object resource, PortableVideoDrawingState state)
+        {
+            uint mediaPlayerHandle = state.Player is null ? 0 : ResolveMediaPlayer(state.Player);
+            PortableRect rect = state.Rect ?? new PortableRect(0, 0, 0, 0);
+            uint handle = NextHandle();
+            _drawingHandles.Add(resource, handle);
+            Batch.CreateResource(handle, NativeMilResourceType.VideoDrawing);
+            Batch.SetVideoDrawing(handle, rect.X, rect.Y, rect.Width, rect.Height, mediaPlayerHandle);
+            return handle;
+        }
+
         private uint ResolveImageSource(object imageSource)
         {
             if (_imageSourceHandles.TryGetValue(
@@ -2694,6 +2705,13 @@ public sealed partial class WpfNativeMilSceneCompiler
                 throw new InvalidOperationException(
                     $"Portable media-player token {token} is unavailable.");
             }
+
+            return ResolveMediaPlayer(resource);
+        }
+
+        // 0 if the player has no picture.
+        private uint ResolveMediaPlayer(object resource)
+        {
             if (_mediaPlayerHandles.TryGetValue(resource, out uint existing))
             {
                 return existing;
@@ -3016,6 +3034,12 @@ public sealed partial class WpfNativeMilSceneCompiler
                 {
                     return AddImageDrawing(resource, imageState);
                 }
+                if (resource is IPortableVideoDrawingStateSource videoSource &&
+                    videoSource.TryGetPortableVideoDrawingState(
+                        out PortableVideoDrawingState videoState))
+                {
+                    return AddVideoDrawing(resource, videoState);
+                }
                 if (resource is IPortableDrawingGroupStateSource groupSource &&
                     groupSource.TryGetPortableDrawingGroupState(
                         out PortableDrawingGroupState groupState) &&
@@ -3026,7 +3050,8 @@ public sealed partial class WpfNativeMilSceneCompiler
                 throw MissingContract(
                     $"{nameof(IPortableGeometryDrawingStateSource)}, " +
                     $"{nameof(IPortableGlyphRunDrawingStateSource)}, " +
-                    $"{nameof(IPortableImageDrawingStateSource)}, or " +
+                    $"{nameof(IPortableImageDrawingStateSource)}, " +
+                    $"{nameof(IPortableVideoDrawingStateSource)}, or " +
                     nameof(IPortableDrawingGroupStateSource));
             }
             finally

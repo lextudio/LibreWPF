@@ -7854,13 +7854,14 @@ namespace System.Windows.Media
         public override object ConvertFrom(System.ComponentModel.ITypeDescriptorContext context, System.Globalization.CultureInfo culture, object value) { throw null; }
         public override object ConvertTo(System.ComponentModel.ITypeDescriptorContext context, System.Globalization.CultureInfo culture, object value, System.Type destinationType) { throw null; }
     }
-    public sealed partial class VideoDrawing : System.Windows.Media.Drawing
+    public sealed partial class VideoDrawing : System.Windows.Media.Drawing, ProGPU.Wpf.Interop.IPortableVideoDrawingStateSource
     {
         public static readonly System.Windows.DependencyProperty PlayerProperty;
         public static readonly System.Windows.DependencyProperty RectProperty;
         public VideoDrawing() { }
         public System.Windows.Media.MediaPlayer Player { get { throw null; } set { } }
         public System.Windows.Rect Rect { get { throw null; } set { } }
+        bool ProGPU.Wpf.Interop.IPortableVideoDrawingStateSource.TryGetPortableVideoDrawingState(out ProGPU.Wpf.Interop.PortableVideoDrawingState state) { throw null; }
         public new System.Windows.Media.VideoDrawing Clone() { throw null; }
         public new System.Windows.Media.VideoDrawing CloneCurrentValue() { throw null; }
         protected override System.Windows.Freezable CreateInstanceCore() { throw null; }

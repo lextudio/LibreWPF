@@ -47,6 +47,7 @@ namespace System.Windows.Media
             if (_isPortable)
             {
                 _mediaEventsHelper = new MediaEventsHelper(mediaPlayer);
+                _portablePlayback = new PortableMediaPlayback(_mediaEventsHelper, _dispatcher);
             }
             else
             {
@@ -122,7 +123,8 @@ namespace System.Windows.Media
             {
                 VerifyAPI();
                 bool canPause = false;
-                if (!_isPortable) HRESULT.Check(MILMedia.CanPause(_nativeMedia, ref canPause));
+                if (_isPortable) canPause = _portablePlayback.IsOpen;
+                else HRESULT.Check(MILMedia.CanPause(_nativeMedia, ref canPause));
                 return canPause;
             }
         }
@@ -136,7 +138,8 @@ namespace System.Windows.Media
             {
                 VerifyAPI();
                 double downloadProgress = 0;
-                if (!_isPortable) HRESULT.Check(MILMedia.GetDownloadProgress(_nativeMedia, ref downloadProgress));
+                if (_isPortable) downloadProgress = _portablePlayback.IsOpen ? 1 : 0;
+                else HRESULT.Check(MILMedia.GetDownloadProgress(_nativeMedia, ref downloadProgress));
                 return downloadProgress;
             }
         }
@@ -150,7 +153,8 @@ namespace System.Windows.Media
             {
                 VerifyAPI();
                 double bufferingProgress = 0;
-                if (!_isPortable) HRESULT.Check(MILMedia.GetBufferingProgress(_nativeMedia, ref bufferingProgress));
+                if (_isPortable) bufferingProgress = _portablePlayback.IsOpen ? 1 : 0;
+                else HRESULT.Check(MILMedia.GetBufferingProgress(_nativeMedia, ref bufferingProgress));
                 return bufferingProgress;
             }
         }
@@ -198,7 +202,8 @@ namespace System.Windows.Media
 
                 bool hasAudio = !_isPortable;
 
-                if (!_isPortable) HRESULT.Check(MILMedia.HasAudio(_nativeMedia, ref hasAudio));
+                if (_isPortable) hasAudio = _portablePlayback.IsOpen;
+                else HRESULT.Check(MILMedia.HasAudio(_nativeMedia, ref hasAudio));
                 return hasAudio;
             }
         }
@@ -265,7 +270,8 @@ namespace System.Windows.Media
                 {
                     if (!_muted)
                     {
-                        if (!_isPortable) HRESULT.Check(MILMedia.SetVolume(_nativeMedia, value));
+                        if (_isPortable) _portablePlayback.Volume = value;
+                        else HRESULT.Check(MILMedia.SetVolume(_nativeMedia, value));
 
                         // value is changing
                         _volume = value;
@@ -309,7 +315,8 @@ namespace System.Windows.Media
                 // is not the same. No need to do extra work.
                 if (!DoubleUtil.AreClose(_balance, value))
                 {
-                    if (!_isPortable) HRESULT.Check(MILMedia.SetBalance(_nativeMedia, value));
+                    if (_isPortable) _portablePlayback.Balance = value;
+                    else HRESULT.Check(MILMedia.SetBalance(_nativeMedia, value));
 
                     // value is changing
                     _balance = value;
@@ -389,7 +396,8 @@ namespace System.Windows.Media
                 VerifyAPI();
 
                 long mediaLength = 0;
-                if (!_isPortable) HRESULT.Check(MILMedia.GetMediaLength(_nativeMedia, ref mediaLength));
+                if (_isPortable) mediaLength = _portablePlayback.Duration.Ticks;
+                else HRESULT.Check(MILMedia.GetMediaLength(_nativeMedia, ref mediaLength));
                 if (mediaLength == 0)
                 {
                     return Duration.Automatic;
@@ -714,7 +722,8 @@ namespace System.Windows.Media
 
             VerifyNotControlledByClock();
 
-            if (!_isPortable) HRESULT.Check(MILMedia.Close(_nativeMedia));
+            if (_isPortable) _portablePlayback.Close();
+            else HRESULT.Check(MILMedia.Close(_nativeMedia));
 
             //
             // Once we successfully close, we don't have a clock anymore.
@@ -809,16 +818,6 @@ namespace System.Windows.Media
         /// </summary>
         private void OpenMedia(Uri source)
         {
-            if (_isPortable)
-            {
-                // There is no player, so every source fails as one with an unknown format does. The application can handle MediaFailed.
-                if (source != null)
-                {
-                    _mediaEventsHelper.RaiseMediaFailed(new NotSupportedException("Media playback is not available with the portable media backend."));
-                }
-                return;
-            }
-
             string toOpen = null;
 
             if (source != null && source.IsAbsoluteUri && source.Scheme == PackUriHelper.UriSchemePack)
@@ -848,9 +847,26 @@ namespace System.Windows.Media
                 toOpen = null;
             }
 
+            if (_isPortable)
+            {
+                OpenPortable(toOpen);
+                return;
+            }
+
             // We pass in exact same URI for which we demanded permissions so that we can be sure
             // there is no discrepancy between the two.
             HRESULT.Check(MILMedia.Open(_nativeMedia, toOpen));
+        }
+
+        private void OpenPortable(string source)
+        {
+            if (source != null && Uri.TryCreate(source, UriKind.Absolute, out Uri uri) && !uri.IsFile)
+            {
+                _portablePlayback.Fail(new NotSupportedException("The portable media backend plays local files only."));
+                return;
+            }
+
+            _portablePlayback.Open(source, _muted ? 0 : _volume, _balance);
         }
 
         private Uri ResolveUri(Uri uri, Uri appBase)
@@ -892,7 +908,8 @@ namespace System.Windows.Media
         {
             VerifyAPI();
 
-            if (!_isPortable) HRESULT.Check(MILMedia.SetPosition(_nativeMedia, value.Ticks));
+            if (_isPortable) _portablePlayback.Position = value;
+            else HRESULT.Check(MILMedia.SetPosition(_nativeMedia, value.Ticks));
         }
 
         /// <summary>
@@ -903,7 +920,8 @@ namespace System.Windows.Media
             VerifyAPI();
 
             long position = 0;
-            if (!_isPortable) HRESULT.Check(MILMedia.GetPosition(_nativeMedia, ref position));
+            if (_isPortable) position = _portablePlayback.Position.Ticks;
+            else HRESULT.Check(MILMedia.GetPosition(_nativeMedia, ref position));
             return TimeSpan.FromTicks(position);
         }
 
@@ -915,7 +933,8 @@ namespace System.Windows.Media
 
                 ArgumentOutOfRangeException.ThrowIfEqual(value, double.NaN);
 
-                if (!_isPortable) HRESULT.Check(MILMedia.SetRate(_nativeMedia, value));
+                if (_isPortable) _portablePlayback.SpeedRatio = value;
+                else HRESULT.Check(MILMedia.SetRate(_nativeMedia, value));
             }
         }
 
@@ -1069,8 +1088,9 @@ namespace System.Windows.Media
 
         #region Data Members
 
-        // Without milcore there is no _nativeMedia. The properties keep their values, and nothing is played.
+        // Without milcore there is no _nativeMedia, but a player for sounds.
         private readonly bool _isPortable;
+        private readonly PortableMediaPlayback _portablePlayback;
 
         /// <summary>
         /// Current volume (ranges from 0 to 1)

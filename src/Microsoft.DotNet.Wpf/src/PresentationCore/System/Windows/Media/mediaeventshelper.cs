@@ -210,6 +210,28 @@ namespace System.Windows.Media
             }
         }
 
+        /// <summary>Reports that media is open and ready, as the native player does with two events.</summary>
+        internal void RaiseMediaOpened()
+        {
+            if (DispatcherMediaOpened != null)
+            {
+                _dispatcher.BeginInvoke(DispatcherPriority.Normal, DispatcherMediaOpened, null);
+            }
+
+            if (DispatcherMediaPrerolled != null)
+            {
+                _dispatcher.BeginInvoke(DispatcherPriority.Normal, DispatcherMediaPrerolled, null);
+            }
+        }
+
+        internal void RaiseMediaEnded()
+        {
+            if (DispatcherMediaEnded != null)
+            {
+                _dispatcher.BeginInvoke(DispatcherPriority.Normal, DispatcherMediaEnded, null);
+            }
+        }
+
         internal void RaiseMediaFailed(Exception e)
         {
             if (DispatcherMediaFailed != null)

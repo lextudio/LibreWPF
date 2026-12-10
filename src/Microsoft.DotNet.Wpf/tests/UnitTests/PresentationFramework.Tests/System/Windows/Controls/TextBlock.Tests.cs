@@ -6,10 +6,11 @@ using ProGPU.Wpf.Interop;
 
 namespace System.Windows.Controls;
 
+[Collection("Sequential")]
 public sealed class TextBlockTests
 {
     [Fact]
-    public void PortableRtlFinalInsertionUsesPhysicalParagraphEdge()
+    public void PortableRtlFinalInsertionUsesPhysicalParagraphEdge() => OwnDispatcherThread.Run(() =>
     {
         using var registration = PortableWpfServiceRegistry.RegisterTextFormatting(new TextProvider());
         TextBlock textBlock = new()
@@ -30,10 +31,10 @@ public sealed class TextBlockTests
 
         Assert.Equal(0, finalCaret.X);
         Assert.Equal(5, previousCaret.X);
-    }
+    });
 
     [Fact]
-    public void GetRectangles_MultilineContent_UsesPrecedingLineHeights()
+    public void GetRectangles_MultilineContent_UsesPrecedingLineHeights() => OwnDispatcherThread.Run(() =>
     {
         TextBlock textBlock = new()
         {
@@ -59,7 +60,7 @@ public sealed class TextBlockTests
 
         Assert.True(second.Top >= first.Bottom);
         Assert.True(third.Top >= second.Bottom);
-    }
+    });
 
     private sealed class TextProvider : IPortableTextFormatting
     {

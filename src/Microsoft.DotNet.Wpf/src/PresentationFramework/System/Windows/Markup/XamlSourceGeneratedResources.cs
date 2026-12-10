@@ -238,7 +238,8 @@ namespace System.Windows.Markup
 
             try
             {
-                System.Reflection.Assembly assembly = System.Reflection.Assembly.Load(new System.Reflection.AssemblyName(assemblyName));
+                // The lookup that resource URIs use: an assembly loaded in any context (a plug-in) first, then a load by name.
+                Assembly assembly = System.Windows.Navigation.BaseUriHelper.GetLoadedAssembly(assemblyName, null, null);
                 System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
 
                 // Visual Basic and F# have no module initializer: the generated code of those languages registers from this method instead.

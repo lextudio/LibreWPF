@@ -22,10 +22,33 @@ public sealed partial class ProGpuCompositionCommandSink
             !SameSourceCoordinate(capture.Height, bounds.Height))
             return false;
 
+        PushEffectScope(source, null, bounds);
+        return true;
+    }
+
+    // A blur or a drop shadow reads nothing but its own parameters, so a recording can own it. Other effects borrow
+    // textures and keep going through PushOwnedShaderEffect.
+    bool IWpfNativeVisualEffectCommandSink.PushNativeVisualEffect(EffectBase effect, WpfReplayRect? bounds)
+    {
+        ThrowIfClosed();
+        ArgumentNullException.ThrowIfNull(effect);
+        if (effect is not (BlurEffect or DropShadowEffect { OpacityMaskVisual: null }) ||
+            bounds is not { } value ||
+            !double.IsFinite(value.X) || !double.IsFinite(value.Y) ||
+            !double.IsFinite(value.Width) || !double.IsFinite(value.Height) ||
+            value.Width < 0 || value.Height < 0)
+            return false;
+
+        PushEffectScope(null, effect, value);
+        return true;
+    }
+
+    private void PushEffectScope(OwnedShaderEffectSource? source, EffectBase? effect, WpfReplayRect bounds)
+    {
         var recorder = new GpuPictureRecorder();
         var child = recorder.BeginRecording(new global::ProGPU.Scene.Rect(
             (float)bounds.X, (float)bounds.Y, (float)bounds.Width, (float)bounds.Height));
-        var scope = new OwnedEffectScope(NativeContext, child, recorder, source, _transformStack.Peek());
+        var scope = new OwnedEffectScope(NativeContext, child, recorder, source, effect, bounds, _transformStack.Peek());
         bool scopePushed = false;
         bool transformPushed = false;
         try
@@ -48,7 +71,6 @@ public sealed partial class ProGpuCompositionCommandSink
         // Original source coordinates remain unrebased in this picture. The
         // producer owns capture translation, target preparation and retirement.
         NativeContext = child;
-        return true;
     }
 
     private void PopOwnedShaderEffect()
@@ -63,16 +85,43 @@ public sealed partial class ProGpuCompositionCommandSink
             content = scope.Recorder.EndRecording();
             // Retains independent source/content leases before releasing the
             // caller references below; parent scopes and ordering stay intact.
-            scope.Parent.DrawOwnedShaderEffect(content, scope.Source, scope.ParentTransform);
+            if (scope.Source is { } source)
+                scope.Parent.DrawOwnedShaderEffect(content, source, scope.ParentTransform);
+            else
+                DrawOwnedVisualEffect(scope, content);
         }
         catch (Exception error) { failure = error; }
         try { scope.Child.Clear(); }
         catch (Exception error) { RecordEffectCleanupFailure(ref failure, error); }
         try { content?.Dispose(); }
         catch (Exception error) { RecordEffectCleanupFailure(ref failure, error); }
-        try { scope.Source.Dispose(); }
+        try { scope.Source?.Dispose(); }
         catch (Exception error) { RecordEffectCleanupFailure(ref failure, error); }
         if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+    }
+
+    private static void DrawOwnedVisualEffect(in OwnedEffectScope scope, GpuPicture content)
+    {
+        var visual = new global::ProGPU.Scene.DrawingVisual
+        {
+            Effect = scope.Effect,
+            EffectContentBounds = new global::ProGPU.Scene.Rect((float)scope.Bounds.X, (float)scope.Bounds.Y,
+                (float)scope.Bounds.Width, (float)scope.Bounds.Height),
+            Size = new Vector2((float)scope.Bounds.Width, (float)scope.Bounds.Height)
+        };
+        var owner = new OwnedEffectVisual(visual);
+        try
+        {
+            visual.Context.DrawPicture(content);
+            scope.Parent.RetainResource(owner);
+        }
+        catch { owner.Dispose(); throw; }
+        scope.Parent.DrawVisual(visual, scope.ParentTransform);
+    }
+
+    private sealed class OwnedEffectVisual(global::ProGPU.Scene.DrawingVisual visual) : IDisposable
+    {
+        public void Dispose() => visual.Context.Clear();
     }
 
     private void AbortOwnedShaderEffects()
@@ -84,7 +133,7 @@ public sealed partial class ProGpuCompositionCommandSink
             NativeContext = scope.Parent;
             try { scope.Child.Clear(); }
             catch (Exception error) { RecordEffectCleanupFailure(ref failure, error); }
-            try { scope.Source.Dispose(); }
+            try { scope.Source?.Dispose(); }
             catch (Exception error) { RecordEffectCleanupFailure(ref failure, error); }
         }
         if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
@@ -107,6 +156,8 @@ public sealed partial class ProGpuCompositionCommandSink
         global::ProGPU.Scene.DrawingContext Parent,
         global::ProGPU.Scene.DrawingContext Child,
         GpuPictureRecorder Recorder,
-        OwnedShaderEffectSource Source,
+        OwnedShaderEffectSource? Source,
+        EffectBase? Effect,
+        WpfReplayRect Bounds,
         Matrix4x4 ParentTransform);
 }

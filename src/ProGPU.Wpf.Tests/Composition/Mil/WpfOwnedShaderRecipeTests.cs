@@ -74,6 +74,39 @@ public sealed class WpfOwnedShaderRecipeTests
         }
     }
 
+    [Theory]
+    [InlineData(0)] // VisualBrush
+    [InlineData(1)] // ImageBrush over DrawingImage
+    [InlineData(2)] // BitmapCacheBrush
+    public void RecordedContentKeepsItsDropShadow(int family)
+    {
+        using var target = ProGpuWpfCompositionTarget.CreateHeadless();
+        using var outerShader = new ShaderRegistration(13, SampleShader);
+        var reads = new SourceReads();
+        // The shadow falls behind opaque content that fills the capture, so the content itself is what must be seen.
+        var drawing = new GeometrySource(reads) { Brush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0, 255, 0)) };
+        var group = new GroupSource(reads, drawing, new ShadowSource(reads));
+        var visual = new VisualSource(reads, group);
+        object brush = family switch
+        {
+            0 => new TileSource(reads, Tile(PortableTileBrushKind.Visual, visual)),
+            1 => new TileSource(reads, Tile(PortableTileBrushKind.Image, new DrawingImageSource(reads, group))),
+            _ => new CacheSource(reads, new PortableBitmapCacheBrush(visual))
+        };
+        var outer = new ShaderSource(reads, Descriptor(outerShader, [1, 1, 1, 1],
+            new PortableShaderSampler(1, brush, PortableShaderSamplingMode.NearestNeighbor)));
+        Assert.True(target.Context.TryGetCacheRasterLimits(out uint maxWidth, out uint maxHeight));
+        var policy = new PortableBitmapCacheRasterPolicy(1, 1, maxWidth, maxHeight, 1);
+        using var adapter = new WpfShaderRecordingImageSourceAdapter(null, target.Context,
+            target.Viewport3DTextureCache, () => policy);
+        Assert.True(WpfEffectMapper.TryCreateOwnedShaderEffect(outer, visual, CaptureBounds, adapter, out var source));
+        using (source)
+        {
+            reads.Forbidden = true;
+            AssertGreenAtColdWarmAndNewTarget(target, source);
+        }
+    }
+
     [Fact]
     public void ImageBrushOwnsPixelsAndOriginalDipMetricsBeforeLatePreparation()
     {
@@ -401,6 +434,16 @@ public sealed class WpfOwnedShaderRecipeTests
         internal PortableShaderEffect Value { get; } = value;
         public bool TryGetPortableShaderEffect(out PortableShaderEffect effect)
         { reads.Read(); effect = Value; return true; }
+    }
+
+    private sealed class ShadowSource(SourceReads reads) : IPortableEffectSource
+    {
+        public bool TryGetPortableEffect(out PortableEffect effect)
+        {
+            reads.Read();
+            effect = PortableEffect.DropShadow(2, 2, 315, 1, new PortableColor(255, 0, 0, 0));
+            return true;
+        }
     }
 
     private sealed class TileSource(SourceReads reads, PortableTileBrush value) : IPortableTileBrushSource

@@ -240,6 +240,19 @@ internal sealed partial class LibreWpfWindowActivity
                      Frameworks="Metal QuartzCore CoreText CoreGraphics CoreFoundation" />
     <LinkerArgument Include="-Wl,-exported_symbol,_progpu_native_text_%2A;-Wl,-exported_symbol,_progpu_native_geometry_%2A;-Wl,-exported_symbol,_progpu_native_document_%2A;-Wl,-exported_symbol,_progpu_native_hinted_%2A;-Wl,-exported_symbol,_progpu_native_get_%2A" />
   </ItemGroup>
+  <!--
+    A Release build for a device then strips the executable down to the names in the SDK's symbol list, exported or not, and the
+    first call into ProGPU's engine fails with EntryPointNotFoundException. Simulator and Debug builds are not stripped. Add
+    the entry points the linker exported to that list.
+  -->
+  <Target Name="_LibreWpfKeepProGpuEntryPoints" AfterTargets="_LinkNativeExecutable"
+          Condition="'$(IsLibreWpfIOS)' == 'true' And '$(LibreWpfMobileNativeRoot)' != '' And '$(NoSymbolStrip)' != 'true' And '$(_MtouchSymbolsList)' != '' And $([MSBuild]::IsOSPlatform('OSX'))">
+    <PropertyGroup>
+      <_LibreWpfIosExecutable>$(_IntermediateNativeLibraryDir)$(_NativeExecutableName)</_LibreWpfIosExecutable>
+    </PropertyGroup>
+    <Exec Condition="Exists('$(_LibreWpfIosExecutable)') And Exists('$(_MtouchSymbolsList)')"
+          Command="nm -gjU &quot;$(_LibreWpfIosExecutable)&quot; | grep '^_progpu_native_' | cat - &quot;$(_MtouchSymbolsList)&quot; | sort -u &gt; &quot;$(_MtouchSymbolsList).new&quot; &amp;&amp; mv &quot;$(_MtouchSymbolsList).new&quot; &quot;$(_MtouchSymbolsList)&quot;" />
+  </Target>
   <ItemGroup Condition="'$(IsLibreWpfAndroid)' == 'true' And '$(LibreWpfMobileNativeRoot)' != ''">
     <AndroidNativeLibrary Include="$(_LibreWpfNativeRoot)dawn-android/lib/$(LibreWpfAndroidAbi)/libwebgpu_dawn.so" Abi="$(LibreWpfAndroidAbi)" />
     <AndroidNativeLibrary Include="$(_LibreWpfNativeRoot)progpu-native/mobile/android/lib/$(LibreWpfAndroidAbi)/libprogpu_native_dawn.so" Abi="$(LibreWpfAndroidAbi)" />

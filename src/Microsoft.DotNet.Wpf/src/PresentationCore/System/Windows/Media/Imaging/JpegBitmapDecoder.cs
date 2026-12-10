@@ -163,6 +163,9 @@ namespace System.Windows.Media.Imaging
                 }
 
                 stream.Position = startPosition;
+                (double dpiX, double dpiY) = ReadJfifResolution(stream);
+
+                stream.Position = startPosition;
                 ImageResult image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
                 int stride = checked(image.Width * 4);
                 byte[] pixels = new byte[checked(stride * image.Height)];
@@ -171,8 +174,8 @@ namespace System.Windows.Media.Imaging
                 BitmapSource source = BitmapSource.Create(
                     image.Width,
                     image.Height,
-                    96.0,
-                    96.0,
+                    dpiX,
+                    dpiY,
                     PixelFormats.Bgra32,
                     null,
                     pixels,
@@ -231,6 +234,25 @@ namespace System.Windows.Media.Imaging
                 target[sourceOffset + 2] = source[sourceOffset + 0];
                 target[sourceOffset + 3] = source[sourceOffset + 3];
             }
+        }
+
+        // The JFIF segment, which follows the start marker of a file that has one: marker, length, "JFIF\0", version, unit, two densities.
+        private static (double X, double Y) ReadJfifResolution(Stream stream)
+        {
+            Span<byte> header = stackalloc byte[18];
+            if (TryReadExactly(stream, header) && header.Slice(2, 2).SequenceEqual<byte>([0xFF, 0xE0]) && header.Slice(6, 5).SequenceEqual("JFIF\0"u8))
+            {
+                // Unit 0 gives an aspect ratio only.
+                double perInch = header[13] switch { 1 => 1, 2 => 2.54, _ => 0 };
+                double x = ((header[14] << 8) | header[15]) * perInch;
+                double y = ((header[16] << 8) | header[17]) * perInch;
+                if (x > 0 && y > 0)
+                {
+                    return (x, y);
+                }
+            }
+
+            return (96.0, 96.0);
         }
 
         private static bool IsJpegSignature(ReadOnlySpan<byte> signature)

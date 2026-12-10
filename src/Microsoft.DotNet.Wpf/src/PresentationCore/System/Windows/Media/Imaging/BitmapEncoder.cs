@@ -320,12 +320,7 @@ namespace System.Windows.Media.Imaging
 
             if (BitmapSource.UsesPortablePixelStorage)
             {
-                if (ContainerFormat != MILGuidData.GUID_ContainerFormatBmp)
-                {
-                    throw new PlatformNotSupportedException("Portable bitmap encoding currently supports BMP only.");
-                }
-
-                SavePortableBmp(stream);
+                SavePortable(stream);
                 return;
             }
 
@@ -586,7 +581,7 @@ namespace System.Windows.Media.Imaging
             }
         }
 
-        private void SavePortableBmp(System.IO.Stream stream)
+        private void SavePortable(System.IO.Stream stream)
         {
             ArgumentNullException.ThrowIfNull(stream);
 
@@ -611,20 +606,31 @@ namespace System.Windows.Media.Imaging
                 throw new System.NotSupportedException(SR.Format(SR.Image_NoFrames, null));
             }
 
-            WritePortableBmpFrame(stream, _frames[0]);
+            if (_frames[0]._managedPixelBuffer == null)
+            {
+                throw new PlatformNotSupportedException("Portable bitmap encoding requires frame-owned pixels.");
+            }
+
+            WritePortableFrame(stream, _frames[0]);
             _hasSaved = true;
             _encodeState = EncodeState.EncoderCommitted;
         }
 
-        private static void WritePortableBmpFrame(System.IO.Stream stream, BitmapFrame frame)
+        /// <summary>
+        /// Writes the one frame of a container format that portable imaging can save. Encoders without an override do not support that.
+        /// </summary>
+        internal virtual void WritePortableFrame(System.IO.Stream stream, BitmapFrame frame)
         {
-            ArgumentNullException.ThrowIfNull(frame);
-
-            if (frame._managedPixelBuffer == null)
+            if (ContainerFormat != MILGuidData.GUID_ContainerFormatBmp)
             {
-                throw new PlatformNotSupportedException("Portable BMP encoding requires frame-owned pixels.");
+                throw new PlatformNotSupportedException("Portable bitmap encoding supports BMP, PNG and JPEG only.");
             }
 
+            WritePortableBmpFrame(stream, frame);
+        }
+
+        private static void WritePortableBmpFrame(System.IO.Stream stream, BitmapFrame frame)
+        {
             int width = frame.PixelWidth;
             int height = frame.PixelHeight;
             PixelFormat sourceFormat = frame.Format;
@@ -799,7 +805,7 @@ namespace System.Windows.Media.Imaging
             return (byte)Math.Min(255, ((channel * 255) + (alpha / 2)) / alpha);
         }
 
-        private static int DpiToPixelsPerMeter(double dpi)
+        internal static int DpiToPixelsPerMeter(double dpi)
         {
             if (dpi <= 0 || double.IsNaN(dpi) || double.IsInfinity(dpi))
             {

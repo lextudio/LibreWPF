@@ -185,10 +185,23 @@ public class CompiledBindingsTests
                 public static void RegisterComponent(string assemblyName, string resourcePath, System.Func<object> factory) { }
             }
         }
+        namespace System.Windows.Navigation
+        {
+            public static class BaseUriHelper
+            {
+                public static readonly System.Windows.DependencyProperty BaseUriProperty = new();
+                // As the real one: its static constructor is what registers the pack scheme. Another test may be registering it too.
+                static BaseUriHelper()
+                {
+                    try { if (!System.UriParser.IsKnownScheme("pack")) System.UriParser.Register(new System.GenericUriParser(System.GenericUriParserOptions.GenericAuthority), "pack", -1); }
+                    catch (System.InvalidOperationException) { }
+                }
+            }
+        }
         namespace System.Windows
         {
             public class DependencyProperty { public static readonly object UnsetValue = new object(); }
-            public class DependencyObject { }
+            public class DependencyObject { public void SetValue(DependencyProperty dp, object value) { } }
             public class FrameworkElement : DependencyObject
             {
                 public static System.Collections.Generic.List<System.Windows.Data.BindingBase> Bindings = new();
@@ -766,6 +779,21 @@ public class CompiledBindingsTests
         Assert.Contains(expected + "\", global::System.UriKind.RelativeOrAbsolute)", code);
         Assert.Matches("BitmapImage\\(new global::System\\.Uri\\(\"(pack://application:,,,/[^\"]+;component/|https://)", code); // a relative URI would be read as a file path
         Assert.NotEmpty(Compile(xaml, WpfStandIns, "/src/Project/Src/Page.xaml", ("MSBuildProjectDirectory", "/src/Project")));
+    }
+
+    [Fact]
+    public void TheRoot_GetsTheBaseUriOfItsXamlFile_SoRelativeUrisFromCodeResolve()
+    {
+        var window = WindowWith("{Binding Person.Age}");
+        var (code, _) = Generate(window, "/src/Project/Views/Main #1.xaml", [("MSBuildProjectDirectory", "/src/Project")], extraSource: WpfStandIns);
+
+        Assert.Contains("this.SetValue(global::System.Windows.Navigation.BaseUriHelper.BaseUriProperty, new global::System.Uri(\"pack://application:,,,/Sample;component/views/main%20%231.xaml\", global::System.UriKind.Absolute));", code);
+
+        // An Application and a ResourceDictionary are no DependencyObject and have no such property.
+        var dictionary = """
+            <ResourceDictionary x:Class="Sample.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" />
+            """;
+        Assert.DoesNotContain("BaseUriProperty", Generate(dictionary, "/src/Project/Main.xaml", [("MSBuildProjectDirectory", "/src/Project")], extraSource: WpfStandIns).Code);
     }
 
     [Fact]

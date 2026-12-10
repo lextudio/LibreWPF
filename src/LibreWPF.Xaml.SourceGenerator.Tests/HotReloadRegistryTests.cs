@@ -51,9 +51,23 @@ public class HotReloadRegistryTests
                 }
             }
         }
+        namespace System.Windows.Navigation
+        {
+            public static class BaseUriHelper
+            {
+                public static readonly System.Windows.DependencyProperty BaseUriProperty = new();
+                // As the real one: its static constructor is what registers the pack scheme. Another test may be registering it too.
+                static BaseUriHelper()
+                {
+                    try { if (!System.UriParser.IsKnownScheme("pack")) System.UriParser.Register(new System.GenericUriParser(System.GenericUriParserOptions.GenericAuthority), "pack", -1); }
+                    catch (System.InvalidOperationException) { }
+                }
+            }
+        }
         namespace System.Windows
         {
-            public class DependencyObject { public System.Windows.Threading.Dispatcher Dispatcher { get; } = new(); }
+            public class DependencyProperty { }
+            public class DependencyObject { public System.Windows.Threading.Dispatcher Dispatcher { get; } = new(); public void SetValue(DependencyProperty dp, object value) { } }
             public class FrameworkElement : DependencyObject { public string Name { get; set; } }
             public class FrameworkContentElement : DependencyObject { public string Name { get; set; } }
             public class Window : FrameworkElement { public string Title { get; set; } public object Content { get; set; } }

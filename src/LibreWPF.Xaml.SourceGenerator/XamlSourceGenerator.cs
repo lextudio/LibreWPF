@@ -518,6 +518,12 @@ namespace LibreWPF.Xaml.SourceGenerator
                 // The translated output registers x:Name through RegisterName, which needs the root's NameScope (a Window has one, a UserControl does not).
                 sb.AppendLine("            if (global::System.Windows.NameScope.GetNameScope(this) == null) global::System.Windows.NameScope.SetNameScope(this, new global::System.Windows.NameScope());");
             }
+            if (TypeSymbol(ResolveTypeName(root, defaultNs)) is { } rootClass && DerivesFrom(rootClass, "System.Windows.DependencyObject"))
+            {
+                // As the BAML loader does: relative URIs set from code (image.Source, frame.Source, ...) resolve against this XAML file. The property
+                // comes first: BaseUriHelper's static constructor registers the pack scheme that the URI needs.
+                sb.AppendLine($"            this.SetValue(global::System.Windows.Navigation.BaseUriHelper.BaseUriProperty, new global::System.Uri(\"{EscapeString(ComponentPackUri(s_context.ResourcePath))}\", global::System.UriKind.Absolute));");
+            }
             sb.AppendLine("            // Begin generated object graph");
 
             var sourcePath = file.Path;

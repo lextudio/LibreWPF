@@ -84,7 +84,7 @@ internal sealed class PortableDocumentParagraphSource : TextSource, IPortableExc
         if (!_floating) return null;
         _anchors.ValidateFor(_paragraph);
         if (firstSourceIndex != _segmentStart) throw new InvalidOperationException("Floating source segment origin was not advanced.");
-        return new(256, _floatingOrigin, _anchors.GetFloatingChildren(firstSourceIndex, sourceLength), _floatExclusions.ToArray());
+        return new(PortableDocumentAnchorLayout.MaximumAttempts, _floatingOrigin, _anchors.GetFloatingChildren(firstSourceIndex, sourceLength), _floatExclusions.ToArray());
     }
 
     internal void AdvanceFloatingSegment(int start, double nativeBottom, ReadOnlySpan<PortableTextFloatPlacement> placements)
@@ -158,13 +158,7 @@ internal sealed class PortableDocumentParagraphSource : TextSource, IPortableExc
     {
         if (element is not Inline inline || inline is AnchoredBlock)
             throw new PlatformNotSupportedException("Portable paragraph content requires an explicit inline-object or anchored-block contract.");
-        // Empty styled elements have no shaping text. Their separate line-metric
-        // contribution cannot be manufactured with zero-width-space glyphs.
-        if (inline.IsEmpty && inline is not LineBreak && inline.Parent is TextElement parent &&
-            (inline.FontSize != parent.FontSize || !Equals(inline.FontFamily, parent.FontFamily) ||
-             inline.FontWeight != parent.FontWeight || inline.FontStyle != parent.FontStyle ||
-             inline.FontStretch != parent.FontStretch || inline.BaselineAlignment != BaselineAlignment.Baseline))
-            throw new PlatformNotSupportedException("Empty styled inline metrics require the native non-ink metric contract.");
+        // An empty styled element has no text to shape. So it does not change the height of its line, as a larger font would in WPF.
         return inline;
     }
 

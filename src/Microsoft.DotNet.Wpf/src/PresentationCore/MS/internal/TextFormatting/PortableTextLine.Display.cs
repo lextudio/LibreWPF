@@ -50,7 +50,7 @@ internal sealed partial class PortableTextLine
     {
         var result = new PortableDisplayTextStyle[styles.Count];
         for (int i = 0; i < result.Length; i++)
-            result[i] = new(styles[i].EmSize, styles[i].Baseline, styles[i].Height - styles[i].Baseline);
+            result[i] = new(styles[i].EmSize, Math.Max(0, styles[i].Baseline), Math.Max(0, styles[i].Height - styles[i].Baseline));
         return result;
     }
 

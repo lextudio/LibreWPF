@@ -39,9 +39,9 @@ internal sealed class PortableFlowDocumentTextView(FlowDocumentView owner, FlowD
     private int EndLine => page?.EndLine ?? Layout.Lines.Count;
     private Vector ScrollOffset => _parentView != null ? _parentView.ScrollOffset - _childOrigin :
         page == null ? owner.PortableScrollOffset : new Vector();
-    private Size ViewportSize => page == null ? owner.RenderSize : page.Size;
+    private Size ViewportSize => _parentView != null ? _parentView.ViewportSize : page == null ? owner.RenderSize : page.Size;
     private ProGPU.Wpf.Interop.PortableDocumentLinePosition Position(int index) => page == null ? Layout.Positions[index] : page.Position(index);
-    internal override UIElement RenderScope => page == null ? owner : page.RenderScope;
+    internal override UIElement RenderScope => _parentView != null ? _parentView.RenderScope : page == null ? owner : page.RenderScope;
     internal override ITextContainer TextContainer => document.TextContainer;
     internal override bool IsValid => _parentView != null ? _parentView.IsValid &&
         ReferenceEquals(_parentLayout, _parentView.Layout) && !_childLayout.IsDisposed :
@@ -70,12 +70,13 @@ internal sealed class PortableFlowDocumentTextView(FlowDocumentView owner, FlowD
         get
         {
             var layout = Layout;
-            if (page != null) return Array.Empty<AnchorView>();
             if (ReferenceEquals(layout, _anchorViewLayout)) return _anchorViews;
             var views = new List<AnchorView>();
             foreach (var paragraph in layout.Anchors)
             {
+                if (page != null && !page.ContainsBlock(paragraph.BlockIndex)) continue;
                 var box = layout.Boxes[paragraph.BlockIndex];
+                if (page != null) { Vector offset = page.BlockOffset(paragraph.BlockIndex); box.X += offset.X; box.Y += offset.Y; }
                 foreach (var placement in paragraph.Placement.Children)
                 {
                     Vector origin = new(box.X + placement.ContentOrigin.X, box.Y + placement.ContentOrigin.Y);
@@ -125,6 +126,20 @@ internal sealed class PortableFlowDocumentTextView(FlowDocumentView owner, FlowD
                 return child.View.GetTextPositionFromPoint(point, snapToText);
         }
         point += ScrollOffset;
+        if (page != null && (Layout.HasTables || Layout.Objects.Count != 0))
+        {
+            point = page.ToLayoutPoint(point, out bool isInside);
+            if (!snapToText && !isInside) return null;
+            ITextPointer hit;
+            if (Layout.HasTables)
+            {
+                int leaf = SelectNavigationLeaf(0, point, 0);
+                hit = GetFlowPositionFromPoint(point, snapToText, Layout.FirstItem(leaf), Layout.EndItem(leaf));
+            }
+            else hit = GetFlowPositionFromPoint(point, snapToText);
+            // Next to an empty cell, the nearest text can be on another page.
+            return hit == null || page.Contains(hit) ? hit : snapToText ? page.TextSegment.Start : null;
+        }
         if (page == null && Layout.HasTables)
         {
             int block = SelectNavigationLeaf(0, point, 0);
@@ -135,6 +150,7 @@ internal sealed class PortableFlowDocumentTextView(FlowDocumentView owner, FlowD
         if (FirstLine == EndLine) return snapToText ? TextContainer.Start.GetFrozenPointer(LogicalDirection.Forward) : null;
         int first = FirstLine, limit = EndLine;
         page?.PointLineRange(point, out first, out limit);
+        if (first >= limit) return snapToText ? page.TextSegment.Start : null;
         int low = first, high = limit;
         while (low < high)
         {
@@ -166,6 +182,14 @@ internal sealed class PortableFlowDocumentTextView(FlowDocumentView owner, FlowD
     {
         var box = Layout.Boxes[Layout.Objects[index].BlockIndex];
         return new(box.X, box.Y, box.Width, box.Height);
+    }
+
+    // Where the object is drawn. The rectangles of the items stay those of the layout without pages.
+    private Rect VisibleObjectRect(int index)
+    {
+        Rect rectangle = ObjectRect(index);
+        if (page != null) rectangle.Offset(page.BlockOffset(Layout.Objects[index].BlockIndex));
+        return rectangle;
     }
 
     private Rect ItemRect(int index)
@@ -206,7 +230,7 @@ internal sealed class PortableFlowDocumentTextView(FlowDocumentView owner, FlowD
     }
 
     private int ObjectAt(ITextPointer position)
-        => page == null && Layout.Objects.Count != 0 ? Layout.Items[FindItem(position)].ObjectIndex : -1;
+        => Layout.Objects.Count != 0 ? Layout.Items[FindItem(position)].ObjectIndex : -1;
 
     private ITextPointer PositionFromItemX(int index, double x)
     {
@@ -342,6 +366,9 @@ internal sealed class PortableFlowDocumentTextView(FlowDocumentView owner, FlowD
         return Pointer(offset, direction);
     }
 
+    // MultiPageTextView continues on the next page when a position does not move.
+    private ITextPointer OnThisPage(ITextPointer target, ITextPointer position) => page == null || page.Contains(target) ? target : position;
+
     private ITextPointer Pointer(int offset, LogicalDirection direction)
     {
         var pointer = TextContainer.CreatePointerAtOffset(Math.Clamp(offset,
@@ -393,7 +420,7 @@ internal sealed class PortableFlowDocumentTextView(FlowDocumentView owner, FlowD
         int objectIndex = ObjectAt(position);
         if (objectIndex >= 0)
         {
-            var embedded = Layout.Objects[objectIndex]; var box = ObjectRect(objectIndex);
+            var embedded = Layout.Objects[objectIndex]; var box = VisibleObjectRect(objectIndex);
             return new(position.Offset <= embedded.ContentStart ? box.Left : box.Right, box.Top, 0, box.Height);
         }
         if (FirstLine == EndLine) return Rect.Empty;
@@ -439,7 +466,6 @@ internal sealed class PortableFlowDocumentTextView(FlowDocumentView owner, FlowD
                 result.Add(new(x, origin.Y, entry.Paragraph.FontSize * CaretElement.c_endOfParaMagicMultiplier, entry.Advance));
             }
         }
-        if (page == null)
         {
             int low = 0, high = Layout.Objects.Count;
             while (low < high)
@@ -450,8 +476,9 @@ internal sealed class PortableFlowDocumentTextView(FlowDocumentView owner, FlowD
             for (int index = low; index < Layout.Objects.Count && Layout.Objects[index].ContentStart < end.Offset; ++index)
             {
                 var embedded = Layout.Objects[index];
-                if (embedded.ContentStart < end.Offset && embedded.ContentEnd > start.Offset)
-                    result.Add(ObjectRect(index));
+                if (embedded.ContentStart < end.Offset && embedded.ContentEnd > start.Offset &&
+                    (page == null || page.ContainsBlock(embedded.BlockIndex)))
+                    result.Add(VisibleObjectRect(index));
             }
         }
         foreach (var child in AnchorViews)
@@ -661,7 +688,7 @@ internal sealed class PortableFlowDocumentTextView(FlowDocumentView owner, FlowD
                 return Pointer(embedded.ContentEnd, direction);
             if (direction == LogicalDirection.Backward && position.Offset > embedded.ContentStart)
                 return Pointer(embedded.ContentStart, direction);
-            return AdjacentItemBoundary(position, direction);
+            return OnThisPage(AdjacentItemBoundary(position, direction), position);
         }
         if (FirstLine == EndLine) return position;
         int index = FindLine(position);
@@ -670,9 +697,9 @@ internal sealed class PortableFlowDocumentTextView(FlowDocumentView owner, FlowD
         CharacterHit next = backspace ? entry.Line.GetBackspaceCaretCharacterHit(hit) : direction == LogicalDirection.Forward
             ? entry.Line.GetNextCaretCharacterHit(hit) : entry.Line.GetPreviousCaretCharacterHit(hit);
         int offset = next.FirstCharacterIndex + next.TrailingLength;
-        if (page == null && Layout.Objects.Count != 0 &&
+        if (Layout.Objects.Count != 0 &&
             (direction == LogicalDirection.Forward ? offset <= position.Offset : offset >= position.Offset))
-            return AdjacentItemBoundary(position, direction);
+            return OnThisPage(AdjacentItemBoundary(position, direction), position);
         if (direction == LogicalDirection.Forward && offset <= position.Offset && index + 1 < EndLine)
             offset = Layout.Lines[index + 1].Start;
         else if (direction == LogicalDirection.Backward && offset >= position.Offset && index > FirstLine)

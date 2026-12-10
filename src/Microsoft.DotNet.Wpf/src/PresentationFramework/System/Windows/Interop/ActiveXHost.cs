@@ -80,7 +80,7 @@ namespace System.Windows.Interop
         internal ActiveXHost(Guid clsid, bool fTrusted ) : base( fTrusted )
         {
             // What if the control is marked as free-threaded?
-            if (Thread.CurrentThread.GetApartmentState() is not ApartmentState.STA)
+            if (IsActiveXAvailable && Thread.CurrentThread.GetApartmentState() is not ApartmentState.STA)
             {
                 throw new ThreadStateException(SR.Format(SR.AxRequiresApartmentThread, clsid.ToString()));
             }
@@ -314,6 +314,14 @@ namespace System.Windows.Interop
         //------------------------------------------------------
 
         #region Protected Properties
+
+        /// <summary>
+        /// False outside Windows. The host is an ordinary element without content there, and never leaves its Passive state.
+        /// </summary>
+        internal static bool IsActiveXAvailable => OperatingSystem.IsWindows();
+
+        /// <inheritdoc/>
+        protected override bool UsesPortableVisualHosting => !IsActiveXAvailable;
 
         protected bool IsDisposed
         {
@@ -871,7 +879,7 @@ namespace System.Windows.Interop
         {
             ActiveXHost axhost = sender as ActiveXHost;
 
-            if (axhost != null)
+            if (axhost != null && IsActiveXAvailable)
             {
                 Invariant.Assert(axhost.ActiveXState >= ActiveXHelper.ActiveXState.InPlaceActive, "Should at least be InPlaceActive when getting focus");
 
@@ -887,7 +895,7 @@ namespace System.Windows.Interop
         {
             ActiveXHost axhost = sender as ActiveXHost;
 
-            if (axhost != null)
+            if (axhost != null && IsActiveXAvailable)
             {
                 // If the focus goes from our control window to one of the child windows,
                 // we should not deactivate.

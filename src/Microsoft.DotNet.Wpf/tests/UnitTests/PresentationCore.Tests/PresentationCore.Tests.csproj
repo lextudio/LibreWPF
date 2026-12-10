@@ -33,6 +33,7 @@
     <Compile Remove="System\Windows\Media\PortableGlyphOutlineFallbackTests.cs" Condition="'$(LibreWpfUseCppCli)' == 'true'" />
     <ProjectReference Include="$(WpfSourceDir)WindowsBase\WindowsBase.csproj" />
     <ProjectReference Include="$(WpfSourceDir)System.Xaml\System.Xaml.csproj" />
+    <ProjectReference Include="$(WpfSourceDir)System.Windows.Input.Manipulations\System.Windows.Input.Manipulations.csproj" />
     <ProjectReference Include="$(WpfSourceDir)System.Windows.Primitives\System.Windows.Primitives.csproj" />
     <!-- Portable input creates its keyboard provider without a desktop shared
          framework. Keep its actual source dependencies in the test closure;

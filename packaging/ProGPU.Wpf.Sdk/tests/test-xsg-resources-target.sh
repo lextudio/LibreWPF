@@ -50,10 +50,12 @@ mkdir -p "$work/lib"
 aotproj() {
 cat > "$work/aot.proj" <<P
 <Project DefaultTargets="Run">
-  <PropertyGroup><UseLibreWpfXamlSourceGenerator>$1</UseLibreWpfXamlSourceGenerator><PublishAot>$2</PublishAot><LibreWpfXsgRootThemes>${3:-}</LibreWpfXsgRootThemes></PropertyGroup>
+  <PropertyGroup><UseLibreWpfXamlSourceGenerator>$1</UseLibreWpfXamlSourceGenerator><PublishAot>$2</PublishAot><LibreWpfXsgRootThemes>${3:-}</LibreWpfXsgRootThemes><LibreWpfFluentOnly>${4:-}</LibreWpfFluentOnly></PropertyGroup>
   <ItemGroup><ReferencePath Include="/x/Theme.dll" ReferenceSourceTarget="ProjectReference" /><ReferencePath Include="/x/Other.dll" ReferenceSourceTarget="ResolveAssemblyReference" /><ReferencePath Include="/p/PresentationFramework.Aero.dll;/p/PresentationFramework.Fluent.dll" ReferenceSourceTarget="ResolveAssemblyReference" /><IlcReference Include="/p/PresentationFramework.Aero.dll;/p/PresentationFramework.Aero2.dll;/p/PresentationFramework.AeroLite.dll;/p/PresentationFramework.Classic.dll;/p/PresentationFramework.Fluent.dll;/p/PresentationFramework.Luna.dll;/p/PresentationFramework.Royale.dll;/p/PresentationFramework.dll" /><ReferencePath Include="/r/PresentationFramework.Aero2.dll" ReferenceSourceTarget="ResolveAssemblyReference" /><ReferencePath Include="/p/PresentationFramework.dll" ReferenceSourceTarget="ResolveAssemblyReference" /></ItemGroup>
   <Target Name="WriteIlcRspFileForCompilation" />
   <Import Project="$aot" />
+  <Target Name="CopyFilesToOutputDirectory" />
+  <Import Project="$here/targets/ProGPU.Wpf.Sdk.FluentOnly.targets" />
   <Target Name="Run" DependsOnTargets="WriteIlcRspFileForCompilation"><Message Importance="high" Text="TRIM=\$(_SuppressWpfTrimError) ROOT=@(TrimmerRootAssembly) RD=@(RdXmlFile->'%(Filename)') STRICT=\$(LibreWpfXsgAotStrict) VISIBLE=@(CompilerVisibleProperty)" /></Target>
 </Project>
 P
@@ -61,6 +63,7 @@ P
 }
 aotproj true true | grep -q 'TRIM=true ROOT=Theme;PresentationFramework.Aero;PresentationFramework.Aero2;PresentationFramework.AeroLite;PresentationFramework.Classic;PresentationFramework.Fluent;PresentationFramework.Luna;PresentationFramework.Royale RD=ProGPU.Wpf.Sdk.XamlSourceGeneratorNativeAotRoots.rd STRICT=true VISIBLE=LibreWpfXsgAotStrict$' || fail "XSG + PublishAot must lift the trim error and root project references and the referenced in-box themes (no other package assembly)"
 aotproj true true false | grep -q 'TRIM=true ROOT=Theme RD=' || fail "LibreWpfXsgRootThemes=false must leave the themes to the app"
+aotproj true true '' true | grep -q 'TRIM=true ROOT=Theme;PresentationFramework.Fluent RD=' || fail "LibreWpfFluentOnly must root Fluent only"
 aotproj false true | grep -q 'TRIM= ROOT= RD= STRICT= VISIBLE=LibreWpfXsgAotStrict$' || fail "BAML project must be untouched"
 aotproj true false | grep -q 'TRIM= ROOT= RD= STRICT= VISIBLE=LibreWpfXsgAotStrict$' || fail "no PublishAot must be untouched"
 echo PASS-AOT

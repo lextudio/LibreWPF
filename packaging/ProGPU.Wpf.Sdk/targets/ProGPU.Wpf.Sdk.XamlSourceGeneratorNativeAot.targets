@@ -59,6 +59,8 @@
       <_LibreWpfXsgCandidateTheme Include="@(IlcReference);@(ReferencePath)" />
       <_LibreWpfXsgReferencedTheme Include="@(_LibreWpfXsgCandidateTheme->'%(Filename)')"
                                    Condition="$(_LibreWpfXsgThemeAssemblyNames.Contains(';%(_LibreWpfXsgCandidateTheme.Filename);'))" />
+      <!-- LibreWpfFluentOnly: the other themes are still compile references, but not in the app. -->
+      <_LibreWpfXsgReferencedTheme Remove="$(_LibreWpfDroppedThemes)" Condition="'$(LibreWpfFluentOnly)' == 'true'" />
       <TrimmerRootAssembly Include="@(_LibreWpfXsgReferencedTheme->Distinct())" />
     </ItemGroup>
   </Target>

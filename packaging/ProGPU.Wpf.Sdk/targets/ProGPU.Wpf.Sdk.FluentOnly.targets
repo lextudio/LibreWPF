@@ -1,0 +1,50 @@
+<Project>
+  <!--
+    LibreWpfFluentOnly=true ships Fluent as the only in-box theme of a desktop app, and WPF uses it as the system theme, with or without
+    ThemeMode (SystemResources.CanUseFluentAsSystemTheme). Off by default: some Fluent brushes have dynamic colors and cannot be frozen, so
+    they cannot serve an app with windows on several UI threads. An app or a library that uses types of another theme assembly
+    (Microsoft.Windows.Themes in PresentationFramework.Aero2) needs that assembly and cannot set this.
+    A phone has its own setting, LibreWpfMobileFluentOnly, which is on by default (LibreWPF.Sdk.SingleProject.targets).
+    Imported after ProGPU.Wpf.Sdk.targets: targets hooked to the same point run in import order, and these undo what those add.
+  -->
+  <PropertyGroup>
+    <_LibreWpfDroppedThemes>;PresentationFramework.Aero;PresentationFramework.Aero2;PresentationFramework.AeroLite;PresentationFramework.Classic;PresentationFramework.Luna;PresentationFramework.Royale;</_LibreWpfDroppedThemes>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(LibreWpfFluentOnly)' == 'true'">
+    <RuntimeHostConfigurationOption Include="LibreWPF.Themes.FluentAsSystemTheme" Value="true" />
+  </ItemGroup>
+
+  <!-- The publish list and the dependency file. -->
+  <Target Name="_LibreWpfDropThemePackageAssemblies" AfterTargets="ResolvePackageAssets" Condition="'$(LibreWpfFluentOnly)' == 'true'">
+    <ItemGroup>
+      <_LibreWpfDroppedThemePackageAssembly Include="@(RuntimeCopyLocalItems)" Condition="$(_LibreWpfDroppedThemes.Contains(';%(RuntimeCopyLocalItems.Filename);'))" />
+      <RuntimeCopyLocalItems Remove="@(_LibreWpfDroppedThemePackageAssembly)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The build output. -->
+  <Target Name="_LibreWpfDropThemeReferenceCopies" AfterTargets="ResolveAssemblyReferences" Condition="'$(LibreWpfFluentOnly)' == 'true'">
+    <ItemGroup>
+      <_LibreWpfDroppedThemeReferenceCopy Include="@(ReferenceCopyLocalPaths)" Condition="$(_LibreWpfDroppedThemes.Contains(';%(ReferenceCopyLocalPaths.Filename);'))" />
+      <ReferenceCopyLocalPaths Remove="@(_LibreWpfDroppedThemeReferenceCopy)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- That target puts the whole transport package back into the dependency file and the publish list. -->
+  <Target Name="_LibreWpfDropThemeTransportAssemblies" AfterTargets="_ProGpuWpfSdkPreserveManagedTransportRuntimeAssetsInDependencyFile" Condition="'$(LibreWpfFluentOnly)' == 'true'">
+    <ItemGroup>
+      <_LibreWpfDroppedThemeTransportAssembly Include="@(_ProGpuWpfManagedTransportDependencyRuntimeAsset)" Condition="$(_LibreWpfDroppedThemes.Contains(';%(_ProGpuWpfManagedTransportDependencyRuntimeAsset.Filename);'))" />
+      <_ProGpuWpfManagedTransportDependencyRuntimeAsset Remove="@(_LibreWpfDroppedThemeTransportAssembly)" />
+      <RuntimeCopyLocalItems Remove="@(_LibreWpfDroppedThemeTransportAssembly)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The SDK copies the whole transport package to the output folder, and a build before the property was set leaves the themes there. -->
+  <Target Name="_LibreWpfDeleteDroppedThemes" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(LibreWpfFluentOnly)' == 'true'">
+    <ItemGroup>
+      <_LibreWpfDroppedThemeName Include="$(_LibreWpfDroppedThemes)" />
+    </ItemGroup>
+    <Delete Files="@(_LibreWpfDroppedThemeName->'$(TargetDir)%(Identity).dll')" />
+  </Target>
+</Project>

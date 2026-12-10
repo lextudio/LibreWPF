@@ -1,0 +1,71 @@
+name: Fluent theme drift
+
+# Watches microsoft/microsoft-ui-xaml and dotnet/wpf for changes to the Fluent design that this theme
+# does not have yet. See eng/fluent-drift/README.md.
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - src/Microsoft.DotNet.Wpf/src/Themes/PresentationFramework.Fluent/**
+      - eng/fluent-drift/**
+      - .github/workflows/fluent-drift.yml
+  push:
+    branches:
+      - openavalon
+    paths:
+      - src/Microsoft.DotNet.Wpf/src/Themes/PresentationFramework.Fluent/**
+      - eng/fluent-drift/**
+      - .github/workflows/fluent-drift.yml
+
+permissions:
+  contents: read
+
+jobs:
+  local:
+    name: Local theme edits are recorded
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s eng/fluent-drift
+      - run: python3 eng/fluent-drift/fluent_drift.py check --offline
+
+  upstream:
+    name: WinUI and dotnet/wpf have not moved
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare with the current WinUI and dotnet/wpf
+        id: compare
+        run: |
+          code=0
+          python3 eng/fluent-drift/fluent_drift.py check --report drift.md > /dev/null || code=$?
+          # 0 is no drift and 1 is drift; anything else means that the comparison itself failed.
+          [ "$code" -le 1 ] || exit "$code"
+          cat drift.md >> "$GITHUB_STEP_SUMMARY"
+          echo "drift=$code" >> "$GITHUB_OUTPUT"
+      - name: Open or refresh the drift issue
+        if: steps.compare.outputs.drift == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Fluent theme drift from WinUI or dotnet/wpf
+        run: |
+          # An issue body holds 65536 characters; the run summary has the whole report.
+          head -c 60000 drift.md > body.md
+          printf '\n\nFull report: %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> body.md
+          number=$(gh issue list --state open --limit 200 --json number,title --jq "[.[] | select(.title == env.TITLE)][0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file body.md
+          else
+            gh issue create --title "$TITLE" --body-file body.md
+          fi

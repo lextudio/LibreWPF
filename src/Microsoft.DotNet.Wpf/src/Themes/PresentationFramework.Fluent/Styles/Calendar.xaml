@@ -441,11 +441,8 @@
                                 StrokeThickness="0"
                                 Visibility="Collapsed"
                                 KeyboardNavigation.TabNavigation="Once"
-                                KeyboardNavigation.TabIndex="1">
-                                <Rectangle.Fill>
-                                    <SolidColorBrush Color="{DynamicResource ControlFillColorDefault}" />
-                                </Rectangle.Fill>
-                            </Rectangle>
+                                KeyboardNavigation.TabIndex="1"
+                                Fill="{DynamicResource ControlFillColorDefaultBrush}" />
                         </Grid>
                     </Grid>
                     <ControlTemplate.Triggers>

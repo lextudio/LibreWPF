@@ -1,0 +1,173 @@
+resource	AccentFillColorDefaultBrush	HC	winui=@SystemColorWindowColor	wpf=@SystemAccentColorDark1
+resource	AccentFillColorSecondaryBrush	HC	winui=@SystemColorWindowColor	wpf=@SystemAccentColorDark1*0.9
+resource	AccentFillColorSelectedTextBackgroundBrush	HC	winui=@SystemColorWindowColor	wpf=@SystemAccentColor
+resource	AccentFillColorTertiaryBrush	HC	winui=@SystemColorWindowColor	wpf=@SystemAccentColorDark1*0.8
+resource	AccentTextFillColorDisabledBrush	HC	winui=@SystemColorGrayTextColor	wpf=@SystemColorWindowTextColor
+resource	AccentTextFillColorPrimaryBrush	HC	winui=@SystemColorWindowTextColor	wpf=@SystemAccentColorDark2
+resource	AccentTextFillColorSecondaryBrush	HC	winui=@SystemColorWindowTextColor	wpf=@SystemAccentColorDark3
+resource	AccentTextFillColorTertiaryBrush	HC	winui=@SystemColorWindowTextColor	wpf=@SystemAccentColorDark1
+resource	ButtonBackgroundDisabled	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+resource	CalendarViewBackground	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+resource	CalendarViewForeground	HC	winui=@SystemColorHotlightColor	wpf=@SystemColorButtonTextColor
+resource	CalendarViewNavigationButtonForeground	Light	winui=#72000000	wpf=#9E000000
+resource	CalendarViewNavigationButtonForeground	Dark	winui=#8BFFFFFF	wpf=#C5FFFFFF
+resource	ComboBoxBorderThemeThickness	Light,Dark,HC	winui=2	wpf=1
+resource	ComboBoxDropDownGlyphForegroundFocusedPressed	Light	winui=#CC000000	wpf=#9E000000
+resource	ComboBoxDropDownGlyphForegroundFocusedPressed	Dark	winui=#CCFFFFFF	wpf=#C5FFFFFF
+resource	ComboBoxForegroundPressed	Light	winui=#9E000000	wpf=#E4000000
+resource	ComboBoxForegroundPressed	Dark	winui=#C5FFFFFF	wpf=#FFFFFFFF
+resource	ComboBoxItemBackgroundSelected	HC	winui=@SystemColorHighlightColor	wpf=@SystemColorWindowColor
+resource	ComboBoxItemForegroundSelected	HC	winui=@SystemColorHighlightTextColor	wpf=@SystemColorHighlightColor
+resource	DatePickerBorderThemeThickness	Light,Dark,HC	winui=1	wpf=1,1,1,0
+resource	DatePickerHostMonthPadding	Light,Dark,HC	winui=9,3,0,6	wpf=9,0,0,1
+resource	DatePickerHostPadding	Light,Dark,HC	winui=0,3,0,6	wpf=0,1,0,2
+resource	ExpanderHeaderBorderBrush	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	HyperlinkButtonBackground	HC	winui=@SystemColorWindowColor	wpf=#00FFFFFF
+resource	HyperlinkButtonForegroundPointerOver	Light	winui=@SystemAccentColorDark3	wpf=@SystemAccentColorDark3*0.9
+resource	HyperlinkButtonForegroundPointerOver	Dark	winui=@SystemAccentColorLight3	wpf=@SystemAccentColorLight3*0.9
+resource	HyperlinkButtonForegroundPressed	Light	winui=@SystemAccentColorDark1	wpf=@SystemAccentColorDark1*0.8
+resource	HyperlinkButtonForegroundPressed	Dark	winui=@SystemAccentColorLight2	wpf=@SystemAccentColorLight2*0.8
+resource	HyperlinkForegroundPointerOver	Light	winui=@SystemAccentColorDark3	wpf=@SystemAccentColorDark2
+resource	HyperlinkForegroundPointerOver	HC	winui=@SystemColorWindowTextColor	wpf=@SystemColorHotlightColor
+resource	InfoBarBorderBrush	HC	winui=@SystemColorWindowTextColor	wpf=@SystemColorButtonTextColor
+resource	InfoBarInformationalSeverityIconBackground	Dark	winui=@SystemAccentColorLight2	wpf=@SystemAccentColor
+resource	InfoBarTitleForeground	HC	winui=@SystemColorWindowTextColor	wpf=@SystemColorButtonTextColor
+resource	ListBoxBackground	Dark	winui=#FF2B2B2B	wpf=#0DFFFFFF
+resource	ListBoxItemForeground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	ListBoxItemPadding	Light,Dark,HC	winui=12,9,12,12	wpf=12
+resource	ListBoxItemSelectedForegroundThemeBrush	Light	winui=#FFFFFFFF	wpf=#E4000000
+resource	ListBoxItemSelectedForegroundThemeBrush	HC	winui=@SystemColorHighlightTextColor	wpf=@SystemColorButtonFaceColor
+resource	ListViewItemBackgroundPointerOver	HC	winui=@SystemColorHighlightColor	wpf=@SystemColorWindowColor
+resource	ListViewItemForeground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	MenuBarItemBackgroundPointerOver	Light	winui=#09000000	wpf=#06000000
+resource	MenuBarItemBackgroundPointerOver	Dark	winui=#0FFFFFFF	wpf=#0AFFFFFF
+resource	MenuBarItemBackgroundPointerOver	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorHighlightTextColor
+resource	MenuBarItemBorderBrush	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowColor
+resource	NavigationViewContentGridBorderBrush	HC	winui=#00FFFFFF	wpf=@SystemColorButtonTextColor
+resource	NavigationViewItemBackground	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+resource	NavigationViewItemBackgroundPointerOver	HC	winui=@SystemColorHighlightColor	wpf=@SystemColorWindowColor
+resource	NavigationViewItemBackgroundPressed	HC	winui=@SystemColorHighlightColor	wpf=@SystemColorWindowColor
+resource	NavigationViewItemBackgroundSelected	HC	winui=@SystemColorHighlightColor	wpf=@SystemColorWindowColor
+resource	NavigationViewItemBorderBrush	HC	winui=#00FFFFFF	wpf=@SystemColorWindowTextColor
+resource	NavigationViewItemForeground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	NavigationViewItemForegroundPointerOver	HC	winui=@SystemColorHighlightTextColor	wpf=@SystemColorWindowTextColor
+resource	NavigationViewItemForegroundPressed	HC	winui=@SystemColorHighlightTextColor	wpf=@SystemColorHighlightColor
+resource	NavigationViewItemOnLeftMinHeight	Light,Dark,HC	winui=36	wpf=32
+resource	NavigationViewSelectionIndicatorForeground	HC	winui=@SystemColorHighlightTextColor	wpf=@SystemColorHighlightColor
+resource	ProgressRingBackgroundThemeBrush	HC	winui=@SystemColorButtonFaceColor	wpf=#00FFFFFF
+resource	RepeatButtonBackground	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+resource	RepeatButtonBackgroundDisabled	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorGrayTextColor
+resource	RepeatButtonBackgroundPointerOver	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorHighlightTextColor
+resource	RepeatButtonBackgroundPressed	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorHighlightTextColor
+resource	RepeatButtonBorderBrushPressed	HC	winui=@SystemColorHighlightColor	wpf=@SystemColorWindowColor
+resource	RepeatButtonForeground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	ScrollBarTrackFill	Light	winui=#FFF9F9F9	wpf=#00FFFFFF
+resource	ScrollBarTrackFill	Dark	winui=#FF2C2C2C	wpf=#00FFFFFF
+resource	ScrollBarTrackFill	HC	winui=@SystemColorWindowColor	wpf=#00FFFFFF
+resource	ScrollBarTrackStroke	Light	winui=#FFF9F9F9	wpf=#00FFFFFF
+resource	ScrollBarTrackStroke	Dark	winui=#FF2C2C2C	wpf=#00FFFFFF
+resource	ScrollBarTrackStroke	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	SliderOuterThumbBackground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	SliderThumbBackground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	SliderTickBarFill	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	SliderTrackFill	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	SliderTrackFillPointerOver	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	SystemFillColorAttentionBrush	Dark	winui=@SystemAccentColorLight2	wpf=@SystemAccentColor
+resource	SystemFillColorAttentionBrush	HC	winui=@SystemColorWindowTextColor	wpf=@SystemAccentColor
+resource	TabViewBackground	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+resource	TabViewBorderBrush	HC	winui=@SystemColorHighlightColor	wpf=@SystemColorWindowTextColor
+resource	TabViewItemHeaderBackground	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+resource	TabViewSelectedItemBorderBrush	Light	winui=gradient(1:#00FFFFFF 1:#0F000000)	wpf=#0F000000
+resource	TabViewSelectedItemBorderBrush	Dark	winui=gradient(1:#00FFFFFF 1:#19000000)	wpf=#19000000
+resource	TabViewSelectedItemBorderBrush	HC	winui=gradient(1:#00FFFFFF 1:@SystemColorHighlightColor)	wpf=@SystemColorHighlightColor
+resource	TextControlBackground	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+resource	TextControlBackgroundDisabled	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+resource	TextControlBackgroundFocused	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+resource	TextControlBackgroundPointerOver	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+resource	TextControlForeground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	TextControlForegroundDisabled	Light	winui=#5C010101	wpf=#5C000000
+resource	TextControlForegroundDisabled	Dark	winui=#5DFEFEFE	wpf=#5DFFFFFF
+resource	TextControlForegroundFocused	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	TextControlForegroundPointerOver	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	TextControlPlaceholderForeground	HC	winui=@SystemColorWindowTextColor	wpf=@SystemColorGrayTextColor
+resource	TextControlSelectionHighlightColor	HC	winui=@SystemColorHighlightColor	wpf=@SystemColorWindowColor
+resource	TextControlThemeMinWidth	Light,Dark,HC	winui=64	wpf=0
+resource	ThumbBackground	Light	winui=#33000000	wpf=#72000000
+resource	ThumbBackground	Dark	winui=#33FFFFFF	wpf=#8BFFFFFF
+resource	ThumbBackground	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorButtonTextColor
+resource	TimePickerButtonBackground	Light	winui=#B3FFFFFF	wpf=#4DF9F9F9
+resource	TimePickerButtonBackground	Dark	winui=#0FFFFFFF	wpf=#08FFFFFF
+resource	TimePickerButtonBackground	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+resource	TimePickerButtonBackgroundDisabled	HC	winui=@SystemColorWindowColor	wpf=@SystemColorHighlightColor
+resource	TimePickerButtonForegroundDefault	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	TimePickerHostPadding	Light,Dark,HC	winui=0,3,0,6	wpf=0,1,0,2
+resource	ToggleButtonBackground	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+resource	ToggleButtonBackgroundCheckedDisabled	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+resource	ToggleButtonBackgroundDisabled	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorGrayTextColor
+resource	ToggleButtonBorderBrushCheckedPressed	HC	winui=@SystemColorHighlightTextColor	wpf=@SystemColorWindowColor
+resource	ToggleButtonBorderBrushPressed	HC	winui=@SystemColorHighlightTextColor	wpf=@SystemColorWindowColor
+resource	ToggleButtonForeground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	ToggleButtonForegroundChecked	HC	winui=@SystemColorHighlightTextColor	wpf=@SystemColorButtonFaceColor
+resource	ToggleSwitchFillOff	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+resource	ToggleSwitchFillOnPointerOver	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+resource	ToggleSwitchKnobFillOff	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	ToggleSwitchKnobFillOnPointerOver	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	ToggleSwitchKnobFillOnPressed	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	ToggleSwitchStrokeOff	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	ToggleSwitchStrokeOnPointerOver	Light	winui=@SystemAccentColorDark1*0.9	wpf=@SystemAccentColorDark1
+resource	ToggleSwitchStrokeOnPointerOver	Dark	winui=@SystemAccentColorLight2*0.9	wpf=@SystemAccentColorLight2
+resource	ToggleSwitchStrokeOnPointerOver	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	ToolTipBackground	Light	winui=#FFF2F2F2	wpf=#FFF9F9F9
+resource	ToolTipBackground	Dark	winui=#FF2B2B2B	wpf=#FF2C2C2C
+resource	ToolTipBackground	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+resource	ToolTipForeground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	TreeViewItemForeground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+resource	TreeViewItemMultiSelectCheckBoxMinHeight	Light,Dark,HC	winui=28	wpf=24
+resource	TreeViewItemPresenterMargin	Light,Dark,HC	winui=4,2,4,2	wpf=0
+resource	TreeViewItemPresenterPadding	Light,Dark,HC	winui=0,3,0,5	wpf=0
+setter	{x:Type ComboBoxItem} CornerRadius	Light,Dark,HC	winui=3	wpf=4
+setter	{x:Type ComboBoxItem} Padding	Light,Dark,HC	winui=11,5,11,7	wpf=10,8,8,8
+setter	{x:Type ComboBox} BorderThickness	Light,Dark,HC	winui=2	wpf=1
+setter	{x:Type ComboBox} HorizontalAlignment	Light,Dark,HC	winui=Left	wpf=Stretch
+setter	{x:Type ComboBox} HorizontalScrollBarVisibility	Light,Dark,HC	winui=Disabled	wpf=Auto
+setter	{x:Type ComboBox} VerticalAlignment	Light,Dark,HC	winui=Top	wpf=Center
+setter	{x:Type DatePicker} Background	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+setter	{x:Type DatePicker} BorderBrush	Light	winui=gradient(0.33:#29000000 1:#0F000000)	wpf=gradient(0.5:#72000000 1:#0F000000)
+setter	{x:Type DatePicker} BorderBrush	Dark	winui=gradient(0.33:#18FFFFFF 1:#12FFFFFF)	wpf=gradient(0.5:#8BFFFFFF 1:#12FFFFFF)
+setter	{x:Type DatePicker} BorderBrush	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+setter	{x:Type DatePicker} Foreground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+setter	{x:Type DatePicker} HorizontalAlignment	Light,Dark,HC	winui=Left	wpf=Stretch
+setter	{x:Type Expander} Background	Light	winui=#80F6F6F6	wpf=#B3FFFFFF
+setter	{x:Type Expander} Background	Dark	winui=#08FFFFFF	wpf=#0DFFFFFF
+setter	{x:Type Expander} Background	HC	winui=@SystemColorWindowColor	wpf=@SystemColorButtonFaceColor
+setter	{x:Type Expander} BorderThickness	Light,Dark,HC	winui=1,0,1,1	wpf=1
+setter	{x:Type Expander} HorizontalAlignment	Light,Dark,HC	winui=Left	wpf=Stretch
+setter	{x:Type Expander} Padding	Light,Dark,HC	winui=16	wpf=11
+setter	{x:Type ListBoxItem} HorizontalContentAlignment	Light,Dark,HC	winui=Left	wpf={Binding HorizontalContentAlignment,RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}
+setter	{x:Type ListBoxItem} Padding	Light,Dark,HC	winui=12,9,12,12	wpf=12
+setter	{x:Type ListBox} Background	Dark	winui=#FF2B2B2B	wpf=#0DFFFFFF
+setter	{x:Type ListBox} BorderThickness	HC	winui=2	wpf=0
+setter	{x:Type ListBox} HorizontalScrollBarVisibility	Light,Dark,HC	winui=Disabled	wpf=Auto
+setter	{x:Type ListViewItem} Background	HC	winui=@SystemColorWindowColor	wpf=#00FFFFFF
+setter	{x:Type ListViewItem} Foreground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+setter	{x:Type ListView} HorizontalScrollBarVisibility	Light,Dark,HC	winui=Disabled	wpf=Auto
+setter	{x:Type PasswordBox} Background	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+setter	{x:Type PasswordBox} Foreground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+setter	{x:Type RepeatButton} Background	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+setter	{x:Type RepeatButton} BorderBrush	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+setter	{x:Type RepeatButton} Foreground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+setter	{x:Type ScrollBar} BorderBrush	HC	winui=#00FFFFFF	wpf=@SystemColorWindowTextColor
+setter	{x:Type TextBox} Background	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+setter	{x:Type TextBox} BorderBrush	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+setter	{x:Type TextBox} Foreground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+setter	{x:Type TextBox} MinWidth	Light,Dark,HC	winui=64	wpf=0
+setter	{x:Type Thumb} Background	Light	winui=#33000000	wpf=#72000000
+setter	{x:Type Thumb} Background	Dark	winui=#33FFFFFF	wpf=#8BFFFFFF
+setter	{x:Type Thumb} Background	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorButtonTextColor
+setter	{x:Type ToggleButton} Background	HC	winui=@SystemColorButtonFaceColor	wpf=@SystemColorWindowColor
+setter	{x:Type ToggleButton} BorderBrush	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+setter	{x:Type ToggleButton} Foreground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+setter	{x:Type ToolTip} FontFamily	Light,Dark,HC	winui=XamlAutoFontFamily	wpf=@{x:Static SystemFonts.StatusFontFamilyKey}
+setter	{x:Type ToolTip} FontSize	Light,Dark,HC	winui=12	wpf=@{x:Static SystemFonts.StatusFontSizeKey}
+setter	{x:Type TreeViewItem} Foreground	HC	winui=@SystemColorButtonTextColor	wpf=@SystemColorWindowTextColor
+setter	{x:Type TreeViewItem} Padding	Light,Dark,HC	winui=0	wpf=4

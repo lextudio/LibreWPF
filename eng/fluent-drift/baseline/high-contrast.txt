@@ -1,0 +1,7 @@
+fixed	ToolBarButtonBaseStyle SolidColorBrush.Color {DynamicResource ControlFillColorDefault}	HC	#FF2D3236
+fixed	{ComponentResourceKey ResourceId=DataGridSelectAllButtonStyle, TypeInTargetAssembly={x:Type DataGrid}} EasingColorKeyFrame.Value {StaticResource ControlMouseOverColor}	HC	#FF3843C4
+fixed	{ComponentResourceKey ResourceId=DataGridSelectAllButtonStyle, TypeInTargetAssembly={x:Type DataGrid}} SolidColorBrush.Color {DynamicResource GlyphColor}	HC	#FF444444
+fixed	{ComponentResourceKey TypeInTargetAssembly={x:Type FrameworkElement}, ResourceId=DocumentGridPageContainerWithBorder} Border.Background White	HC	#FFFFFFFF
+fixed	{ComponentResourceKey TypeInTargetAssembly={x:Type FrameworkElement}, ResourceId=DocumentGridPageContainerWithBorder} Border.BorderBrush Black	HC	#FF000000
+fixed	{ComponentResourceKey TypeInTargetAssembly={x:Type FrameworkElement}, ResourceId=DocumentGridPageContainerWithBorder} Rectangle.Fill Black	HC	#FF000000
+fixed	{x:Type DocumentViewer} GradientStop.Color #66000000	HC	#66000000

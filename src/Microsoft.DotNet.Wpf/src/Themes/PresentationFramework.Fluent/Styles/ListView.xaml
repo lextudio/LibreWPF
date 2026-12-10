@@ -31,11 +31,8 @@
                     Stretch="Fill"
                     Stroke="Transparent"
                     StrokeThickness="0"
-                    Visibility="Collapsed">
-                    <Rectangle.Fill>
-                        <SolidColorBrush Color="{DynamicResource ControlFillColorDefault}" />
-                    </Rectangle.Fill>
-                </Rectangle>
+                    Visibility="Collapsed"
+                    Fill="{DynamicResource ControlFillColorDefaultBrush}" />
             </Grid>
         </Border>
         <ControlTemplate.Triggers>

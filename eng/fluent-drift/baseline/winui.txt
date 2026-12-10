@@ -1,0 +1,2170 @@
+resource	AccentButtonBackground	Light	@SystemAccentColorDark1
+resource	AccentButtonBackground	Dark	@SystemAccentColorLight2
+resource	AccentButtonBackground	HC	@SystemColorHighlightColor
+resource	AccentButtonBackgroundDisabled	Light	#37000000
+resource	AccentButtonBackgroundDisabled	Dark	#28FFFFFF
+resource	AccentButtonBackgroundDisabled	HC	@SystemColorButtonFaceColor
+resource	AccentButtonBackgroundPointerOver	Light	@SystemAccentColorDark1*0.9
+resource	AccentButtonBackgroundPointerOver	Dark	@SystemAccentColorLight2*0.9
+resource	AccentButtonBackgroundPointerOver	HC	@SystemColorButtonTextColor
+resource	AccentButtonBackgroundPressed	Light	@SystemAccentColorDark1*0.8
+resource	AccentButtonBackgroundPressed	Dark	@SystemAccentColorLight2*0.8
+resource	AccentButtonBackgroundPressed	HC	@SystemColorButtonFaceColor
+resource	AccentButtonBorderBrush	Light	gradient(0.33:#66000000 1:#14FFFFFF)
+resource	AccentButtonBorderBrush	Dark	gradient(0.33:#23000000 1:#14FFFFFF)
+resource	AccentButtonBorderBrush	HC	@SystemColorHighlightColor
+resource	AccentButtonBorderBrushDisabled	Light,Dark	#00FFFFFF
+resource	AccentButtonBorderBrushDisabled	HC	@SystemColorGrayTextColor
+resource	AccentButtonBorderBrushPointerOver	Light	gradient(0.33:#66000000 1:#14FFFFFF)
+resource	AccentButtonBorderBrushPointerOver	Dark	gradient(0.33:#23000000 1:#14FFFFFF)
+resource	AccentButtonBorderBrushPointerOver	HC	@SystemColorHighlightColor
+resource	AccentButtonBorderBrushPressed	Light,Dark	#00FFFFFF
+resource	AccentButtonBorderBrushPressed	HC	@SystemColorHighlightColor
+resource	AccentButtonForeground	Light	#FFFFFFFF
+resource	AccentButtonForeground	Dark	#FF000000
+resource	AccentButtonForeground	HC	@SystemColorHighlightTextColor
+resource	AccentButtonForegroundDisabled	Light	#FFFFFFFF
+resource	AccentButtonForegroundDisabled	Dark	#87FFFFFF
+resource	AccentButtonForegroundDisabled	HC	@SystemColorGrayTextColor
+resource	AccentButtonForegroundPointerOver	Light	#FFFFFFFF
+resource	AccentButtonForegroundPointerOver	Dark	#FF000000
+resource	AccentButtonForegroundPointerOver	HC	@SystemColorButtonFaceColor
+resource	AccentButtonForegroundPressed	Light	#B3FFFFFF
+resource	AccentButtonForegroundPressed	Dark	#80000000
+resource	AccentButtonForegroundPressed	HC	@SystemColorHighlightColor
+resource	AccentControlElevationBorderBrush	Light	gradient(0.33:#66000000 1:#14FFFFFF)
+resource	AccentControlElevationBorderBrush	Dark	gradient(0.33:#23000000 1:#14FFFFFF)
+resource	AccentControlElevationBorderBrush	HC	@SystemColorWindowTextColor
+resource	AccentFillColorDefaultBrush	Light	@SystemAccentColorDark1
+resource	AccentFillColorDefaultBrush	Dark	@SystemAccentColorLight2
+resource	AccentFillColorDefaultBrush	HC	@SystemColorWindowColor
+resource	AccentFillColorDisabled	Light	#37000000
+resource	AccentFillColorDisabled	Dark	#28FFFFFF
+resource	AccentFillColorDisabled	HC	#FFFF0000
+resource	AccentFillColorDisabledBrush	Light	#37000000
+resource	AccentFillColorDisabledBrush	Dark	#28FFFFFF
+resource	AccentFillColorDisabledBrush	HC	@SystemColorWindowColor
+resource	AccentFillColorSecondaryBrush	Light	@SystemAccentColorDark1*0.9
+resource	AccentFillColorSecondaryBrush	Dark	@SystemAccentColorLight2*0.9
+resource	AccentFillColorSecondaryBrush	HC	@SystemColorWindowColor
+resource	AccentFillColorSelectedTextBackgroundBrush	Light,Dark	@SystemAccentColor
+resource	AccentFillColorSelectedTextBackgroundBrush	HC	@SystemColorWindowColor
+resource	AccentFillColorTertiaryBrush	Light	@SystemAccentColorDark1*0.8
+resource	AccentFillColorTertiaryBrush	Dark	@SystemAccentColorLight2*0.8
+resource	AccentFillColorTertiaryBrush	HC	@SystemColorWindowColor
+resource	AccentTextFillColorDisabled	Light	#5C000000
+resource	AccentTextFillColorDisabled	Dark	#5DFFFFFF
+resource	AccentTextFillColorDisabled	HC	#FFFF0000
+resource	AccentTextFillColorDisabledBrush	Light	#5C000000
+resource	AccentTextFillColorDisabledBrush	Dark	#5DFFFFFF
+resource	AccentTextFillColorDisabledBrush	HC	@SystemColorGrayTextColor
+resource	AccentTextFillColorPrimaryBrush	Light	@SystemAccentColorDark2
+resource	AccentTextFillColorPrimaryBrush	Dark	@SystemAccentColorLight3
+resource	AccentTextFillColorPrimaryBrush	HC	@SystemColorWindowTextColor
+resource	AccentTextFillColorSecondaryBrush	Light	@SystemAccentColorDark3
+resource	AccentTextFillColorSecondaryBrush	Dark	@SystemAccentColorLight3
+resource	AccentTextFillColorSecondaryBrush	HC	@SystemColorWindowTextColor
+resource	AccentTextFillColorTertiaryBrush	Light	@SystemAccentColorDark1
+resource	AccentTextFillColorTertiaryBrush	Dark	@SystemAccentColorLight2
+resource	AccentTextFillColorTertiaryBrush	HC	@SystemColorWindowTextColor
+resource	BodyTextBlockFontSize	Light,Dark,HC	14
+resource	BreadcrumbBarCurrentNormalForegroundBrush	Light	#E4000000
+resource	BreadcrumbBarCurrentNormalForegroundBrush	Dark	#FFFFFFFF
+resource	BreadcrumbBarCurrentNormalForegroundBrush	HC	@SystemColorButtonTextColor
+resource	BreadcrumbBarHoverForegroundBrush	Light	#9E000000
+resource	BreadcrumbBarHoverForegroundBrush	Dark	#C5FFFFFF
+resource	BreadcrumbBarHoverForegroundBrush	HC	@SystemColorHighlightColor
+resource	BreadcrumbBarNormalForegroundBrush	Light	#E4000000
+resource	BreadcrumbBarNormalForegroundBrush	Dark	#FFFFFFFF
+resource	BreadcrumbBarNormalForegroundBrush	HC	@SystemColorButtonTextColor
+resource	ButtonBackground	Light	#B3FFFFFF
+resource	ButtonBackground	Dark	#0FFFFFFF
+resource	ButtonBackground	HC	@SystemColorButtonFaceColor
+resource	ButtonBackgroundDisabled	Light	#4DF9F9F9
+resource	ButtonBackgroundDisabled	Dark	#0BFFFFFF
+resource	ButtonBackgroundDisabled	HC	@SystemColorButtonFaceColor
+resource	ButtonBackgroundPointerOver	Light	#80F9F9F9
+resource	ButtonBackgroundPointerOver	Dark	#15FFFFFF
+resource	ButtonBackgroundPointerOver	HC	@SystemColorHighlightTextColor
+resource	ButtonBackgroundPressed	Light	#4DF9F9F9
+resource	ButtonBackgroundPressed	Dark	#08FFFFFF
+resource	ButtonBackgroundPressed	HC	@SystemColorHighlightTextColor
+resource	ButtonBorderBrush	Light	gradient(0.33:#29000000 1:#0F000000)
+resource	ButtonBorderBrush	Dark	gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+resource	ButtonBorderBrush	HC	@SystemColorButtonTextColor
+resource	ButtonBorderBrushDisabled	Light	#0F000000
+resource	ButtonBorderBrushDisabled	Dark	#12FFFFFF
+resource	ButtonBorderBrushDisabled	HC	@SystemColorGrayTextColor
+resource	ButtonBorderBrushPointerOver	Light	gradient(0.33:#29000000 1:#0F000000)
+resource	ButtonBorderBrushPointerOver	Dark	gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+resource	ButtonBorderBrushPointerOver	HC	@SystemColorHighlightColor
+resource	ButtonBorderBrushPressed	Light	#0F000000
+resource	ButtonBorderBrushPressed	Dark	#12FFFFFF
+resource	ButtonBorderBrushPressed	HC	@SystemColorHighlightTextColor
+resource	ButtonBorderThemeThickness	Light,Dark,HC	1
+resource	ButtonForeground	Light	#E4000000
+resource	ButtonForeground	Dark	#FFFFFFFF
+resource	ButtonForeground	HC	@SystemColorButtonTextColor
+resource	ButtonForegroundDisabled	Light	#5C000000
+resource	ButtonForegroundDisabled	Dark	#5DFFFFFF
+resource	ButtonForegroundDisabled	HC	@SystemColorGrayTextColor
+resource	ButtonForegroundPointerOver	Light	#E4000000
+resource	ButtonForegroundPointerOver	Dark	#FFFFFFFF
+resource	ButtonForegroundPointerOver	HC	@SystemColorHighlightColor
+resource	ButtonForegroundPressed	Light	#9E000000
+resource	ButtonForegroundPressed	Dark	#C5FFFFFF
+resource	ButtonForegroundPressed	HC	@SystemColorHighlightColor
+resource	ButtonPadding	Light,Dark,HC	11,5,11,6
+resource	CalendarViewBackground	Light	#FFFFFFFF
+resource	CalendarViewBackground	Dark	#B31E1E1E
+resource	CalendarViewBackground	HC	@SystemColorButtonFaceColor
+resource	CalendarViewBorderBrush	Light	#0F000000
+resource	CalendarViewBorderBrush	Dark	#12FFFFFF
+resource	CalendarViewBorderBrush	HC	@SystemColorButtonTextColor
+resource	CalendarViewForeground	Light	#E4000000
+resource	CalendarViewForeground	Dark	#FFFFFFFF
+resource	CalendarViewForeground	HC	@SystemColorHotlightColor
+resource	CalendarViewNavigationButtonForeground	Light	#72000000
+resource	CalendarViewNavigationButtonForeground	Dark	#8BFFFFFF
+resource	CalendarViewNavigationButtonForeground	HC	@SystemColorButtonTextColor
+resource	CalendarViewSelectedBorderBrush	Light	@SystemAccentColorDark1
+resource	CalendarViewSelectedBorderBrush	Dark	@SystemAccentColorLight2
+resource	CalendarViewSelectedBorderBrush	HC	@SystemColorHighlightColor
+resource	CalendarViewTodayBackground	Light	@SystemAccentColorDark1
+resource	CalendarViewTodayBackground	Dark	@SystemAccentColorLight2
+resource	CalendarViewTodayBackground	HC	@SystemColorHighlightColor
+resource	CalendarViewTodayForeground	Light	#FFFFFFFF
+resource	CalendarViewTodayForeground	Dark	#FF000000
+resource	CalendarViewTodayForeground	HC	@SystemColorHighlightTextColor
+resource	CaptionTextBlockFontSize	Light,Dark,HC	12
+resource	CardBackgroundFillColorDefault	Light	#B3FFFFFF
+resource	CardBackgroundFillColorDefault	Dark	#0DFFFFFF
+resource	CardBackgroundFillColorDefault	HC	#FFFF0000
+resource	CardBackgroundFillColorDefaultBrush	Light	#B3FFFFFF
+resource	CardBackgroundFillColorDefaultBrush	Dark	#0DFFFFFF
+resource	CardBackgroundFillColorDefaultBrush	HC	@SystemColorWindowColor
+resource	CardBackgroundFillColorSecondary	Light	#80F6F6F6
+resource	CardBackgroundFillColorSecondary	Dark	#08FFFFFF
+resource	CardBackgroundFillColorSecondary	HC	#FFFF0000
+resource	CardBackgroundFillColorSecondaryBrush	Light	#80F6F6F6
+resource	CardBackgroundFillColorSecondaryBrush	Dark	#08FFFFFF
+resource	CardBackgroundFillColorSecondaryBrush	HC	@SystemColorWindowColor
+resource	CardStrokeColorDefault	Light	#0F000000
+resource	CardStrokeColorDefault	Dark	#19000000
+resource	CardStrokeColorDefault	HC	#FFFF0000
+resource	CardStrokeColorDefaultBrush	Light	#0F000000
+resource	CardStrokeColorDefaultBrush	Dark	#19000000
+resource	CardStrokeColorDefaultBrush	HC	@SystemColorWindowTextColor
+resource	CardStrokeColorDefaultSolid	Light	#FFEBEBEB
+resource	CardStrokeColorDefaultSolid	Dark	#FF1C1C1C
+resource	CardStrokeColorDefaultSolid	HC	#FFFF0000
+resource	CardStrokeColorDefaultSolidBrush	Light	#FFEBEBEB
+resource	CardStrokeColorDefaultSolidBrush	Dark	#FF1C1C1C
+resource	CardStrokeColorDefaultSolidBrush	HC	@SystemColorWindowTextColor
+resource	CheckBoxBackgroundChecked	Light,Dark	#00FFFFFF
+resource	CheckBoxBackgroundChecked	HC	@SystemColorWindowColor
+resource	CheckBoxBackgroundCheckedPointerOver	Light,Dark	#00FFFFFF
+resource	CheckBoxBackgroundCheckedPointerOver	HC	@SystemColorWindowColor
+resource	CheckBoxBackgroundCheckedPressed	Light,Dark	#00FFFFFF
+resource	CheckBoxBackgroundCheckedPressed	HC	@SystemColorWindowColor
+resource	CheckBoxBackgroundIndeterminate	Light,Dark	#00FFFFFF
+resource	CheckBoxBackgroundIndeterminate	HC	@SystemColorWindowColor
+resource	CheckBoxBackgroundIndeterminatePointerOver	Light,Dark	#00FFFFFF
+resource	CheckBoxBackgroundIndeterminatePointerOver	HC	@SystemColorWindowColor
+resource	CheckBoxBackgroundIndeterminatePressed	Light,Dark	#00FFFFFF
+resource	CheckBoxBackgroundIndeterminatePressed	HC	@SystemColorWindowColor
+resource	CheckBoxBackgroundUnchecked	Light,Dark	#00FFFFFF
+resource	CheckBoxBackgroundUnchecked	HC	@SystemColorWindowColor
+resource	CheckBoxBackgroundUncheckedPointerOver	Light,Dark	#00FFFFFF
+resource	CheckBoxBackgroundUncheckedPointerOver	HC	@SystemColorWindowColor
+resource	CheckBoxBackgroundUncheckedPressed	Light,Dark	#00FFFFFF
+resource	CheckBoxBackgroundUncheckedPressed	HC	@SystemColorWindowColor
+resource	CheckBoxBorderBrushChecked	Light,Dark	#00FFFFFF
+resource	CheckBoxBorderBrushChecked	HC	@SystemColorWindowColor
+resource	CheckBoxBorderBrushCheckedPointerOver	Light,Dark	#00FFFFFF
+resource	CheckBoxBorderBrushCheckedPointerOver	HC	@SystemColorWindowColor
+resource	CheckBoxBorderBrushCheckedPressed	Light,Dark	#00FFFFFF
+resource	CheckBoxBorderBrushCheckedPressed	HC	@SystemColorWindowColor
+resource	CheckBoxBorderBrushIndeterminate	Light,Dark	#00FFFFFF
+resource	CheckBoxBorderBrushIndeterminate	HC	@SystemColorWindowColor
+resource	CheckBoxBorderBrushIndeterminatePointerOver	Light,Dark	#00FFFFFF
+resource	CheckBoxBorderBrushIndeterminatePointerOver	HC	@SystemColorWindowColor
+resource	CheckBoxBorderBrushIndeterminatePressed	Light,Dark	#00FFFFFF
+resource	CheckBoxBorderBrushIndeterminatePressed	HC	@SystemColorWindowColor
+resource	CheckBoxBorderBrushUnchecked	Light,Dark	#00FFFFFF
+resource	CheckBoxBorderBrushUnchecked	HC	@SystemColorWindowColor
+resource	CheckBoxBorderBrushUncheckedPointerOver	Light,Dark	#00FFFFFF
+resource	CheckBoxBorderBrushUncheckedPointerOver	HC	@SystemColorWindowColor
+resource	CheckBoxBorderBrushUncheckedPressed	Light,Dark	#00FFFFFF
+resource	CheckBoxBorderBrushUncheckedPressed	HC	@SystemColorWindowColor
+resource	CheckBoxBorderThickness	Light,Dark,HC	1
+resource	CheckBoxCheckBackgroundFillChecked	Light	@SystemAccentColorDark1
+resource	CheckBoxCheckBackgroundFillChecked	Dark	@SystemAccentColorLight2
+resource	CheckBoxCheckBackgroundFillChecked	HC	@SystemColorHighlightColor
+resource	CheckBoxCheckBackgroundFillCheckedPointerOver	Light	@SystemAccentColorDark1*0.9
+resource	CheckBoxCheckBackgroundFillCheckedPointerOver	Dark	@SystemAccentColorLight2*0.9
+resource	CheckBoxCheckBackgroundFillCheckedPointerOver	HC	@SystemColorButtonTextColor
+resource	CheckBoxCheckBackgroundFillCheckedPressed	Light	@SystemAccentColorDark1*0.8
+resource	CheckBoxCheckBackgroundFillCheckedPressed	Dark	@SystemAccentColorLight2*0.8
+resource	CheckBoxCheckBackgroundFillCheckedPressed	HC	@SystemColorButtonFaceColor
+resource	CheckBoxCheckBackgroundFillIndeterminate	Light	@SystemAccentColorDark1
+resource	CheckBoxCheckBackgroundFillIndeterminate	Dark	@SystemAccentColorLight2
+resource	CheckBoxCheckBackgroundFillIndeterminate	HC	@SystemColorHighlightColor
+resource	CheckBoxCheckBackgroundFillIndeterminatePointerOver	Light	@SystemAccentColorDark1*0.9
+resource	CheckBoxCheckBackgroundFillIndeterminatePointerOver	Dark	@SystemAccentColorLight2*0.9
+resource	CheckBoxCheckBackgroundFillIndeterminatePointerOver	HC	@SystemColorHighlightTextColor
+resource	CheckBoxCheckBackgroundFillIndeterminatePressed	Light	@SystemAccentColorDark1*0.8
+resource	CheckBoxCheckBackgroundFillIndeterminatePressed	Dark	@SystemAccentColorLight2*0.8
+resource	CheckBoxCheckBackgroundFillIndeterminatePressed	HC	@SystemColorHighlightColor
+resource	CheckBoxCheckBackgroundFillUnchecked	Light	#06000000
+resource	CheckBoxCheckBackgroundFillUnchecked	Dark	#19000000
+resource	CheckBoxCheckBackgroundFillUnchecked	HC	@SystemColorButtonFaceColor
+resource	CheckBoxCheckBackgroundFillUncheckedDisabled	Light,Dark	#00FFFFFF
+resource	CheckBoxCheckBackgroundFillUncheckedDisabled	HC	@SystemColorWindowColor
+resource	CheckBoxCheckBackgroundFillUncheckedPointerOver	Light	#0F000000
+resource	CheckBoxCheckBackgroundFillUncheckedPointerOver	Dark	#0BFFFFFF
+resource	CheckBoxCheckBackgroundFillUncheckedPointerOver	HC	@SystemColorHighlightTextColor
+resource	CheckBoxCheckBackgroundFillUncheckedPressed	Light	#18000000
+resource	CheckBoxCheckBackgroundFillUncheckedPressed	Dark	#12FFFFFF
+resource	CheckBoxCheckBackgroundFillUncheckedPressed	HC	@SystemColorHighlightColor
+resource	CheckBoxCheckBackgroundStrokeChecked	Light	@SystemAccentColorDark1
+resource	CheckBoxCheckBackgroundStrokeChecked	Dark	@SystemAccentColorLight2
+resource	CheckBoxCheckBackgroundStrokeChecked	HC	@SystemColorHighlightColor
+resource	CheckBoxCheckBackgroundStrokeCheckedPointerOver	Light	@SystemAccentColorDark1*0.9
+resource	CheckBoxCheckBackgroundStrokeCheckedPointerOver	Dark	@SystemAccentColorLight2*0.9
+resource	CheckBoxCheckBackgroundStrokeCheckedPointerOver	HC	@SystemColorButtonTextColor
+resource	CheckBoxCheckBackgroundStrokeCheckedPressed	Light	@SystemAccentColorDark1*0.8
+resource	CheckBoxCheckBackgroundStrokeCheckedPressed	Dark	@SystemAccentColorLight2*0.8
+resource	CheckBoxCheckBackgroundStrokeCheckedPressed	HC	@SystemColorButtonFaceColor
+resource	CheckBoxCheckBackgroundStrokeIndeterminate	Light	@SystemAccentColorDark1
+resource	CheckBoxCheckBackgroundStrokeIndeterminate	Dark	@SystemAccentColorLight2
+resource	CheckBoxCheckBackgroundStrokeIndeterminate	HC	@SystemColorHighlightColor
+resource	CheckBoxCheckBackgroundStrokeIndeterminatePointerOver	Light	@SystemAccentColorDark1*0.9
+resource	CheckBoxCheckBackgroundStrokeIndeterminatePointerOver	Dark	@SystemAccentColorLight2*0.9
+resource	CheckBoxCheckBackgroundStrokeIndeterminatePointerOver	HC	@SystemColorHighlightColor
+resource	CheckBoxCheckBackgroundStrokeIndeterminatePressed	Light	@SystemAccentColorDark1*0.8
+resource	CheckBoxCheckBackgroundStrokeIndeterminatePressed	Dark	@SystemAccentColorLight2*0.8
+resource	CheckBoxCheckBackgroundStrokeIndeterminatePressed	HC	@SystemColorHighlightColor
+resource	CheckBoxCheckBackgroundStrokeUnchecked	Light	#72000000
+resource	CheckBoxCheckBackgroundStrokeUnchecked	Dark	#8BFFFFFF
+resource	CheckBoxCheckBackgroundStrokeUnchecked	HC	@SystemColorButtonTextColor
+resource	CheckBoxCheckBackgroundStrokeUncheckedDisabled	Light	#37000000
+resource	CheckBoxCheckBackgroundStrokeUncheckedDisabled	Dark	#28FFFFFF
+resource	CheckBoxCheckBackgroundStrokeUncheckedDisabled	HC	@SystemColorGrayTextColor
+resource	CheckBoxCheckBackgroundStrokeUncheckedPointerOver	Light	#72000000
+resource	CheckBoxCheckBackgroundStrokeUncheckedPointerOver	Dark	#8BFFFFFF
+resource	CheckBoxCheckBackgroundStrokeUncheckedPointerOver	HC	@SystemColorHighlightColor
+resource	CheckBoxCheckBackgroundStrokeUncheckedPressed	Light	#37000000
+resource	CheckBoxCheckBackgroundStrokeUncheckedPressed	Dark	#28FFFFFF
+resource	CheckBoxCheckBackgroundStrokeUncheckedPressed	HC	@SystemColorHighlightColor
+resource	CheckBoxCheckedGlyph	Light,Dark,HC	
+resource	CheckBoxForegroundUnchecked	Light	#E4000000
+resource	CheckBoxForegroundUnchecked	Dark	#FFFFFFFF
+resource	CheckBoxForegroundUnchecked	HC	@SystemColorButtonTextColor
+resource	CheckBoxForegroundUncheckedDisabled	Light	#5C000000
+resource	CheckBoxForegroundUncheckedDisabled	Dark	#5DFFFFFF
+resource	CheckBoxForegroundUncheckedDisabled	HC	@SystemColorGrayTextColor
+resource	CheckBoxHeight	Light,Dark,HC	32
+resource	CheckBoxIndeterminateGlyph	Light,Dark,HC	
+resource	CheckBoxMinWidth	Light,Dark,HC	120
+resource	CheckBoxPadding	Light,Dark,HC	8,5,0,0
+resource	CheckBoxSize	Light,Dark,HC	20
+resource	CircleElevationBorderBrush	Light	gradient(0.5:#0F000000 0.7:#29000000)
+resource	CircleElevationBorderBrush	Dark	gradient(0.5:#12FFFFFF 0.7:#18FFFFFF)
+resource	CircleElevationBorderBrush	HC	@SystemColorWindowTextColor
+resource	ComboBoxBackground	Light	#B3FFFFFF
+resource	ComboBoxBackground	Dark	#0FFFFFFF
+resource	ComboBoxBackground	HC	@SystemColorButtonFaceColor
+resource	ComboBoxBackgroundDisabled	Light	#4DF9F9F9
+resource	ComboBoxBackgroundDisabled	Dark	#0BFFFFFF
+resource	ComboBoxBackgroundDisabled	HC	@SystemColorButtonFaceColor
+resource	ComboBoxBackgroundPointerOver	Light	#80F9F9F9
+resource	ComboBoxBackgroundPointerOver	Dark	#15FFFFFF
+resource	ComboBoxBackgroundPointerOver	HC	@SystemColorWindowColor
+resource	ComboBoxBackgroundPressed	Light	#4DF9F9F9
+resource	ComboBoxBackgroundPressed	Dark	#08FFFFFF
+resource	ComboBoxBackgroundPressed	HC	@SystemColorButtonFaceColor
+resource	ComboBoxBorderBrush	Light	gradient(0.33:#29000000 1:#0F000000)
+resource	ComboBoxBorderBrush	Dark	gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+resource	ComboBoxBorderBrush	HC	@SystemColorButtonTextColor
+resource	ComboBoxBorderBrushDisabled	Light	#0F000000
+resource	ComboBoxBorderBrushDisabled	Dark	#12FFFFFF
+resource	ComboBoxBorderBrushDisabled	HC	@SystemColorGrayTextColor
+resource	ComboBoxBorderBrushPointerOver	Light	gradient(0.33:#29000000 1:#0F000000)
+resource	ComboBoxBorderBrushPointerOver	Dark	gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+resource	ComboBoxBorderBrushPointerOver	HC	@SystemColorHighlightColor
+resource	ComboBoxBorderBrushPressed	Light	#0F000000
+resource	ComboBoxBorderBrushPressed	Dark	#12FFFFFF
+resource	ComboBoxBorderBrushPressed	HC	@SystemColorHighlightColor
+resource	ComboBoxBorderThemeThickness	Light,Dark,HC	2
+resource	ComboBoxDropDownBackground	Light	#FFF9F9F9
+resource	ComboBoxDropDownBackground	Dark	#FF2C2C2C
+resource	ComboBoxDropDownBackground	HC	@SystemColorButtonFaceColor
+resource	ComboBoxDropDownBackgroundPointerOver	Light	#09000000
+resource	ComboBoxDropDownBackgroundPointerOver	Dark	#0FFFFFFF
+resource	ComboBoxDropDownBackgroundPointerOver	HC	@SystemColorWindowColor
+resource	ComboBoxDropDownBackgroundPointerPressed	Light	#06000000
+resource	ComboBoxDropDownBackgroundPointerPressed	Dark	#0AFFFFFF
+resource	ComboBoxDropDownBackgroundPointerPressed	HC	@SystemColorButtonFaceColor
+resource	ComboBoxDropDownBorderBrush	Light	#0F000000
+resource	ComboBoxDropDownBorderBrush	Dark	#33000000
+resource	ComboBoxDropDownBorderBrush	HC	@SystemColorButtonTextColor
+resource	ComboBoxDropDownButtonBackgroundCornerRadius	Light,Dark,HC	4
+resource	ComboBoxDropDownForeground	Light	#E4000000
+resource	ComboBoxDropDownForeground	Dark	#FFFFFFFF
+resource	ComboBoxDropDownForeground	HC	@SystemColorButtonTextColor
+resource	ComboBoxDropDownGlyphForeground	Light	#9E000000
+resource	ComboBoxDropDownGlyphForeground	Dark	#C5FFFFFF
+resource	ComboBoxDropDownGlyphForeground	HC	@SystemColorButtonTextColor
+resource	ComboBoxDropDownGlyphForegroundDisabled	Light	#5C000000
+resource	ComboBoxDropDownGlyphForegroundDisabled	Dark	#5DFFFFFF
+resource	ComboBoxDropDownGlyphForegroundDisabled	HC	@SystemColorGrayTextColor
+resource	ComboBoxDropDownGlyphForegroundFocused	Light	#9E000000
+resource	ComboBoxDropDownGlyphForegroundFocused	Dark	#C5FFFFFF
+resource	ComboBoxDropDownGlyphForegroundFocused	HC	@SystemColorButtonTextColor
+resource	ComboBoxDropDownGlyphForegroundFocusedPressed	Light	#CC000000
+resource	ComboBoxDropDownGlyphForegroundFocusedPressed	Dark	#CCFFFFFF
+resource	ComboBoxDropDownGlyphForegroundFocusedPressed	HC	@SystemColorButtonTextColor
+resource	ComboBoxEditableDropDownGlyphForeground	Light	#9E000000
+resource	ComboBoxEditableDropDownGlyphForeground	Dark	#C5FFFFFF
+resource	ComboBoxEditableDropDownGlyphForeground	HC	@SystemColorButtonTextColor
+resource	ComboBoxEditableTextPadding	Light,Dark,HC	11,5,38,6
+resource	ComboBoxFocusedDropDownBackgroundPointerPressed	Light	#18000000
+resource	ComboBoxFocusedDropDownBackgroundPointerPressed	Dark	#12FFFFFF
+resource	ComboBoxFocusedDropDownBackgroundPointerPressed	HC	@SystemColorButtonFaceColor
+resource	ComboBoxForeground	Light	#E4000000
+resource	ComboBoxForeground	Dark	#FFFFFFFF
+resource	ComboBoxForeground	HC	@SystemColorButtonTextColor
+resource	ComboBoxForegroundDisabled	Light	#5C000000
+resource	ComboBoxForegroundDisabled	Dark	#5DFFFFFF
+resource	ComboBoxForegroundDisabled	HC	@SystemColorGrayTextColor
+resource	ComboBoxForegroundFocused	Light	#E4000000
+resource	ComboBoxForegroundFocused	Dark	#FFFFFFFF
+resource	ComboBoxForegroundFocused	HC	@SystemColorButtonTextColor
+resource	ComboBoxForegroundFocusedPressed	Light	#E4000000
+resource	ComboBoxForegroundFocusedPressed	Dark	#FFFFFFFF
+resource	ComboBoxForegroundFocusedPressed	HC	@SystemColorButtonTextColor
+resource	ComboBoxForegroundPointerOver	Light	#E4000000
+resource	ComboBoxForegroundPointerOver	Dark	#FFFFFFFF
+resource	ComboBoxForegroundPointerOver	HC	@SystemColorButtonTextColor
+resource	ComboBoxForegroundPressed	Light	#9E000000
+resource	ComboBoxForegroundPressed	Dark	#C5FFFFFF
+resource	ComboBoxForegroundPressed	HC	@SystemColorButtonTextColor
+resource	ComboBoxItemBackgroundSelected	Light	#09000000
+resource	ComboBoxItemBackgroundSelected	Dark	#0FFFFFFF
+resource	ComboBoxItemBackgroundSelected	HC	@SystemColorHighlightColor
+resource	ComboBoxItemForeground	Light	#E4000000
+resource	ComboBoxItemForeground	Dark	#FFFFFFFF
+resource	ComboBoxItemForeground	HC	@SystemColorButtonTextColor
+resource	ComboBoxItemForegroundSelected	Light	#E4000000
+resource	ComboBoxItemForegroundSelected	Dark	#FFFFFFFF
+resource	ComboBoxItemForegroundSelected	HC	@SystemColorHighlightTextColor
+resource	ComboBoxItemPillFillBrush	Light	@SystemAccentColorDark1
+resource	ComboBoxItemPillFillBrush	Dark	@SystemAccentColorLight2
+resource	ComboBoxItemPillFillBrush	HC	@SystemColorHighlightColor
+resource	ComboBoxItemThemeTouchPadding	Light,Dark,HC	11,11,11,13
+resource	ComboBoxMinHeight	Light,Dark,HC	32
+resource	ComboBoxPadding	Light,Dark,HC	12,5,0,7
+resource	ComboBoxPopupThemeMinWidth	Light,Dark,HC	80
+resource	ComboBoxPopupThemeTouchMinWidth	Light,Dark,HC	240
+resource	ContentControlFontSize	Light,Dark,HC	14
+resource	ContentDialogBackground	Light	#FFF3F3F3
+resource	ContentDialogBackground	Dark	#FF202020
+resource	ContentDialogBackground	HC	@SystemColorWindowColor
+resource	ContentDialogBorderBrush	Light,Dark	#66757575
+resource	ContentDialogBorderBrush	HC	@SystemColorWindowTextColor
+resource	ContentDialogForeground	Light	#E4000000
+resource	ContentDialogForeground	Dark	#FFFFFFFF
+resource	ContentDialogForeground	HC	@SystemColorWindowTextColor
+resource	ContentDialogSeparatorBorderBrush	Light	#0F000000
+resource	ContentDialogSeparatorBorderBrush	Dark	#19000000
+resource	ContentDialogSeparatorBorderBrush	HC	@SystemColorWindowTextColor
+resource	ContentDialogSmokeFill	Light,Dark	#4D000000
+resource	ContentDialogSmokeFill	HC	@SystemColorWindowColor*0.8
+resource	ContentDialogTopOverlay	Light	#FFFFFFFF
+resource	ContentDialogTopOverlay	Dark	#0DFFFFFF
+resource	ContentDialogTopOverlay	HC	#00FFFFFF
+resource	ControlAltFillColorDisabled	Light,Dark	#00FFFFFF
+resource	ControlAltFillColorDisabled	HC	#FFFF0000
+resource	ControlAltFillColorDisabledBrush	Light,Dark	#00FFFFFF
+resource	ControlAltFillColorDisabledBrush	HC	@SystemColorButtonFaceColor
+resource	ControlAltFillColorQuarternary	Light	#18000000
+resource	ControlAltFillColorQuarternary	Dark	#12FFFFFF
+resource	ControlAltFillColorQuarternary	HC	#FFFF0000
+resource	ControlAltFillColorQuarternaryBrush	Light	#18000000
+resource	ControlAltFillColorQuarternaryBrush	Dark	#12FFFFFF
+resource	ControlAltFillColorQuarternaryBrush	HC	@SystemColorButtonFaceColor
+resource	ControlAltFillColorSecondary	Light	#06000000
+resource	ControlAltFillColorSecondary	Dark	#19000000
+resource	ControlAltFillColorSecondary	HC	#FFFF0000
+resource	ControlAltFillColorSecondaryBrush	Light	#06000000
+resource	ControlAltFillColorSecondaryBrush	Dark	#19000000
+resource	ControlAltFillColorSecondaryBrush	HC	@SystemColorButtonFaceColor
+resource	ControlAltFillColorTertiary	Light	#0F000000
+resource	ControlAltFillColorTertiary	Dark	#0BFFFFFF
+resource	ControlAltFillColorTertiary	HC	#FFFF0000
+resource	ControlAltFillColorTertiaryBrush	Light	#0F000000
+resource	ControlAltFillColorTertiaryBrush	Dark	#0BFFFFFF
+resource	ControlAltFillColorTertiaryBrush	HC	@SystemColorButtonFaceColor
+resource	ControlAltFillColorTransparent	Light,Dark	#00FFFFFF
+resource	ControlAltFillColorTransparent	HC	#FFFF0000
+resource	ControlAltFillColorTransparentBrush	Light,Dark,HC	#00FFFFFF
+resource	ControlContentThemeFontSize	Light,Dark,HC	14
+resource	ControlCornerRadius	Light,Dark,HC	4
+resource	ControlElevationBorderBrush	Light	gradient(0.33:#29000000 1:#0F000000)
+resource	ControlElevationBorderBrush	Dark	gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+resource	ControlElevationBorderBrush	HC	@SystemColorWindowTextColor
+resource	ControlFillColorDefault	Light	#B3FFFFFF
+resource	ControlFillColorDefault	Dark	#0FFFFFFF
+resource	ControlFillColorDefault	HC	#FFFF0000
+resource	ControlFillColorDefaultBrush	Light	#B3FFFFFF
+resource	ControlFillColorDefaultBrush	Dark	#0FFFFFFF
+resource	ControlFillColorDefaultBrush	HC	@SystemColorButtonFaceColor
+resource	ControlFillColorDisabled	Light	#4DF9F9F9
+resource	ControlFillColorDisabled	Dark	#0BFFFFFF
+resource	ControlFillColorDisabled	HC	#FFFF0000
+resource	ControlFillColorDisabledBrush	Light	#4DF9F9F9
+resource	ControlFillColorDisabledBrush	Dark	#0BFFFFFF
+resource	ControlFillColorDisabledBrush	HC	@SystemColorButtonFaceColor
+resource	ControlFillColorInputActive	Light	#FFFFFFFF
+resource	ControlFillColorInputActive	Dark	#B31E1E1E
+resource	ControlFillColorInputActive	HC	#FFFF0000
+resource	ControlFillColorInputActiveBrush	Light	#FFFFFFFF
+resource	ControlFillColorInputActiveBrush	Dark	#B31E1E1E
+resource	ControlFillColorInputActiveBrush	HC	@SystemColorButtonFaceColor
+resource	ControlFillColorSecondary	Light	#80F9F9F9
+resource	ControlFillColorSecondary	Dark	#15FFFFFF
+resource	ControlFillColorSecondary	HC	#FFFF0000
+resource	ControlFillColorSecondaryBrush	Light	#80F9F9F9
+resource	ControlFillColorSecondaryBrush	Dark	#15FFFFFF
+resource	ControlFillColorSecondaryBrush	HC	@SystemColorButtonFaceColor
+resource	ControlFillColorTertiary	Light	#4DF9F9F9
+resource	ControlFillColorTertiary	Dark	#08FFFFFF
+resource	ControlFillColorTertiary	HC	#FFFF0000
+resource	ControlFillColorTertiaryBrush	Light	#4DF9F9F9
+resource	ControlFillColorTertiaryBrush	Dark	#08FFFFFF
+resource	ControlFillColorTertiaryBrush	HC	@SystemColorButtonFaceColor
+resource	ControlFillColorTransparent	Light,Dark	#00FFFFFF
+resource	ControlFillColorTransparent	HC	#FFFF0000
+resource	ControlFillColorTransparentBrush	Light,Dark,HC	#00FFFFFF
+resource	ControlOnImageFillColorDefault	Light	#C9FFFFFF
+resource	ControlOnImageFillColorDefault	Dark	#B31C1C1C
+resource	ControlOnImageFillColorDefault	HC	#FFFF0000
+resource	ControlOnImageFillColorDefaultBrush	Light	#C9FFFFFF
+resource	ControlOnImageFillColorDefaultBrush	Dark	#B31C1C1C
+resource	ControlOnImageFillColorDefaultBrush	HC	@SystemColorButtonFaceColor
+resource	ControlOnImageFillColorDisabled	Light	#00FFFFFF
+resource	ControlOnImageFillColorDisabled	Dark	#FF1E1E1E
+resource	ControlOnImageFillColorDisabled	HC	#FFFF0000
+resource	ControlOnImageFillColorDisabledBrush	Light	#00FFFFFF
+resource	ControlOnImageFillColorDisabledBrush	Dark	#FF1E1E1E
+resource	ControlOnImageFillColorDisabledBrush	HC	@SystemColorButtonFaceColor
+resource	ControlOnImageFillColorSecondary	Light	#FFF3F3F3
+resource	ControlOnImageFillColorSecondary	Dark	#FF1A1A1A
+resource	ControlOnImageFillColorSecondary	HC	#FFFF0000
+resource	ControlOnImageFillColorSecondaryBrush	Light	#FFF3F3F3
+resource	ControlOnImageFillColorSecondaryBrush	Dark	#FF1A1A1A
+resource	ControlOnImageFillColorSecondaryBrush	HC	@SystemColorButtonFaceColor
+resource	ControlOnImageFillColorTertiary	Light	#FFEBEBEB
+resource	ControlOnImageFillColorTertiary	Dark	#FF131313
+resource	ControlOnImageFillColorTertiary	HC	#FFFF0000
+resource	ControlOnImageFillColorTertiaryBrush	Light	#FFEBEBEB
+resource	ControlOnImageFillColorTertiaryBrush	Dark	#FF131313
+resource	ControlOnImageFillColorTertiaryBrush	HC	@SystemColorButtonFaceColor
+resource	ControlSolidFillColorDefault	Light	#FFFFFFFF
+resource	ControlSolidFillColorDefault	Dark	#FF454545
+resource	ControlSolidFillColorDefault	HC	#FFFF0000
+resource	ControlSolidFillColorDefaultBrush	Light	#FFFFFFFF
+resource	ControlSolidFillColorDefaultBrush	Dark	#FF454545
+resource	ControlSolidFillColorDefaultBrush	HC	@SystemColorButtonFaceColor
+resource	ControlStrokeColorDefault	Light	#0F000000
+resource	ControlStrokeColorDefault	Dark	#12FFFFFF
+resource	ControlStrokeColorDefault	HC	#FFFF0000
+resource	ControlStrokeColorDefaultBrush	Light	#0F000000
+resource	ControlStrokeColorDefaultBrush	Dark	#12FFFFFF
+resource	ControlStrokeColorDefaultBrush	HC	@SystemColorButtonTextColor
+resource	ControlStrokeColorForStrongFillWhenOnImage	Light	#59FFFFFF
+resource	ControlStrokeColorForStrongFillWhenOnImage	Dark	#6B000000
+resource	ControlStrokeColorForStrongFillWhenOnImage	HC	#FFFF0000
+resource	ControlStrokeColorForStrongFillWhenOnImageBrush	Light	#59FFFFFF
+resource	ControlStrokeColorForStrongFillWhenOnImageBrush	Dark	#6B000000
+resource	ControlStrokeColorForStrongFillWhenOnImageBrush	HC	@SystemColorButtonTextColor
+resource	ControlStrokeColorOnAccentDefault	Light,Dark	#14FFFFFF
+resource	ControlStrokeColorOnAccentDefault	HC	#FFFF0000
+resource	ControlStrokeColorOnAccentDefaultBrush	Light,Dark	#14FFFFFF
+resource	ControlStrokeColorOnAccentDefaultBrush	HC	@SystemColorButtonTextColor
+resource	ControlStrokeColorOnAccentDisabled	Light	#0F000000
+resource	ControlStrokeColorOnAccentDisabled	Dark	#33000000
+resource	ControlStrokeColorOnAccentDisabled	HC	#FFFF0000
+resource	ControlStrokeColorOnAccentDisabledBrush	Light	#0F000000
+resource	ControlStrokeColorOnAccentDisabledBrush	Dark	#33000000
+resource	ControlStrokeColorOnAccentDisabledBrush	HC	@SystemColorGrayTextColor
+resource	ControlStrokeColorOnAccentSecondary	Light	#66000000
+resource	ControlStrokeColorOnAccentSecondary	Dark	#23000000
+resource	ControlStrokeColorOnAccentSecondary	HC	#FFFF0000
+resource	ControlStrokeColorOnAccentSecondaryBrush	Light	#66000000
+resource	ControlStrokeColorOnAccentSecondaryBrush	Dark	#23000000
+resource	ControlStrokeColorOnAccentSecondaryBrush	HC	@SystemColorButtonTextColor
+resource	ControlStrokeColorOnAccentTertiary	Light,Dark	#37000000
+resource	ControlStrokeColorOnAccentTertiary	HC	#FFFF0000
+resource	ControlStrokeColorOnAccentTertiaryBrush	Light,Dark	#37000000
+resource	ControlStrokeColorOnAccentTertiaryBrush	HC	@SystemColorButtonTextColor
+resource	ControlStrokeColorSecondary	Light	#29000000
+resource	ControlStrokeColorSecondary	Dark	#18FFFFFF
+resource	ControlStrokeColorSecondary	HC	#FFFF0000
+resource	ControlStrokeColorSecondaryBrush	Light	#29000000
+resource	ControlStrokeColorSecondaryBrush	Dark	#18FFFFFF
+resource	ControlStrokeColorSecondaryBrush	HC	@SystemColorButtonTextColor
+resource	ControlStrongFillColorDefault	Light	#72000000
+resource	ControlStrongFillColorDefault	Dark	#8BFFFFFF
+resource	ControlStrongFillColorDefault	HC	#FFFF0000
+resource	ControlStrongFillColorDefaultBrush	Light	#72000000
+resource	ControlStrongFillColorDefaultBrush	Dark	#8BFFFFFF
+resource	ControlStrongFillColorDefaultBrush	HC	@SystemColorButtonFaceColor
+resource	ControlStrongFillColorDisabled	Light	#51000000
+resource	ControlStrongFillColorDisabled	Dark	#3FFFFFFF
+resource	ControlStrongFillColorDisabled	HC	#FFFF0000
+resource	ControlStrongFillColorDisabledBrush	Light	#51000000
+resource	ControlStrongFillColorDisabledBrush	Dark	#3FFFFFFF
+resource	ControlStrongFillColorDisabledBrush	HC	@SystemColorButtonFaceColor
+resource	ControlStrongStrokeColorDefault	Light	#72000000
+resource	ControlStrongStrokeColorDefault	Dark	#8BFFFFFF
+resource	ControlStrongStrokeColorDefault	HC	#FFFF0000
+resource	ControlStrongStrokeColorDefaultBrush	Light	#72000000
+resource	ControlStrongStrokeColorDefaultBrush	Dark	#8BFFFFFF
+resource	ControlStrongStrokeColorDefaultBrush	HC	@SystemColorButtonTextColor
+resource	ControlStrongStrokeColorDisabled	Light	#37000000
+resource	ControlStrongStrokeColorDisabled	Dark	#28FFFFFF
+resource	ControlStrongStrokeColorDisabled	HC	#FFFF0000
+resource	ControlStrongStrokeColorDisabledBrush	Light	#37000000
+resource	ControlStrongStrokeColorDisabledBrush	Dark	#28FFFFFF
+resource	ControlStrongStrokeColorDisabledBrush	HC	@SystemColorButtonTextColor
+resource	DatePickerBorderThemeThickness	Light,Dark,HC	1
+resource	DatePickerHostMonthPadding	Light,Dark,HC	9,3,0,6
+resource	DatePickerHostPadding	Light,Dark,HC	0,3,0,6
+resource	DisplayTextBlockFontSize	Light,Dark,HC	68
+resource	DividerStrokeColorDefault	Light	#0F000000
+resource	DividerStrokeColorDefault	Dark	#15FFFFFF
+resource	DividerStrokeColorDefault	HC	#FFFF0000
+resource	DividerStrokeColorDefaultBrush	Light	#0F000000
+resource	DividerStrokeColorDefaultBrush	Dark	#15FFFFFF
+resource	DividerStrokeColorDefaultBrush	HC	@SystemColorWindowTextColor
+resource	ExpanderChevronDownGlyph	Light,Dark,HC	
+resource	ExpanderChevronUpGlyph	Light,Dark,HC	
+resource	ExpanderContentBackground	Light	#80F6F6F6
+resource	ExpanderContentBackground	Dark	#08FFFFFF
+resource	ExpanderContentBackground	HC	@SystemColorWindowColor
+resource	ExpanderHeaderBackground	Light	#B3FFFFFF
+resource	ExpanderHeaderBackground	Dark	#0DFFFFFF
+resource	ExpanderHeaderBackground	HC	@SystemColorButtonFaceColor
+resource	ExpanderHeaderBorderBrush	Light	#0F000000
+resource	ExpanderHeaderBorderBrush	Dark	#19000000
+resource	ExpanderHeaderBorderBrush	HC	@SystemColorButtonTextColor
+resource	ExpanderHeaderBorderPointerOverBrush	Light	#0F000000
+resource	ExpanderHeaderBorderPointerOverBrush	Dark	#19000000
+resource	ExpanderHeaderBorderPointerOverBrush	HC	@SystemColorHighlightColor
+resource	ExpanderHeaderDisabledBorderBrush	Light	#0F000000
+resource	ExpanderHeaderDisabledBorderBrush	Dark	#19000000
+resource	ExpanderHeaderDisabledBorderBrush	HC	@SystemColorGrayTextColor
+resource	ExpanderHeaderDisabledForeground	Light	#5C000000
+resource	ExpanderHeaderDisabledForeground	Dark	#5DFFFFFF
+resource	ExpanderHeaderDisabledForeground	HC	@SystemColorGrayTextColor
+resource	ExpanderHeaderForeground	Light	#E4000000
+resource	ExpanderHeaderForeground	Dark	#FFFFFFFF
+resource	ExpanderHeaderForeground	HC	@SystemColorButtonTextColor
+resource	FocusStrokeColorInner	Light	#B3FFFFFF
+resource	FocusStrokeColorInner	Dark	#B3000000
+resource	FocusStrokeColorInner	HC	#FFFF0000
+resource	FocusStrokeColorInnerBrush	Light	#B3FFFFFF
+resource	FocusStrokeColorInnerBrush	Dark	#B3000000
+resource	FocusStrokeColorInnerBrush	HC	@SystemColorWindowColor
+resource	FocusStrokeColorOuter	Light	#E4000000
+resource	FocusStrokeColorOuter	Dark	#FFFFFFFF
+resource	FocusStrokeColorOuter	HC	#FFFF0000
+resource	FocusStrokeColorOuterBrush	Light	#E4000000
+resource	FocusStrokeColorOuterBrush	Dark	#FFFFFFFF
+resource	FocusStrokeColorOuterBrush	HC	@SystemColorWindowTextColor
+resource	HyperlinkButtonBackground	Light,Dark	#00FFFFFF
+resource	HyperlinkButtonBackground	HC	@SystemColorWindowColor
+resource	HyperlinkButtonBackgroundDisabled	Light,Dark	#00FFFFFF
+resource	HyperlinkButtonBackgroundDisabled	HC	@SystemColorWindowColor
+resource	HyperlinkButtonBackgroundPointerOver	Light	#09000000
+resource	HyperlinkButtonBackgroundPointerOver	Dark	#0FFFFFFF
+resource	HyperlinkButtonBackgroundPointerOver	HC	@SystemColorWindowColor
+resource	HyperlinkButtonBackgroundPressed	Light	#06000000
+resource	HyperlinkButtonBackgroundPressed	Dark	#0AFFFFFF
+resource	HyperlinkButtonBackgroundPressed	HC	@SystemColorWindowColor
+resource	HyperlinkButtonForeground	Light	@SystemAccentColorDark2
+resource	HyperlinkButtonForeground	Dark	@SystemAccentColorLight3
+resource	HyperlinkButtonForeground	HC	@SystemColorHotlightColor
+resource	HyperlinkButtonForegroundDisabled	Light	#5C000000
+resource	HyperlinkButtonForegroundDisabled	Dark	#5DFFFFFF
+resource	HyperlinkButtonForegroundDisabled	HC	@SystemColorGrayTextColor
+resource	HyperlinkButtonForegroundPointerOver	Light	@SystemAccentColorDark3
+resource	HyperlinkButtonForegroundPointerOver	Dark	@SystemAccentColorLight3
+resource	HyperlinkButtonForegroundPointerOver	HC	@SystemColorWindowTextColor
+resource	HyperlinkButtonForegroundPressed	Light	@SystemAccentColorDark1
+resource	HyperlinkButtonForegroundPressed	Dark	@SystemAccentColorLight2
+resource	HyperlinkButtonForegroundPressed	HC	@SystemColorHighlightColor
+resource	HyperlinkForeground	Light	@SystemAccentColorDark2
+resource	HyperlinkForeground	Dark	@SystemAccentColorLight3
+resource	HyperlinkForeground	HC	@SystemColorHotlightColor
+resource	HyperlinkForegroundPointerOver	Light	@SystemAccentColorDark3
+resource	HyperlinkForegroundPointerOver	Dark	@SystemAccentColorLight3
+resource	HyperlinkForegroundPointerOver	HC	@SystemColorWindowTextColor
+resource	InfoBarBorderBrush	Light	#0F000000
+resource	InfoBarBorderBrush	Dark	#19000000
+resource	InfoBarBorderBrush	HC	@SystemColorWindowTextColor
+resource	InfoBarErrorSeverityBackgroundBrush	Light	#FFFDE7E9
+resource	InfoBarErrorSeverityBackgroundBrush	Dark	#FF442726
+resource	InfoBarErrorSeverityBackgroundBrush	HC	@SystemColorWindowColor
+resource	InfoBarErrorSeverityIconBackground	Light	#FFC42B1C
+resource	InfoBarErrorSeverityIconBackground	Dark	#FFFF99A4
+resource	InfoBarErrorSeverityIconBackground	HC	@SystemColorHighlightColor
+resource	InfoBarInformationalSeverityBackgroundBrush	Light	#80F6F6F6
+resource	InfoBarInformationalSeverityBackgroundBrush	Dark	#08FFFFFF
+resource	InfoBarInformationalSeverityBackgroundBrush	HC	@SystemColorWindowColor
+resource	InfoBarInformationalSeverityIconBackground	Light	@SystemAccentColor
+resource	InfoBarInformationalSeverityIconBackground	Dark	@SystemAccentColorLight2
+resource	InfoBarInformationalSeverityIconBackground	HC	@SystemColorHighlightColor
+resource	InfoBarSuccessSeverityBackgroundBrush	Light	#FFDFF6DD
+resource	InfoBarSuccessSeverityBackgroundBrush	Dark	#FF393D1B
+resource	InfoBarSuccessSeverityBackgroundBrush	HC	@SystemColorWindowColor
+resource	InfoBarSuccessSeverityIconBackground	Light	#FF0F7B0F
+resource	InfoBarSuccessSeverityIconBackground	Dark	#FF6CCB5F
+resource	InfoBarSuccessSeverityIconBackground	HC	@SystemColorHighlightColor
+resource	InfoBarTitleForeground	Light	#E4000000
+resource	InfoBarTitleForeground	Dark	#FFFFFFFF
+resource	InfoBarTitleForeground	HC	@SystemColorWindowTextColor
+resource	InfoBarWarningSeverityBackgroundBrush	Light	#FFFFF4CE
+resource	InfoBarWarningSeverityBackgroundBrush	Dark	#FF433519
+resource	InfoBarWarningSeverityBackgroundBrush	HC	@SystemColorWindowColor
+resource	InfoBarWarningSeverityIconBackground	Light	#FF9D5D00
+resource	InfoBarWarningSeverityIconBackground	Dark	#FFFCE100
+resource	InfoBarWarningSeverityIconBackground	HC	@SystemColorHighlightColor
+resource	LayerFillColorAlt	Light	#FFFFFFFF
+resource	LayerFillColorAlt	Dark	#0DFFFFFF
+resource	LayerFillColorAlt	HC	#FFFF0000
+resource	LayerFillColorAltBrush	Light	#FFFFFFFF
+resource	LayerFillColorAltBrush	Dark	#0DFFFFFF
+resource	LayerFillColorAltBrush	HC	@SystemColorWindowColor
+resource	LayerFillColorDefault	Light	#80FFFFFF
+resource	LayerFillColorDefault	Dark	#4C3A3A3A
+resource	LayerFillColorDefault	HC	#FFFF0000
+resource	LayerFillColorDefaultBrush	Light	#80FFFFFF
+resource	LayerFillColorDefaultBrush	Dark	#4C3A3A3A
+resource	LayerFillColorDefaultBrush	HC	@SystemColorWindowColor
+resource	LayerOnAccentAcrylicFillColorDefault	Light	#40FFFFFF
+resource	LayerOnAccentAcrylicFillColorDefault	Dark	#09FFFFFF
+resource	LayerOnAccentAcrylicFillColorDefault	HC	#FFFF0000
+resource	LayerOnAccentAcrylicFillColorDefaultBrush	Light	#40FFFFFF
+resource	LayerOnAccentAcrylicFillColorDefaultBrush	Dark	#09FFFFFF
+resource	LayerOnAccentAcrylicFillColorDefaultBrush	HC	@SystemColorWindowColor
+resource	LayerOnAcrylicFillColorDefault	Light	#40FFFFFF
+resource	LayerOnAcrylicFillColorDefault	Dark	#09FFFFFF
+resource	LayerOnAcrylicFillColorDefault	HC	#FFFF0000
+resource	LayerOnAcrylicFillColorDefaultBrush	Light	#40FFFFFF
+resource	LayerOnAcrylicFillColorDefaultBrush	Dark	#09FFFFFF
+resource	LayerOnAcrylicFillColorDefaultBrush	HC	@SystemColorWindowColor
+resource	LayerOnMicaBaseAltFillColorDefault	Light	#B3FFFFFF
+resource	LayerOnMicaBaseAltFillColorDefault	Dark	#733A3A3A
+resource	LayerOnMicaBaseAltFillColorDefault	HC	#FFFF0000
+resource	LayerOnMicaBaseAltFillColorDefaultBrush	Light	#B3FFFFFF
+resource	LayerOnMicaBaseAltFillColorDefaultBrush	Dark	#733A3A3A
+resource	LayerOnMicaBaseAltFillColorDefaultBrush	HC	@SystemColorWindowColor
+resource	LayerOnMicaBaseAltFillColorSecondary	Light	#0A000000
+resource	LayerOnMicaBaseAltFillColorSecondary	Dark	#0FFFFFFF
+resource	LayerOnMicaBaseAltFillColorSecondary	HC	#FFFF0000
+resource	LayerOnMicaBaseAltFillColorSecondaryBrush	Light	#0A000000
+resource	LayerOnMicaBaseAltFillColorSecondaryBrush	Dark	#0FFFFFFF
+resource	LayerOnMicaBaseAltFillColorSecondaryBrush	HC	@SystemColorWindowColor
+resource	LayerOnMicaBaseAltFillColorTertiary	Light	#FFF9F9F9
+resource	LayerOnMicaBaseAltFillColorTertiary	Dark	#FF2C2C2C
+resource	LayerOnMicaBaseAltFillColorTertiary	HC	#FFFF0000
+resource	LayerOnMicaBaseAltFillColorTertiaryBrush	Light	#FFF9F9F9
+resource	LayerOnMicaBaseAltFillColorTertiaryBrush	Dark	#FF2C2C2C
+resource	LayerOnMicaBaseAltFillColorTertiaryBrush	HC	@SystemColorWindowColor
+resource	LayerOnMicaBaseAltFillColorTransparent	Light	#00000000
+resource	LayerOnMicaBaseAltFillColorTransparent	Dark	#00FFFFFF
+resource	LayerOnMicaBaseAltFillColorTransparent	HC	#FFFF0000
+resource	LayerOnMicaBaseAltFillColorTransparentBrush	Light	#00000000
+resource	LayerOnMicaBaseAltFillColorTransparentBrush	Dark	#00FFFFFF
+resource	LayerOnMicaBaseAltFillColorTransparentBrush	HC	@SystemColorWindowColor
+resource	ListBoxBackground	Light	#FFF2F2F2
+resource	ListBoxBackground	Dark	#FF2B2B2B
+resource	ListBoxBackground	HC	@SystemColorButtonFaceColor
+resource	ListBoxItemForeground	Light	#E4000000
+resource	ListBoxItemForeground	Dark	#FFFFFFFF
+resource	ListBoxItemForeground	HC	@SystemColorButtonTextColor
+resource	ListBoxItemPadding	Light,Dark,HC	12,9,12,12
+resource	ListBoxItemSelectedBackgroundThemeBrush	Light	@SystemAccentColor*0.4
+resource	ListBoxItemSelectedBackgroundThemeBrush	Dark	@SystemAccentColor*0.6
+resource	ListBoxItemSelectedBackgroundThemeBrush	HC	@SystemColorHighlightColor
+resource	ListBoxItemSelectedForegroundThemeBrush	Light,Dark	#FFFFFFFF
+resource	ListBoxItemSelectedForegroundThemeBrush	HC	@SystemColorHighlightTextColor
+resource	ListViewItemBackgroundPointerOver	Light	#09000000
+resource	ListViewItemBackgroundPointerOver	Dark	#0FFFFFFF
+resource	ListViewItemBackgroundPointerOver	HC	@SystemColorHighlightColor
+resource	ListViewItemForeground	Light	#E4000000
+resource	ListViewItemForeground	Dark	#FFFFFFFF
+resource	ListViewItemForeground	HC	@SystemColorButtonTextColor
+resource	ListViewItemMinHeight	Light,Dark,HC	40
+resource	ListViewItemMinWidth	Light,Dark,HC	88
+resource	MenuBarBackground	Light,Dark,HC	#00FFFFFF
+resource	MenuBarItemBackgroundPointerOver	Light	#09000000
+resource	MenuBarItemBackgroundPointerOver	Dark	#0FFFFFFF
+resource	MenuBarItemBackgroundPointerOver	HC	@SystemColorButtonFaceColor
+resource	MenuBarItemBackgroundSelected	Light	#06000000
+resource	MenuBarItemBackgroundSelected	Dark	#0AFFFFFF
+resource	MenuBarItemBackgroundSelected	HC	@SystemColorButtonFaceColor
+resource	MenuBarItemBorderBrush	Light	#0F000000
+resource	MenuBarItemBorderBrush	Dark	#0BFFFFFF
+resource	MenuBarItemBorderBrush	HC	@SystemColorButtonTextColor
+resource	NavigationViewContentBackground	Light	#80FFFFFF
+resource	NavigationViewContentBackground	Dark	#4C3A3A3A
+resource	NavigationViewContentBackground	HC	@SystemColorWindowColor
+resource	NavigationViewContentGridBorderBrush	Light	#0F000000
+resource	NavigationViewContentGridBorderBrush	Dark	#19000000
+resource	NavigationViewContentGridBorderBrush	HC	#00FFFFFF
+resource	NavigationViewItemBackground	Light,Dark	#00FFFFFF
+resource	NavigationViewItemBackground	HC	@SystemColorButtonFaceColor
+resource	NavigationViewItemBackgroundPointerOver	Light	#09000000
+resource	NavigationViewItemBackgroundPointerOver	Dark	#0FFFFFFF
+resource	NavigationViewItemBackgroundPointerOver	HC	@SystemColorHighlightColor
+resource	NavigationViewItemBackgroundPressed	Light	#06000000
+resource	NavigationViewItemBackgroundPressed	Dark	#0AFFFFFF
+resource	NavigationViewItemBackgroundPressed	HC	@SystemColorHighlightColor
+resource	NavigationViewItemBackgroundSelected	Light	#09000000
+resource	NavigationViewItemBackgroundSelected	Dark	#0FFFFFFF
+resource	NavigationViewItemBackgroundSelected	HC	@SystemColorHighlightColor
+resource	NavigationViewItemBorderBrush	Light,Dark,HC	#00FFFFFF
+resource	NavigationViewItemForeground	Light	#E4000000
+resource	NavigationViewItemForeground	Dark	#FFFFFFFF
+resource	NavigationViewItemForeground	HC	@SystemColorButtonTextColor
+resource	NavigationViewItemForegroundPointerOver	Light	#E4000000
+resource	NavigationViewItemForegroundPointerOver	Dark	#FFFFFFFF
+resource	NavigationViewItemForegroundPointerOver	HC	@SystemColorHighlightTextColor
+resource	NavigationViewItemForegroundPressed	Light	#9E000000
+resource	NavigationViewItemForegroundPressed	Dark	#C5FFFFFF
+resource	NavigationViewItemForegroundPressed	HC	@SystemColorHighlightTextColor
+resource	NavigationViewItemOnLeftMinHeight	Light,Dark,HC	36
+resource	NavigationViewItemSeparatorForeground	Light	#0F000000
+resource	NavigationViewItemSeparatorForeground	Dark	#15FFFFFF
+resource	NavigationViewItemSeparatorForeground	HC	@SystemColorWindowTextColor
+resource	NavigationViewSelectionIndicatorForeground	Light	@SystemAccentColorDark1
+resource	NavigationViewSelectionIndicatorForeground	Dark	@SystemAccentColorLight2
+resource	NavigationViewSelectionIndicatorForeground	HC	@SystemColorHighlightTextColor
+resource	OverlayCornerRadius	Light,Dark,HC	8
+resource	ProgressBarBackground	Light	#72000000
+resource	ProgressBarBackground	Dark	#8BFFFFFF
+resource	ProgressBarBackground	HC	@SystemColorWindowColor
+resource	ProgressBarBorderBrush	Light	#0F000000
+resource	ProgressBarBorderBrush	Dark	#12FFFFFF
+resource	ProgressBarBorderBrush	HC	@SystemColorWindowTextColor
+resource	ProgressBarForeground	Light	@SystemAccentColorDark1
+resource	ProgressBarForeground	Dark	@SystemAccentColorLight2
+resource	ProgressBarForeground	HC	@SystemColorHighlightColor
+resource	ProgressRingBackgroundThemeBrush	Light,Dark	#00FFFFFF
+resource	ProgressRingBackgroundThemeBrush	HC	@SystemColorButtonFaceColor
+resource	ProgressRingForegroundThemeBrush	Light	@SystemAccentColorDark1
+resource	ProgressRingForegroundThemeBrush	Dark	@SystemAccentColorLight2
+resource	ProgressRingForegroundThemeBrush	HC	@SystemColorHighlightColor
+resource	RadioButtonBackground	Light,Dark,HC	#00FFFFFF
+resource	RadioButtonBackgroundDisabled	Light,Dark,HC	#00FFFFFF
+resource	RadioButtonBackgroundPointerOver	Light,Dark,HC	#00FFFFFF
+resource	RadioButtonBackgroundPressed	Light,Dark,HC	#00FFFFFF
+resource	RadioButtonBorderBrush	Light,Dark,HC	#00FFFFFF
+resource	RadioButtonBorderBrushPointerOver	Light,Dark,HC	#00FFFFFF
+resource	RadioButtonBorderBrushPressed	Light,Dark,HC	#00FFFFFF
+resource	RadioButtonCheckGlyphFill	Light	#FFFFFFFF
+resource	RadioButtonCheckGlyphFill	Dark	#FF000000
+resource	RadioButtonCheckGlyphFill	HC	@SystemColorHighlightColor
+resource	RadioButtonCheckGlyphSize	Light,Dark,HC	12
+resource	RadioButtonForeground	Light	#E4000000
+resource	RadioButtonForeground	Dark	#FFFFFFFF
+resource	RadioButtonForeground	HC	@SystemColorButtonTextColor
+resource	RadioButtonForegroundDisabled	Light	#5C000000
+resource	RadioButtonForegroundDisabled	Dark	#5DFFFFFF
+resource	RadioButtonForegroundDisabled	HC	@SystemColorGrayTextColor
+resource	RadioButtonOuterEllipseCheckedFill	Light	@SystemAccentColorDark1
+resource	RadioButtonOuterEllipseCheckedFill	Dark	@SystemAccentColorLight2
+resource	RadioButtonOuterEllipseCheckedFill	HC	@SystemColorHighlightTextColor
+resource	RadioButtonOuterEllipseCheckedFillDisabled	Light	#37000000
+resource	RadioButtonOuterEllipseCheckedFillDisabled	Dark	#28FFFFFF
+resource	RadioButtonOuterEllipseCheckedFillDisabled	HC	@SystemColorWindowColor
+resource	RadioButtonOuterEllipseCheckedStroke	Light	@SystemAccentColorDark1
+resource	RadioButtonOuterEllipseCheckedStroke	Dark	@SystemAccentColorLight2
+resource	RadioButtonOuterEllipseCheckedStroke	HC	@SystemColorHighlightColor
+resource	RadioButtonOuterEllipseCheckedStrokeDisabled	Light	#37000000
+resource	RadioButtonOuterEllipseCheckedStrokeDisabled	Dark	#28FFFFFF
+resource	RadioButtonOuterEllipseCheckedStrokeDisabled	HC	@SystemColorGrayTextColor
+resource	RadioButtonOuterEllipseCheckedStrokePointerOver	Light	@SystemAccentColorDark1*0.9
+resource	RadioButtonOuterEllipseCheckedStrokePointerOver	Dark	@SystemAccentColorLight2*0.9
+resource	RadioButtonOuterEllipseCheckedStrokePointerOver	HC	@SystemColorButtonTextColor
+resource	RadioButtonOuterEllipseFill	Light	#06000000
+resource	RadioButtonOuterEllipseFill	Dark	#19000000
+resource	RadioButtonOuterEllipseFill	HC	@SystemColorButtonFaceColor
+resource	RadioButtonOuterEllipseFillDisabled	Light,Dark	#00FFFFFF
+resource	RadioButtonOuterEllipseFillDisabled	HC	@SystemColorWindowColor
+resource	RadioButtonOuterEllipseFillPointerOver	Light	#0F000000
+resource	RadioButtonOuterEllipseFillPointerOver	Dark	#0BFFFFFF
+resource	RadioButtonOuterEllipseFillPointerOver	HC	@SystemColorHighlightTextColor
+resource	RadioButtonOuterEllipseFillPressed	Light	#18000000
+resource	RadioButtonOuterEllipseFillPressed	Dark	#12FFFFFF
+resource	RadioButtonOuterEllipseFillPressed	HC	@SystemColorHighlightTextColor
+resource	RadioButtonOuterEllipseStroke	Light	#72000000
+resource	RadioButtonOuterEllipseStroke	Dark	#8BFFFFFF
+resource	RadioButtonOuterEllipseStroke	HC	@SystemColorButtonTextColor
+resource	RadioButtonOuterEllipseStrokeDisabled	Light	#37000000
+resource	RadioButtonOuterEllipseStrokeDisabled	Dark	#28FFFFFF
+resource	RadioButtonOuterEllipseStrokeDisabled	HC	@SystemColorGrayTextColor
+resource	RadioButtonOuterEllipseStrokePointerOver	Light	#72000000
+resource	RadioButtonOuterEllipseStrokePointerOver	Dark	#8BFFFFFF
+resource	RadioButtonOuterEllipseStrokePointerOver	HC	@SystemColorHighlightColor
+resource	RadioButtonOuterEllipseStrokePressed	Light	#37000000
+resource	RadioButtonOuterEllipseStrokePressed	Dark	#28FFFFFF
+resource	RadioButtonOuterEllipseStrokePressed	HC	@SystemColorHighlightTextColor
+resource	RatingControlSelectedForeground	Light	@SystemAccentColorDark1
+resource	RatingControlSelectedForeground	Dark	@SystemAccentColorLight2
+resource	RatingControlSelectedForeground	HC	@SystemColorHighlightColor
+resource	RepeatButtonBackground	Light	#B3FFFFFF
+resource	RepeatButtonBackground	Dark	#0FFFFFFF
+resource	RepeatButtonBackground	HC	@SystemColorButtonFaceColor
+resource	RepeatButtonBackgroundDisabled	Light	#4DF9F9F9
+resource	RepeatButtonBackgroundDisabled	Dark	#0BFFFFFF
+resource	RepeatButtonBackgroundDisabled	HC	@SystemColorButtonFaceColor
+resource	RepeatButtonBackgroundPointerOver	Light	#80F9F9F9
+resource	RepeatButtonBackgroundPointerOver	Dark	#15FFFFFF
+resource	RepeatButtonBackgroundPointerOver	HC	@SystemColorButtonFaceColor
+resource	RepeatButtonBackgroundPressed	Light	#4DF9F9F9
+resource	RepeatButtonBackgroundPressed	Dark	#08FFFFFF
+resource	RepeatButtonBackgroundPressed	HC	@SystemColorButtonFaceColor
+resource	RepeatButtonBorderBrushDisabled	Light	#0F000000
+resource	RepeatButtonBorderBrushDisabled	Dark	#12FFFFFF
+resource	RepeatButtonBorderBrushDisabled	HC	@SystemColorGrayTextColor
+resource	RepeatButtonBorderBrushPressed	Light	#0F000000
+resource	RepeatButtonBorderBrushPressed	Dark	#12FFFFFF
+resource	RepeatButtonBorderBrushPressed	HC	@SystemColorHighlightColor
+resource	RepeatButtonBorderThemeThickness	Light,Dark,HC	1
+resource	RepeatButtonForeground	Light	#E4000000
+resource	RepeatButtonForeground	Dark	#FFFFFFFF
+resource	RepeatButtonForeground	HC	@SystemColorButtonTextColor
+resource	RepeatButtonForegroundDisabled	Light	#5C000000
+resource	RepeatButtonForegroundDisabled	Dark	#5DFFFFFF
+resource	RepeatButtonForegroundDisabled	HC	@SystemColorGrayTextColor
+resource	RepeatButtonForegroundPressed	Light	#9E000000
+resource	RepeatButtonForegroundPressed	Dark	#C5FFFFFF
+resource	RepeatButtonForegroundPressed	HC	@SystemColorHighlightColor
+resource	ScrollBarButtonArrowForeground	Light	#72000000
+resource	ScrollBarButtonArrowForeground	Dark	#8BFFFFFF
+resource	ScrollBarButtonArrowForeground	HC	@SystemColorButtonTextColor
+resource	ScrollBarButtonArrowIconFontSize	Light,Dark,HC	8
+resource	ScrollBarButtonBackground	Light,Dark,HC	#00FFFFFF
+resource	ScrollBarThumbFill	Light	#72000000
+resource	ScrollBarThumbFill	Dark	#8BFFFFFF
+resource	ScrollBarThumbFill	HC	@SystemColorButtonTextColor
+resource	ScrollBarTrackFill	Light	#FFF9F9F9
+resource	ScrollBarTrackFill	Dark	#FF2C2C2C
+resource	ScrollBarTrackFill	HC	@SystemColorWindowColor
+resource	ScrollBarTrackFillPointerOver	Light	#FFF9F9F9
+resource	ScrollBarTrackFillPointerOver	Dark	#FF2C2C2C
+resource	ScrollBarTrackFillPointerOver	HC	@SystemColorWindowColor
+resource	ScrollBarTrackStroke	Light	#FFF9F9F9
+resource	ScrollBarTrackStroke	Dark	#FF2C2C2C
+resource	ScrollBarTrackStroke	HC	@SystemColorButtonTextColor
+resource	SliderOuterThumbBackground	Light	#FFFFFFFF
+resource	SliderOuterThumbBackground	Dark	#FF454545
+resource	SliderOuterThumbBackground	HC	@SystemColorButtonTextColor
+resource	SliderThumbBackground	Light	@SystemAccentColorDark1
+resource	SliderThumbBackground	Dark	@SystemAccentColorLight2
+resource	SliderThumbBackground	HC	@SystemColorButtonTextColor
+resource	SliderThumbBackgroundPointerOver	Light	@SystemAccentColorDark1*0.9
+resource	SliderThumbBackgroundPointerOver	Dark	@SystemAccentColorLight2*0.9
+resource	SliderThumbBackgroundPointerOver	HC	@SystemColorHighlightColor
+resource	SliderTickBarFill	Light	#72000000
+resource	SliderTickBarFill	Dark	#8BFFFFFF
+resource	SliderTickBarFill	HC	@SystemColorButtonTextColor
+resource	SliderTrackFill	Light	#72000000
+resource	SliderTrackFill	Dark	#8BFFFFFF
+resource	SliderTrackFill	HC	@SystemColorButtonTextColor
+resource	SliderTrackFillPointerOver	Light	#72000000
+resource	SliderTrackFillPointerOver	Dark	#8BFFFFFF
+resource	SliderTrackFillPointerOver	HC	@SystemColorButtonTextColor
+resource	SmokeFillColorDefault	Light,Dark	#4D000000
+resource	SmokeFillColorDefault	HC	#FFFF0000
+resource	SmokeFillColorDefaultBrush	Light,Dark	#4D000000
+resource	SmokeFillColorDefaultBrush	HC	@SystemColorWindowColor
+resource	SolidBackgroundFillColorBase	Light	#FFF3F3F3
+resource	SolidBackgroundFillColorBase	Dark	#FF202020
+resource	SolidBackgroundFillColorBase	HC	#FFFF0000
+resource	SolidBackgroundFillColorBaseAlt	Light	#FFDADADA
+resource	SolidBackgroundFillColorBaseAlt	Dark	#FF0A0A0A
+resource	SolidBackgroundFillColorBaseAlt	HC	#FFFF0000
+resource	SolidBackgroundFillColorBaseAltBrush	Light	#FFDADADA
+resource	SolidBackgroundFillColorBaseAltBrush	Dark	#FF0A0A0A
+resource	SolidBackgroundFillColorBaseAltBrush	HC	@SystemColorWindowColor
+resource	SolidBackgroundFillColorBaseBrush	Light	#FFF3F3F3
+resource	SolidBackgroundFillColorBaseBrush	Dark	#FF202020
+resource	SolidBackgroundFillColorBaseBrush	HC	@SystemColorWindowColor
+resource	SolidBackgroundFillColorQuarternary	Light	#FFFFFFFF
+resource	SolidBackgroundFillColorQuarternary	Dark	#FF2C2C2C
+resource	SolidBackgroundFillColorQuarternary	HC	#FFFF0000
+resource	SolidBackgroundFillColorQuarternaryBrush	Light	#FFFFFFFF
+resource	SolidBackgroundFillColorQuarternaryBrush	Dark	#FF2C2C2C
+resource	SolidBackgroundFillColorQuarternaryBrush	HC	@SystemColorWindowColor
+resource	SolidBackgroundFillColorSecondary	Light	#FFEEEEEE
+resource	SolidBackgroundFillColorSecondary	Dark	#FF1C1C1C
+resource	SolidBackgroundFillColorSecondary	HC	#FFFF0000
+resource	SolidBackgroundFillColorSecondaryBrush	Light	#FFEEEEEE
+resource	SolidBackgroundFillColorSecondaryBrush	Dark	#FF1C1C1C
+resource	SolidBackgroundFillColorSecondaryBrush	HC	@SystemColorWindowColor
+resource	SolidBackgroundFillColorTertiary	Light	#FFF9F9F9
+resource	SolidBackgroundFillColorTertiary	Dark	#FF282828
+resource	SolidBackgroundFillColorTertiary	HC	#FFFF0000
+resource	SolidBackgroundFillColorTertiaryBrush	Light	#FFF9F9F9
+resource	SolidBackgroundFillColorTertiaryBrush	Dark	#FF282828
+resource	SolidBackgroundFillColorTertiaryBrush	HC	@SystemColorWindowColor
+resource	SolidBackgroundFillColorTransparent	Light	#00F3F3F3
+resource	SolidBackgroundFillColorTransparent	Dark	#00202020
+resource	SolidBackgroundFillColorTransparent	HC	#FFFF0000
+resource	SubtitleTextBlockFontSize	Light,Dark,HC	20
+resource	SubtleFillColorDisabled	Light,Dark	#00FFFFFF
+resource	SubtleFillColorDisabled	HC	#FFFF0000
+resource	SubtleFillColorDisabledBrush	Light,Dark	#00FFFFFF
+resource	SubtleFillColorDisabledBrush	HC	@SystemColorButtonFaceColor
+resource	SubtleFillColorSecondary	Light	#09000000
+resource	SubtleFillColorSecondary	Dark	#0FFFFFFF
+resource	SubtleFillColorSecondary	HC	#FFFF0000
+resource	SubtleFillColorSecondaryBrush	Light	#09000000
+resource	SubtleFillColorSecondaryBrush	Dark	#0FFFFFFF
+resource	SubtleFillColorSecondaryBrush	HC	@SystemColorButtonFaceColor
+resource	SubtleFillColorTertiary	Light	#06000000
+resource	SubtleFillColorTertiary	Dark	#0AFFFFFF
+resource	SubtleFillColorTertiary	HC	#FFFF0000
+resource	SubtleFillColorTertiaryBrush	Light	#06000000
+resource	SubtleFillColorTertiaryBrush	Dark	#0AFFFFFF
+resource	SubtleFillColorTertiaryBrush	HC	@SystemColorButtonFaceColor
+resource	SubtleFillColorTransparent	Light,Dark	#00FFFFFF
+resource	SubtleFillColorTransparent	HC	#FFFF0000
+resource	SubtleFillColorTransparentBrush	Light,Dark,HC	#00FFFFFF
+resource	SurfaceStrokeColorDefault	Light,Dark	#66757575
+resource	SurfaceStrokeColorDefault	HC	#FFFF0000
+resource	SurfaceStrokeColorDefaultBrush	Light,Dark	#66757575
+resource	SurfaceStrokeColorDefaultBrush	HC	@SystemColorWindowTextColor
+resource	SurfaceStrokeColorFlyout	Light	#0F000000
+resource	SurfaceStrokeColorFlyout	Dark	#33000000
+resource	SurfaceStrokeColorFlyout	HC	#FFFF0000
+resource	SurfaceStrokeColorFlyoutBrush	Light	#0F000000
+resource	SurfaceStrokeColorFlyoutBrush	Dark	#33000000
+resource	SurfaceStrokeColorFlyoutBrush	HC	@SystemColorWindowTextColor
+resource	SurfaceStrokeColorInverse	Light	#15FFFFFF
+resource	SurfaceStrokeColorInverse	Dark	#0F000000
+resource	SurfaceStrokeColorInverse	HC	#FFFF0000
+resource	SurfaceStrokeColorInverseBrush	Light	#15FFFFFF
+resource	SurfaceStrokeColorInverseBrush	Dark	#0F000000
+resource	SurfaceStrokeColorInverseBrush	HC	@SystemColorWindowTextColor
+resource	SymbolThemeFontFamily	Light,Dark,HC	Segoe Fluent Icons,Segoe MDL2 Assets
+resource	SystemChromeMediumLowColor	Light	#FFF2F2F2
+resource	SystemChromeMediumLowColor	Dark,HC	#FF2B2B2B
+resource	SystemColorButtonFaceColorBrush	Light,Dark	#FFFF00FF
+resource	SystemColorButtonFaceColorBrush	HC	@SystemColorButtonFaceColor
+resource	SystemColorButtonTextColorBrush	Light,Dark	#FFFF00FF
+resource	SystemColorButtonTextColorBrush	HC	@SystemColorButtonTextColor
+resource	SystemColorGrayTextColorBrush	Light,Dark	#FFFF00FF
+resource	SystemColorGrayTextColorBrush	HC	@SystemColorGrayTextColor
+resource	SystemColorHighlightColorBrush	Light,Dark	#FFFF00FF
+resource	SystemColorHighlightColorBrush	HC	@SystemColorHighlightColor
+resource	SystemColorHighlightTextColorBrush	Light,Dark	#FFFF00FF
+resource	SystemColorHighlightTextColorBrush	HC	@SystemColorHighlightTextColor
+resource	SystemColorHotlightColorBrush	Light,Dark	#FFFF00FF
+resource	SystemColorHotlightColorBrush	HC	@SystemColorHotlightColor
+resource	SystemColorWindowColorBrush	Light,Dark	#FFFF00FF
+resource	SystemColorWindowColorBrush	HC	@SystemColorWindowColor
+resource	SystemColorWindowTextColorBrush	Light,Dark	#FFFF00FF
+resource	SystemColorWindowTextColorBrush	HC	@SystemColorWindowTextColor
+resource	SystemFillColorAttentionBackground	Light	#80F6F6F6
+resource	SystemFillColorAttentionBackground	Dark	#08FFFFFF
+resource	SystemFillColorAttentionBackground	HC	#FFFF0000
+resource	SystemFillColorAttentionBackgroundBrush	Light	#80F6F6F6
+resource	SystemFillColorAttentionBackgroundBrush	Dark	#08FFFFFF
+resource	SystemFillColorAttentionBackgroundBrush	HC	@SystemColorWindowColor
+resource	SystemFillColorAttentionBrush	Light	@SystemAccentColor
+resource	SystemFillColorAttentionBrush	Dark	@SystemAccentColorLight2
+resource	SystemFillColorAttentionBrush	HC	@SystemColorWindowTextColor
+resource	SystemFillColorCaution	Light	#FF9D5D00
+resource	SystemFillColorCaution	Dark	#FFFCE100
+resource	SystemFillColorCaution	HC	#FFFF0000
+resource	SystemFillColorCautionBackground	Light	#FFFFF4CE
+resource	SystemFillColorCautionBackground	Dark	#FF433519
+resource	SystemFillColorCautionBackground	HC	#FFFF0000
+resource	SystemFillColorCautionBackgroundBrush	Light	#FFFFF4CE
+resource	SystemFillColorCautionBackgroundBrush	Dark	#FF433519
+resource	SystemFillColorCautionBackgroundBrush	HC	@SystemColorWindowColor
+resource	SystemFillColorCautionBrush	Light	#FF9D5D00
+resource	SystemFillColorCautionBrush	Dark	#FFFCE100
+resource	SystemFillColorCautionBrush	HC	@SystemColorWindowTextColor
+resource	SystemFillColorCritical	Light	#FFC42B1C
+resource	SystemFillColorCritical	Dark	#FFFF99A4
+resource	SystemFillColorCritical	HC	#FFFF0000
+resource	SystemFillColorCriticalBackground	Light	#FFFDE7E9
+resource	SystemFillColorCriticalBackground	Dark	#FF442726
+resource	SystemFillColorCriticalBackground	HC	#FFFF0000
+resource	SystemFillColorCriticalBackgroundBrush	Light	#FFFDE7E9
+resource	SystemFillColorCriticalBackgroundBrush	Dark	#FF442726
+resource	SystemFillColorCriticalBackgroundBrush	HC	@SystemColorWindowColor
+resource	SystemFillColorCriticalBrush	Light	#FFC42B1C
+resource	SystemFillColorCriticalBrush	Dark	#FFFF99A4
+resource	SystemFillColorCriticalBrush	HC	@SystemColorWindowTextColor
+resource	SystemFillColorNeutral	Light	#72000000
+resource	SystemFillColorNeutral	Dark	#8BFFFFFF
+resource	SystemFillColorNeutral	HC	#FFFF0000
+resource	SystemFillColorNeutralBackground	Light	#06000000
+resource	SystemFillColorNeutralBackground	Dark	#08FFFFFF
+resource	SystemFillColorNeutralBackground	HC	#FFFF0000
+resource	SystemFillColorNeutralBackgroundBrush	Light	#06000000
+resource	SystemFillColorNeutralBackgroundBrush	Dark	#08FFFFFF
+resource	SystemFillColorNeutralBackgroundBrush	HC	@SystemColorWindowColor
+resource	SystemFillColorNeutralBrush	Light	#72000000
+resource	SystemFillColorNeutralBrush	Dark	#8BFFFFFF
+resource	SystemFillColorNeutralBrush	HC	@SystemColorWindowTextColor
+resource	SystemFillColorSolidAttentionBackground	Light	#FFF7F7F7
+resource	SystemFillColorSolidAttentionBackground	Dark	#FF2E2E2E
+resource	SystemFillColorSolidAttentionBackground	HC	#FFFF0000
+resource	SystemFillColorSolidAttentionBackgroundBrush	Light	#FFF7F7F7
+resource	SystemFillColorSolidAttentionBackgroundBrush	Dark	#FF2E2E2E
+resource	SystemFillColorSolidAttentionBackgroundBrush	HC	@SystemColorWindowColor
+resource	SystemFillColorSolidNeutral	Light	#FF8A8A8A
+resource	SystemFillColorSolidNeutral	Dark	#FF9D9D9D
+resource	SystemFillColorSolidNeutral	HC	#FFFF0000
+resource	SystemFillColorSolidNeutralBackground	Light	#FFF3F3F3
+resource	SystemFillColorSolidNeutralBackground	Dark	#FF2E2E2E
+resource	SystemFillColorSolidNeutralBackground	HC	#FFFF0000
+resource	SystemFillColorSolidNeutralBackgroundBrush	Light	#FFF3F3F3
+resource	SystemFillColorSolidNeutralBackgroundBrush	Dark	#FF2E2E2E
+resource	SystemFillColorSolidNeutralBackgroundBrush	HC	@SystemColorWindowColor
+resource	SystemFillColorSolidNeutralBrush	Light	#FF8A8A8A
+resource	SystemFillColorSolidNeutralBrush	Dark	#FF9D9D9D
+resource	SystemFillColorSolidNeutralBrush	HC	@SystemColorWindowTextColor
+resource	SystemFillColorSuccess	Light	#FF0F7B0F
+resource	SystemFillColorSuccess	Dark	#FF6CCB5F
+resource	SystemFillColorSuccess	HC	#FFFF0000
+resource	SystemFillColorSuccessBackground	Light	#FFDFF6DD
+resource	SystemFillColorSuccessBackground	Dark	#FF393D1B
+resource	SystemFillColorSuccessBackground	HC	#FFFF0000
+resource	SystemFillColorSuccessBackgroundBrush	Light	#FFDFF6DD
+resource	SystemFillColorSuccessBackgroundBrush	Dark	#FF393D1B
+resource	SystemFillColorSuccessBackgroundBrush	HC	@SystemColorWindowColor
+resource	SystemFillColorSuccessBrush	Light	#FF0F7B0F
+resource	SystemFillColorSuccessBrush	Dark	#FF6CCB5F
+resource	SystemFillColorSuccessBrush	HC	@SystemColorWindowTextColor
+resource	TabViewBackground	Light,Dark	#00FFFFFF
+resource	TabViewBackground	HC	@SystemColorButtonFaceColor
+resource	TabViewBorderBrush	Light	#0F000000
+resource	TabViewBorderBrush	Dark	#19000000
+resource	TabViewBorderBrush	HC	@SystemColorHighlightColor
+resource	TabViewItemHeaderBackground	Light	#00000000
+resource	TabViewItemHeaderBackground	Dark	#00FFFFFF
+resource	TabViewItemHeaderBackground	HC	@SystemColorButtonFaceColor
+resource	TabViewItemHeaderBackgroundSelected	Light	#FFF9F9F9
+resource	TabViewItemHeaderBackgroundSelected	Dark	#FF282828
+resource	TabViewItemHeaderBackgroundSelected	HC	@SystemColorWindowColor
+resource	TabViewSelectedItemBorderBrush	Light	gradient(1:#00FFFFFF 1:#0F000000)
+resource	TabViewSelectedItemBorderBrush	Dark	gradient(1:#00FFFFFF 1:#19000000)
+resource	TabViewSelectedItemBorderBrush	HC	gradient(1:#00FFFFFF 1:@SystemColorHighlightColor)
+resource	TextBoxIconFontSize	Light,Dark,HC	12
+resource	TextControlBackground	Light	#B3FFFFFF
+resource	TextControlBackground	Dark	#0FFFFFFF
+resource	TextControlBackground	HC	@SystemColorButtonFaceColor
+resource	TextControlBackgroundDisabled	Light	#4DF9F9F9
+resource	TextControlBackgroundDisabled	Dark	#0BFFFFFF
+resource	TextControlBackgroundDisabled	HC	@SystemColorButtonFaceColor
+resource	TextControlBackgroundFocused	Light	#FFFFFFFF
+resource	TextControlBackgroundFocused	Dark	#B31E1E1E
+resource	TextControlBackgroundFocused	HC	@SystemColorButtonFaceColor
+resource	TextControlBackgroundPointerOver	Light	#80F9F9F9
+resource	TextControlBackgroundPointerOver	Dark	#15FFFFFF
+resource	TextControlBackgroundPointerOver	HC	@SystemColorButtonFaceColor
+resource	TextControlBorderBrush	Light	gradient(0.5:#72000000 1:#0F000000)
+resource	TextControlBorderBrush	Dark	gradient(0.5:#8BFFFFFF 1:#12FFFFFF)
+resource	TextControlBorderBrush	HC	@SystemColorButtonTextColor
+resource	TextControlBorderBrushDisabled	Light	#0F000000
+resource	TextControlBorderBrushDisabled	Dark	#12FFFFFF
+resource	TextControlBorderBrushDisabled	HC	@SystemColorGrayTextColor
+resource	TextControlBorderBrushFocused	Light	gradient(1:#0F000000 1:@SystemAccentColorDark1)
+resource	TextControlBorderBrushFocused	Dark	gradient(1:#12FFFFFF 1:@SystemAccentColorLight2)
+resource	TextControlBorderBrushFocused	HC	@SystemColorHighlightColor
+resource	TextControlBorderBrushPointerOver	Light	gradient(0.5:#72000000 1:#0F000000)
+resource	TextControlBorderBrushPointerOver	Dark	gradient(0.5:#8BFFFFFF 1:#12FFFFFF)
+resource	TextControlBorderBrushPointerOver	HC	@SystemColorHighlightColor
+resource	TextControlBorderThemeThickness	Light,Dark,HC	1
+resource	TextControlBorderThemeThicknessFocused	Light,Dark	1,1,1,2
+resource	TextControlBorderThemeThicknessFocused	HC	2
+resource	TextControlButtonBackground	Light,Dark,HC	#00FFFFFF
+resource	TextControlButtonBackgroundPointerOver	Light	#09000000
+resource	TextControlButtonBackgroundPointerOver	Dark	#0FFFFFFF
+resource	TextControlButtonBackgroundPointerOver	HC	#00FFFFFF
+resource	TextControlButtonBackgroundPressed	Light	#06000000
+resource	TextControlButtonBackgroundPressed	Dark	#0AFFFFFF
+resource	TextControlButtonBackgroundPressed	HC	@SystemColorHighlightColor
+resource	TextControlButtonBorderBrush	Light,Dark,HC	#00FFFFFF
+resource	TextControlButtonBorderBrushPointerOver	Light,Dark,HC	#00FFFFFF
+resource	TextControlButtonBorderBrushPressed	Light,Dark,HC	#00FFFFFF
+resource	TextControlButtonForeground	Light	#9E000000
+resource	TextControlButtonForeground	Dark	#C5FFFFFF
+resource	TextControlButtonForeground	HC	@SystemColorButtonTextColor
+resource	TextControlButtonForegroundPointerOver	Light	#9E000000
+resource	TextControlButtonForegroundPointerOver	Dark	#C5FFFFFF
+resource	TextControlButtonForegroundPointerOver	HC	@SystemColorHighlightColor
+resource	TextControlButtonForegroundPressed	Light	#72000000
+resource	TextControlButtonForegroundPressed	Dark	#87FFFFFF
+resource	TextControlButtonForegroundPressed	HC	@SystemColorHighlightTextColor
+resource	TextControlElevationBorderBrush	Light	gradient(0.5:#72000000 1:#0F000000)
+resource	TextControlElevationBorderBrush	Dark	gradient(0.5:#8BFFFFFF 1:#12FFFFFF)
+resource	TextControlElevationBorderBrush	HC	gradient(0.5:#8BFFFFFF 1:#FFFF0000)
+resource	TextControlElevationBorderFocusedBrush	Light	gradient(1:#0F000000 1:@SystemAccentColorDark1)
+resource	TextControlElevationBorderFocusedBrush	Dark	gradient(1:#12FFFFFF 1:@SystemAccentColorLight2)
+resource	TextControlElevationBorderFocusedBrush	HC	gradient(1:#FFFF0000 1:@SystemAccentColorLight2)
+resource	TextControlForeground	Light	#E4000000
+resource	TextControlForeground	Dark	#FFFFFFFF
+resource	TextControlForeground	HC	@SystemColorButtonTextColor
+resource	TextControlForegroundDisabled	Light	#5C010101
+resource	TextControlForegroundDisabled	Dark	#5DFEFEFE
+resource	TextControlForegroundDisabled	HC	@SystemColorGrayTextColor
+resource	TextControlForegroundFocused	Light	#E4000000
+resource	TextControlForegroundFocused	Dark	#FFFFFFFF
+resource	TextControlForegroundFocused	HC	@SystemColorButtonTextColor
+resource	TextControlForegroundPointerOver	Light	#E4000000
+resource	TextControlForegroundPointerOver	Dark	#FFFFFFFF
+resource	TextControlForegroundPointerOver	HC	@SystemColorButtonTextColor
+resource	TextControlPlaceholderForeground	Light	#9E000000
+resource	TextControlPlaceholderForeground	Dark	#C5FFFFFF
+resource	TextControlPlaceholderForeground	HC	@SystemColorWindowTextColor
+resource	TextControlSelectionHighlightColor	Light,Dark	@SystemAccentColor
+resource	TextControlSelectionHighlightColor	HC	@SystemColorHighlightColor
+resource	TextControlThemeMinHeight	Light,Dark,HC	32
+resource	TextControlThemeMinWidth	Light,Dark,HC	64
+resource	TextControlThemePadding	Light,Dark,HC	10,5,6,6
+resource	TextFillColorDisabled	Light	#5C000000
+resource	TextFillColorDisabled	Dark	#5DFFFFFF
+resource	TextFillColorDisabled	HC	#FFFF0000
+resource	TextFillColorDisabledBrush	Light	#5C000000
+resource	TextFillColorDisabledBrush	Dark	#5DFFFFFF
+resource	TextFillColorDisabledBrush	HC	@SystemColorGrayTextColor
+resource	TextFillColorInverse	Light	#FFFFFFFF
+resource	TextFillColorInverse	Dark	#E4000000
+resource	TextFillColorInverse	HC	#FFFF0000
+resource	TextFillColorInverseBrush	Light	#FFFFFFFF
+resource	TextFillColorInverseBrush	Dark	#E4000000
+resource	TextFillColorInverseBrush	HC	@SystemColorWindowTextColor
+resource	TextFillColorPrimary	Light	#E4000000
+resource	TextFillColorPrimary	Dark	#FFFFFFFF
+resource	TextFillColorPrimary	HC	#FFFF0000
+resource	TextFillColorPrimaryBrush	Light	#E4000000
+resource	TextFillColorPrimaryBrush	Dark	#FFFFFFFF
+resource	TextFillColorPrimaryBrush	HC	@SystemColorWindowTextColor
+resource	TextFillColorSecondary	Light	#9E000000
+resource	TextFillColorSecondary	Dark	#C5FFFFFF
+resource	TextFillColorSecondary	HC	#FFFF0000
+resource	TextFillColorSecondaryBrush	Light	#9E000000
+resource	TextFillColorSecondaryBrush	Dark	#C5FFFFFF
+resource	TextFillColorSecondaryBrush	HC	@SystemColorWindowTextColor
+resource	TextFillColorTertiary	Light	#72000000
+resource	TextFillColorTertiary	Dark	#87FFFFFF
+resource	TextFillColorTertiary	HC	#FFFF0000
+resource	TextFillColorTertiaryBrush	Light	#72000000
+resource	TextFillColorTertiaryBrush	Dark	#87FFFFFF
+resource	TextFillColorTertiaryBrush	HC	@SystemColorWindowTextColor
+resource	TextOnAccentFillColorDisabled	Light	#FFFFFFFF
+resource	TextOnAccentFillColorDisabled	Dark	#87FFFFFF
+resource	TextOnAccentFillColorDisabled	HC	#FFFF0000
+resource	TextOnAccentFillColorDisabledBrush	Light	#FFFFFFFF
+resource	TextOnAccentFillColorDisabledBrush	Dark	#87FFFFFF
+resource	TextOnAccentFillColorDisabledBrush	HC	@SystemColorGrayTextColor
+resource	TextOnAccentFillColorPrimary	Light	#FFFFFFFF
+resource	TextOnAccentFillColorPrimary	Dark	#FF000000
+resource	TextOnAccentFillColorPrimary	HC	#FFFF0000
+resource	TextOnAccentFillColorPrimaryBrush	Light	#FFFFFFFF
+resource	TextOnAccentFillColorPrimaryBrush	Dark	#FF000000
+resource	TextOnAccentFillColorPrimaryBrush	HC	@SystemColorWindowTextColor
+resource	TextOnAccentFillColorSecondary	Light	#B3FFFFFF
+resource	TextOnAccentFillColorSecondary	Dark	#80000000
+resource	TextOnAccentFillColorSecondary	HC	#FFFF0000
+resource	TextOnAccentFillColorSecondaryBrush	Light	#B3FFFFFF
+resource	TextOnAccentFillColorSecondaryBrush	Dark	#80000000
+resource	TextOnAccentFillColorSecondaryBrush	HC	@SystemColorWindowTextColor
+resource	TextOnAccentFillColorSelectedText	Light,Dark	#FFFFFFFF
+resource	TextOnAccentFillColorSelectedText	HC	#FFFF0000
+resource	TextOnAccentFillColorSelectedTextBrush	Light,Dark	#FFFFFFFF
+resource	TextOnAccentFillColorSelectedTextBrush	HC	@SystemColorWindowTextColor
+resource	ThumbBackground	Light	#33000000
+resource	ThumbBackground	Dark	#33FFFFFF
+resource	ThumbBackground	HC	@SystemColorButtonFaceColor
+resource	TimePickerButtonBackground	Light	#B3FFFFFF
+resource	TimePickerButtonBackground	Dark	#0FFFFFFF
+resource	TimePickerButtonBackground	HC	@SystemColorButtonFaceColor
+resource	TimePickerButtonBackgroundDisabled	Light	#4DF9F9F9
+resource	TimePickerButtonBackgroundDisabled	Dark	#0BFFFFFF
+resource	TimePickerButtonBackgroundDisabled	HC	@SystemColorWindowColor
+resource	TimePickerButtonBackgroundPointerOver	Light	#80F9F9F9
+resource	TimePickerButtonBackgroundPointerOver	Dark	#15FFFFFF
+resource	TimePickerButtonBackgroundPointerOver	HC	@SystemColorHighlightTextColor
+resource	TimePickerButtonBackgroundPressed	Light	#4DF9F9F9
+resource	TimePickerButtonBackgroundPressed	Dark	#08FFFFFF
+resource	TimePickerButtonBackgroundPressed	HC	@SystemColorWindowColor
+resource	TimePickerButtonBorderBrushDisabled	Light	#0F000000
+resource	TimePickerButtonBorderBrushDisabled	Dark	#12FFFFFF
+resource	TimePickerButtonBorderBrushDisabled	HC	@SystemColorGrayTextColor
+resource	TimePickerButtonBorderBrushPressed	Light	#0F000000
+resource	TimePickerButtonBorderBrushPressed	Dark	#12FFFFFF
+resource	TimePickerButtonBorderBrushPressed	HC	@SystemColorHighlightColor
+resource	TimePickerButtonForegroundDefault	Light	#9E000000
+resource	TimePickerButtonForegroundDefault	Dark	#C5FFFFFF
+resource	TimePickerButtonForegroundDefault	HC	@SystemColorButtonTextColor
+resource	TimePickerButtonForegroundDisabled	Light	#5C000000
+resource	TimePickerButtonForegroundDisabled	Dark	#5DFFFFFF
+resource	TimePickerButtonForegroundDisabled	HC	@SystemColorGrayTextColor
+resource	TimePickerButtonForegroundPointerOver	Light	#E4000000
+resource	TimePickerButtonForegroundPointerOver	Dark	#FFFFFFFF
+resource	TimePickerButtonForegroundPointerOver	HC	@SystemColorHighlightColor
+resource	TimePickerButtonForegroundPressed	Light	#9E000000
+resource	TimePickerButtonForegroundPressed	Dark	#C5FFFFFF
+resource	TimePickerButtonForegroundPressed	HC	@SystemColorHighlightColor
+resource	TimePickerHostPadding	Light,Dark,HC	0,3,0,6
+resource	TitleLargeTextBlockFontSize	Light,Dark,HC	40
+resource	TitleTextBlockFontSize	Light,Dark,HC	28
+resource	ToggleButtonBackground	Light	#B3FFFFFF
+resource	ToggleButtonBackground	Dark	#0FFFFFFF
+resource	ToggleButtonBackground	HC	@SystemColorButtonFaceColor
+resource	ToggleButtonBackgroundChecked	Light	@SystemAccentColorDark1
+resource	ToggleButtonBackgroundChecked	Dark	@SystemAccentColorLight2
+resource	ToggleButtonBackgroundChecked	HC	@SystemColorHighlightColor
+resource	ToggleButtonBackgroundCheckedDisabled	Light	#37000000
+resource	ToggleButtonBackgroundCheckedDisabled	Dark	#28FFFFFF
+resource	ToggleButtonBackgroundCheckedDisabled	HC	@SystemColorButtonFaceColor
+resource	ToggleButtonBackgroundCheckedPointerOver	Light	@SystemAccentColorDark1*0.9
+resource	ToggleButtonBackgroundCheckedPointerOver	Dark	@SystemAccentColorLight2*0.9
+resource	ToggleButtonBackgroundCheckedPointerOver	HC	@SystemColorButtonTextColor
+resource	ToggleButtonBackgroundCheckedPressed	Light	@SystemAccentColorDark1*0.8
+resource	ToggleButtonBackgroundCheckedPressed	Dark	@SystemAccentColorLight2*0.8
+resource	ToggleButtonBackgroundCheckedPressed	HC	@SystemColorHighlightTextColor
+resource	ToggleButtonBackgroundDisabled	Light	#4DF9F9F9
+resource	ToggleButtonBackgroundDisabled	Dark	#0BFFFFFF
+resource	ToggleButtonBackgroundDisabled	HC	@SystemColorButtonFaceColor
+resource	ToggleButtonBackgroundPointerOver	Light	#80F9F9F9
+resource	ToggleButtonBackgroundPointerOver	Dark	#15FFFFFF
+resource	ToggleButtonBackgroundPointerOver	HC	@SystemColorHighlightTextColor
+resource	ToggleButtonBackgroundPressed	Light	#4DF9F9F9
+resource	ToggleButtonBackgroundPressed	Dark	#08FFFFFF
+resource	ToggleButtonBackgroundPressed	HC	@SystemColorHighlightTextColor
+resource	ToggleButtonBorderBrushCheckedDisabled	Light,Dark	#00FFFFFF
+resource	ToggleButtonBorderBrushCheckedDisabled	HC	@SystemColorGrayTextColor
+resource	ToggleButtonBorderBrushCheckedPressed	Light,Dark	#00FFFFFF
+resource	ToggleButtonBorderBrushCheckedPressed	HC	@SystemColorHighlightTextColor
+resource	ToggleButtonBorderBrushDisabled	Light	#0F000000
+resource	ToggleButtonBorderBrushDisabled	Dark	#12FFFFFF
+resource	ToggleButtonBorderBrushDisabled	HC	@SystemColorGrayTextColor
+resource	ToggleButtonBorderBrushPressed	Light	#0F000000
+resource	ToggleButtonBorderBrushPressed	Dark	#12FFFFFF
+resource	ToggleButtonBorderBrushPressed	HC	@SystemColorHighlightTextColor
+resource	ToggleButtonBorderThemeThickness	Light,Dark,HC	1
+resource	ToggleButtonForeground	Light	#E4000000
+resource	ToggleButtonForeground	Dark	#FFFFFFFF
+resource	ToggleButtonForeground	HC	@SystemColorButtonTextColor
+resource	ToggleButtonForegroundChecked	Light	#FFFFFFFF
+resource	ToggleButtonForegroundChecked	Dark	#FF000000
+resource	ToggleButtonForegroundChecked	HC	@SystemColorHighlightTextColor
+resource	ToggleButtonForegroundCheckedDisabled	Light	#FFFFFFFF
+resource	ToggleButtonForegroundCheckedDisabled	Dark	#87FFFFFF
+resource	ToggleButtonForegroundCheckedDisabled	HC	@SystemColorGrayTextColor
+resource	ToggleButtonForegroundCheckedPressed	Light	#B3FFFFFF
+resource	ToggleButtonForegroundCheckedPressed	Dark	#80000000
+resource	ToggleButtonForegroundCheckedPressed	HC	@SystemColorHighlightColor
+resource	ToggleButtonForegroundDisabled	Light	#5C000000
+resource	ToggleButtonForegroundDisabled	Dark	#5DFFFFFF
+resource	ToggleButtonForegroundDisabled	HC	@SystemColorGrayTextColor
+resource	ToggleButtonForegroundPressed	Light	#9E000000
+resource	ToggleButtonForegroundPressed	Dark	#C5FFFFFF
+resource	ToggleButtonForegroundPressed	HC	@SystemColorHighlightColor
+resource	ToggleSwitchContentForeground	Light	#E4000000
+resource	ToggleSwitchContentForeground	Dark	#FFFFFFFF
+resource	ToggleSwitchContentForeground	HC	@SystemColorWindowTextColor
+resource	ToggleSwitchContentForegroundDisabled	Light	#5C000000
+resource	ToggleSwitchContentForegroundDisabled	Dark	#5DFFFFFF
+resource	ToggleSwitchContentForegroundDisabled	HC	@SystemColorGrayTextColor
+resource	ToggleSwitchFillOff	Light	#06000000
+resource	ToggleSwitchFillOff	Dark	#19000000
+resource	ToggleSwitchFillOff	HC	@SystemColorButtonFaceColor
+resource	ToggleSwitchFillOffDisabled	Light,Dark	#00FFFFFF
+resource	ToggleSwitchFillOffDisabled	HC	@SystemColorWindowColor
+resource	ToggleSwitchFillOffPointerOver	Light	#0F000000
+resource	ToggleSwitchFillOffPointerOver	Dark	#0BFFFFFF
+resource	ToggleSwitchFillOffPointerOver	HC	@SystemColorHighlightTextColor
+resource	ToggleSwitchFillOn	Light	@SystemAccentColorDark1
+resource	ToggleSwitchFillOn	Dark	@SystemAccentColorLight2
+resource	ToggleSwitchFillOn	HC	@SystemColorHighlightColor
+resource	ToggleSwitchFillOnDisabled	Light	#37000000
+resource	ToggleSwitchFillOnDisabled	Dark	#28FFFFFF
+resource	ToggleSwitchFillOnDisabled	HC	@SystemColorWindowColor
+resource	ToggleSwitchFillOnPointerOver	Light	@SystemAccentColorDark1*0.9
+resource	ToggleSwitchFillOnPointerOver	Dark	@SystemAccentColorLight2*0.9
+resource	ToggleSwitchFillOnPointerOver	HC	@SystemColorButtonFaceColor
+resource	ToggleSwitchKnobFillOff	Light	#9E000000
+resource	ToggleSwitchKnobFillOff	Dark	#C5FFFFFF
+resource	ToggleSwitchKnobFillOff	HC	@SystemColorButtonTextColor
+resource	ToggleSwitchKnobFillOffDisabled	Light	#5C000000
+resource	ToggleSwitchKnobFillOffDisabled	Dark	#5DFFFFFF
+resource	ToggleSwitchKnobFillOffDisabled	HC	@SystemColorGrayTextColor
+resource	ToggleSwitchKnobFillOffPointerOver	Light	#9E000000
+resource	ToggleSwitchKnobFillOffPointerOver	Dark	#C5FFFFFF
+resource	ToggleSwitchKnobFillOffPointerOver	HC	@SystemColorHighlightColor
+resource	ToggleSwitchKnobFillOffPressed	Light	#9E000000
+resource	ToggleSwitchKnobFillOffPressed	Dark	#C5FFFFFF
+resource	ToggleSwitchKnobFillOffPressed	HC	@SystemColorHighlightColor
+resource	ToggleSwitchKnobFillOn	Light	#FFFFFFFF
+resource	ToggleSwitchKnobFillOn	Dark	#FF000000
+resource	ToggleSwitchKnobFillOn	HC	@SystemColorHighlightTextColor
+resource	ToggleSwitchKnobFillOnDisabled	Light	#FFFFFFFF
+resource	ToggleSwitchKnobFillOnDisabled	Dark	#87FFFFFF
+resource	ToggleSwitchKnobFillOnDisabled	HC	@SystemColorGrayTextColor
+resource	ToggleSwitchKnobFillOnPointerOver	Light	#FFFFFFFF
+resource	ToggleSwitchKnobFillOnPointerOver	Dark	#FF000000
+resource	ToggleSwitchKnobFillOnPointerOver	HC	@SystemColorButtonTextColor
+resource	ToggleSwitchKnobFillOnPressed	Light	#FFFFFFFF
+resource	ToggleSwitchKnobFillOnPressed	Dark	#FF000000
+resource	ToggleSwitchKnobFillOnPressed	HC	@SystemColorButtonTextColor
+resource	ToggleSwitchStrokeOff	Light	#72000000
+resource	ToggleSwitchStrokeOff	Dark	#8BFFFFFF
+resource	ToggleSwitchStrokeOff	HC	@SystemColorButtonTextColor
+resource	ToggleSwitchStrokeOffDisabled	Light	#37000000
+resource	ToggleSwitchStrokeOffDisabled	Dark	#28FFFFFF
+resource	ToggleSwitchStrokeOffDisabled	HC	@SystemColorGrayTextColor
+resource	ToggleSwitchStrokeOffPointerOver	Light	#72000000
+resource	ToggleSwitchStrokeOffPointerOver	Dark	#8BFFFFFF
+resource	ToggleSwitchStrokeOffPointerOver	HC	@SystemColorHighlightColor
+resource	ToggleSwitchStrokeOn	Light	@SystemAccentColorDark1
+resource	ToggleSwitchStrokeOn	Dark	@SystemAccentColorLight2
+resource	ToggleSwitchStrokeOn	HC	@SystemColorHighlightColor
+resource	ToggleSwitchStrokeOnDisabled	Light	#37000000
+resource	ToggleSwitchStrokeOnDisabled	Dark	#28FFFFFF
+resource	ToggleSwitchStrokeOnDisabled	HC	@SystemColorGrayTextColor
+resource	ToggleSwitchStrokeOnPointerOver	Light	@SystemAccentColorDark1*0.9
+resource	ToggleSwitchStrokeOnPointerOver	Dark	@SystemAccentColorLight2*0.9
+resource	ToggleSwitchStrokeOnPointerOver	HC	@SystemColorButtonTextColor
+resource	ToolTipBackground	Light	#FFF2F2F2
+resource	ToolTipBackground	Dark	#FF2B2B2B
+resource	ToolTipBackground	HC	@SystemColorButtonFaceColor
+resource	ToolTipBackgroundBrush	Light	#FFF9F9F9
+resource	ToolTipBackgroundBrush	Dark	#FF2C2C2C
+resource	ToolTipBackgroundBrush	HC	@SystemColorWindowColor
+resource	ToolTipBorderBrush	Light	#0F000000
+resource	ToolTipBorderBrush	Dark	#33000000
+resource	ToolTipBorderBrush	HC	@SystemColorWindowTextColor
+resource	ToolTipBorderPadding	Light,Dark,HC	9,6,9,8
+resource	ToolTipBorderThemeThickness	Light,Dark,HC	1
+resource	ToolTipForeground	Light	#E4000000
+resource	ToolTipForeground	Dark	#FFFFFFFF
+resource	ToolTipForeground	HC	@SystemColorButtonTextColor
+resource	ToolTipForegroundBrush	Light	#E4000000
+resource	ToolTipForegroundBrush	Dark	#FFFFFFFF
+resource	ToolTipForegroundBrush	HC	@SystemColorWindowTextColor
+resource	ToolTipMaxWidth	Light,Dark,HC	320
+resource	TreeViewItemBackground	Light,Dark	#00FFFFFF
+resource	TreeViewItemBackground	HC	@SystemColorWindowColor
+resource	TreeViewItemBackgroundPointerOver	Light	#09000000
+resource	TreeViewItemBackgroundPointerOver	Dark	#0FFFFFFF
+resource	TreeViewItemBackgroundPointerOver	HC	@SystemColorWindowColor
+resource	TreeViewItemBackgroundSelected	Light	#09000000
+resource	TreeViewItemBackgroundSelected	Dark	#0FFFFFFF
+resource	TreeViewItemBackgroundSelected	HC	@SystemColorWindowColor
+resource	TreeViewItemForeground	Light	#E4000000
+resource	TreeViewItemForeground	Dark	#FFFFFFFF
+resource	TreeViewItemForeground	HC	@SystemColorButtonTextColor
+resource	TreeViewItemMultiSelectCheckBoxMinHeight	Light,Dark,HC	28
+resource	TreeViewItemPresenterMargin	Light,Dark,HC	4,2,4,2
+resource	TreeViewItemPresenterPadding	Light,Dark,HC	0,3,0,5
+resource	TreeViewItemSelectionIndicatorForeground	Light	@SystemAccentColorDark1
+resource	TreeViewItemSelectionIndicatorForeground	Dark	@SystemAccentColorLight2
+resource	TreeViewItemSelectionIndicatorForeground	HC	@SystemColorHighlightColor
+setter	AccentButtonStyle Background	Light	@SystemAccentColorDark1
+setter	AccentButtonStyle Background	Dark	@SystemAccentColorLight2
+setter	AccentButtonStyle Background	HC	@SystemColorHighlightColor
+setter	AccentButtonStyle BorderBrush	Light	gradient(0.33:#66000000 1:#14FFFFFF)
+setter	AccentButtonStyle BorderBrush	Dark	gradient(0.33:#23000000 1:#14FFFFFF)
+setter	AccentButtonStyle BorderBrush	HC	@SystemColorHighlightColor
+setter	AccentButtonStyle CornerRadius	Light,Dark,HC	4
+setter	AccentButtonStyle Foreground	Light	#FFFFFFFF
+setter	AccentButtonStyle Foreground	Dark	#FF000000
+setter	AccentButtonStyle Foreground	HC	@SystemColorHighlightTextColor
+setter	AccentButtonStyle Template	Light,Dark,HC	xaml:e71d2e3fdabe
+setter	BaseTextBlockStyle FontSize	Light,Dark,HC	14
+setter	BaseTextBlockStyle FontWeight	Light,Dark,HC	SemiBold
+setter	BaseTextBlockStyle LineStackingStrategy	Light,Dark,HC	MaxHeight
+setter	BaseTextBlockStyle TextTrimming	Light,Dark,HC	CharacterEllipsis
+setter	BaseTextBlockStyle TextWrapping	Light,Dark,HC	Wrap
+setter	BodyStrongTextBlockStyle FontSize	Light,Dark,HC	14
+setter	BodyStrongTextBlockStyle FontWeight	Light,Dark,HC	SemiBold
+setter	BodyStrongTextBlockStyle LineStackingStrategy	Light,Dark,HC	MaxHeight
+setter	BodyStrongTextBlockStyle TextTrimming	Light,Dark,HC	CharacterEllipsis
+setter	BodyStrongTextBlockStyle TextWrapping	Light,Dark,HC	Wrap
+setter	BodyTextBlockStyle FontSize	Light,Dark,HC	14
+setter	BodyTextBlockStyle FontWeight	Light,Dark,HC	Normal
+setter	BodyTextBlockStyle LineStackingStrategy	Light,Dark,HC	MaxHeight
+setter	BodyTextBlockStyle TextTrimming	Light,Dark,HC	CharacterEllipsis
+setter	BodyTextBlockStyle TextWrapping	Light,Dark,HC	Wrap
+setter	CaptionTextBlockStyle FontSize	Light,Dark,HC	12
+setter	CaptionTextBlockStyle FontWeight	Light,Dark,HC	Normal
+setter	CaptionTextBlockStyle LineStackingStrategy	Light,Dark,HC	MaxHeight
+setter	CaptionTextBlockStyle TextTrimming	Light,Dark,HC	CharacterEllipsis
+setter	CaptionTextBlockStyle TextWrapping	Light,Dark,HC	Wrap
+setter	DefaultButtonStyle Background	Light	#B3FFFFFF
+setter	DefaultButtonStyle Background	Dark	#0FFFFFFF
+setter	DefaultButtonStyle Background	HC	@SystemColorButtonFaceColor
+setter	DefaultButtonStyle BorderBrush	Light	gradient(0.33:#29000000 1:#0F000000)
+setter	DefaultButtonStyle BorderBrush	Dark	gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+setter	DefaultButtonStyle BorderBrush	HC	@SystemColorButtonTextColor
+setter	DefaultButtonStyle BorderThickness	Light,Dark,HC	1
+setter	DefaultButtonStyle CornerRadius	Light,Dark,HC	4
+setter	DefaultButtonStyle FontWeight	Light,Dark,HC	Normal
+setter	DefaultButtonStyle Foreground	Light	#E4000000
+setter	DefaultButtonStyle Foreground	Dark	#FFFFFFFF
+setter	DefaultButtonStyle Foreground	HC	@SystemColorButtonTextColor
+setter	DefaultButtonStyle HorizontalAlignment	Light,Dark,HC	Left
+setter	DefaultButtonStyle Padding	Light,Dark,HC	11,5,11,6
+setter	DefaultButtonStyle Template	Light,Dark,HC	xaml:fd0f86b30f87
+setter	DefaultButtonStyle VerticalAlignment	Light,Dark,HC	Center
+setter	DefaultCalendarViewStyle Background	Light	#FFFFFFFF
+setter	DefaultCalendarViewStyle Background	Dark	#B31E1E1E
+setter	DefaultCalendarViewStyle Background	HC	@SystemColorButtonFaceColor
+setter	DefaultCalendarViewStyle BlackoutBackground	Light,Dark,HC	#00FFFFFF
+setter	DefaultCalendarViewStyle BlackoutForeground	Light	#E4000000
+setter	DefaultCalendarViewStyle BlackoutForeground	Dark	#FFFFFFFF
+setter	DefaultCalendarViewStyle BlackoutForeground	HC	@SystemColorGrayTextColor
+setter	DefaultCalendarViewStyle BlackoutStrikethroughBrush	Light	#72000000
+setter	DefaultCalendarViewStyle BlackoutStrikethroughBrush	Dark	#8BFFFFFF
+setter	DefaultCalendarViewStyle BlackoutStrikethroughBrush	HC	@SystemColorButtonTextColor
+setter	DefaultCalendarViewStyle BorderBrush	Light	#0F000000
+setter	DefaultCalendarViewStyle BorderBrush	Dark	#12FFFFFF
+setter	DefaultCalendarViewStyle BorderBrush	HC	@SystemColorButtonTextColor
+setter	DefaultCalendarViewStyle BorderThickness	Light,Dark,HC	1
+setter	DefaultCalendarViewStyle CalendarItemBackground	Light,Dark,HC	#00FFFFFF
+setter	DefaultCalendarViewStyle CalendarItemBorderBrush	Light,Dark,HC	#00FFFFFF
+setter	DefaultCalendarViewStyle CalendarItemBorderThickness	Light,Dark,HC	1
+setter	DefaultCalendarViewStyle CalendarItemDisabledBackground	Light,Dark,HC	#00FFFFFF
+setter	DefaultCalendarViewStyle CalendarItemForeground	Light	#E4000000
+setter	DefaultCalendarViewStyle CalendarItemForeground	Dark	#FFFFFFFF
+setter	DefaultCalendarViewStyle CalendarItemForeground	HC	@SystemColorButtonTextColor
+setter	DefaultCalendarViewStyle CalendarItemHoverBackground	Light	#09000000
+setter	DefaultCalendarViewStyle CalendarItemHoverBackground	Dark	#0FFFFFFF
+setter	DefaultCalendarViewStyle CalendarItemHoverBackground	HC	@SystemColorWindowColor
+setter	DefaultCalendarViewStyle CalendarItemPressedBackground	Light	#06000000
+setter	DefaultCalendarViewStyle CalendarItemPressedBackground	Dark	#0AFFFFFF
+setter	DefaultCalendarViewStyle CalendarItemPressedBackground	HC	@SystemColorWindowColor
+setter	DefaultCalendarViewStyle CornerRadius	Light,Dark,HC	4
+setter	DefaultCalendarViewStyle DayItemFontFamily	Light,Dark,HC	XamlAutoFontFamily
+setter	DefaultCalendarViewStyle DayItemFontSize	Light,Dark,HC	14
+setter	DefaultCalendarViewStyle DayItemMargin	Light,Dark,HC	0,3,0,0
+setter	DefaultCalendarViewStyle DisabledForeground	Light	#5C000000
+setter	DefaultCalendarViewStyle DisabledForeground	Dark	#5DFFFFFF
+setter	DefaultCalendarViewStyle DisabledForeground	HC	@SystemColorGrayTextColor
+setter	DefaultCalendarViewStyle FirstOfMonthLabelFontFamily	Light,Dark,HC	XamlAutoFontFamily
+setter	DefaultCalendarViewStyle FirstOfMonthLabelFontSize	Light,Dark,HC	8
+setter	DefaultCalendarViewStyle FirstOfMonthLabelMargin	Light,Dark,HC	0,2,0,0
+setter	DefaultCalendarViewStyle FirstOfYearDecadeLabelFontFamily	Light,Dark,HC	XamlAutoFontFamily
+setter	DefaultCalendarViewStyle FirstOfYearDecadeLabelFontSize	Light,Dark,HC	8
+setter	DefaultCalendarViewStyle FirstOfYearDecadeLabelMargin	Light,Dark,HC	0,9,0,0
+setter	DefaultCalendarViewStyle Foreground	Light	#E4000000
+setter	DefaultCalendarViewStyle Foreground	Dark	#FFFFFFFF
+setter	DefaultCalendarViewStyle Foreground	HC	@SystemColorHotlightColor
+setter	DefaultCalendarViewStyle HorizontalAlignment	Light,Dark,HC	Left
+setter	DefaultCalendarViewStyle HorizontalContentAlignment	Light,Dark,HC	Stretch
+setter	DefaultCalendarViewStyle HoverBorderBrush	Light	#09000000
+setter	DefaultCalendarViewStyle HoverBorderBrush	Dark	#0FFFFFFF
+setter	DefaultCalendarViewStyle HoverBorderBrush	HC	@SystemColorHighlightColor
+setter	DefaultCalendarViewStyle IsTabStop	Light,Dark,HC	false
+setter	DefaultCalendarViewStyle MonthYearItemFontFamily	Light,Dark,HC	XamlAutoFontFamily
+setter	DefaultCalendarViewStyle MonthYearItemFontSize	Light,Dark,HC	14
+setter	DefaultCalendarViewStyle MonthYearItemMargin	Light,Dark,HC	0
+setter	DefaultCalendarViewStyle OutOfScopeBackground	Light,Dark	#00FFFFFF
+setter	DefaultCalendarViewStyle OutOfScopeBackground	HC	@SystemColorButtonFaceColor
+setter	DefaultCalendarViewStyle OutOfScopeForeground	Light	#9E000000
+setter	DefaultCalendarViewStyle OutOfScopeForeground	Dark	#C5FFFFFF
+setter	DefaultCalendarViewStyle OutOfScopeForeground	HC	@SystemColorHotlightColor
+setter	DefaultCalendarViewStyle OutOfScopeHoverForeground	Light	#E4000000
+setter	DefaultCalendarViewStyle OutOfScopeHoverForeground	Dark	#FFFFFFFF
+setter	DefaultCalendarViewStyle OutOfScopeHoverForeground	HC	@SystemColorHotlightColor
+setter	DefaultCalendarViewStyle OutOfScopePressedForeground	Light	#72000000
+setter	DefaultCalendarViewStyle OutOfScopePressedForeground	Dark	#87FFFFFF
+setter	DefaultCalendarViewStyle OutOfScopePressedForeground	HC	@SystemColorHighlightColor
+setter	DefaultCalendarViewStyle PressedBorderBrush	Light	#06000000
+setter	DefaultCalendarViewStyle PressedBorderBrush	Dark	#0AFFFFFF
+setter	DefaultCalendarViewStyle PressedBorderBrush	HC	@SystemColorHighlightColor
+setter	DefaultCalendarViewStyle PressedForeground	Light	#9E000000
+setter	DefaultCalendarViewStyle PressedForeground	Dark	#C5FFFFFF
+setter	DefaultCalendarViewStyle PressedForeground	HC	@SystemColorHighlightColor
+setter	DefaultCalendarViewStyle SelectedBorderBrush	Light	@SystemAccentColorDark1
+setter	DefaultCalendarViewStyle SelectedBorderBrush	Dark	@SystemAccentColorLight2
+setter	DefaultCalendarViewStyle SelectedBorderBrush	HC	@SystemColorHighlightColor
+setter	DefaultCalendarViewStyle SelectedDisabledBorderBrush	Light	#37000000
+setter	DefaultCalendarViewStyle SelectedDisabledBorderBrush	Dark	#28FFFFFF
+setter	DefaultCalendarViewStyle SelectedDisabledBorderBrush	HC	@SystemColorGrayTextColor
+setter	DefaultCalendarViewStyle SelectedDisabledForeground	Light	#5C000000
+setter	DefaultCalendarViewStyle SelectedDisabledForeground	Dark	#5DFFFFFF
+setter	DefaultCalendarViewStyle SelectedDisabledForeground	HC	@SystemColorGrayTextColor
+setter	DefaultCalendarViewStyle SelectedForeground	Light	@SystemAccentColorDark2
+setter	DefaultCalendarViewStyle SelectedForeground	Dark	@SystemAccentColorLight3
+setter	DefaultCalendarViewStyle SelectedForeground	HC	@SystemColorHighlightColor
+setter	DefaultCalendarViewStyle SelectedHoverBorderBrush	Light	@SystemAccentColorDark1*0.9
+setter	DefaultCalendarViewStyle SelectedHoverBorderBrush	Dark	@SystemAccentColorLight2*0.9
+setter	DefaultCalendarViewStyle SelectedHoverBorderBrush	HC	@SystemColorHighlightColor
+setter	DefaultCalendarViewStyle SelectedHoverForeground	Light	@SystemAccentColorDark2
+setter	DefaultCalendarViewStyle SelectedHoverForeground	Dark	@SystemAccentColorLight3
+setter	DefaultCalendarViewStyle SelectedHoverForeground	HC	@SystemColorHighlightColor
+setter	DefaultCalendarViewStyle SelectedPressedBorderBrush	Light	#06000000
+setter	DefaultCalendarViewStyle SelectedPressedBorderBrush	Dark	#0AFFFFFF
+setter	DefaultCalendarViewStyle SelectedPressedBorderBrush	HC	@SystemColorHighlightColor
+setter	DefaultCalendarViewStyle SelectedPressedForeground	Light	@SystemAccentColorDark1
+setter	DefaultCalendarViewStyle SelectedPressedForeground	Dark	@SystemAccentColorLight2
+setter	DefaultCalendarViewStyle SelectedPressedForeground	HC	@SystemColorHighlightColor
+setter	DefaultCalendarViewStyle Template	Light,Dark,HC	xaml:c09951f9dbfa
+setter	DefaultCalendarViewStyle TodayBackground	Light	@SystemAccentColorDark1
+setter	DefaultCalendarViewStyle TodayBackground	Dark	@SystemAccentColorLight2
+setter	DefaultCalendarViewStyle TodayBackground	HC	@SystemColorHighlightColor
+setter	DefaultCalendarViewStyle TodayBlackoutBackground	Light	@SystemAccentColorDark1*0.8
+setter	DefaultCalendarViewStyle TodayBlackoutBackground	Dark	@SystemAccentColorLight2*0.8
+setter	DefaultCalendarViewStyle TodayBlackoutBackground	HC	@SystemColorHighlightColor
+setter	DefaultCalendarViewStyle TodayBlackoutForeground	Light	#FFFFFFFF
+setter	DefaultCalendarViewStyle TodayBlackoutForeground	Dark	#FF000000
+setter	DefaultCalendarViewStyle TodayBlackoutForeground	HC	@SystemColorHighlightTextColor
+setter	DefaultCalendarViewStyle TodayDisabledBackground	Light	#37000000
+setter	DefaultCalendarViewStyle TodayDisabledBackground	Dark	#28FFFFFF
+setter	DefaultCalendarViewStyle TodayDisabledBackground	HC	@SystemColorHighlightColor
+setter	DefaultCalendarViewStyle TodayFontWeight	Light,Dark,HC	Normal
+setter	DefaultCalendarViewStyle TodayForeground	Light	#FFFFFFFF
+setter	DefaultCalendarViewStyle TodayForeground	Dark	#FF000000
+setter	DefaultCalendarViewStyle TodayForeground	HC	@SystemColorHighlightTextColor
+setter	DefaultCalendarViewStyle TodayHoverBackground	Light	@SystemAccentColorDark1*0.9
+setter	DefaultCalendarViewStyle TodayHoverBackground	Dark	@SystemAccentColorLight2*0.9
+setter	DefaultCalendarViewStyle TodayHoverBackground	HC	@SystemColorHighlightColor
+setter	DefaultCalendarViewStyle TodayPressedBackground	Light	@SystemAccentColorDark1*0.8
+setter	DefaultCalendarViewStyle TodayPressedBackground	Dark	@SystemAccentColorLight2*0.8
+setter	DefaultCalendarViewStyle TodayPressedBackground	HC	@SystemColorHighlightColor
+setter	DefaultCalendarViewStyle TodaySelectedInnerBorderBrush	Light	#FFFFFFFF
+setter	DefaultCalendarViewStyle TodaySelectedInnerBorderBrush	Dark	#FF000000
+setter	DefaultCalendarViewStyle TodaySelectedInnerBorderBrush	HC	@SystemColorHighlightTextColor
+setter	DefaultCalendarViewStyle UseSystemFocusVisuals	Light,Dark,HC	true
+setter	DefaultCalendarViewStyle VerticalAlignment	Light,Dark,HC	Center
+setter	DefaultCalendarViewStyle VerticalContentAlignment	Light,Dark,HC	Stretch
+setter	DefaultCheckBoxStyle Background	Light,Dark	#00FFFFFF
+setter	DefaultCheckBoxStyle Background	HC	@SystemColorWindowColor
+setter	DefaultCheckBoxStyle BorderBrush	Light,Dark	#00FFFFFF
+setter	DefaultCheckBoxStyle BorderBrush	HC	@SystemColorWindowColor
+setter	DefaultCheckBoxStyle CornerRadius	Light,Dark,HC	4
+setter	DefaultCheckBoxStyle Foreground	Light	#E4000000
+setter	DefaultCheckBoxStyle Foreground	Dark	#FFFFFFFF
+setter	DefaultCheckBoxStyle Foreground	HC	@SystemColorButtonTextColor
+setter	DefaultCheckBoxStyle HorizontalAlignment	Light,Dark,HC	Left
+setter	DefaultCheckBoxStyle HorizontalContentAlignment	Light,Dark,HC	Left
+setter	DefaultCheckBoxStyle MinHeight	Light,Dark,HC	32
+setter	DefaultCheckBoxStyle MinWidth	Light,Dark,HC	120
+setter	DefaultCheckBoxStyle Padding	Light,Dark,HC	8,5,0,0
+setter	DefaultCheckBoxStyle Template	Light,Dark,HC	xaml:d0f84974c8b6
+setter	DefaultCheckBoxStyle VerticalAlignment	Light,Dark,HC	Center
+setter	DefaultCheckBoxStyle VerticalContentAlignment	Light,Dark,HC	Top
+setter	DefaultComboBoxItemStyle Background	Light,Dark,HC	#00FFFFFF
+setter	DefaultComboBoxItemStyle CornerRadius	Light,Dark,HC	3
+setter	DefaultComboBoxItemStyle Foreground	Light	#E4000000
+setter	DefaultComboBoxItemStyle Foreground	Dark	#FFFFFFFF
+setter	DefaultComboBoxItemStyle Foreground	HC	@SystemColorButtonTextColor
+setter	DefaultComboBoxItemStyle Padding	Light,Dark,HC	11,5,11,7
+setter	DefaultComboBoxItemStyle Template	Light,Dark,HC	xaml:d244cfb8ea0c
+setter	DefaultComboBoxStyle Background	Light	#B3FFFFFF
+setter	DefaultComboBoxStyle Background	Dark	#0FFFFFFF
+setter	DefaultComboBoxStyle Background	HC	@SystemColorButtonFaceColor
+setter	DefaultComboBoxStyle BorderBrush	Light	gradient(0.33:#29000000 1:#0F000000)
+setter	DefaultComboBoxStyle BorderBrush	Dark	gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+setter	DefaultComboBoxStyle BorderBrush	HC	@SystemColorButtonTextColor
+setter	DefaultComboBoxStyle BorderThickness	Light,Dark,HC	2
+setter	DefaultComboBoxStyle CornerRadius	Light,Dark,HC	4
+setter	DefaultComboBoxStyle Foreground	Light	#E4000000
+setter	DefaultComboBoxStyle Foreground	Dark	#FFFFFFFF
+setter	DefaultComboBoxStyle Foreground	HC	@SystemColorButtonTextColor
+setter	DefaultComboBoxStyle HorizontalAlignment	Light,Dark,HC	Left
+setter	DefaultComboBoxStyle HorizontalContentAlignment	Light,Dark,HC	Stretch
+setter	DefaultComboBoxStyle HorizontalScrollBarVisibility	Light,Dark,HC	Disabled
+setter	DefaultComboBoxStyle IsDeferredScrollingEnabled	Light,Dark,HC	false
+setter	DefaultComboBoxStyle Padding	Light,Dark,HC	12,5,0,7
+setter	DefaultComboBoxStyle Template	Light,Dark,HC	xaml:12440cd5e0ad
+setter	DefaultComboBoxStyle VerticalAlignment	Light,Dark,HC	Top
+setter	DefaultComboBoxStyle VerticalScrollBarVisibility	Light,Dark,HC	Auto
+setter	DefaultDatePickerStyle Background	Light	#B3FFFFFF
+setter	DefaultDatePickerStyle Background	Dark	#0FFFFFFF
+setter	DefaultDatePickerStyle Background	HC	@SystemColorButtonFaceColor
+setter	DefaultDatePickerStyle BorderBrush	Light	gradient(0.33:#29000000 1:#0F000000)
+setter	DefaultDatePickerStyle BorderBrush	Dark	gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+setter	DefaultDatePickerStyle BorderBrush	HC	@SystemColorButtonTextColor
+setter	DefaultDatePickerStyle BorderThickness	Light,Dark,HC	1
+setter	DefaultDatePickerStyle CornerRadius	Light,Dark,HC	4
+setter	DefaultDatePickerStyle Foreground	Light	#E4000000
+setter	DefaultDatePickerStyle Foreground	Dark	#FFFFFFFF
+setter	DefaultDatePickerStyle Foreground	HC	@SystemColorButtonTextColor
+setter	DefaultDatePickerStyle HorizontalAlignment	Light,Dark,HC	Left
+setter	DefaultDatePickerStyle Template	Light,Dark,HC	xaml:0c11ad5bea92
+setter	DefaultDatePickerStyle VerticalAlignment	Light,Dark,HC	Center
+setter	DefaultExpanderStyle Background	Light	#80F6F6F6
+setter	DefaultExpanderStyle Background	Dark	#08FFFFFF
+setter	DefaultExpanderStyle Background	HC	@SystemColorWindowColor
+setter	DefaultExpanderStyle BorderBrush	Light	#0F000000
+setter	DefaultExpanderStyle BorderBrush	Dark	#19000000
+setter	DefaultExpanderStyle BorderBrush	HC	@SystemColorWindowTextColor
+setter	DefaultExpanderStyle BorderThickness	Light,Dark,HC	1,0,1,1
+setter	DefaultExpanderStyle CornerRadius	Light,Dark,HC	4
+setter	DefaultExpanderStyle HorizontalAlignment	Light,Dark,HC	Left
+setter	DefaultExpanderStyle Padding	Light,Dark,HC	16
+setter	DefaultExpanderStyle Template	Light,Dark,HC	xaml:50cb8aad5d5e
+setter	DefaultExpanderStyle VerticalAlignment	Light,Dark,HC	Center
+setter	DefaultListBoxItemStyle Background	Light,Dark,HC	#00FFFFFF
+setter	DefaultListBoxItemStyle HorizontalContentAlignment	Light,Dark,HC	Left
+setter	DefaultListBoxItemStyle Padding	Light,Dark,HC	12,9,12,12
+setter	DefaultListBoxItemStyle Template	Light,Dark,HC	xaml:34b62f123d72
+setter	DefaultListBoxStyle Background	Light	#FFF2F2F2
+setter	DefaultListBoxStyle Background	Dark	#FF2B2B2B
+setter	DefaultListBoxStyle Background	HC	@SystemColorButtonFaceColor
+setter	DefaultListBoxStyle BorderThickness	Light,Dark	0
+setter	DefaultListBoxStyle BorderThickness	HC	2
+setter	DefaultListBoxStyle HorizontalScrollBarVisibility	Light,Dark,HC	Disabled
+setter	DefaultListBoxStyle ItemsPanel	Light,Dark,HC	xaml:8028f49f9aa9
+setter	DefaultListBoxStyle Template	Light,Dark,HC	xaml:1e4719f86a06
+setter	DefaultListBoxStyle VerticalScrollBarVisibility	Light,Dark,HC	Auto
+setter	DefaultListViewItemStyle Background	Light,Dark	#00FFFFFF
+setter	DefaultListViewItemStyle Background	HC	@SystemColorWindowColor
+setter	DefaultListViewItemStyle Foreground	Light	#E4000000
+setter	DefaultListViewItemStyle Foreground	Dark	#FFFFFFFF
+setter	DefaultListViewItemStyle Foreground	HC	@SystemColorButtonTextColor
+setter	DefaultListViewItemStyle HorizontalContentAlignment	Light,Dark,HC	Stretch
+setter	DefaultListViewItemStyle MinHeight	Light,Dark,HC	40
+setter	DefaultListViewItemStyle MinWidth	Light,Dark,HC	88
+setter	DefaultListViewItemStyle Padding	Light,Dark,HC	16,0,12,0
+setter	DefaultListViewItemStyle Template	Light,Dark,HC	xaml:05ffed72773f
+setter	DefaultListViewItemStyle VerticalContentAlignment	Light,Dark,HC	Center
+setter	DefaultPasswordBoxStyle Background	Light	#B3FFFFFF
+setter	DefaultPasswordBoxStyle Background	Dark	#0FFFFFFF
+setter	DefaultPasswordBoxStyle Background	HC	@SystemColorButtonFaceColor
+setter	DefaultPasswordBoxStyle BorderBrush	Light	gradient(0.5:#72000000 1:#0F000000)
+setter	DefaultPasswordBoxStyle BorderBrush	Dark	gradient(0.5:#8BFFFFFF 1:#12FFFFFF)
+setter	DefaultPasswordBoxStyle BorderBrush	HC	@SystemColorButtonTextColor
+setter	DefaultPasswordBoxStyle BorderThickness	Light,Dark,HC	1
+setter	DefaultPasswordBoxStyle CornerRadius	Light,Dark,HC	4
+setter	DefaultPasswordBoxStyle Foreground	Light	#E4000000
+setter	DefaultPasswordBoxStyle Foreground	Dark	#FFFFFFFF
+setter	DefaultPasswordBoxStyle Foreground	HC	@SystemColorButtonTextColor
+setter	DefaultPasswordBoxStyle HorizontalScrollBarVisibility	Light,Dark,HC	Hidden
+setter	DefaultPasswordBoxStyle Padding	Light,Dark,HC	10,5,6,6
+setter	DefaultPasswordBoxStyle Template	Light,Dark,HC	xaml:a2df0e7791cd
+setter	DefaultPasswordBoxStyle VerticalScrollBarVisibility	Light,Dark,HC	Hidden
+setter	DefaultRadioButtonStyle Background	Light,Dark,HC	#00FFFFFF
+setter	DefaultRadioButtonStyle BorderBrush	Light,Dark,HC	#00FFFFFF
+setter	DefaultRadioButtonStyle CornerRadius	Light,Dark,HC	4
+setter	DefaultRadioButtonStyle Foreground	Light	#E4000000
+setter	DefaultRadioButtonStyle Foreground	Dark	#FFFFFFFF
+setter	DefaultRadioButtonStyle Foreground	HC	@SystemColorButtonTextColor
+setter	DefaultRadioButtonStyle HorizontalAlignment	Light,Dark,HC	Left
+setter	DefaultRadioButtonStyle HorizontalContentAlignment	Light,Dark,HC	Left
+setter	DefaultRadioButtonStyle MinWidth	Light,Dark,HC	120
+setter	DefaultRadioButtonStyle Padding	Light,Dark,HC	8,6,0,0
+setter	DefaultRadioButtonStyle Template	Light,Dark,HC	xaml:6e74cafca422
+setter	DefaultRadioButtonStyle VerticalAlignment	Light,Dark,HC	Center
+setter	DefaultRadioButtonStyle VerticalContentAlignment	Light,Dark,HC	Top
+setter	DefaultRepeatButtonStyle Background	Light	#B3FFFFFF
+setter	DefaultRepeatButtonStyle Background	Dark	#0FFFFFFF
+setter	DefaultRepeatButtonStyle Background	HC	@SystemColorButtonFaceColor
+setter	DefaultRepeatButtonStyle BorderBrush	Light	gradient(0.33:#29000000 1:#0F000000)
+setter	DefaultRepeatButtonStyle BorderBrush	Dark	gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+setter	DefaultRepeatButtonStyle BorderBrush	HC	@SystemColorButtonTextColor
+setter	DefaultRepeatButtonStyle BorderThickness	Light,Dark,HC	1
+setter	DefaultRepeatButtonStyle CornerRadius	Light,Dark,HC	4
+setter	DefaultRepeatButtonStyle FontWeight	Light,Dark,HC	Normal
+setter	DefaultRepeatButtonStyle Foreground	Light	#E4000000
+setter	DefaultRepeatButtonStyle Foreground	Dark	#FFFFFFFF
+setter	DefaultRepeatButtonStyle Foreground	HC	@SystemColorButtonTextColor
+setter	DefaultRepeatButtonStyle HorizontalAlignment	Light,Dark,HC	Left
+setter	DefaultRepeatButtonStyle Padding	Light,Dark,HC	11,5,11,6
+setter	DefaultRepeatButtonStyle Template	Light,Dark,HC	xaml:074e09daa83a
+setter	DefaultRepeatButtonStyle VerticalAlignment	Light,Dark,HC	Center
+setter	DefaultScrollBarStyle Background	Light,Dark,HC	#00FFFFFF
+setter	DefaultScrollBarStyle BorderBrush	Light,Dark,HC	#00FFFFFF
+setter	DefaultScrollViewerStyle Padding	Light,Dark,HC	0
+setter	DefaultScrollViewerStyle Template	Light,Dark,HC	xaml:b14fee96aef8
+setter	DefaultTableViewStyle Density	Light,Dark,HC	Standard
+setter	DefaultTextBoxStyle Background	Light	#B3FFFFFF
+setter	DefaultTextBoxStyle Background	Dark	#0FFFFFFF
+setter	DefaultTextBoxStyle Background	HC	@SystemColorButtonFaceColor
+setter	DefaultTextBoxStyle BorderBrush	Light	gradient(0.5:#72000000 1:#0F000000)
+setter	DefaultTextBoxStyle BorderBrush	Dark	gradient(0.5:#8BFFFFFF 1:#12FFFFFF)
+setter	DefaultTextBoxStyle BorderBrush	HC	@SystemColorButtonTextColor
+setter	DefaultTextBoxStyle BorderThickness	Light,Dark,HC	1
+setter	DefaultTextBoxStyle CornerRadius	Light,Dark,HC	4
+setter	DefaultTextBoxStyle Foreground	Light	#E4000000
+setter	DefaultTextBoxStyle Foreground	Dark	#FFFFFFFF
+setter	DefaultTextBoxStyle Foreground	HC	@SystemColorButtonTextColor
+setter	DefaultTextBoxStyle HorizontalScrollBarVisibility	Light,Dark,HC	Hidden
+setter	DefaultTextBoxStyle MinHeight	Light,Dark,HC	32
+setter	DefaultTextBoxStyle MinWidth	Light,Dark,HC	64
+setter	DefaultTextBoxStyle Padding	Light,Dark,HC	10,5,6,6
+setter	DefaultTextBoxStyle Template	Light,Dark,HC	xaml:39559b467225
+setter	DefaultTextBoxStyle VerticalScrollBarVisibility	Light,Dark,HC	Hidden
+setter	DefaultToggleButtonStyle Background	Light	#B3FFFFFF
+setter	DefaultToggleButtonStyle Background	Dark	#0FFFFFFF
+setter	DefaultToggleButtonStyle Background	HC	@SystemColorButtonFaceColor
+setter	DefaultToggleButtonStyle BorderBrush	Light	gradient(0.33:#29000000 1:#0F000000)
+setter	DefaultToggleButtonStyle BorderBrush	Dark	gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+setter	DefaultToggleButtonStyle BorderBrush	HC	@SystemColorButtonTextColor
+setter	DefaultToggleButtonStyle BorderThickness	Light,Dark,HC	1
+setter	DefaultToggleButtonStyle CornerRadius	Light,Dark,HC	4
+setter	DefaultToggleButtonStyle FontWeight	Light,Dark,HC	Normal
+setter	DefaultToggleButtonStyle Foreground	Light	#E4000000
+setter	DefaultToggleButtonStyle Foreground	Dark	#FFFFFFFF
+setter	DefaultToggleButtonStyle Foreground	HC	@SystemColorButtonTextColor
+setter	DefaultToggleButtonStyle HorizontalAlignment	Light,Dark,HC	Left
+setter	DefaultToggleButtonStyle Padding	Light,Dark,HC	11,5,11,6
+setter	DefaultToggleButtonStyle Template	Light,Dark,HC	xaml:a932f98675ba
+setter	DefaultToggleButtonStyle VerticalAlignment	Light,Dark,HC	Center
+setter	DefaultToolTipStyle Background	Light	#FFF9F9F9
+setter	DefaultToolTipStyle Background	Dark	#FF2C2C2C
+setter	DefaultToolTipStyle Background	HC	@SystemColorWindowColor
+setter	DefaultToolTipStyle BorderBrush	Light	#0F000000
+setter	DefaultToolTipStyle BorderBrush	Dark	#33000000
+setter	DefaultToolTipStyle BorderBrush	HC	@SystemColorWindowTextColor
+setter	DefaultToolTipStyle BorderThickness	Light,Dark,HC	1
+setter	DefaultToolTipStyle FontFamily	Light,Dark,HC	XamlAutoFontFamily
+setter	DefaultToolTipStyle FontSize	Light,Dark,HC	12
+setter	DefaultToolTipStyle Foreground	Light	#E4000000
+setter	DefaultToolTipStyle Foreground	Dark	#FFFFFFFF
+setter	DefaultToolTipStyle Foreground	HC	@SystemColorWindowTextColor
+setter	DefaultToolTipStyle MaxWidth	Light,Dark,HC	320
+setter	DefaultToolTipStyle Padding	Light,Dark,HC	9,6,9,8
+setter	DefaultToolTipStyle Template	Light,Dark,HC	xaml:0ec94b3113b6
+setter	DefaultTreeViewStyle Template	Light,Dark,HC	xaml:a8173616a00d
+setter	DisplayTextBlockStyle FontSize	Light,Dark,HC	68
+setter	DisplayTextBlockStyle FontWeight	Light,Dark,HC	SemiBold
+setter	DisplayTextBlockStyle LineStackingStrategy	Light,Dark,HC	MaxHeight
+setter	DisplayTextBlockStyle TextTrimming	Light,Dark,HC	CharacterEllipsis
+setter	DisplayTextBlockStyle TextWrapping	Light,Dark,HC	Wrap
+setter	SubtitleTextBlockStyle FontSize	Light,Dark,HC	20
+setter	SubtitleTextBlockStyle FontWeight	Light,Dark,HC	SemiBold
+setter	SubtitleTextBlockStyle LineStackingStrategy	Light,Dark,HC	MaxHeight
+setter	SubtitleTextBlockStyle TextTrimming	Light,Dark,HC	CharacterEllipsis
+setter	SubtitleTextBlockStyle TextWrapping	Light,Dark,HC	Wrap
+setter	TitleLargeTextBlockStyle FontSize	Light,Dark,HC	40
+setter	TitleLargeTextBlockStyle FontWeight	Light,Dark,HC	SemiBold
+setter	TitleLargeTextBlockStyle LineStackingStrategy	Light,Dark,HC	MaxHeight
+setter	TitleLargeTextBlockStyle TextTrimming	Light,Dark,HC	CharacterEllipsis
+setter	TitleLargeTextBlockStyle TextWrapping	Light,Dark,HC	Wrap
+setter	TitleTextBlockStyle FontSize	Light,Dark,HC	28
+setter	TitleTextBlockStyle FontWeight	Light,Dark,HC	SemiBold
+setter	TitleTextBlockStyle LineStackingStrategy	Light,Dark,HC	MaxHeight
+setter	TitleTextBlockStyle TextTrimming	Light,Dark,HC	CharacterEllipsis
+setter	TitleTextBlockStyle TextWrapping	Light,Dark,HC	Wrap
+setter	{x:Type Button} Background	Light	#B3FFFFFF
+setter	{x:Type Button} Background	Dark	#0FFFFFFF
+setter	{x:Type Button} Background	HC	@SystemColorButtonFaceColor
+setter	{x:Type Button} BorderBrush	Light	gradient(0.33:#29000000 1:#0F000000)
+setter	{x:Type Button} BorderBrush	Dark	gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+setter	{x:Type Button} BorderBrush	HC	@SystemColorButtonTextColor
+setter	{x:Type Button} BorderThickness	Light,Dark,HC	1
+setter	{x:Type Button} CornerRadius	Light,Dark,HC	4
+setter	{x:Type Button} FontWeight	Light,Dark,HC	Normal
+setter	{x:Type Button} Foreground	Light	#E4000000
+setter	{x:Type Button} Foreground	Dark	#FFFFFFFF
+setter	{x:Type Button} Foreground	HC	@SystemColorButtonTextColor
+setter	{x:Type Button} HorizontalAlignment	Light,Dark,HC	Left
+setter	{x:Type Button} Padding	Light,Dark,HC	11,5,11,6
+setter	{x:Type Button} Template	Light,Dark,HC	xaml:fd0f86b30f87
+setter	{x:Type Button} VerticalAlignment	Light,Dark,HC	Center
+setter	{x:Type CalendarViewDayItem} FocusVisualMargin	Light,Dark,HC	-3
+setter	{x:Type CalendarViewDayItem} FocusVisualPrimaryBrush	Light	#E4000000
+setter	{x:Type CalendarViewDayItem} FocusVisualPrimaryBrush	Dark	#FFFFFFFF
+setter	{x:Type CalendarViewDayItem} FocusVisualPrimaryBrush	HC	@SystemColorWindowTextColor
+setter	{x:Type CalendarViewDayItem} FocusVisualPrimaryThickness	Light,Dark,HC	2
+setter	{x:Type CalendarViewDayItem} FocusVisualSecondaryBrush	Light	#B3FFFFFF
+setter	{x:Type CalendarViewDayItem} FocusVisualSecondaryBrush	Dark	#B3000000
+setter	{x:Type CalendarViewDayItem} FocusVisualSecondaryBrush	HC	@SystemColorWindowColor
+setter	{x:Type CalendarViewDayItem} FocusVisualSecondaryThickness	Light,Dark,HC	1
+setter	{x:Type CalendarViewDayItem} Margin	Light,Dark,HC	1
+setter	{x:Type CalendarViewDayItem} MinHeight	Light,Dark,HC	40
+setter	{x:Type CalendarViewDayItem} MinWidth	Light,Dark,HC	40
+setter	{x:Type CalendarViewDayItem} Padding	Light,Dark,HC	0,0,0,4
+setter	{x:Type CalendarViewDayItem} Template	Light,Dark,HC	xaml:513a072c18f2
+setter	{x:Type CalendarViewDayItem} UseSystemFocusVisuals	Light,Dark,HC	true
+setter	{x:Type CalendarView} Background	Light	#FFFFFFFF
+setter	{x:Type CalendarView} Background	Dark	#B31E1E1E
+setter	{x:Type CalendarView} Background	HC	@SystemColorButtonFaceColor
+setter	{x:Type CalendarView} BlackoutBackground	Light,Dark,HC	#00FFFFFF
+setter	{x:Type CalendarView} BlackoutForeground	Light	#E4000000
+setter	{x:Type CalendarView} BlackoutForeground	Dark	#FFFFFFFF
+setter	{x:Type CalendarView} BlackoutForeground	HC	@SystemColorGrayTextColor
+setter	{x:Type CalendarView} BlackoutStrikethroughBrush	Light	#72000000
+setter	{x:Type CalendarView} BlackoutStrikethroughBrush	Dark	#8BFFFFFF
+setter	{x:Type CalendarView} BlackoutStrikethroughBrush	HC	@SystemColorButtonTextColor
+setter	{x:Type CalendarView} BorderBrush	Light	#0F000000
+setter	{x:Type CalendarView} BorderBrush	Dark	#12FFFFFF
+setter	{x:Type CalendarView} BorderBrush	HC	@SystemColorButtonTextColor
+setter	{x:Type CalendarView} BorderThickness	Light,Dark,HC	1
+setter	{x:Type CalendarView} CalendarItemBackground	Light,Dark,HC	#00FFFFFF
+setter	{x:Type CalendarView} CalendarItemBorderBrush	Light,Dark,HC	#00FFFFFF
+setter	{x:Type CalendarView} CalendarItemBorderThickness	Light,Dark,HC	1
+setter	{x:Type CalendarView} CalendarItemDisabledBackground	Light,Dark,HC	#00FFFFFF
+setter	{x:Type CalendarView} CalendarItemForeground	Light	#E4000000
+setter	{x:Type CalendarView} CalendarItemForeground	Dark	#FFFFFFFF
+setter	{x:Type CalendarView} CalendarItemForeground	HC	@SystemColorButtonTextColor
+setter	{x:Type CalendarView} CalendarItemHoverBackground	Light	#09000000
+setter	{x:Type CalendarView} CalendarItemHoverBackground	Dark	#0FFFFFFF
+setter	{x:Type CalendarView} CalendarItemHoverBackground	HC	@SystemColorWindowColor
+setter	{x:Type CalendarView} CalendarItemPressedBackground	Light	#06000000
+setter	{x:Type CalendarView} CalendarItemPressedBackground	Dark	#0AFFFFFF
+setter	{x:Type CalendarView} CalendarItemPressedBackground	HC	@SystemColorWindowColor
+setter	{x:Type CalendarView} CornerRadius	Light,Dark,HC	4
+setter	{x:Type CalendarView} DayItemFontFamily	Light,Dark,HC	XamlAutoFontFamily
+setter	{x:Type CalendarView} DayItemFontSize	Light,Dark,HC	14
+setter	{x:Type CalendarView} DayItemMargin	Light,Dark,HC	0,3,0,0
+setter	{x:Type CalendarView} DisabledForeground	Light	#5C000000
+setter	{x:Type CalendarView} DisabledForeground	Dark	#5DFFFFFF
+setter	{x:Type CalendarView} DisabledForeground	HC	@SystemColorGrayTextColor
+setter	{x:Type CalendarView} FirstOfMonthLabelFontFamily	Light,Dark,HC	XamlAutoFontFamily
+setter	{x:Type CalendarView} FirstOfMonthLabelFontSize	Light,Dark,HC	8
+setter	{x:Type CalendarView} FirstOfMonthLabelMargin	Light,Dark,HC	0,2,0,0
+setter	{x:Type CalendarView} FirstOfYearDecadeLabelFontFamily	Light,Dark,HC	XamlAutoFontFamily
+setter	{x:Type CalendarView} FirstOfYearDecadeLabelFontSize	Light,Dark,HC	8
+setter	{x:Type CalendarView} FirstOfYearDecadeLabelMargin	Light,Dark,HC	0,9,0,0
+setter	{x:Type CalendarView} Foreground	Light	#E4000000
+setter	{x:Type CalendarView} Foreground	Dark	#FFFFFFFF
+setter	{x:Type CalendarView} Foreground	HC	@SystemColorHotlightColor
+setter	{x:Type CalendarView} HorizontalAlignment	Light,Dark,HC	Left
+setter	{x:Type CalendarView} HorizontalContentAlignment	Light,Dark,HC	Stretch
+setter	{x:Type CalendarView} HoverBorderBrush	Light	#09000000
+setter	{x:Type CalendarView} HoverBorderBrush	Dark	#0FFFFFFF
+setter	{x:Type CalendarView} HoverBorderBrush	HC	@SystemColorHighlightColor
+setter	{x:Type CalendarView} IsTabStop	Light,Dark,HC	false
+setter	{x:Type CalendarView} MonthYearItemFontFamily	Light,Dark,HC	XamlAutoFontFamily
+setter	{x:Type CalendarView} MonthYearItemFontSize	Light,Dark,HC	14
+setter	{x:Type CalendarView} MonthYearItemMargin	Light,Dark,HC	0
+setter	{x:Type CalendarView} OutOfScopeBackground	Light,Dark	#00FFFFFF
+setter	{x:Type CalendarView} OutOfScopeBackground	HC	@SystemColorButtonFaceColor
+setter	{x:Type CalendarView} OutOfScopeForeground	Light	#9E000000
+setter	{x:Type CalendarView} OutOfScopeForeground	Dark	#C5FFFFFF
+setter	{x:Type CalendarView} OutOfScopeForeground	HC	@SystemColorHotlightColor
+setter	{x:Type CalendarView} OutOfScopeHoverForeground	Light	#E4000000
+setter	{x:Type CalendarView} OutOfScopeHoverForeground	Dark	#FFFFFFFF
+setter	{x:Type CalendarView} OutOfScopeHoverForeground	HC	@SystemColorHotlightColor
+setter	{x:Type CalendarView} OutOfScopePressedForeground	Light	#72000000
+setter	{x:Type CalendarView} OutOfScopePressedForeground	Dark	#87FFFFFF
+setter	{x:Type CalendarView} OutOfScopePressedForeground	HC	@SystemColorHighlightColor
+setter	{x:Type CalendarView} PressedBorderBrush	Light	#06000000
+setter	{x:Type CalendarView} PressedBorderBrush	Dark	#0AFFFFFF
+setter	{x:Type CalendarView} PressedBorderBrush	HC	@SystemColorHighlightColor
+setter	{x:Type CalendarView} PressedForeground	Light	#9E000000
+setter	{x:Type CalendarView} PressedForeground	Dark	#C5FFFFFF
+setter	{x:Type CalendarView} PressedForeground	HC	@SystemColorHighlightColor
+setter	{x:Type CalendarView} SelectedBorderBrush	Light	@SystemAccentColorDark1
+setter	{x:Type CalendarView} SelectedBorderBrush	Dark	@SystemAccentColorLight2
+setter	{x:Type CalendarView} SelectedBorderBrush	HC	@SystemColorHighlightColor
+setter	{x:Type CalendarView} SelectedDisabledBorderBrush	Light	#37000000
+setter	{x:Type CalendarView} SelectedDisabledBorderBrush	Dark	#28FFFFFF
+setter	{x:Type CalendarView} SelectedDisabledBorderBrush	HC	@SystemColorGrayTextColor
+setter	{x:Type CalendarView} SelectedDisabledForeground	Light	#5C000000
+setter	{x:Type CalendarView} SelectedDisabledForeground	Dark	#5DFFFFFF
+setter	{x:Type CalendarView} SelectedDisabledForeground	HC	@SystemColorGrayTextColor
+setter	{x:Type CalendarView} SelectedForeground	Light	@SystemAccentColorDark2
+setter	{x:Type CalendarView} SelectedForeground	Dark	@SystemAccentColorLight3
+setter	{x:Type CalendarView} SelectedForeground	HC	@SystemColorHighlightColor
+setter	{x:Type CalendarView} SelectedHoverBorderBrush	Light	@SystemAccentColorDark1*0.9
+setter	{x:Type CalendarView} SelectedHoverBorderBrush	Dark	@SystemAccentColorLight2*0.9
+setter	{x:Type CalendarView} SelectedHoverBorderBrush	HC	@SystemColorHighlightColor
+setter	{x:Type CalendarView} SelectedHoverForeground	Light	@SystemAccentColorDark2
+setter	{x:Type CalendarView} SelectedHoverForeground	Dark	@SystemAccentColorLight3
+setter	{x:Type CalendarView} SelectedHoverForeground	HC	@SystemColorHighlightColor
+setter	{x:Type CalendarView} SelectedPressedBorderBrush	Light	#06000000
+setter	{x:Type CalendarView} SelectedPressedBorderBrush	Dark	#0AFFFFFF
+setter	{x:Type CalendarView} SelectedPressedBorderBrush	HC	@SystemColorHighlightColor
+setter	{x:Type CalendarView} SelectedPressedForeground	Light	@SystemAccentColorDark1
+setter	{x:Type CalendarView} SelectedPressedForeground	Dark	@SystemAccentColorLight2
+setter	{x:Type CalendarView} SelectedPressedForeground	HC	@SystemColorHighlightColor
+setter	{x:Type CalendarView} Template	Light,Dark,HC	xaml:c09951f9dbfa
+setter	{x:Type CalendarView} TodayBackground	Light	@SystemAccentColorDark1
+setter	{x:Type CalendarView} TodayBackground	Dark	@SystemAccentColorLight2
+setter	{x:Type CalendarView} TodayBackground	HC	@SystemColorHighlightColor
+setter	{x:Type CalendarView} TodayBlackoutBackground	Light	@SystemAccentColorDark1*0.8
+setter	{x:Type CalendarView} TodayBlackoutBackground	Dark	@SystemAccentColorLight2*0.8
+setter	{x:Type CalendarView} TodayBlackoutBackground	HC	@SystemColorHighlightColor
+setter	{x:Type CalendarView} TodayBlackoutForeground	Light	#FFFFFFFF
+setter	{x:Type CalendarView} TodayBlackoutForeground	Dark	#FF000000
+setter	{x:Type CalendarView} TodayBlackoutForeground	HC	@SystemColorHighlightTextColor
+setter	{x:Type CalendarView} TodayDisabledBackground	Light	#37000000
+setter	{x:Type CalendarView} TodayDisabledBackground	Dark	#28FFFFFF
+setter	{x:Type CalendarView} TodayDisabledBackground	HC	@SystemColorHighlightColor
+setter	{x:Type CalendarView} TodayFontWeight	Light,Dark,HC	Normal
+setter	{x:Type CalendarView} TodayForeground	Light	#FFFFFFFF
+setter	{x:Type CalendarView} TodayForeground	Dark	#FF000000
+setter	{x:Type CalendarView} TodayForeground	HC	@SystemColorHighlightTextColor
+setter	{x:Type CalendarView} TodayHoverBackground	Light	@SystemAccentColorDark1*0.9
+setter	{x:Type CalendarView} TodayHoverBackground	Dark	@SystemAccentColorLight2*0.9
+setter	{x:Type CalendarView} TodayHoverBackground	HC	@SystemColorHighlightColor
+setter	{x:Type CalendarView} TodayPressedBackground	Light	@SystemAccentColorDark1*0.8
+setter	{x:Type CalendarView} TodayPressedBackground	Dark	@SystemAccentColorLight2*0.8
+setter	{x:Type CalendarView} TodayPressedBackground	HC	@SystemColorHighlightColor
+setter	{x:Type CalendarView} TodaySelectedInnerBorderBrush	Light	#FFFFFFFF
+setter	{x:Type CalendarView} TodaySelectedInnerBorderBrush	Dark	#FF000000
+setter	{x:Type CalendarView} TodaySelectedInnerBorderBrush	HC	@SystemColorHighlightTextColor
+setter	{x:Type CalendarView} UseSystemFocusVisuals	Light,Dark,HC	true
+setter	{x:Type CalendarView} VerticalAlignment	Light,Dark,HC	Center
+setter	{x:Type CalendarView} VerticalContentAlignment	Light,Dark,HC	Stretch
+setter	{x:Type CheckBox} Background	Light,Dark	#00FFFFFF
+setter	{x:Type CheckBox} Background	HC	@SystemColorWindowColor
+setter	{x:Type CheckBox} BorderBrush	Light,Dark	#00FFFFFF
+setter	{x:Type CheckBox} BorderBrush	HC	@SystemColorWindowColor
+setter	{x:Type CheckBox} CornerRadius	Light,Dark,HC	4
+setter	{x:Type CheckBox} Foreground	Light	#E4000000
+setter	{x:Type CheckBox} Foreground	Dark	#FFFFFFFF
+setter	{x:Type CheckBox} Foreground	HC	@SystemColorButtonTextColor
+setter	{x:Type CheckBox} HorizontalAlignment	Light,Dark,HC	Left
+setter	{x:Type CheckBox} HorizontalContentAlignment	Light,Dark,HC	Left
+setter	{x:Type CheckBox} MinHeight	Light,Dark,HC	32
+setter	{x:Type CheckBox} MinWidth	Light,Dark,HC	120
+setter	{x:Type CheckBox} Padding	Light,Dark,HC	8,5,0,0
+setter	{x:Type CheckBox} Template	Light,Dark,HC	xaml:d0f84974c8b6
+setter	{x:Type CheckBox} VerticalAlignment	Light,Dark,HC	Center
+setter	{x:Type CheckBox} VerticalContentAlignment	Light,Dark,HC	Top
+setter	{x:Type ComboBoxItem} Background	Light,Dark,HC	#00FFFFFF
+setter	{x:Type ComboBoxItem} CornerRadius	Light,Dark,HC	3
+setter	{x:Type ComboBoxItem} Foreground	Light	#E4000000
+setter	{x:Type ComboBoxItem} Foreground	Dark	#FFFFFFFF
+setter	{x:Type ComboBoxItem} Foreground	HC	@SystemColorButtonTextColor
+setter	{x:Type ComboBoxItem} Padding	Light,Dark,HC	11,5,11,7
+setter	{x:Type ComboBoxItem} Template	Light,Dark,HC	xaml:d244cfb8ea0c
+setter	{x:Type ComboBox} Background	Light	#B3FFFFFF
+setter	{x:Type ComboBox} Background	Dark	#0FFFFFFF
+setter	{x:Type ComboBox} Background	HC	@SystemColorButtonFaceColor
+setter	{x:Type ComboBox} BorderBrush	Light	gradient(0.33:#29000000 1:#0F000000)
+setter	{x:Type ComboBox} BorderBrush	Dark	gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+setter	{x:Type ComboBox} BorderBrush	HC	@SystemColorButtonTextColor
+setter	{x:Type ComboBox} BorderThickness	Light,Dark,HC	2
+setter	{x:Type ComboBox} CornerRadius	Light,Dark,HC	4
+setter	{x:Type ComboBox} Foreground	Light	#E4000000
+setter	{x:Type ComboBox} Foreground	Dark	#FFFFFFFF
+setter	{x:Type ComboBox} Foreground	HC	@SystemColorButtonTextColor
+setter	{x:Type ComboBox} HorizontalAlignment	Light,Dark,HC	Left
+setter	{x:Type ComboBox} HorizontalContentAlignment	Light,Dark,HC	Stretch
+setter	{x:Type ComboBox} HorizontalScrollBarVisibility	Light,Dark,HC	Disabled
+setter	{x:Type ComboBox} IsDeferredScrollingEnabled	Light,Dark,HC	false
+setter	{x:Type ComboBox} Padding	Light,Dark,HC	12,5,0,7
+setter	{x:Type ComboBox} Template	Light,Dark,HC	xaml:12440cd5e0ad
+setter	{x:Type ComboBox} VerticalAlignment	Light,Dark,HC	Top
+setter	{x:Type ComboBox} VerticalScrollBarVisibility	Light,Dark,HC	Auto
+setter	{x:Type ContentControl} Template	Light,Dark,HC	xaml:8aecf927e191
+setter	{x:Type DatePicker} Background	Light	#B3FFFFFF
+setter	{x:Type DatePicker} Background	Dark	#0FFFFFFF
+setter	{x:Type DatePicker} Background	HC	@SystemColorButtonFaceColor
+setter	{x:Type DatePicker} BorderBrush	Light	gradient(0.33:#29000000 1:#0F000000)
+setter	{x:Type DatePicker} BorderBrush	Dark	gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+setter	{x:Type DatePicker} BorderBrush	HC	@SystemColorButtonTextColor
+setter	{x:Type DatePicker} BorderThickness	Light,Dark,HC	1
+setter	{x:Type DatePicker} CornerRadius	Light,Dark,HC	4
+setter	{x:Type DatePicker} Foreground	Light	#E4000000
+setter	{x:Type DatePicker} Foreground	Dark	#FFFFFFFF
+setter	{x:Type DatePicker} Foreground	HC	@SystemColorButtonTextColor
+setter	{x:Type DatePicker} HorizontalAlignment	Light,Dark,HC	Left
+setter	{x:Type DatePicker} Template	Light,Dark,HC	xaml:0c11ad5bea92
+setter	{x:Type DatePicker} VerticalAlignment	Light,Dark,HC	Center
+setter	{x:Type Expander} Background	Light	#80F6F6F6
+setter	{x:Type Expander} Background	Dark	#08FFFFFF
+setter	{x:Type Expander} Background	HC	@SystemColorWindowColor
+setter	{x:Type Expander} BorderBrush	Light	#0F000000
+setter	{x:Type Expander} BorderBrush	Dark	#19000000
+setter	{x:Type Expander} BorderBrush	HC	@SystemColorWindowTextColor
+setter	{x:Type Expander} BorderThickness	Light,Dark,HC	1,0,1,1
+setter	{x:Type Expander} CornerRadius	Light,Dark,HC	4
+setter	{x:Type Expander} HorizontalAlignment	Light,Dark,HC	Left
+setter	{x:Type Expander} Padding	Light,Dark,HC	16
+setter	{x:Type Expander} Template	Light,Dark,HC	xaml:50cb8aad5d5e
+setter	{x:Type Expander} VerticalAlignment	Light,Dark,HC	Center
+setter	{x:Type Frame} Template	Light,Dark,HC	xaml:bdafad77da86
+setter	{x:Type GroupItem} Template	Light,Dark,HC	xaml:91e0ce5be527
+setter	{x:Type ListBoxItem} Background	Light,Dark,HC	#00FFFFFF
+setter	{x:Type ListBoxItem} HorizontalContentAlignment	Light,Dark,HC	Left
+setter	{x:Type ListBoxItem} Padding	Light,Dark,HC	12,9,12,12
+setter	{x:Type ListBoxItem} Template	Light,Dark,HC	xaml:34b62f123d72
+setter	{x:Type ListBox} Background	Light	#FFF2F2F2
+setter	{x:Type ListBox} Background	Dark	#FF2B2B2B
+setter	{x:Type ListBox} Background	HC	@SystemColorButtonFaceColor
+setter	{x:Type ListBox} BorderThickness	Light,Dark	0
+setter	{x:Type ListBox} BorderThickness	HC	2
+setter	{x:Type ListBox} HorizontalScrollBarVisibility	Light,Dark,HC	Disabled
+setter	{x:Type ListBox} ItemsPanel	Light,Dark,HC	xaml:8028f49f9aa9
+setter	{x:Type ListBox} Template	Light,Dark,HC	xaml:1e4719f86a06
+setter	{x:Type ListBox} VerticalScrollBarVisibility	Light,Dark,HC	Auto
+setter	{x:Type ListViewItem} Background	Light,Dark	#00FFFFFF
+setter	{x:Type ListViewItem} Background	HC	@SystemColorWindowColor
+setter	{x:Type ListViewItem} Foreground	Light	#E4000000
+setter	{x:Type ListViewItem} Foreground	Dark	#FFFFFFFF
+setter	{x:Type ListViewItem} Foreground	HC	@SystemColorButtonTextColor
+setter	{x:Type ListViewItem} HorizontalContentAlignment	Light,Dark,HC	Stretch
+setter	{x:Type ListViewItem} MinHeight	Light,Dark,HC	40
+setter	{x:Type ListViewItem} MinWidth	Light,Dark,HC	88
+setter	{x:Type ListViewItem} Padding	Light,Dark,HC	16,0,12,0
+setter	{x:Type ListViewItem} Template	Light,Dark,HC	xaml:05ffed72773f
+setter	{x:Type ListViewItem} VerticalContentAlignment	Light,Dark,HC	Center
+setter	{x:Type ListView} HorizontalScrollBarVisibility	Light,Dark,HC	Disabled
+setter	{x:Type ListView} ItemsPanel	Light,Dark,HC	xaml:86af22d950e3
+setter	{x:Type ListView} Template	Light,Dark,HC	xaml:66d21456cccd
+setter	{x:Type ListView} VerticalScrollBarVisibility	Light,Dark,HC	Auto
+setter	{x:Type PasswordBox} Background	Light	#B3FFFFFF
+setter	{x:Type PasswordBox} Background	Dark	#0FFFFFFF
+setter	{x:Type PasswordBox} Background	HC	@SystemColorButtonFaceColor
+setter	{x:Type PasswordBox} BorderBrush	Light	gradient(0.5:#72000000 1:#0F000000)
+setter	{x:Type PasswordBox} BorderBrush	Dark	gradient(0.5:#8BFFFFFF 1:#12FFFFFF)
+setter	{x:Type PasswordBox} BorderBrush	HC	@SystemColorButtonTextColor
+setter	{x:Type PasswordBox} BorderThickness	Light,Dark,HC	1
+setter	{x:Type PasswordBox} CornerRadius	Light,Dark,HC	4
+setter	{x:Type PasswordBox} Foreground	Light	#E4000000
+setter	{x:Type PasswordBox} Foreground	Dark	#FFFFFFFF
+setter	{x:Type PasswordBox} Foreground	HC	@SystemColorButtonTextColor
+setter	{x:Type PasswordBox} HorizontalScrollBarVisibility	Light,Dark,HC	Hidden
+setter	{x:Type PasswordBox} Padding	Light,Dark,HC	10,5,6,6
+setter	{x:Type PasswordBox} Template	Light,Dark,HC	xaml:a2df0e7791cd
+setter	{x:Type PasswordBox} VerticalScrollBarVisibility	Light,Dark,HC	Hidden
+setter	{x:Type RadioButton} Background	Light,Dark,HC	#00FFFFFF
+setter	{x:Type RadioButton} BorderBrush	Light,Dark,HC	#00FFFFFF
+setter	{x:Type RadioButton} CornerRadius	Light,Dark,HC	4
+setter	{x:Type RadioButton} Foreground	Light	#E4000000
+setter	{x:Type RadioButton} Foreground	Dark	#FFFFFFFF
+setter	{x:Type RadioButton} Foreground	HC	@SystemColorButtonTextColor
+setter	{x:Type RadioButton} HorizontalAlignment	Light,Dark,HC	Left
+setter	{x:Type RadioButton} HorizontalContentAlignment	Light,Dark,HC	Left
+setter	{x:Type RadioButton} MinWidth	Light,Dark,HC	120
+setter	{x:Type RadioButton} Padding	Light,Dark,HC	8,6,0,0
+setter	{x:Type RadioButton} Template	Light,Dark,HC	xaml:6e74cafca422
+setter	{x:Type RadioButton} VerticalAlignment	Light,Dark,HC	Center
+setter	{x:Type RadioButton} VerticalContentAlignment	Light,Dark,HC	Top
+setter	{x:Type RepeatButton} Background	Light	#B3FFFFFF
+setter	{x:Type RepeatButton} Background	Dark	#0FFFFFFF
+setter	{x:Type RepeatButton} Background	HC	@SystemColorButtonFaceColor
+setter	{x:Type RepeatButton} BorderBrush	Light	gradient(0.33:#29000000 1:#0F000000)
+setter	{x:Type RepeatButton} BorderBrush	Dark	gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+setter	{x:Type RepeatButton} BorderBrush	HC	@SystemColorButtonTextColor
+setter	{x:Type RepeatButton} BorderThickness	Light,Dark,HC	1
+setter	{x:Type RepeatButton} CornerRadius	Light,Dark,HC	4
+setter	{x:Type RepeatButton} FontWeight	Light,Dark,HC	Normal
+setter	{x:Type RepeatButton} Foreground	Light	#E4000000
+setter	{x:Type RepeatButton} Foreground	Dark	#FFFFFFFF
+setter	{x:Type RepeatButton} Foreground	HC	@SystemColorButtonTextColor
+setter	{x:Type RepeatButton} HorizontalAlignment	Light,Dark,HC	Left
+setter	{x:Type RepeatButton} Padding	Light,Dark,HC	11,5,11,6
+setter	{x:Type RepeatButton} Template	Light,Dark,HC	xaml:074e09daa83a
+setter	{x:Type RepeatButton} VerticalAlignment	Light,Dark,HC	Center
+setter	{x:Type ScrollBar} Background	Light,Dark,HC	#00FFFFFF
+setter	{x:Type ScrollBar} BorderBrush	Light,Dark,HC	#00FFFFFF
+setter	{x:Type ScrollViewer} Padding	Light,Dark,HC	0
+setter	{x:Type ScrollViewer} Template	Light,Dark,HC	xaml:b14fee96aef8
+setter	{x:Type TableViewColumnHeader} Background	Light,Dark	#00FFFFFF
+setter	{x:Type TableViewColumnHeader} Background	HC	@SystemColorWindowColor
+setter	{x:Type TableViewColumnHeader} BorderBrush	Light,Dark	#00FFFFFF
+setter	{x:Type TableViewColumnHeader} BorderBrush	HC	@SystemColorWindowColor
+setter	{x:Type TableViewColumnHeader} FocusVisualMargin	Light,Dark,HC	0
+setter	{x:Type TableViewColumnHeader} FontSize	Light,Dark,HC	14
+setter	{x:Type TableViewColumnHeader} FontWeight	Light,Dark,HC	Normal
+setter	{x:Type TableViewColumnHeader} Foreground	Light	#9E000000
+setter	{x:Type TableViewColumnHeader} Foreground	Dark	#C5FFFFFF
+setter	{x:Type TableViewColumnHeader} Foreground	HC	@SystemColorWindowTextColor
+setter	{x:Type TableViewColumnHeader} HorizontalContentAlignment	Light,Dark,HC	Stretch
+setter	{x:Type TableViewColumnHeader} IsTabStop	Light,Dark,HC	true
+setter	{x:Type TableViewColumnHeader} Template	Light,Dark,HC	xaml:31f5f6b20ddd
+setter	{x:Type TableViewColumnHeader} UseSystemFocusVisuals	Light,Dark,HC	true
+setter	{x:Type TableViewColumnHeader} VerticalContentAlignment	Light,Dark,HC	Center
+setter	{x:Type TableViewRow} Background	Light,Dark	#00FFFFFF
+setter	{x:Type TableViewRow} Background	HC	@SystemColorWindowColor
+setter	{x:Type TableViewRow} BorderBrush	Light	#0F000000
+setter	{x:Type TableViewRow} BorderBrush	Dark	#15FFFFFF
+setter	{x:Type TableViewRow} BorderBrush	HC	@SystemColorGrayTextColor
+setter	{x:Type TableViewRow} BorderThickness	Light,Dark,HC	0,0,0,1
+setter	{x:Type TableViewRow} CornerRadius	Light,Dark,HC	4
+setter	{x:Type TableViewRow} FocusVisualMargin	Light,Dark,HC	0,-1,0,-1
+setter	{x:Type TableViewRow} HorizontalContentAlignment	Light,Dark,HC	Stretch
+setter	{x:Type TableViewRow} Template	Light,Dark,HC	xaml:2e9a14694e30
+setter	{x:Type TableViewRow} UseSystemFocusVisuals	Light,Dark,HC	true
+setter	{x:Type TableView} Background	Light,Dark	#00FFFFFF
+setter	{x:Type TableView} Background	HC	@SystemColorWindowColor
+setter	{x:Type TableView} BorderBrush	Light	#0F000000
+setter	{x:Type TableView} BorderBrush	Dark	#15FFFFFF
+setter	{x:Type TableView} BorderBrush	HC	@SystemColorGrayTextColor
+setter	{x:Type TableView} BorderThickness	Light,Dark,HC	1
+setter	{x:Type TableView} CornerRadius	Light,Dark,HC	4
+setter	{x:Type TableView} Density	Light,Dark,HC	Standard
+setter	{x:Type TableView} Foreground	Light	#E4000000
+setter	{x:Type TableView} Foreground	Dark	#FFFFFFFF
+setter	{x:Type TableView} Foreground	HC	@SystemColorWindowTextColor
+setter	{x:Type TableView} HorizontalContentAlignment	Light,Dark,HC	Stretch
+setter	{x:Type TableView} IsTabStop	Light,Dark,HC	false
+setter	{x:Type TableView} TabNavigation	Light,Dark,HC	Once
+setter	{x:Type TableView} Template	Light,Dark,HC	xaml:37db82fab569
+setter	{x:Type TableView} VerticalContentAlignment	Light,Dark,HC	Stretch
+setter	{x:Type TextBox} Background	Light	#B3FFFFFF
+setter	{x:Type TextBox} Background	Dark	#0FFFFFFF
+setter	{x:Type TextBox} Background	HC	@SystemColorButtonFaceColor
+setter	{x:Type TextBox} BorderBrush	Light	gradient(0.5:#72000000 1:#0F000000)
+setter	{x:Type TextBox} BorderBrush	Dark	gradient(0.5:#8BFFFFFF 1:#12FFFFFF)
+setter	{x:Type TextBox} BorderBrush	HC	@SystemColorButtonTextColor
+setter	{x:Type TextBox} BorderThickness	Light,Dark,HC	1
+setter	{x:Type TextBox} CornerRadius	Light,Dark,HC	4
+setter	{x:Type TextBox} Foreground	Light	#E4000000
+setter	{x:Type TextBox} Foreground	Dark	#FFFFFFFF
+setter	{x:Type TextBox} Foreground	HC	@SystemColorButtonTextColor
+setter	{x:Type TextBox} HorizontalScrollBarVisibility	Light,Dark,HC	Hidden
+setter	{x:Type TextBox} MinHeight	Light,Dark,HC	32
+setter	{x:Type TextBox} MinWidth	Light,Dark,HC	64
+setter	{x:Type TextBox} Padding	Light,Dark,HC	10,5,6,6
+setter	{x:Type TextBox} Template	Light,Dark,HC	xaml:39559b467225
+setter	{x:Type TextBox} VerticalScrollBarVisibility	Light,Dark,HC	Hidden
+setter	{x:Type Thumb} Background	Light	#33000000
+setter	{x:Type Thumb} Background	Dark	#33FFFFFF
+setter	{x:Type Thumb} Background	HC	@SystemColorButtonFaceColor
+setter	{x:Type Thumb} IsTabStop	Light,Dark,HC	false
+setter	{x:Type Thumb} Template	Light,Dark,HC	xaml:dc75158e7bab
+setter	{x:Type ToggleButton} Background	Light	#B3FFFFFF
+setter	{x:Type ToggleButton} Background	Dark	#0FFFFFFF
+setter	{x:Type ToggleButton} Background	HC	@SystemColorButtonFaceColor
+setter	{x:Type ToggleButton} BorderBrush	Light	gradient(0.33:#29000000 1:#0F000000)
+setter	{x:Type ToggleButton} BorderBrush	Dark	gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+setter	{x:Type ToggleButton} BorderBrush	HC	@SystemColorButtonTextColor
+setter	{x:Type ToggleButton} BorderThickness	Light,Dark,HC	1
+setter	{x:Type ToggleButton} CornerRadius	Light,Dark,HC	4
+setter	{x:Type ToggleButton} FontWeight	Light,Dark,HC	Normal
+setter	{x:Type ToggleButton} Foreground	Light	#E4000000
+setter	{x:Type ToggleButton} Foreground	Dark	#FFFFFFFF
+setter	{x:Type ToggleButton} Foreground	HC	@SystemColorButtonTextColor
+setter	{x:Type ToggleButton} HorizontalAlignment	Light,Dark,HC	Left
+setter	{x:Type ToggleButton} Padding	Light,Dark,HC	11,5,11,6
+setter	{x:Type ToggleButton} Template	Light,Dark,HC	xaml:a932f98675ba
+setter	{x:Type ToggleButton} VerticalAlignment	Light,Dark,HC	Center
+setter	{x:Type ToolTip} Background	Light	#FFF9F9F9
+setter	{x:Type ToolTip} Background	Dark	#FF2C2C2C
+setter	{x:Type ToolTip} Background	HC	@SystemColorWindowColor
+setter	{x:Type ToolTip} BorderBrush	Light	#0F000000
+setter	{x:Type ToolTip} BorderBrush	Dark	#33000000
+setter	{x:Type ToolTip} BorderBrush	HC	@SystemColorWindowTextColor
+setter	{x:Type ToolTip} BorderThickness	Light,Dark,HC	1
+setter	{x:Type ToolTip} FontFamily	Light,Dark,HC	XamlAutoFontFamily
+setter	{x:Type ToolTip} FontSize	Light,Dark,HC	12
+setter	{x:Type ToolTip} Foreground	Light	#E4000000
+setter	{x:Type ToolTip} Foreground	Dark	#FFFFFFFF
+setter	{x:Type ToolTip} Foreground	HC	@SystemColorWindowTextColor
+setter	{x:Type ToolTip} MaxWidth	Light,Dark,HC	320
+setter	{x:Type ToolTip} Padding	Light,Dark,HC	9,6,9,8
+setter	{x:Type ToolTip} Template	Light,Dark,HC	xaml:0ec94b3113b6
+setter	{x:Type TreeViewItem} Background	Light,Dark	#00FFFFFF
+setter	{x:Type TreeViewItem} Background	HC	@SystemColorWindowColor
+setter	{x:Type TreeViewItem} CornerRadius	Light,Dark,HC	4
+setter	{x:Type TreeViewItem} Foreground	Light	#E4000000
+setter	{x:Type TreeViewItem} Foreground	Dark	#FFFFFFFF
+setter	{x:Type TreeViewItem} Foreground	HC	@SystemColorButtonTextColor
+setter	{x:Type TreeViewItem} Padding	Light,Dark,HC	0
+setter	{x:Type TreeViewItem} Template	Light,Dark,HC	xaml:eeaaadfa6886
+setter	{x:Type TreeView} Template	Light,Dark,HC	xaml:a8173616a00d

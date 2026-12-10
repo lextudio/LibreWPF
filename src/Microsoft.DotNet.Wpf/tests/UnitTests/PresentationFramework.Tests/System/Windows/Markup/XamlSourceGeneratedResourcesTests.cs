@@ -1,7 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.IO;
 using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.Loader;
 
 namespace System.Windows.Markup;
 
@@ -311,6 +314,181 @@ public class XamlSourceGeneratedResourcesTests
         Action noKey = () => XamlSourceGeneratedResources.DynamicResourceEntry(null!);
         noKey.Should().Throw<ArgumentNullException>();
     }
+
+    // ---- libraries whose first use is a URI: nothing has run their code, so nothing is registered until WPF initializes them ----------------
+
+    private static readonly Dictionary<string, Action> s_libraryRegistrations = new();
+
+    /// <summary>Called by the libraries emitted below, from where generated code registers.</summary>
+    public static void OnLibraryInitialized(string library) => s_libraryRegistrations[library]();
+
+    /// <summary>
+    /// An assembly that can be loaded by name while this exists and that calls <paramref name="register"/> the way generated code registers: a C#
+    /// library from its module initializer, a Visual Basic or F# library (which have none) from XsgSupport.registerComponents.
+    /// </summary>
+    private sealed class UnusedLibrary : IDisposable
+    {
+        private readonly AssemblyLoadContext _context = AssemblyLoadContext.GetLoadContext(typeof(Application).Assembly)!;
+        private readonly string _name;
+        private readonly MemoryStream _image = new();
+        private Assembly? _assembly;
+
+        /// <param name="plugin">The library is loaded in a context of its own, as a plug-in host does, and cannot be loaded by name.</param>
+        public UnusedLibrary(string name, bool moduleInitializer, Action register, bool plugin = false)
+        {
+            _name = name;
+            s_libraryRegistrations.Add(name, () =>
+            {
+                Initializations++;
+                register();
+            });
+
+            var builder = new PersistedAssemblyBuilder(new AssemblyName(name), typeof(object).Assembly);
+            ModuleBuilder module = builder.DefineDynamicModule(name);
+            if (moduleInitializer)
+            {
+                EmitRegistration(module.DefineGlobalMethod(".cctor",
+                    MethodAttributes.Static | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName, typeof(void), Type.EmptyTypes));
+            }
+
+            module.CreateGlobalFunctions();
+            if (!moduleInitializer)
+            {
+                TypeBuilder support = module.DefineType("LibreWPF.Xaml.Generated.XsgSupport", TypeAttributes.Abstract | TypeAttributes.Sealed);
+                EmitRegistration(support.DefineMethod("registerComponents", MethodAttributes.Static | MethodAttributes.Assembly, typeof(void), [typeof(Assembly)]));
+                support.CreateType();
+            }
+
+            builder.Save(_image);
+            _image.Position = 0;
+            if (plugin)
+            {
+                _assembly = new AssemblyLoadContext(name).LoadFromStream(_image);
+            }
+            else
+            {
+                _context.Resolving += Resolve;
+            }
+        }
+
+        public int Initializations { get; private set; }
+
+        public void Dispose() => _context.Resolving -= Resolve;
+
+        private void EmitRegistration(MethodBuilder method)
+        {
+            ILGenerator il = method.GetILGenerator();
+            il.Emit(OpCodes.Ldstr, _name);
+            il.Emit(OpCodes.Call, typeof(XamlSourceGeneratedResourcesTests).GetMethod(nameof(OnLibraryInitialized))!);
+            il.Emit(OpCodes.Ret);
+        }
+
+        private Assembly? Resolve(AssemblyLoadContext context, AssemblyName requested) =>
+            requested.Name == _name ? _assembly ??= context.LoadFromStream(_image) : null;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LoadComponent_IsTheFirstUseOfALibrary_InitializesItOnce(bool moduleInitializer)
+    {
+        string name = UniqueName() + moduleInitializer;
+        using var library = new UnusedLibrary(name, moduleInitializer,
+            () => XamlSourceGeneratedResources.RegisterComponent(name, "views/control.xaml", () => new object()));
+        var uri = new Uri("/" + name + ";component/Views/Control.xaml", UriKind.Relative);
+
+        object first = Application.LoadComponent(uri);
+        object second = Application.LoadComponent(uri);
+
+        first.Should().NotBeNull();
+        second.Should().NotBeNull().And.NotBeSameAs(first);
+        library.Initializations.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LoadComponent_OfADictionary_IsTheFirstUseOfALibrary(bool moduleInitializer)
+    {
+        string name = UniqueName() + moduleInitializer;
+        using var library = new UnusedLibrary(name, moduleInitializer,
+            () => XamlSourceGeneratedResources.RegisterDictionary(name, "colors.xaml", () => new ResourceDictionary { ["k"] = "v" }));
+
+        object loaded = Application.LoadComponent(new Uri("/" + name + ";component/Colors.xaml", UriKind.Relative));
+
+        loaded.Should().BeOfType<ResourceDictionary>().Which["k"].Should().Be("v");
+        library.Initializations.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADictionarySource_IsTheFirstUseOfALibrary(bool moduleInitializer)
+    {
+        string name = UniqueName() + moduleInitializer;
+        using var library = new UnusedLibrary(name, moduleInitializer,
+            () => XamlSourceGeneratedResources.RegisterDictionary(name, "colors.xaml", () => new ResourceDictionary { ["k"] = "v" }));
+
+        var dictionary = new ResourceDictionary { Source = new Uri("/" + name + ";component/Colors.xaml", UriKind.Relative) };
+
+        dictionary["k"].Should().Be("v");
+        library.Initializations.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFrameNavigation_IsTheFirstUseOfALibrary(bool moduleInitializer)
+    {
+        string name = UniqueName() + moduleInitializer;
+        var page = new System.Windows.Controls.Page { Title = "library" };
+        using var library = new UnusedLibrary(name, moduleInitializer,
+            () => XamlSourceGeneratedResources.RegisterComponent(name, "nav.xaml", () => page));
+
+        var frame = new System.Windows.Controls.Frame();
+        frame.Navigate(Pack($"pack://application:,,,/{name};component/Nav.xaml"));
+        frame.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => { }));
+
+        frame.Content.Should().BeSameAs(page);
+        library.Initializations.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LoadComponent_IsTheFirstUseOfAPluginLibrary_FindsTheLoadedAssembly(bool moduleInitializer)
+    {
+        // BAML finds an assembly that is loaded in any context before it tries to load one by name.
+        string name = UniqueName() + moduleInitializer;
+        using var library = new UnusedLibrary(name, moduleInitializer,
+            () => XamlSourceGeneratedResources.RegisterComponent(name, "page.xaml", () => new object()), plugin: true);
+
+        Application.LoadComponent(new Uri("/" + name + ";component/page.xaml", UriKind.Relative)).Should().NotBeNull();
+        library.Initializations.Should().Be(1);
+    }
+
+    [Fact]
+    public void LoadComponent_OfAFileTheLibraryDoesNotHave_ReportsTheMissingResource_EveryTime()
+    {
+        string name = UniqueName();
+        using var library = new UnusedLibrary(name, moduleInitializer: true,
+            () => XamlSourceGeneratedResources.RegisterComponent(name, "present.xaml", () => new object()));
+        Action load = () => Application.LoadComponent(new Uri("/" + name + ";component/absent.xaml", UriKind.Relative));
+
+        load.Should().Throw<IOException>().WithMessage("*absent.xaml*");
+        load.Should().Throw<IOException>().WithMessage("*absent.xaml*");
+        library.Initializations.Should().Be(1);
+    }
+
+    [Fact]
+    public void LoadComponent_OfALibraryThatDoesNotExist_ReportsTheMissingAssembly()
+    {
+        string name = UniqueName();
+        Action load = () => Application.LoadComponent(new Uri("/" + name + ";component/page.xaml", UriKind.Relative));
+
+        load.Should().Throw<IOException>().WithMessage("*" + name + "*");
+    }
+
     // ---- lazy entries, resource URIs ----------------------------------------------------------------------------------------------
 
     [Fact]

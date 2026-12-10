@@ -659,13 +659,22 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains(helperCondition, bootstrap.Replace("\r\n", "\n"), StringComparison.Ordinal);
         Assert.Contains(helperCondition, fsharp.Replace("\r\n", "\n"), StringComparison.Ordinal);
 
-        // Visual Basic has no module initializer: PresentationFramework's calls the file's type by name.
+        // Visual Basic has no module initializer: those of PresentationFramework and System.Windows.Forms call the file's type by name.
         string visualBasic = File.ReadAllText(FindRepoPath("packaging", "ProGPU.Wpf.Sdk", "targets", "ProGPU.Wpf.Sdk.PortableBootstrap.vb"));
         string moduleInitializer = File.ReadAllText(FindRepoPath("src", "Microsoft.DotNet.Wpf", "src", "PresentationFramework", "ModuleInitializer.cs"));
         Assert.Contains("Namespace Global.ProGPU.Wpf.Sdk", visualBasic, StringComparison.Ordinal);
         Assert.Contains("Class ProGpuWpfSdkPortableBootstrapVisualBasic", visualBasic, StringComparison.Ordinal);
         Assert.Contains("Public Shared Sub Initialize()", visualBasic, StringComparison.Ordinal);
         Assert.Contains(".GetType(\"ProGPU.Wpf.Sdk.ProGpuWpfSdkPortableBootstrapVisualBasic\"", moduleInitializer, StringComparison.Ordinal);
+        string formsInitializer = File.ReadAllText(FindRepoPath(
+            "external", "LibreWinForms", "src", "System.Windows.Forms", "System", "Windows", "Forms", "PortableModuleInitializer.cs"));
+        Assert.Contains(".GetType(\"ProGPU.Wpf.Sdk.ProGpuWpfSdkPortableBootstrapVisualBasic\"", formsInitializer, StringComparison.Ordinal);
+        // A program with both assemblies gets two calls, and a backend can be registered only once.
+        AssertGuardBefore(visualBasic, "If Global.System.Threading.Interlocked.Exchange(s_initialized, 1) <> 0 Then Return", "#If PROGPU_WPF_BOOTSTRAP_WPF Then");
+        Assert.Contains("InitializeWindowsForms(Global.LibreWinForms.ProGPU.ProGpuStartupOptions.FromCommandLine().EnableNativeModalSessions)", visualBasic, StringComparison.Ordinal);
+        Assert.Contains("<ItemGroup Condition=\"'$(_ProGpuWpfSdkBootstrap)' == 'true' And '$(MSBuildProjectExtension)' == '.vbproj'\">", targets, StringComparison.Ordinal);
+        // The Visual Basic compiler does not read DefineConstants.
+        Assert.Contains("<FinalDefineConstants>$(FinalDefineConstants),@(_ProGpuWpfSdkConstant->'%(Identity)=-1', ',')</FinalDefineConstants>", targets, StringComparison.Ordinal);
         string vbWindows = visualBasic[visualBasic.IndexOf("If Global.System.OperatingSystem.IsWindows() Then", StringComparison.Ordinal)..];
         AssertGuardBefore(vbWindows, "RegisterGlyphOutlines()", "InitializeWindowsForms(enableNativeModalSessions)");
         string vbNative = visualBasic[visualBasic.IndexOf("Private Shared Sub InitializeWpf(", StringComparison.Ordinal)..];

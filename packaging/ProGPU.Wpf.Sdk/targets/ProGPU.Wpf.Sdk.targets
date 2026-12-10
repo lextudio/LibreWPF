@@ -193,12 +193,22 @@
     </Copy>
   </Target>
 
-  <!-- Visual Basic: PresentationFramework's module initializer calls this file's type, so a program with Windows Forms only has no caller for it. -->
-  <ItemGroup Condition="'$(_ProGpuWpfSdkBootstrapWpf)' == 'true' And '$(MSBuildProjectExtension)' == '.vbproj'">
+  <!-- Visual Basic: the module initializers of PresentationFramework and System.Windows.Forms call this file's type. -->
+  <ItemGroup Condition="'$(_ProGpuWpfSdkBootstrap)' == 'true' And '$(MSBuildProjectExtension)' == '.vbproj'">
     <Compile Include="$(MSBuildThisFileDirectory)ProGPU.Wpf.Sdk.PortableBootstrap.vb"
              Link="ProGPU.Wpf.Sdk.PortableBootstrap.vb"
              Visible="false" />
   </ItemGroup>
+  <!-- The Visual Basic compiler gets FinalDefineConstants, which is made from DefineConstants before this file adds to it. -->
+  <Target Name="_ProGpuWpfSdkVisualBasicConstants" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectExtension)' == '.vbproj'">
+    <ItemGroup>
+      <_ProGpuWpfSdkDefined Include="$(DefineConstants)" />
+      <_ProGpuWpfSdkConstant Include="@(_ProGpuWpfSdkDefined)" Condition="$([System.String]::Copy('%(Identity)').StartsWith('PROGPU_WPF_'))" />
+    </ItemGroup>
+    <PropertyGroup Condition="'@(_ProGpuWpfSdkConstant)' != ''">
+      <FinalDefineConstants>$(FinalDefineConstants),@(_ProGpuWpfSdkConstant->'%(Identity)=-1', ',')</FinalDefineConstants>
+    </PropertyGroup>
+  </Target>
   <ItemGroup Condition="'$(_ProGpuWpfSdkBootstrap)' == 'true' And '$(MSBuildProjectExtension)' != '.fsproj' And '$(MSBuildProjectExtension)' != '.vbproj'">
     <Compile Remove="$(MSBuildThisFileDirectory)ProGPU.Wpf.Sdk.PortableBootstrap.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ProGPU.Wpf.Sdk.PortableBootstrap.cs"

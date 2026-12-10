@@ -120,6 +120,18 @@ echo "Building canonical LibreWinForms runtime and design assemblies for ${targe
   -p:LibreWinFormsUseProGpuSystemDrawing=true \
   -p:LibreWinFormsProGpuSourceRoot="${progpu_root}/" \
   -p:ContinuousIntegrationBuild=true
+
+# The Microsoft.VisualBasic facade and Microsoft.VisualBasic.Forms. Incremental, so that they use the assemblies built above.
+echo "Building the Visual Basic runtime assemblies for Windows Forms..."
+"${librewinforms_root}/eng/common/dotnet.sh" build \
+  "${librewinforms_root}/src/Microsoft.VisualBasic/src/Microsoft.VisualBasic.Facade.csproj" \
+  --configuration "${configuration}" \
+  -p:NetCurrent="${target_framework}" \
+  -p:SystemCodeDomPackageVersion="${canonical_support_package_version}" \
+  -p:LibreWinFormsReferenceMode=Project \
+  -p:LibreWinFormsUseProGpuSystemDrawing=true \
+  -p:LibreWinFormsProGpuSourceRoot="${progpu_root}/" \
+  -p:ContinuousIntegrationBuild=true
 fi
 
 # WindowsFormsIntegration is C++/CLI and therefore architecture-specific.  Match the host by
@@ -422,7 +434,11 @@ done
 canonical_forms_entries="$(unzip -Z1 "${canonical_forms_package}")"
 for expected_entry in \
   "lib/${target_framework}/System.Windows.Forms.Design.dll" \
-  "ref/${target_framework}/System.Windows.Forms.Design.dll"
+  "lib/${target_framework}/Microsoft.VisualBasic.dll" \
+  "lib/${target_framework}/Microsoft.VisualBasic.Forms.dll" \
+  "ref/${target_framework}/System.Windows.Forms.Design.dll" \
+  "ref/${target_framework}/Microsoft.VisualBasic.dll" \
+  "ref/${target_framework}/Microsoft.VisualBasic.Forms.dll"
 do
   if ! grep -Fxq "${expected_entry}" <<<"${canonical_forms_entries}"; then
     echo "Canonical System.Windows.Forms package is missing ${expected_entry}." >&2

@@ -161,6 +161,16 @@ namespace LibreWPF.Xaml.SourceGenerator
                 End Class
                 """;
 
+            private const string RegisterComponentsHelper = """
+                Private Shared Sub __XsgRegisterComponents(assembly As Global.System.Reflection.Assembly)
+                    For Each candidate In assembly.GetTypes()
+                        If candidate.Name.StartsWith("__XsgComponent_", Global.System.StringComparison.Ordinal) Then
+                            CType(candidate.GetMethod("Register").CreateDelegate(GetType(Global.System.Action)), Global.System.Action).Invoke()
+                        End If
+                    Next
+                End Sub
+                """;
+
             private readonly StringBuilder _out = new StringBuilder();
             private int _indent;
 
@@ -195,7 +205,20 @@ namespace LibreWPF.Xaml.SourceGenerator
                         Line("End Namespace");
                         break;
                     case ClassDeclarationSyntax cls when cls.Identifier.Text.StartsWith("__XsgComponent_", StringComparison.Ordinal):
-                        // A module initializer registering the component by its resource path: Visual Basic has none.
+                        // C# registers the component by its resource path from a module initializer. Visual Basic has none: the Application
+                        // calls every Register of the assembly (RegisterComponentsHelper) before its StartupUri needs one.
+                        Line($"Friend NotInheritable Class {cls.Identifier.Text}");
+                        _indent++;
+                        Line("Public Shared Sub Register()");
+                        _indent++;
+                        foreach (var statement in cls.Members.OfType<MethodDeclarationSyntax>().Single().Body!.Statements)
+                        {
+                            Statement(statement);
+                        }
+                        _indent--;
+                        Line("End Sub");
+                        _indent--;
+                        Line("End Class");
                         break;
                     case ClassDeclarationSyntax cls:
                         Class(cls);
@@ -208,6 +231,13 @@ namespace LibreWPF.Xaml.SourceGenerator
             private void Class(ClassDeclarationSyntax cls)
             {
                 var access = AccessOf(cls.Modifiers, "Public");
+                var methods = cls.Members.OfType<MethodDeclarationSyntax>().Select(m => m.Identifier.Text).ToList();
+                if (methods.Contains("InitializeComponent") && !methods.Contains("__XsgRegisterComponents"))
+                {
+                    // As BAML's part has it: the compiler then calls InitializeComponent from the default constructor of a class that declares none.
+                    // Not on the Application, whose Main calls it.
+                    Line("<Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated>");
+                }
                 Line($"{access} Partial Class {Identifier(cls.Identifier.Text)}");
                 _indent++;
                 if (cls.BaseList is { Types.Count: > 0 } baseList)
@@ -236,6 +266,23 @@ namespace LibreWPF.Xaml.SourceGenerator
                             }
                             _indent--;
                             Line("End Sub");
+                            break;
+                        case MethodDeclarationSyntax { Identifier.Text: "Main" } main:
+                            Line("<Global.System.STAThread, Global.System.Diagnostics.DebuggerNonUserCode>");
+                            Line("Public Shared Sub Main()");
+                            _indent++;
+                            foreach (var statement in main.Body!.Statements)
+                            {
+                                Statement(statement);
+                            }
+                            _indent--;
+                            Line("End Sub");
+                            break;
+                        case MethodDeclarationSyntax { Identifier.Text: "__XsgRegisterComponents" }:
+                            foreach (var helperLine in RegisterComponentsHelper.Split('\n'))
+                            {
+                                Line(helperLine.TrimEnd('\r'));
+                            }
                             break;
                         case MethodDeclarationSyntax { Identifier.Text: "__XsgApplyExtension" }:
                             foreach (var helperLine in MarkupExtensionHelper.Split('\n'))

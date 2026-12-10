@@ -658,8 +658,21 @@ public sealed class WpfManagedProjectGraphTests
         const string helperCondition = "#if PROGPU_WPF_BOOTSTRAP_WPF && !PROGPU_WPF_NATIVE_MIL\n";
         Assert.Contains(helperCondition, bootstrap.Replace("\r\n", "\n"), StringComparison.Ordinal);
         Assert.Contains(helperCondition, fsharp.Replace("\r\n", "\n"), StringComparison.Ordinal);
+
+        // Visual Basic has no module initializer: PresentationFramework's calls the file's type by name.
+        string visualBasic = File.ReadAllText(FindRepoPath("packaging", "ProGPU.Wpf.Sdk", "targets", "ProGPU.Wpf.Sdk.PortableBootstrap.vb"));
+        string moduleInitializer = File.ReadAllText(FindRepoPath("src", "Microsoft.DotNet.Wpf", "src", "PresentationFramework", "ModuleInitializer.cs"));
+        Assert.Contains("Namespace Global.ProGPU.Wpf.Sdk", visualBasic, StringComparison.Ordinal);
+        Assert.Contains("Class ProGpuWpfSdkPortableBootstrapVisualBasic", visualBasic, StringComparison.Ordinal);
+        Assert.Contains("Public Shared Sub Initialize()", visualBasic, StringComparison.Ordinal);
+        Assert.Contains(".GetType(\"ProGPU.Wpf.Sdk.ProGpuWpfSdkPortableBootstrapVisualBasic\"", moduleInitializer, StringComparison.Ordinal);
+        string vbWindows = visualBasic[visualBasic.IndexOf("If Global.System.OperatingSystem.IsWindows() Then", StringComparison.Ordinal)..];
+        AssertGuardBefore(vbWindows, "RegisterGlyphOutlines()", "InitializeWindowsForms(enableNativeModalSessions)");
+        string vbNative = visualBasic[visualBasic.IndexOf("Private Shared Sub InitializeWpf(", StringComparison.Ordinal)..];
+        AssertGuardBefore(vbNative, "ProGpuWpfNativeMediaServices.Initialize()", "InitializeWindowsForms(enableNativeModalSessions)");
+
         // Windows keeps the MIL renderer: no host-selection switch.
-        Assert.DoesNotContain("PORTABLE_HOST", bootstrap + fsharp + targets, StringComparison.Ordinal);
+        Assert.DoesNotContain("PORTABLE_HOST", bootstrap + fsharp + visualBasic + targets, StringComparison.Ordinal);
     }
 
     [Fact]

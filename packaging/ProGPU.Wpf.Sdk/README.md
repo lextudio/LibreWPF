@@ -28,6 +28,13 @@ An SDK project with unspecified desktop flags retains the WPF default.
 Set `ProGpuWpfEnablePortableBootstrap=false` to own startup explicitly. Explicit
 `NativeMilWgpu` selection requires a WPF executable with the bootstrap enabled.
 
+C# programs run the bootstrap from a module initializer. Visual Basic has none:
+PresentationFramework's own module initializer calls the Visual Basic form, so a
+Visual Basic WPF program needs no start-up code either. A Visual Basic program with
+Windows Forms only registers the platform itself, first in `Main`:
+`LibreWinForms.ProGPU.ProGpuPlatform.Register()`. NativeAOT is not supported for
+Visual Basic.
+
 The bootstrap checks exact entry-assembly identity once, before any desktop
 dependency is used. A NativeAOT executable has no entry assembly
 (`Assembly.GetEntryAssembly()` returns null); the bootstrap then treats the

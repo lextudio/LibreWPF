@@ -258,6 +258,7 @@ require_entry LibreWPF.Sdk "Sdk/Sdk.targets"
 require_entry LibreWPF.Sdk "targets/ProGPU.Wpf.Sdk.props"
 require_entry LibreWPF.Sdk "targets/ProGPU.Wpf.Sdk.targets"
 require_entry LibreWPF.Sdk "targets/ProGPU.Wpf.Sdk.PortableBootstrap.cs"
+require_entry LibreWPF.Sdk "targets/ProGPU.Wpf.Sdk.PortableBootstrap.vb"
 require_entry LibreWPF.Sdk "targets/ProGPU.Wpf.Sdk.Win32Compat.c"
 
 transport_entries=(

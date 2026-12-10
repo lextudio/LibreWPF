@@ -96,6 +96,24 @@ an explicit `ProGpuWpfSystemSecurityCryptographyXmlVersion` override remains hon
 </Project>
 ```
 
+## Shipping Fluent as the only theme
+
+A desktop app carries every in-box theme, and Aero2 is the system theme under `ThemeMode`. To ship Fluent alone, set:
+
+```xml
+<LibreWpfFluentOnly>true</LibreWpfFluentOnly>
+```
+
+The other six theme assemblies then leave the build output, the publish folder and a NativeAOT image, and WPF uses Fluent as
+the system theme, with or without `ThemeMode`. Do not set it when:
+
+- the app has windows on several UI threads: some Fluent brushes have dynamic colors and cannot be shared between threads;
+- the app or a library uses types of another theme assembly, such as `Microsoft.Windows.Themes` in `PresentationFramework.Aero2`:
+  it still compiles, but fails at run time.
+
+Set it in the project. A later switch through `-p:` alone does not rewrite an existing dependency file, so clean first.
+iOS and Android ship Fluent only by default; `LibreWpfMobileFluentOnly=false` turns that off.
+
 ## Single project: desktop, iOS, Android and browser heads
 
 One LibreWPF.Sdk project can list several platforms, and each inner build gets the SDK that platform needs

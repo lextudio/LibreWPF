@@ -48,6 +48,7 @@
   <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.XamlSourceGeneratorNativeAot.targets" Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'" />
   <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.PublishReadyToRun.targets" Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'" />
   <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.targets" Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'" />
+  <Import Project="$(MSBuildThisFileDirectory)..\targets\ProGPU.Wpf.Sdk.FluentOnly.targets" Condition="'$(_LibreWpfUseDesktopSdk)' == 'true'" />
 
   <!-- iOS, Android and browser builds of a single project: the base SDK their workload needs. -->
   <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.targets" Condition="'$(_LibreWpfUseDesktopSdk)' != 'true' And '$(IsLibreWpfBrowser)' != 'true'" />

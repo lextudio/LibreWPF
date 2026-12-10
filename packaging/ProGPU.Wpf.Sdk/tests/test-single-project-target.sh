@@ -124,6 +124,48 @@ out="$(cd "$work" && "$dotnet_cmd" msbuild w.csproj -nologo 2>&1 || true)"
 has "$out" 'COPY=kernel32.dll,user32.dll,PresentationCore.dll,kernel32.pdb,PresentationFramework.Aero2.dll,PresentationFramework.Fluent.dll' "the desktop keeps the shims and the themes"
 filters t.csproj net10.0-ios '<LibreWpfMobileFluentOnly>false</LibreWpfMobileFluentOnly>'
 has "$(cd "$work" && "$dotnet_cmd" msbuild t.csproj -nologo 2>&1 || true)" 'PresentationFramework.Aero2.dll,PresentationFramework.Fluent.dll' "LibreWpfMobileFluentOnly=false ships Aero2"
+
+# LibreWpfFluentOnly (ProGPU.Wpf.Sdk.FluentOnly.targets): a desktop app ships Fluent alone and turns on the runtime switch; off, nothing changes.
+fluentonly() {
+mkdir -p "$work/out"; : > "$work/out/PresentationFramework.Aero2.dll"; : > "$work/out/PresentationFramework.Fluent.dll"; : > "$work/out/App.dll"
+cat > "$work/fo.csproj" <<P
+<Project DefaultTargets="Run">
+  <PropertyGroup><LibreWpfFluentOnly>$1</LibreWpfFluentOnly><TargetDir>$work/out/</TargetDir></PropertyGroup>
+  <ItemGroup>
+    <ReferenceCopyLocalPaths Include="/p/lib/PresentationFramework.dll;/p/lib/PresentationFramework.Aero.dll;/p/lib/PresentationFramework.Royale.dll;/p/lib/PresentationFramework.Fluent.dll" />
+    <RuntimeCopyLocalItems Include="/p/lib/PresentationFramework.Classic.dll;/p/lib/PresentationFramework.Fluent.dll" />
+  </ItemGroup>
+  <Target Name="ResolvePackageAssets" />
+  <Target Name="ResolveAssemblyReferences" />
+  <Target Name="_ProGpuWpfSdkPreserveManagedTransportRuntimeAssetsInDependencyFile">
+    <ItemGroup>
+      <_ProGpuWpfManagedTransportDependencyRuntimeAsset Include="/p/lib/PresentationFramework.dll;/p/lib/PresentationFramework.Aero2.dll;/p/lib/PresentationFramework.Luna.dll" />
+      <RuntimeCopyLocalItems Include="@(_ProGpuWpfManagedTransportDependencyRuntimeAsset)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="CopyFilesToOutputDirectory" />
+  <Import Project="$here/targets/ProGPU.Wpf.Sdk.FluentOnly.targets" />
+  <Target Name="Run" DependsOnTargets="ResolvePackageAssets;ResolveAssemblyReferences;_ProGpuWpfSdkPreserveManagedTransportRuntimeAssetsInDependencyFile;CopyFilesToOutputDirectory">
+    <Message Importance="high" Text="COPY=@(ReferenceCopyLocalPaths->'%(Filename)', ',');" />
+    <Message Importance="high" Text="DEPS=@(RuntimeCopyLocalItems->'%(Filename)', ',');" />
+    <Message Importance="high" Text="TRANSPORT=@(_ProGpuWpfManagedTransportDependencyRuntimeAsset->'%(Filename)', ',');" />
+    <Message Importance="high" Text="SWITCH=@(RuntimeHostConfigurationOption->'%(Identity)=%(Value)');" />
+  </Target>
+</Project>
+P
+(cd "$work" && "$dotnet_cmd" msbuild fo.csproj -nologo 2>&1) || true
+}
+out="$(fluentonly true)"
+has "$out" 'COPY=PresentationFramework,PresentationFramework.Fluent;' "LibreWpfFluentOnly copies no other theme"
+has "$out" 'DEPS=PresentationFramework.Fluent,PresentationFramework;' "LibreWpfFluentOnly lists no other theme in the dependency file"
+has "$out" 'TRANSPORT=PresentationFramework;' "LibreWpfFluentOnly publishes no other theme"
+has "$out" 'SWITCH=LibreWPF.Themes.FluentAsSystemTheme=true;' "LibreWpfFluentOnly makes Fluent the system theme"
+[[ "$(cd "$work/out" && echo *.dll)" == 'App.dll PresentationFramework.Fluent.dll' ]] || fail "LibreWpfFluentOnly deletes the other themes from the output: $(ls "$work/out")"
+out="$(fluentonly '')"
+has "$out" 'COPY=PresentationFramework,PresentationFramework.Aero,PresentationFramework.Royale,PresentationFramework.Fluent;' "the desktop copies every theme by default"
+has "$out" 'SWITCH=;' "the desktop leaves the switch alone by default"
+[[ -e "$work/out/PresentationFramework.Aero2.dll" ]] || fail "the desktop keeps the theme files by default"
+
 # A device Release build strips the executable to the names in the SDK's symbol list; ProGPU's exported entry points must be in it.
 if [[ "$(uname)" == Darwin ]] && command -v clang >/dev/null && command -v nm >/dev/null; then
   mkdir -p "$work/nat ive"

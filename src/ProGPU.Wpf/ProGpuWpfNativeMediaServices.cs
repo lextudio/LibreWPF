@@ -21,5 +21,6 @@ public static class ProGpuWpfNativeMediaServices
         WpfPortableVisualRasterizer.EnsureRegistered();
         Platform.AppleAudioPlaybackService.EnsureRegistered();
         Platform.AlsaAudioPlaybackService.EnsureRegistered();
+        Platform.AppleWebViewService.EnsureRegistered();
     }
 }

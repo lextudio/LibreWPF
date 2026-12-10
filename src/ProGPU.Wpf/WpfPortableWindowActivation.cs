@@ -79,6 +79,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         Composition.WpfPortableVisualRasterizer.EnsureRegistered();
         Platform.AppleAudioPlaybackService.EnsureRegistered();
         Platform.AlsaAudioPlaybackService.EnsureRegistered();
+        Platform.AppleWebViewService.EnsureRegistered();
         PortableWpfServiceRegistry.ClipboardServiceRegistered += OnClipboardServiceRegistered;
         PortableWpfServiceRegistry.MessageBoxServiceRegistered += OnMessageBoxServiceRegistered;
         PortableWpfServiceRegistry.FileDialogServiceRegistered += OnFileDialogServiceRegistered;

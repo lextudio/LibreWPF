@@ -368,7 +368,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         WgpuContext context = _dawn.Context;
 
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
-        _host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
+        _host = new LibreWpfSurfaceHost(context, context.SwapChainFormat) { NativeView = () => (nint)_view.Handle };
         _ownsApplication = _sceneWindow == null;
         if (_ownsApplication)
         {

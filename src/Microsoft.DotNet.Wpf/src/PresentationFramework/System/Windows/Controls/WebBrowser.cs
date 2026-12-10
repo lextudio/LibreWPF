@@ -57,7 +57,7 @@ namespace System.Windows.Controls
     /// The WebBrowser class is currently not thread safe. Multi-threading could corrupt the class internal state, 
     /// which could lead to security exploits (see example in devdiv bug #196538). So we enforce thread affinity. 
     /// </remarks>
-    public sealed class WebBrowser : ActiveXHost
+    public sealed partial class WebBrowser : ActiveXHost
     {
         //----------------------------------------------
         //
@@ -175,7 +175,8 @@ namespace System.Windows.Controls
             }
 
             MemoryStream ms = new MemoryStream(text.Length);
-            StreamWriter sw = new StreamWriter(ms);
+            // The byte order mark tells a web view the encoding. The ActiveX control gets the text as it always has.
+            StreamWriter sw = IsActiveXAvailable ? new StreamWriter(ms) : new StreamWriter(ms, System.Text.Encoding.UTF8);
             sw.Write(text);
             sw.Flush();
             ms.Position = 0;
@@ -194,6 +195,10 @@ namespace System.Windows.Controls
             {
                 AxIWebBrowser2.GoBack();
             }
+            else if (CanGoBack)
+            {
+                _webView.GoBack();
+            }
         }
 
         /// <summary>
@@ -206,6 +211,10 @@ namespace System.Windows.Controls
             if (IsActiveXAvailable)
             {
                 AxIWebBrowser2.GoForward();
+            }
+            else if (CanGoForward)
+            {
+                _webView.GoForward();
             }
         }
 
@@ -220,6 +229,10 @@ namespace System.Windows.Controls
             if (IsActiveXAvailable)
             {
                 AxIWebBrowser2.Refresh();
+            }
+            else
+            {
+                _webView?.Refresh(noCache: false);
             }
         }
 
@@ -242,6 +255,7 @@ namespace System.Windows.Controls
             // }
             if (!IsActiveXAvailable)
             {
+                _webView?.Refresh(noCache);
                 return;
             }
 
@@ -385,7 +399,7 @@ namespace System.Windows.Controls
                 // Current url, return IWebBrowser2.LocationURL.
                 if (!IsActiveXAvailable)
                 {
-                    return _unshownSource;
+                    return PortableSource;
                 }
 
                 string urlString = AxIWebBrowser2.LocationURL;
@@ -413,7 +427,7 @@ namespace System.Windows.Controls
             {
                 VerifyAccess();
 
-                return (!IsDisposed && _canGoBack);
+                return (!IsDisposed && (IsActiveXAvailable ? _canGoBack : _webView?.CanGoBack == true));
             }
         }
 
@@ -426,7 +440,7 @@ namespace System.Windows.Controls
             {
                 VerifyAccess();
 
-                return (!IsDisposed && _canGoForward);
+                return (!IsDisposed && (IsActiveXAvailable ? _canGoForward : _webView?.CanGoForward == true));
             }
         }
 
@@ -864,7 +878,7 @@ namespace System.Windows.Controls
             // by itself cause navigation events to occur). See inetcore/ieframe/shdocvw/shvocx.cpp.
             if (!IsActiveXAvailable)
             {
-                DoNotNavigate(source);
+                DoPortableNavigate(source, (byte[])postData, (string)headers);
                 return;
             }
 
@@ -936,17 +950,11 @@ namespace System.Windows.Controls
         }
 
         /// <summary>
-        /// Takes the place of a navigation where there is no web browser. The arguments are checked and <see cref="Source"/> keeps its value, but the
+        /// Takes the place of a navigation where there is no web browser. <see cref="Source"/> keeps its value, but the
         /// control stays empty. None of the navigation events is raised, because nothing is loaded.
         /// </summary>
         private void DoNotNavigate(Uri source)
         {
-            ObjectDisposedException.ThrowIf(IsDisposed, this);
-            if (source != null && !source.IsAbsoluteUri)
-            {
-                throw new ArgumentException(SR.AbsoluteUriOnly, nameof(source));
-            }
-
             bool isEmpty = source == null && DocumentStream == null;
             if (source != null)
             {

@@ -40,12 +40,25 @@
           Pack="true"
           PackagePath="tools\net472"
           Visible="false" />
-    <!-- F# has no source generators: this tool runs the XAML generator ahead of the F# compiler (ProGPU.Wpf.Sdk.XamlSourceGeneratorFSharp.targets). -->
-    <None Include="$(ArtifactsBinDir)LibreWPF.Xaml.FSharp.Tool\$(Configuration)\net10.0\**\*"
-          Pack="true"
-          PackagePath="tools\xsg-fsharp"
-          Visible="false" />
   </ItemGroup>
+
+  <!-- F# has no source generators: this tool runs the XAML generator ahead of the F# compiler (ProGPU.Wpf.Sdk.XamlSourceGeneratorFSharp.targets).
+       The pack itself builds it (the project reference below), so its files are listed in a target: an item outside one is expanded before the
+       build and is empty in a clean checkout. -->
+  <Target Name="_AddLibreWpfXsgFSharpTool" BeforeTargets="_GetPackageFiles">
+    <PropertyGroup>
+      <_LibreWpfXsgFSharpToolDir>$(ArtifactsBinDir)LibreWPF.Xaml.FSharp.Tool\$(Configuration)\net10.0\</_LibreWpfXsgFSharpToolDir>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_LibreWpfXsgFSharpToolDir)LibreWPF.Xaml.FSharp.Tool.dll')"
+           Text="The F# XAML tool was not built: $(_LibreWpfXsgFSharpToolDir)LibreWPF.Xaml.FSharp.Tool.dll" />
+    <ItemGroup>
+      <_LibreWpfXsgFSharpToolFile Include="$(_LibreWpfXsgFSharpToolDir)**\*" />
+      <None Include="@(_LibreWpfXsgFSharpToolFile)"
+            Pack="true"
+            PackagePath="tools\xsg-fsharp\%(RecursiveDir)%(Filename)%(Extension)"
+            Visible="false" />
+    </ItemGroup>
+  </Target>
 
   <Target Name="_GenerateLibreWpfSdkVersionProps" BeforeTargets="_GetPackageFiles">
     <PropertyGroup>

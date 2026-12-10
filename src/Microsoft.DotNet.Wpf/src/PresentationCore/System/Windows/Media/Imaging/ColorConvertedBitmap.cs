@@ -88,6 +88,23 @@ namespace System.Windows.Media.Imaging
             _bitmapInit.EnsureInitializedComplete();
             BitmapSourceSafeMILHandle wicConverter = null;
 
+            if (UsesPortablePixelStorage)
+            {
+                try
+                {
+                    PortableBitmapTransform.ConvertColors(Source, SourceColorContext, DestinationColorContext, DestinationFormat).SetAsPixelsOf(this, Source.DpiX, Source.DpiY);
+                }
+                catch
+                {
+                    _bitmapInit.Reset();
+                    throw;
+                }
+
+                CreationCompleted = true;
+                UpdateCachedSettings();
+                return;
+            }
+
             HRESULT.Check(UnsafeNativeMethods.WICCodec.CreateColorTransform(
                     out wicConverter));
 

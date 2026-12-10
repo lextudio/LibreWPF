@@ -313,6 +313,55 @@ namespace System.Windows.Media.Imaging
             return result;
         }
 
+        /// <summary>Takes the pixels of <paramref name="source"/> as colors of one profile and gives the same colors in another.</summary>
+        internal static Buffer ConvertColors(BitmapSource source, ColorContext from, ColorContext to, PixelFormat format)
+        {
+            PortableColorProfile sourceProfile = from.PortableProfile, targetProfile = to.PortableProfile;
+            if (format.Palettized || format.BitsPerPixel < 8 || sourceProfile == null || targetProfile == null)
+            {
+                throw new NotSupportedException("Portable color conversion needs two valid color profiles and a pixel format without a palette.");
+            }
+
+            Buffer pixels = Copy(source);
+            var result = new Buffer(pixels.Width, pixels.Height, format, null);
+            ushort[] samples = new ushort[checked(pixels.Width * 4)];
+            Span<float> color = stackalloc float[3];
+            Span<float> converted = stackalloc float[3];
+            for (int y = 0; y < pixels.Height; y++)
+            {
+                PortablePixelRow.Read(pixels.Row(y), pixels.Format, pixels.Palette, samples);
+                long previous = -1;
+                for (int x = 0; x < samples.Length; x += 4)
+                {
+                    // Neighbors often have the same color.
+                    long key = ((long)samples[x] << 32) | ((long)samples[x + 1] << 16) | samples[x + 2];
+                    if (key != previous)
+                    {
+                        previous = key;
+                        for (int i = 0; i < 3; i++)
+                        {
+                            color[i] = samples[x + i] / (float)ushort.MaxValue;
+                        }
+
+                        sourceProfile.Convert(color, targetProfile, converted);
+                        if (targetProfile.Channels == 1)
+                        {
+                            converted.Slice(1).Fill(converted[0]);
+                        }
+                    }
+
+                    for (int i = 0; i < 3; i++)
+                    {
+                        samples[x + i] = PortablePixelRow.FromUnit(converted[i]);
+                    }
+                }
+
+                PortablePixelRow.Write(samples, format, result.Row(y));
+            }
+
+            return result;
+        }
+
         private static bool HaveSameColors(BitmapPalette first, BitmapPalette second)
         {
             if (first == null || second == null || first.Colors.Count != second.Colors.Count)

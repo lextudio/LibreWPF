@@ -10,6 +10,7 @@ using System.Reflection;
 using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Windows.Media.Imaging;
 
 using UnsafeNativeMethodsMilCoreApi = MS.Win32.PresentationCore.UnsafeNativeMethods;
 using IWICCC = MS.Win32.PresentationCore.UnsafeNativeMethods.IWICColorContext;
@@ -178,6 +179,13 @@ namespace System.Windows.Media
                 case PixelFormatEnum.Bgra32:
                 case PixelFormatEnum.Pbgra32:
                 default:
+                    if (BitmapSource.UsesPortablePixelStorage)
+                    {
+                        _colorContextHelper.PortableProfile = PortableColorProfile.Srgb;
+                        ReadHeader(PortableColorProfile.Srgb.Header);
+                        break;
+                    }
+
                     Initialize(GetStandardColorSpaceProfile(), isStandardProfileUriNotFromUser: true);
                     break;
 
@@ -253,6 +261,9 @@ namespace System.Windows.Media
         #endregion Public Properties
 
         #region Internal Properties
+
+        /// <summary>The profile where there is no Windows Color System; otherwise null.</summary>
+        internal PortableColorProfile PortableProfile => _colorContextHelper.PortableProfile;
 
         /// <summary>
         /// ProfileHandle
@@ -592,6 +603,10 @@ namespace System.Windows.Media
                 if (numBytesRead < bufferSize)
                 {
                     FromRawBytes(rawBytes, numBytesRead, dontThrowException: false);
+                    if (_colorContextHelper.PortableProfile != null)
+                    {
+                        return;
+                    }
 
                     using (FactoryMaker factoryMaker = new FactoryMaker())
                     {
@@ -624,6 +639,21 @@ namespace System.Windows.Media
             
             UnsafeNativeMethods.PROFILEHEADER header;
             UnsafeNativeMethods.PROFILE profile;
+
+            if (BitmapSource.UsesPortablePixelStorage)
+            {
+                _colorContextHelper.PortableProfile = PortableColorProfile.TryOpen(data.AsSpan(0, dataLength));
+                if (_colorContextHelper.PortableProfile != null)
+                {
+                    ReadHeader(_colorContextHelper.PortableProfile.Header);
+                }
+                else if (!dontThrowException)
+                {
+                    throw new FileFormatException("The data is not a color profile.");
+                }
+
+                return;
+            }
 
             unsafe
             {
@@ -661,6 +691,11 @@ namespace System.Windows.Media
                 }
             }
             
+            ReadHeader(header);
+        }
+
+        private void ReadHeader(in UnsafeNativeMethods.PROFILEHEADER header)
+        {
             // Copy the important stuff from the header into our smaller cache
             _profileHeader.phSize            = header.phSize;
             _profileHeader.phCMMType         = header.phCMMType;

@@ -89,6 +89,23 @@ namespace System.Windows.Media.Imaging
                 rect.Height = source.PixelHeight;
             }
 
+            if (UsesPortablePixelStorage)
+            {
+                try
+                {
+                    PortableBitmapTransform.Crop(source, rect).SetAsPixelsOf(this, source.DpiX, source.DpiY);
+                }
+                catch
+                {
+                    _bitmapInit.Reset();
+                    throw;
+                }
+
+                CreationCompleted = true;
+                UpdateCachedSettings();
+                return;
+            }
+
             using (FactoryMaker factoryMaker = new FactoryMaker())
             {
                 try

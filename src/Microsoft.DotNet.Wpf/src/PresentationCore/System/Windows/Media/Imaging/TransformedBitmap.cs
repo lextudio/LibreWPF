@@ -162,6 +162,26 @@ namespace System.Windows.Media.Imaging
 
             GetParamsFromTransform(Transform, out scaleX, out scaleY, out options);
 
+            if (UsesPortablePixelStorage)
+            {
+                try
+                {
+                    // A quarter turn exchanges the resolutions too.
+                    bool swap = ((int)options & 1) != 0;
+                    PortableBitmapTransform.Transform(_source, scaleX, scaleY, options)
+                        .SetAsPixelsOf(this, swap ? _source.DpiY : _source.DpiX, swap ? _source.DpiX : _source.DpiY);
+                }
+                catch
+                {
+                    _bitmapInit.Reset();
+                    throw;
+                }
+
+                CreationCompleted = true;
+                UpdateCachedSettings();
+                return;
+            }
+
             using (FactoryMaker factoryMaker = new FactoryMaker())
             {
                 try

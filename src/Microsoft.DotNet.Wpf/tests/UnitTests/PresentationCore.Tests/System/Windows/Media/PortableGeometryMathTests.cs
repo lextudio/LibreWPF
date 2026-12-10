@@ -355,6 +355,54 @@ public class PortableGeometryMathTests
     }
 
     [Theory]
+    [InlineData(GeometryCombineMode.Union)]
+    [InlineData(GeometryCombineMode.Intersect)]
+    [InlineData(GeometryCombineMode.Xor)]
+    [InlineData(GeometryCombineMode.Exclude)]
+    public void Combine_OfContoursThatCrossThemselves_CoversTheRightRegion(GeometryCombineMode mode)
+    {
+        var random = new Random(11);
+        for (int run = 0; run < 30; run++)
+        {
+            int range = run % 2 == 0 ? 8 : 1000;
+            PathGeometry Scribble(FillRule rule)
+            {
+                var points = new PointCollection();
+                for (int i = 0; i < 14; i++)
+                {
+                    points.Add(new Point(random.Next(range), random.Next(range)));
+                }
+
+                return new PathGeometry([new PathFigure(new Point(0, 0), [new PolyLineSegment(points, true)], true)], rule, null);
+            }
+
+            PathGeometry first = Scribble(run % 4 < 2 ? FillRule.EvenOdd : FillRule.Nonzero), second = Scribble(run % 3 == 0 ? FillRule.EvenOdd : FillRule.Nonzero);
+            List<Point[]> firstPolygons = Polygons(first), secondPolygons = Polygons(second);
+            List<Point[]> polygons = Polygons(PortableGeometryMath.Combine(
+                first.GetPathGeometryData(), second.GetPathGeometryData(), mode, new Matrix(2, 0, 0, 2, 5, 7), 0, ToleranceType.Absolute));
+            bool IsFilled(PathGeometry geometry, List<Point[]> source, Point point)
+            {
+                int winding = Winding(source, point);
+                return geometry.FillRule == FillRule.EvenOdd ? (winding & 1) != 0 : winding != 0;
+            }
+
+            for (int i = 0; i < 300; i++)
+            {
+                var point = new Point(random.NextDouble() * range, random.NextDouble() * range);
+                bool inFirst = IsFilled(first, firstPolygons, point), inSecond = IsFilled(second, secondPolygons, point);
+                bool expected = mode switch
+                {
+                    GeometryCombineMode.Union => inFirst || inSecond,
+                    GeometryCombineMode.Intersect => inFirst && inSecond,
+                    GeometryCombineMode.Xor => inFirst != inSecond,
+                    _ => inFirst && !inSecond,
+                };
+                Assert.Equal(expected ? 1 : 0, Winding(polygons, new Point((point.X * 2) + 5, (point.Y * 2) + 7)));
+            }
+        }
+    }
+
+    [Theory]
     [InlineData("F0 M0,0 L10,0 L10,10 L0,10 Z", 100)]
     [InlineData("F0 M0,0 L10,0 L10,10 L0,10 Z M2,2 L8,2 L8,8 L2,8 Z", 64)]
     [InlineData("F1 M0,0 L10,0 L10,10 L0,10 Z M2,2 L8,2 L8,8 L2,8 Z", 100)]

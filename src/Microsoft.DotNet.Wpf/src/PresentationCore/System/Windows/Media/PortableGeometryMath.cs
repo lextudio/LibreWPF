@@ -791,7 +791,26 @@ internal static class PortableGeometryMath
 
     // ---- Outline and area ------------------------------------------------------------------------------------------------------------------------
 
-    private readonly record struct Side(Point Top, Point Bottom, int Direction)
+    private readonly record struct Contour(Point[] Points, bool IsSecond);
+
+    /// <summary>Which points are filled by one set of contours, or by two of them together.</summary>
+    private readonly record struct Region(FillRule First, FillRule Second = FillRule.EvenOdd, GeometryCombineMode Mode = GeometryCombineMode.Union)
+    {
+        internal bool IsFilled(int firstWinding, int secondWinding)
+        {
+            bool first = First == FillRule.EvenOdd ? (firstWinding & 1) != 0 : firstWinding != 0;
+            bool second = Second == FillRule.EvenOdd ? (secondWinding & 1) != 0 : secondWinding != 0;
+            return Mode switch
+            {
+                GeometryCombineMode.Union => first || second,
+                GeometryCombineMode.Intersect => first && second,
+                GeometryCombineMode.Xor => first != second,
+                _ => first && !second,
+            };
+        }
+    }
+
+    private readonly record struct Side(Point Top, Point Bottom, int Direction, bool IsSecond)
     {
         internal double XAt(double y) =>
             y <= Top.Y ? Top.X : y >= Bottom.Y ? Bottom.X : Top.X + ((Bottom.X - Top.X) * ((y - Top.Y) / (Bottom.Y - Top.Y)));
@@ -802,18 +821,41 @@ internal static class PortableGeometryMath
     /// </summary>
     internal static PathGeometry Outline(Geometry.PathGeometryData data, double tolerance, ToleranceType type)
     {
-        var result = new PathGeometry();
-        if (TryGetFillContours(data, tolerance, type, out List<List<Point[]>> clusters))
+        return TryGetFillContours([data], tolerance, type, out List<List<Contour>> clusters)
+            ? GetOutline(clusters, new Region(data.FillRule), Matrix.Identity) : new PathGeometry();
+    }
+
+    /// <summary>The boundary of a boolean combination as polygons that do not cross. The operands may cross themselves in any way.</summary>
+    internal static PathGeometry Combine(
+        Geometry.PathGeometryData first, Geometry.PathGeometryData second, GeometryCombineMode mode, Matrix transform, double tolerance, ToleranceType type)
+    {
+        // The tolerance counts in the result.
+        double scale = Math.Max(new Vector(transform.M11, transform.M12).Length, new Vector(transform.M21, transform.M22).Length);
+        if (type == ToleranceType.Absolute && scale > 0)
         {
-            foreach (List<Point[]> contours in clusters)
+            tolerance /= scale;
+        }
+
+        return TryGetFillContours([first, second], tolerance, type, out List<List<Contour>> clusters)
+            ? GetOutline(clusters, new Region(first.FillRule, second.FillRule, mode), transform) : new PathGeometry();
+    }
+
+    private static PathGeometry GetOutline(List<List<Contour>> clusters, Region region, Matrix transform)
+    {
+        var result = new PathGeometry();
+        foreach (List<Contour> contours in clusters)
+        {
+            foreach (List<Point> contour in GetOutline(contours, region))
             {
-                foreach (List<Point> contour in GetOutline(contours, data.FillRule))
+                for (int i = 0; i < contour.Count; i++)
                 {
-                    var figure = new PathFigure { StartPoint = contour[0], IsClosed = true, IsFilled = true };
-                    contour.RemoveAt(0);
-                    figure.Segments.Add(new PolyLineSegment(contour, isStroked: true));
-                    result.Figures.Add(figure);
+                    contour[i] = transform.Transform(contour[i]);
                 }
+
+                var figure = new PathFigure { StartPoint = contour[0], IsClosed = true, IsFilled = true };
+                contour.RemoveAt(0);
+                figure.Segments.Add(new PolyLineSegment(contour, isStroked: true));
+                result.Figures.Add(figure);
             }
         }
 
@@ -824,11 +866,11 @@ internal static class PortableGeometryMath
     internal static double GetArea(Geometry.PathGeometryData data, double tolerance, ToleranceType type)
     {
         double area = 0;
-        if (TryGetFillContours(data, tolerance, type, out List<List<Point[]>> clusters))
+        if (TryGetFillContours([data], tolerance, type, out List<List<Contour>> clusters))
         {
-            foreach (List<Point[]> contours in clusters)
+            foreach (List<Contour> contours in clusters)
             {
-                ScanBands(contours, data.FillRule, (top, bottom, sides) =>
+                ScanBands(contours, new Region(data.FillRule), (top, bottom, sides) =>
                 {
                     for (int i = 0; i < sides.Count; i += 2)
                     {
@@ -843,10 +885,17 @@ internal static class PortableGeometryMath
     }
 
     // The filled figures as polygons, in groups whose bounds do not overlap. The letters of a text, for example, do not concern each other.
-    private static bool TryGetFillContours(Geometry.PathGeometryData data, double tolerance, ToleranceType type, out List<List<Point[]>> clusters)
+    private static bool TryGetFillContours(
+        ReadOnlySpan<Geometry.PathGeometryData> operands, double tolerance, ToleranceType type, out List<List<Contour>> clusters)
     {
         clusters = [];
-        List<Figure> figures = Read(data);
+        List<Figure> figures = Read(operands[0]);
+        int firstCount = figures.Count;
+        if (operands.Length > 1)
+        {
+            figures.AddRange(Read(operands[1]));
+        }
+
         if (!TryGetAbsoluteTolerance(figures, 0, tolerance, type, out double absolute))
         {
             return false;
@@ -854,8 +903,9 @@ internal static class PortableGeometryMath
 
         var boxes = new List<Rect>();
         var points = new List<Point>();
-        foreach (Figure figure in figures)
+        for (int index = 0; index < figures.Count; index++)
         {
+            Figure figure = figures[index];
             if (!figure.IsFilled)
             {
                 continue;
@@ -882,7 +932,7 @@ internal static class PortableGeometryMath
             }
 
             // The union with one group can make the box reach another one that was passed already.
-            List<Point[]> cluster = [[.. points]];
+            List<Contour> cluster = [new Contour([.. points], index >= firstCount)];
             for (int i = 0; i < boxes.Count; i++)
             {
                 if (boxes[i].IntersectsWith(box))
@@ -904,11 +954,11 @@ internal static class PortableGeometryMath
 
     // Cuts the plane into horizontal bands at each vertex and each crossing, so that the sides have a fixed order within a band. Reports, from the top
     // to the bottom, the sides between which the region lies: the left and the right one of each piece. Contours may cross or touch in any way.
-    private static void ScanBands(List<Point[]> contours, FillRule fillRule, Action<double, double, List<Side>> addBand)
+    private static void ScanBands(List<Contour> contours, Region region, Action<double, double, List<Side>> addBand)
     {
         var sides = new List<Side>();
         var cuts = new List<double>();
-        foreach (Point[] points in contours)
+        foreach ((Point[] points, bool isSecond) in contours)
         {
             for (int i = 0; i < points.Length; i++)
             {
@@ -916,7 +966,7 @@ internal static class PortableGeometryMath
                 cuts.Add(from.Y);
                 if (from.Y != to.Y)
                 {
-                    sides.Add(from.Y < to.Y ? new Side(from, to, 1) : new Side(to, from, -1));
+                    sides.Add(from.Y < to.Y ? new Side(from, to, 1, isSecond) : new Side(to, from, -1, isSecond));
                 }
             }
         }
@@ -965,12 +1015,14 @@ internal static class PortableGeometryMath
 
             crossings.Sort((a, b) => a.X.CompareTo(b.X));
             boundary.Clear();
-            int winding = 0;
+            int first = 0, second = 0;
+            bool isFilled = false;
             double last = double.NaN;
             foreach ((double x, Side side) in crossings)
             {
-                int next = fillRule == FillRule.EvenOdd ? winding ^ 1 : winding + side.Direction;
-                if ((winding != 0) != (next != 0))
+                first += side.IsSecond ? 0 : side.Direction;
+                second += side.IsSecond ? side.Direction : 0;
+                if (isFilled != region.IsFilled(first, second))
                 {
                     // A piece or a gap without width, where two contours share an edge, is none.
                     if (x == last)
@@ -983,9 +1035,9 @@ internal static class PortableGeometryMath
                         boundary.Add(side);
                         last = x;
                     }
-                }
 
-                winding = next;
+                    isFilled = !isFilled;
+                }
             }
 
             addBand(bandTop, bandBottom, boundary);
@@ -1001,22 +1053,23 @@ internal static class PortableGeometryMath
     // Along a line between two bands, each side that ends there above and each one that starts there below changes whether exactly one of the bands is
     // filled. So the line is part of the boundary between the first and the second of these points, the third and the fourth and so on, and each point
     // is the end of one side and of one such piece: the contours are always closed, whatever the rounding errors are.
-    private static List<List<Point>> GetOutline(List<Point[]> contours, FillRule fillRule)
+    private static List<List<Point>> GetOutline(List<Contour> contours, Region region)
     {
         var result = new List<List<Point>>();
         double extent = 0;
-        foreach (Point[] contour in contours)
+        Point origin = contours[0].Points[0];
+        foreach (Contour contour in contours)
         {
-            foreach (Point point in contour)
+            foreach (Point point in contour.Points)
             {
-                extent = Math.Max(extent, Math.Max(Math.Abs(point.X - contours[0][0].X), Math.Abs(point.Y - contours[0][0].Y)));
+                extent = Math.Max(extent, Math.Max(Math.Abs(point.X - origin.X), Math.Abs(point.Y - origin.Y)));
             }
         }
 
         // The open chains end at the current line: a left boundary with its first point, as it runs up, and a right boundary with its last point.
         var above = new List<(Side Side, Chain Chain)>();
         double line = double.NaN;
-        ScanBands(contours, fillRule, (top, bottom, sides) =>
+        ScanBands(contours, region, (top, bottom, sides) =>
         {
             Connect(top, sides);
             line = bottom;

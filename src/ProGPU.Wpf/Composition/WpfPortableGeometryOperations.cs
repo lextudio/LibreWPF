@@ -165,6 +165,11 @@ internal sealed class WpfPortableGeometryOperations : IPortableGeometryOperation
             if (!transform.IsIdentity) { a = a.CreateTransformed(transform); b = b.CreateTransformed(transform); }
             return ToPortable(CombinePaths(a, b, mode, tolerance, relativeTolerance));
         }
+        catch (NativeRendererException exception) when (exception.Status == NativeRendererStatus.Unsupported)
+        {
+            // The caller then combines the paths itself.
+            throw new NotSupportedException("The native geometry combination does not support these paths.", exception);
+        }
         catch (BadGeometryNumberException)
         {
             // WPF absorbs nonfinite geometry as an empty result. Missing native

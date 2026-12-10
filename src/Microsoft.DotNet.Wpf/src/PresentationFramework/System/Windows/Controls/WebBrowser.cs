@@ -70,7 +70,11 @@ namespace System.Windows.Controls
         static WebBrowser()
         {
 
-            TurnOnFeatureControlKeys();
+            if (IsActiveXAvailable)
+            {
+                TurnOnFeatureControlKeys();
+            }
+
             ControlsTraceLogger.AddControl(TelemetryControls.WebBrowser);
         }
 
@@ -186,7 +190,10 @@ namespace System.Windows.Controls
         {
             VerifyAccess();
 
-            AxIWebBrowser2.GoBack();
+            if (IsActiveXAvailable)
+            {
+                AxIWebBrowser2.GoBack();
+            }
         }
 
         /// <summary>
@@ -196,7 +203,10 @@ namespace System.Windows.Controls
         {
             VerifyAccess();
 
-            AxIWebBrowser2.GoForward();            
+            if (IsActiveXAvailable)
+            {
+                AxIWebBrowser2.GoForward();
+            }
         }
 
 
@@ -207,7 +217,10 @@ namespace System.Windows.Controls
         {
             VerifyAccess();
 
-            AxIWebBrowser2.Refresh();
+            if (IsActiveXAvailable)
+            {
+                AxIWebBrowser2.Refresh();
+            }
         }
 
         /// <summary>
@@ -227,6 +240,11 @@ namespace System.Windows.Controls
             //      REFRESH_IFEXPIRED = 1 /* Not supported by IWebBrowser2*/, 
             //      REFRESH_COMPLETELY = 3
             // }
+            if (!IsActiveXAvailable)
+            {
+                return;
+            }
+
             int refreshOption = noCache ? 3 : 0;
             object refreshOptionObject = (object) refreshOption;
             AxIWebBrowser2.Refresh2(ref refreshOptionObject);
@@ -365,6 +383,11 @@ namespace System.Windows.Controls
                 VerifyAccess();
 
                 // Current url, return IWebBrowser2.LocationURL.
+                if (!IsActiveXAvailable)
+                {
+                    return _unshownSource;
+                }
+
                 string urlString = AxIWebBrowser2.LocationURL;
 
                 // When source set to null or navigating to stream/string, we navigate to "about:blank"
@@ -427,7 +450,7 @@ namespace System.Windows.Controls
                 {
                     Type t = value.GetType();
 
-                    if (!Marshal.IsTypeVisibleFromCom(t))
+                    if (IsActiveXAvailable && !Marshal.IsTypeVisibleFromCom(t))
                     {
                         throw new ArgumentException(SR.NeedToBeComVisible);
                     }
@@ -448,7 +471,7 @@ namespace System.Windows.Controls
                 VerifyAccess();
 
 
-                return AxIWebBrowser2.Document;
+                return IsActiveXAvailable ? AxIWebBrowser2.Document : null;
             }
         }
         
@@ -627,7 +650,7 @@ namespace System.Windows.Controls
         {
             get
             {
-                object objDoc = AxIWebBrowser2.Document;
+                object objDoc = Document;
                 return objDoc as UnsafeNativeMethods.IHTMLDocument2;
                 // Demand WebPermission NetworkAccess.Connect if we expose this publicly
             }
@@ -839,6 +862,12 @@ namespace System.Windows.Controls
             // Notice we're passing showCancelPage = false as the input parameter. This keeps the browser
             // from navigating to res://ieframe.dll/navcancl.htm because of the cancellation (which would
             // by itself cause navigation events to occur). See inetcore/ieframe/shdocvw/shvocx.cpp.
+            if (!IsActiveXAvailable)
+            {
+                DoNotNavigate(source);
+                return;
+            }
+
             NativeMethods.IOleCommandTarget cmdTarget = (NativeMethods.IOleCommandTarget)AxIWebBrowser2;
             object showCancelPage = false;
             cmdTarget.Exec(
@@ -907,6 +936,31 @@ namespace System.Windows.Controls
         }
 
         /// <summary>
+        /// Takes the place of a navigation where there is no web browser. The arguments are checked and <see cref="Source"/> keeps its value, but the
+        /// control stays empty. None of the navigation events is raised, because nothing is loaded.
+        /// </summary>
+        private void DoNotNavigate(Uri source)
+        {
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+            if (source != null && !source.IsAbsoluteUri)
+            {
+                throw new ArgumentException(SR.AbsoluteUriOnly, nameof(source));
+            }
+
+            bool isEmpty = source == null && DocumentStream == null;
+            if (source != null)
+            {
+                CleanInternalState();
+            }
+
+            _unshownSource = source;
+            if (!isEmpty)
+            {
+                Trace.TraceWarning("WebBrowser shows nothing: this platform has no web browser control.");
+            }
+        }
+
+        /// <summary>
         /// This method helps work around IE 6 WebOC bugs related to activation state change. The problem seems 
         /// to be fixed in IE 7.
         ///   * When the security 'goldbar' pops up, it acquires focus. When the user unblocks the control, 
@@ -938,6 +992,11 @@ namespace System.Windows.Controls
         /// </summary>
         protected override bool TranslateAcceleratorCore(ref MSG msg, ModifierKeys modifiers)
         {
+            if (!IsActiveXAvailable)
+            {
+                return false;
+            }
+
             SyncUIActiveState();
             Invariant.Assert(ActiveXState >= ActiveXHelper.ActiveXState.UIActive, "Should be at least UIActive when we are processing accelerator keys");
 
@@ -950,6 +1009,11 @@ namespace System.Windows.Controls
         /// </summary>
         protected override bool TabIntoCore(TraversalRequest request)
         {
+            if (!IsActiveXAvailable)
+            {
+                return false;
+            }
+
             Invariant.Assert(ActiveXState >= ActiveXHelper.ActiveXState.InPlaceActive, "Should be at least InPlaceActive when tabbed into");
 
             bool activated = DoVerb(NativeMethods.OLEIVERB_UIACTIVATE);
@@ -995,6 +1059,9 @@ namespace System.Windows.Controls
         /// BeforeNavigate2 method), so that the newly started navigation can continue.
         /// </summary>
         private Guid                              _lastNavigation;
+
+        // What an application asked for where nothing can show it.
+        private Uri                               _unshownSource;
 
         #endregion Private Fields
 

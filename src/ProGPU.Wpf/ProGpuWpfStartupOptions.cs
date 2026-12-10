@@ -20,6 +20,10 @@ public readonly record struct ProGpuWpfStartupOptions
         => ParseArguments(arguments, OperatingSystem.IsMacOS(), string.Equals(
             Environment.GetEnvironmentVariable("PROGPU_WPF_DISABLE_NATIVE_POPUPS"), "1", StringComparison.Ordinal));
 
+    /// <summary>The options of this process's command line. For Visual Basic, which cannot pass a span.</summary>
+    public static ProGpuWpfStartupOptions FromCommandLine()
+        => ParseArguments(Environment.GetCommandLineArgs().AsSpan(1));
+
     internal static ProGpuWpfStartupOptions ParseArguments(
         ReadOnlySpan<string> arguments, bool isMacOS, bool nativePopupsDisabled)
     {

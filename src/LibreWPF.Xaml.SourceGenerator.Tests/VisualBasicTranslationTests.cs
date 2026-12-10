@@ -125,6 +125,67 @@ public class VisualBasicGeneratorTests
         Assert.True(text.Contains("Partial Class Picker") && text.Contains("Namespace Global.Sample.Panels") && text.Contains("Call __Grid_1.Children.Add(") && text.Contains("Friend WithEvents box As Global.System.Windows.Controls.TextBox") && text.Contains("Me.box = ") && !text.Contains("[Global]") && !text.Contains("afterNameScope") && !result.Diagnostics.Any(d => d.Id == "LWXSG1001"), text + string.Join("\n", result.Diagnostics));
     }
 
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("Module Program\n Sub Main()\n End Sub\nEnd Module", false)]
+    public void AnApplication_InAVisualBasicExecutable_GetsAMainUnlessItHasOne(string program, bool generated)
+    {
+        const string vb = """
+            Namespace Global.System.Windows.Markup
+                Public Class XamlSourceGeneratedResources
+                    Public Shared Sub RegisterComponent(a As String, b As String, f As System.Func(Of Object))
+                    End Sub
+                End Class
+            End Namespace
+            Namespace Global.System.Windows.Navigation
+                Public Class BaseUriHelper
+                    Public Shared ReadOnly BaseUriProperty As Object
+                End Class
+            End Namespace
+            Namespace Global.System.Windows
+                Public Class DependencyObject
+                    Public Sub SetValue(p As Object, v As Object)
+                    End Sub
+                End Class
+                Public Class Window
+                    Inherits DependencyObject
+                End Class
+                Public Class Application
+                    Public Property StartupUri As System.Uri
+                    Public Function Run() As Integer
+                        Return 0
+                    End Function
+                End Class
+            End Namespace
+            Partial Public Class MyApp
+            End Class
+            Partial Public Class MainWindow
+            End Class
+            """;
+        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p));
+        var compilation = Microsoft.CodeAnalysis.VisualBasic.VisualBasicCompilation.Create("Sample",
+            [Microsoft.CodeAnalysis.VisualBasic.VisualBasicSyntaxTree.ParseText(vb), Microsoft.CodeAnalysis.VisualBasic.VisualBasicSyntaxTree.ParseText(program)],
+            references, new Microsoft.CodeAnalysis.VisualBasic.VisualBasicCompilationOptions(OutputKind.WindowsApplication, rootNamespace: "Sample"));
+        var driver = Microsoft.CodeAnalysis.VisualBasic.VisualBasicGeneratorDriver.Create([new XamlSourceGenerator().AsSourceGenerator()],
+            additionalTexts: [new MemoryText("/src/Application.xaml", "<Application x:Class=\"MyApp\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" />"),
+                new MemoryText("/src/MainWindow.xaml", "<Window x:Class=\"MainWindow\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" />")]);
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
+
+        var entry = output.GetEntryPoint(default);
+        Assert.NotNull(entry);
+        Assert.Equal(generated ? "MyApp" : "Program", entry.ContainingType.Name);
+        Assert.Equal(generated, entry.GetAttributes().Any(a => a.AttributeClass?.Name == "STAThreadAttribute"));
+        Assert.DoesNotContain(output.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
+
+        // Without a module initializer the Application registers the other classes, so that StartupUri finds its window.
+        var text = string.Join("\n", output.SyntaxTrees.Select(t => t.ToString()));
+        Assert.Contains("Call __XsgRegisterComponents(GetType(Global.Sample.MyApp).Assembly)", text);
+        Assert.Contains("RegisterComponent(\"Sample\", \"mainwindow.xaml\", Function() New Global.Sample.MainWindow())", text);
+        // The attribute makes the compiler call InitializeComponent from MainWindow's implicit constructor; the Application's Main calls it itself.
+        Assert.Contains(output.GetTypeByMetadataName("Sample.MainWindow")!.GetAttributes(), a => a.AttributeClass?.Name == "DesignerGeneratedAttribute");
+        Assert.DoesNotContain(output.GetTypeByMetadataName("Sample.MyApp")!.GetAttributes(), a => a.AttributeClass?.Name == "DesignerGeneratedAttribute");
+    }
+
     [Fact]
     public void AProjectsMarkupExtension_InAVisualBasicProject_GetsTheCannedVisualBasicHelper()
     {

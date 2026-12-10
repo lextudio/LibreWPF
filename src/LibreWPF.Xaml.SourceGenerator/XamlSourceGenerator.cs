@@ -518,6 +518,11 @@ namespace LibreWPF.Xaml.SourceGenerator
                 // The translated output registers x:Name through RegisterName, which needs the root's NameScope (a Window has one, a UserControl does not).
                 sb.AppendLine("            if (global::System.Windows.NameScope.GetNameScope(this) == null) global::System.Windows.NameScope.SetNameScope(this, new global::System.Windows.NameScope());");
             }
+            var registersComponents = IsVisualBasic && TypeSymbol(ResolveTypeName(root, defaultNs)) is { } applicationClass && DerivesFrom(applicationClass, "System.Windows.Application");
+            if (registersComponents)
+            {
+                sb.AppendLine($"            __XsgRegisterComponents(typeof({globalClassName}).Assembly);");
+            }
             if (TypeSymbol(ResolveTypeName(root, defaultNs)) is { } rootClass && DerivesFrom(rootClass, "System.Windows.DependencyObject"))
             {
                 // As the BAML loader does: relative URIs set from code (image.Source, frame.Source, ...) resolve against this XAML file. The property
@@ -548,6 +553,11 @@ namespace LibreWPF.Xaml.SourceGenerator
             sb.AppendLine("            __xsgDeferred?.Invoke();");
             sb.AppendLine("            // End generated object graph");
             sb.AppendLine("        }");
+            if (registersComponents)
+            {
+                // Only a name here: the Visual Basic printer writes the method (RegisterComponentsHelper).
+                sb.AppendLine("        private static void __XsgRegisterComponents(global::System.Reflection.Assembly assembly) { }");
+            }
             if (classDictionary)
             {
                 sb.AppendLine();

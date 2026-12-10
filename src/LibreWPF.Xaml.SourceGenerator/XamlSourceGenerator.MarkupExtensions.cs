@@ -110,12 +110,12 @@ namespace LibreWPF.Xaml.SourceGenerator
             return null;
         }
 
-        // An Application root in a C# executable that declares no entry point (no Main, no top-level statements, no StartupObject
+        // An Application root in a C# or Visual Basic executable that declares no entry point (no Main, no top-level statements, no StartupObject
         // naming one): BAML generated Main for it, so the XSG part does too. The compilation the generator sees has none of the
         // generated code, so its entry point is the program's own.
         private static bool NeedsApplicationMain(XElement root, string defaultNs, GenerationContext? context)
         {
-            if (context is null || IsTranslatedOutput
+            if (context is null || context.Features.TargetsFSharp
                 || context.Compilation.Options.OutputKind is not (OutputKind.ConsoleApplication or OutputKind.WindowsApplication)
                 || ResolveTypeName(root, defaultNs) is not { } rootType || TypeSymbol(rootType) is not { } rootSymbol
                 || !DerivesFrom(rootSymbol, "System.Windows.Application"))

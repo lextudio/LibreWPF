@@ -193,7 +193,13 @@
     </Copy>
   </Target>
 
-  <ItemGroup Condition="'$(_ProGpuWpfSdkBootstrap)' == 'true' And '$(MSBuildProjectExtension)' != '.fsproj'">
+  <!-- Visual Basic: PresentationFramework's module initializer calls this file's type, so a program with Windows Forms only has no caller for it. -->
+  <ItemGroup Condition="'$(_ProGpuWpfSdkBootstrapWpf)' == 'true' And '$(MSBuildProjectExtension)' == '.vbproj'">
+    <Compile Include="$(MSBuildThisFileDirectory)ProGPU.Wpf.Sdk.PortableBootstrap.vb"
+             Link="ProGPU.Wpf.Sdk.PortableBootstrap.vb"
+             Visible="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(_ProGpuWpfSdkBootstrap)' == 'true' And '$(MSBuildProjectExtension)' != '.fsproj' And '$(MSBuildProjectExtension)' != '.vbproj'">
     <Compile Remove="$(MSBuildThisFileDirectory)ProGPU.Wpf.Sdk.PortableBootstrap.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ProGPU.Wpf.Sdk.PortableBootstrap.cs"
              Link="ProGPU.Wpf.Sdk.PortableBootstrap.cs"

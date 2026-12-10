@@ -220,6 +220,64 @@ public sealed class ProGpuOwnedShaderEffectCommandSinkTests
         parent.Clear();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BuiltInEffectRecordsItsContentAsOneVisual(bool shadow)
+    {
+        var parent = new SceneContext();
+        using var sink = new ProGpuCompositionCommandSink(parent);
+        EffectBase effect = shadow ? new DropShadowEffect(2, Vector2.One, Vector4.One) : new BlurEffect(2);
+        var transform = Matrix4x4.CreateTranslation(7, 11, 0);
+        sink.PushNativeTransform(transform);
+        Assert.True(((IWpfNativeVisualEffectCommandSink)sink).PushNativeVisualEffect(effect, Bounds()));
+        var resource = new RecordingResource();
+        sink.NativeContext.RetainResource(resource);
+        sink.DrawRectangle(Brushes.Red, null, new Rect(12, 22, 3, 4));
+        sink.Pop();
+        sink.Pop();
+
+        Assert.Same(parent, sink.NativeContext);
+        Assert.Equal(0, sink.UnsupportedStateCount);
+        var command = Assert.Single(parent.Commands);
+        Assert.Equal(RenderCommandType.DrawVisual, command.Type);
+        Assert.Equal(transform, command.Transform);
+        var visual = Assert.IsType<global::ProGPU.Scene.DrawingVisual>(command.Visual);
+        Assert.Same(effect, visual.Effect);
+        Assert.Equal(new SceneRect((float)Bounds().X, (float)Bounds().Y, 32, 24), visual.EffectContentBounds);
+        Assert.Equal(RenderCommandType.DrawPicture, Assert.Single(visual.Context.Commands).Type);
+        Assert.Equal(0, resource.DisposeCount);
+        parent.Clear();
+        Assert.Empty(visual.Context.Commands);
+        Assert.Equal(1, resource.DisposeCount);
+    }
+
+    [Fact]
+    public void BorrowedShaderEffectAndMissingBoundsAreNotRecorded()
+    {
+        var parent = new SceneContext();
+        using var sink = new ProGpuCompositionCommandSink(parent);
+        var effects = (IWpfNativeVisualEffectCommandSink)sink;
+        Assert.False(effects.PushNativeVisualEffect(new WpfShaderEffect(new WpfShaderEffectParams()), Bounds()));
+        Assert.False(effects.PushNativeVisualEffect(new BlurEffect(2), null));
+        Assert.Same(parent, sink.NativeContext);
+        Assert.Empty(parent.Commands);
+    }
+
+    [Fact]
+    public void UnclosedBuiltInEffectIsAborted()
+    {
+        var parent = new SceneContext();
+        var resource = new RecordingResource();
+        using (var sink = new ProGpuCompositionCommandSink(parent))
+        {
+            Assert.True(((IWpfNativeVisualEffectCommandSink)sink).PushNativeVisualEffect(new BlurEffect(2), Bounds()));
+            sink.NativeContext.RetainResource(resource);
+        }
+        Assert.Equal(1, resource.DisposeCount);
+        Assert.Empty(parent.Commands);
+    }
+
     private static IWpfOwnedShaderEffectCommandSink Owned(ProGpuCompositionCommandSink sink) => sink;
     private static WpfReplayRect Bounds() => new(10.000000000001, 20.25, 32, 24);
     private static OwnedShaderEffectSource Source(RecordingRecipe recipe, WpfReplayRect bounds) =>

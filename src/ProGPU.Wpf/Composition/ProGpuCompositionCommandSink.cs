@@ -54,7 +54,8 @@ public sealed partial class ProGpuCompositionCommandSink :
     IWpfPointHitRegionCommandSink,
     IWpfBitmapCacheBrushCommandSink,
     IWpfProGpuSceneDrawingContextSource,
-    IWpfOwnedShaderEffectCommandSink
+    IWpfOwnedShaderEffectCommandSink,
+    IWpfNativeVisualEffectCommandSink
 {
     private const float TransformEpsilon = 0.0001f;
     private const ulong NativeGeometryPathKeyOffset = 1469598103934665603UL;

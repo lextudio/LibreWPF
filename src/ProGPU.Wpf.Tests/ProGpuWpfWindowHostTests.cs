@@ -167,6 +167,9 @@ public sealed partial class ProGpuWpfWindowHostTests
         string source = File.ReadAllText(FindRepoPath("src", "ProGPU.Wpf", "ProGpuWpfWindowHost.cs"));
         Assert.Contains("_windowController?.Handle.Kind == NativeWindowKind.X11", source);
         Assert.Contains("TryBeginModalHint(out _nativeDialogHint)", source);
+        // Advisory: a window manager without the hint, or none at all, must not stop the dialog from opening.
+        int hintAdmission = source.IndexOf("TryBeginModalHint(out _nativeDialogHint)", StringComparison.Ordinal);
+        Assert.DoesNotContain("throw ", source[hintAdmission..source.IndexOf("_isNativeLoopRunning = true;", hintAdmission, StringComparison.Ordinal)]);
         Assert.Contains("finally { ReleaseNativeDialogHint(); }", source);
         Assert.Contains("if (continueRunning != null) ReleaseNativeDialogHint();\n                DisposeDeferredNativeWindowIfNeeded();", source);
         Assert.Contains("private void HideNativeWindowAfterModalRelease()\n    {\n        ReleaseNativeDialogHint();", source);

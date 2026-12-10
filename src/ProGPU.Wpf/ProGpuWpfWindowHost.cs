@@ -922,7 +922,11 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         if (continueRunning != null && _isHostVisible &&
             _windowController?.Handle.Kind == NativeWindowKind.X11 &&
             !_windowController.TryBeginModalHint(out _nativeDialogHint))
-            throw new PlatformNotSupportedException("The X11 window manager did not accept modal-hint submission.");
+        {
+            // The hint only tells the window manager how to present the dialog; the source already blocks its owner's
+            // input. Without a window manager, or with one that does not support the state, the dialog opens unhinted.
+            TraceNativeLoop("the X11 window manager did not accept the dialog's modal hint");
+        }
         _isNativeLoopRunning = true;
         TraceNativeLoop("run entering: " + CreateNativeLoopTraceState());
         Exception? runFailure = null;

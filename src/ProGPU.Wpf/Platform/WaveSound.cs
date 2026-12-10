@@ -24,7 +24,9 @@ internal sealed class WaveSound
             throw new InvalidDataException("Only WAV files can be played on this system.");
         }
 
+        // The format usually comes first, but players accept both orders.
         ReadOnlySpan<byte> format = default;
+        int samples = -1, sampleBytes = 0;
         for (long offset = 12; offset + 8 <= bytes.Length;)
         {
             int start = (int)offset + 8;
@@ -35,7 +37,12 @@ internal sealed class WaveSound
             {
                 format = bytes.Slice(start, available);
             }
-            else if (name.SequenceEqual("data"u8) && format.Length >= 16)
+            else if (name.SequenceEqual("data"u8) && samples < 0)
+            {
+                (samples, sampleBytes) = (start, available);
+            }
+
+            if (samples >= 0 && format.Length >= 16)
             {
                 _format = BinaryPrimitives.ReadUInt16LittleEndian(format);
                 if (_format == Extensible && format.Length >= 26)
@@ -48,13 +55,13 @@ internal sealed class WaveSound
                 int bits = BinaryPrimitives.ReadUInt16LittleEndian(format.Slice(14));
                 _sampleSize = (bits + 7) / 8;
                 _frameSize = _sampleSize * Channels;
-                _start = start;
+                _start = samples;
                 if (Channels == 0 || Rate is < 1000 or > 768000 || !(_format == Pcm ? _sampleSize is >= 1 and <= 4 : _format == Float && bits is 32 or 64))
                 {
                     break;
                 }
 
-                FrameCount = available / _frameSize;
+                FrameCount = sampleBytes / _frameSize;
                 return;
             }
 

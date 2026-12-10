@@ -114,6 +114,18 @@ public sealed class AudioPlaybackServiceTests
         Assert.Throws<InvalidDataException>(() => new WaveSound(noChannels));
     }
 
+    [Fact]
+    public void TheSamplesMayStandBeforeTheFormat()
+    {
+        byte[] wave = Wave(0.1);
+        var expected = new WaveSound(wave);
+        var sound = new WaveSound([.. wave.AsSpan(0, 12), .. wave.AsSpan(36), .. wave.AsSpan(12, 24)]);
+        Assert.Equal(expected.FrameCount, sound.FrameCount);
+        Assert.Equal(expected.Rate, sound.Rate);
+        Assert.Equal(expected.GetSample(100, 0), sound.GetSample(100, 0));
+        Assert.NotEqual(0, sound.GetSample(100, 0));
+    }
+
     /// <summary>A sine of 440 Hz, 16 bits, mono.</summary>
     internal static byte[] Wave(double seconds)
     {

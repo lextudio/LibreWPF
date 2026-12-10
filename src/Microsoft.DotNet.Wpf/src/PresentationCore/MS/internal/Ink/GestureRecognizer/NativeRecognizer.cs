@@ -293,6 +293,11 @@ namespace MS.Internal.Ink.GestureRecognition
             //  3. We switch the DllImport usage to the new dynamic PInvoke mechanism in Whidbey. Please refer to the blog
             //     http://blogs.msdn.com/junfeng/archive/2004/07/14/181932.aspx. Then we don't have to unload the existing
             //     mshwgst.dll.
+            if (!OperatingSystem.IsWindows())
+            {
+                return false;
+            }
+
             String path = null;
             RegistryKey regkey = Registry.LocalMachine;
             RegistryKey recognizerKey = regkey.OpenSubKey(GestureRecognizerPath);

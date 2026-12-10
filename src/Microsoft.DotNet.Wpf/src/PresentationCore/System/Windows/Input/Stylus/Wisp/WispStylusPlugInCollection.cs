@@ -75,7 +75,8 @@ namespace System.Windows.Input.StylusWisp
                         if (_penContexts == null)
                         {
                             InputManager inputManager = (InputManager)element.Dispatcher.InputManager;
-                            PenContexts penContexts = StylusLogic.GetCurrentStylusLogicAs<WispLogic>().GetPenContextsFromHwnd(presentationSource);
+                            // There is no stylus stack outside Windows.
+                            PenContexts penContexts = StylusLogic.GetCurrentStylusLogicAs<WispLogic>()?.GetPenContextsFromHwnd(presentationSource);
 
                             // _penContexts must be non null or don't do anything.
                             if (penContexts != null)

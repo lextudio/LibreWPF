@@ -200,7 +200,18 @@ namespace System.Windows.Controls
            {
                if (m_player == null)
                {
-                   m_player = new SoundPlayer((Stream)newStream);
+                   try
+                   {
+                       m_player = new SoundPlayer((Stream)newStream);
+                   }
+                   catch (PlatformNotSupportedException)
+                   {
+                       // .NET has no SoundPlayer outside Windows. The action is silent there.
+                       newStream.Dispose();
+                       m_streamLoadInProgress = false;
+                       m_playRequested = false;
+                       return null;
+                   }
                }
                else
                {

@@ -757,7 +757,7 @@ public sealed class WpfManagedProjectGraphTests
         string save = encoder[encoder.IndexOf("public virtual void Save(", StringComparison.Ordinal)..];
         AssertGuardBefore(save, "if (BitmapSource.UsesPortablePixelStorage)", "EnsureUnmanagedEncoder();");
         AssertGuardBefore(save, "SavePortable(stream);", "EnsureUnmanagedEncoder();");
-        Assert.Contains("Portable bitmap encoding supports BMP, PNG and JPEG only.", encoder, StringComparison.Ordinal);
+        Assert.Contains("Portable bitmap encoding supports BMP, PNG, JPEG, GIF and TIFF only.", encoder, StringComparison.Ordinal);
         string nativeCodec = encoder[encoder.IndexOf("private void EnsureUnmanagedEncoder()", StringComparison.Ordinal)..];
         AssertGuardBefore(nativeCodec, "Portable bitmap encoders do not expose WIC codec services.", "new FactoryMaker()");
     }

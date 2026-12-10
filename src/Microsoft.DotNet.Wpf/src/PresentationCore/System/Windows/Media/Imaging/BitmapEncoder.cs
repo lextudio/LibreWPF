@@ -237,6 +237,12 @@ namespace System.Windows.Media.Imaging
             {
                 VerifyAccess();
                 EnsureBuiltIn();
+
+                if (BitmapSource.UsesPortablePixelStorage)
+                {
+                    return _codecInfo ??= PortableBitmapCodecInfo.Create(ContainerFormat, "Encoder");
+                }
+
                 EnsureUnmanagedEncoder();
 
                 // There should always be a codec info.
@@ -606,27 +612,34 @@ namespace System.Windows.Media.Imaging
                 throw new System.NotSupportedException(SR.Format(SR.Image_NoFrames, null));
             }
 
-            if (_frames[0]._managedPixelBuffer == null)
+            // As with WIC, an encoder for one frame ignores the others.
+            BitmapFrame[] frames = new BitmapFrame[_supportsMultipleFrames ? count : 1];
+            for (int i = 0; i < frames.Length; i++)
             {
-                throw new PlatformNotSupportedException("Portable bitmap encoding requires frame-owned pixels.");
+                frames[i] = _frames[i];
+                if (frames[i]?._managedPixelBuffer == null)
+                {
+                    throw new PlatformNotSupportedException("Portable bitmap encoding requires frame-owned pixels.");
+                }
             }
 
-            WritePortableFrame(stream, _frames[0]);
+            WritePortableFrames(stream, frames);
             _hasSaved = true;
             _encodeState = EncodeState.EncoderCommitted;
         }
 
         /// <summary>
-        /// Writes the one frame of a container format that portable imaging can save. Encoders without an override do not support that.
+        /// Writes the frames of a container format that portable imaging can save: one, unless the encoder supports several. Encoders without an
+        /// override do not support that.
         /// </summary>
-        internal virtual void WritePortableFrame(System.IO.Stream stream, BitmapFrame frame)
+        internal virtual void WritePortableFrames(System.IO.Stream stream, IList<BitmapFrame> frames)
         {
             if (ContainerFormat != MILGuidData.GUID_ContainerFormatBmp)
             {
-                throw new PlatformNotSupportedException("Portable bitmap encoding supports BMP, PNG and JPEG only.");
+                throw new PlatformNotSupportedException("Portable bitmap encoding supports BMP, PNG, JPEG, GIF and TIFF only.");
             }
 
-            WritePortableBmpFrame(stream, frame);
+            WritePortableBmpFrame(stream, frames[0]);
         }
 
         private static void WritePortableBmpFrame(System.IO.Stream stream, BitmapFrame frame)
@@ -1079,7 +1092,7 @@ namespace System.Windows.Media.Imaging
         private ReadOnlyCollection<ColorContext> _readOnlycolorContexts;
 
         /// codecinfo
-        private BitmapCodecInfoInternal _codecInfo;
+        private BitmapCodecInfo _codecInfo;
 
         /// thumbnail
         private BitmapSource _thumbnail;

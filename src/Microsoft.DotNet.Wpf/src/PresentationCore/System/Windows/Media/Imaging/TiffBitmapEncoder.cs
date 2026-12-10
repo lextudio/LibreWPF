@@ -165,6 +165,8 @@ namespace System.Windows.Media.Imaging
 
         #endregion
 
+        internal override void WritePortableFrames(System.IO.Stream stream, IList<BitmapFrame> frames) => PortableTiffWriter.Write(stream, frames);
+
         #region Internal Abstract
 
         /// Need to implement this to derive from the "sealed" object

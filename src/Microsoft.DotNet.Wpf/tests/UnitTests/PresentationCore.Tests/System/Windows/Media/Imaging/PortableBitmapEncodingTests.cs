@@ -111,16 +111,12 @@ public sealed class PortableBitmapEncodingTests
         Assert.Throws<PlatformNotSupportedException>(() => BitmapFrame.Create(missingPixels, null, null, null));
         Assert.Throws<PlatformNotSupportedException>(() => new BitmapPalette(missingPixels, 2));
 
-        BitmapEncoder[] unsupported = [new GifBitmapEncoder(), new TiffBitmapEncoder()];
-        foreach (BitmapEncoder encoder in unsupported)
-        {
-            encoder.Frames.Add(BitmapFrame.Create(source));
-            using var stream = new MemoryStream();
-            Assert.Throws<PlatformNotSupportedException>(() => encoder.Save(stream));
-            Assert.Equal(0, stream.Length);
-            Assert.Throws<PlatformNotSupportedException>(() => encoder.CodecInfo);
-        }
-        Assert.Throws<PlatformNotSupportedException>(() => new BmpBitmapEncoder().CodecInfo);
+        var unsupported = new WmpBitmapEncoder();
+        unsupported.Frames.Add(BitmapFrame.Create(source));
+        using var stream = new MemoryStream();
+        Assert.Throws<PlatformNotSupportedException>(() => unsupported.Save(stream));
+        Assert.Equal(0, stream.Length);
+        Assert.Throws<PlatformNotSupportedException>(() => unsupported.CodecInfo);
     }
 
     // ---- PNG and JPEG: these cases hold for WIC too ------------------------------------------------------------------------------------------

@@ -1287,7 +1287,10 @@
     <Compile Include="System\Windows\Media\Imaging\PortableBitmapTransform.cs" />
     <Compile Include="System\Windows\Media\Imaging\PortableColorQuantizer.cs" />
     <Compile Include="System\Windows\Media\Imaging\PortablePixelRow.cs" />
+    <Compile Include="System\Windows\Media\Imaging\PortableBitmapCodecInfo.cs" />
+    <Compile Include="System\Windows\Media\Imaging\PortableGifWriter.cs" />
     <Compile Include="System\Windows\Media\Imaging\PortablePngWriter.cs" />
+    <Compile Include="System\Windows\Media\Imaging\PortableTiffWriter.cs" />
     <Compile Include="System\Windows\Media\Imaging\PropVariant.cs" />
     <Compile Include="System\Windows\Media\Imaging\RenderTargetBitmap.cs" />
     <Compile Include="System\Windows\Media\Imaging\TiffBitmapDecoder.cs" />

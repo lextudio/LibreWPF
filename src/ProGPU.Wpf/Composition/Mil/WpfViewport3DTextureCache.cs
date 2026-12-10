@@ -5,11 +5,18 @@ using Silk.NET.WebGPU;
 
 namespace System.Windows.Media.ProGPU.Composition.Mil;
 
+/// <summary>
+/// The targets that Viewport3D scenes are drawn to. Recorded commands refer to these textures, so a set can only be
+/// released when the commands are gone, not when one replay did not draw the viewport: a clean branch keeps its
+/// commands while other branches and the popups replay.
+/// </summary>
 internal sealed class WpfViewport3DTextureCache : IDisposable
 {
     private readonly WgpuContext _context;
     private readonly Dictionary<object, TextureSet> _entries = new(ReferenceEqualityComparer.Instance);
     private ulong _frameId;
+    private ulong _drawingFrameStart;
+    private bool _isOverlayFrame;
     private bool _isDisposed;
 
     public WpfViewport3DTextureCache(WgpuContext context)
@@ -17,10 +24,20 @@ internal sealed class WpfViewport3DTextureCache : IDisposable
         _context = context ?? throw new ArgumentNullException(nameof(context));
     }
 
-    public void BeginFrame()
+    /// <summary>Releases the viewports of popups that the previous drawing frame did not draw. The popup layer is rebuilt for every drawing frame.</summary>
+    public void BeginDrawingFrame()
+    {
+        ThrowIfDisposed();
+        ulong previousStart = _drawingFrameStart;
+        ReleaseWhere(textures => textures.IsOverlay && textures.LastUsedFrame < previousStart);
+        _drawingFrameStart = _frameId + 1;
+    }
+
+    public void BeginFrame(bool isOverlay = false)
     {
         ThrowIfDisposed();
         _frameId++;
+        _isOverlayFrame = isOverlay;
     }
 
     public TextureSet GetOrCreate(object key, uint width, uint height)
@@ -42,13 +59,46 @@ internal sealed class WpfViewport3DTextureCache : IDisposable
         }
 
         textures.LastUsedFrame = _frameId;
+        textures.IsOverlay = _isOverlayFrame;
         return textures;
     }
 
-    public void EndFrame()
+    /// <summary>Ends a replay.</summary>
+    /// <param name="branchMap">The visuals that still have recorded commands.</param>
+    /// <param name="isPartial">Whether only the changed branches were replayed.</param>
+    public void EndFrame(WpfRetainedVisualBranchMap branchMap, bool isPartial = false)
     {
         ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(branchMap);
 
+        bool isOverlay = _isOverlayFrame;
+        _isOverlayFrame = false;
+        if (isOverlay)
+        {
+            return;
+        }
+
+        var entryEnumerator = _entries.GetEnumerator();
+        while (entryEnumerator.MoveNext())
+        {
+            var entry = entryEnumerator.Current;
+            bool isMapped = branchMap.TryGetVisuals(entry.Key, out _);
+            if (entry.Value.LastUsedFrame == _frameId)
+            {
+                entry.Value.IsMapped = isMapped;
+            }
+            else if (isPartial && entry.Value.IsMapped && !isMapped)
+            {
+                // Its branch was replayed without it.
+                entry.Value.IsOrphaned = true;
+            }
+        }
+
+        ReleaseWhere(textures => !textures.IsOverlay && textures.LastUsedFrame != _frameId && (!isPartial || textures.IsOrphaned));
+    }
+
+    private void ReleaseWhere(Func<TextureSet, bool> isUnused)
+    {
         object[]? unusedKeys = null;
         int unusedKeyCount = 0;
         try
@@ -57,7 +107,7 @@ internal sealed class WpfViewport3DTextureCache : IDisposable
             while (entryEnumerator.MoveNext())
             {
                 var entry = entryEnumerator.Current;
-                if (entry.Value.LastUsedFrame == _frameId)
+                if (!isUnused(entry.Value))
                 {
                     continue;
                 }
@@ -148,6 +198,14 @@ internal sealed class WpfViewport3DTextureCache : IDisposable
         public GpuTexture DepthTexture { get; private set; }
 
         public ulong LastUsedFrame { get; set; }
+
+        /// <summary>Whether a popup drew it.</summary>
+        public bool IsOverlay { get; set; }
+
+        /// <summary>Whether the branch map knows the visual. It does not know one inside a brush.</summary>
+        public bool IsMapped { get; set; }
+
+        public bool IsOrphaned { get; set; }
 
         public ulong AllocatedTextureBytes
         {

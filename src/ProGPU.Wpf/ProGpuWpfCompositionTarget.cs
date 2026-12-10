@@ -238,6 +238,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             _shaderEffectSamplerTextureCache.Clear();
         }
 
+        Viewport3DTextureCache.BeginDrawingFrame();
         return new ProGpuWpfDrawingFrame(
             SceneRootVisual,
             RetainedWpfVisualRoot,
@@ -1136,7 +1137,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         }
         finally
         {
-            Viewport3DTextureCache.EndFrame();
+            Viewport3DTextureCache.EndFrame(RetainedVisualBranchMap, isPartial: true);
         }
     }
 
@@ -1236,7 +1237,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             WpfInvalidationTracker.AttachIfChanged(rootVisual);
         }
 
-        Viewport3DTextureCache.BeginFrame();
+        Viewport3DTextureCache.BeginFrame(isOverlay: !trackInvalidationRoot);
 
         try
         {
@@ -1256,7 +1257,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         }
         finally
         {
-            Viewport3DTextureCache.EndFrame();
+            Viewport3DTextureCache.EndFrame(RetainedVisualBranchMap);
         }
     }
 

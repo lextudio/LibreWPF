@@ -242,8 +242,9 @@ namespace System.Windows.Controls
                     sound = content.ToArray();
                 }
             }
-            catch (IOException)
+            catch (Exception e) when (!CriticalExceptions.IsCriticalApplicationException(e))
             {
+                // As on Windows, where SoundPlayer keeps such an error for itself.
             }
 
             m_streamLoadInProgress = false;
@@ -260,7 +261,7 @@ namespace System.Windows.Controls
                 {
                     m_portablePlayer = service.Open(sound);
                 }
-                catch (InvalidDataException)
+                catch (Exception e) when (!CriticalExceptions.IsCriticalApplicationException(e))
                 {
                     // Without a sound that can be played the action is silent.
                 }

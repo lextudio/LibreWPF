@@ -37,14 +37,17 @@ public sealed class SoundPlayerActionTests
                 // Neither a sound that cannot be played nor a missing device may disturb the application.
                 service.PlayError = new InvalidOperationException();
                 action.Invoke(null);
-                service.OpenError = new InvalidDataException();
-                service.Data = null;
-                action.Source = null;
-                action.Source = new Uri(path);
-                Assert.True(service.IsDisposed);
-                Wait(() => service.Data != null);
-                action.Invoke(null);
-                Assert.Equal(2, service.Plays);
+                foreach (Exception error in new Exception[] { new InvalidDataException(), new TimeoutException() })
+                {
+                    service.OpenError = error;
+                    service.Data = null;
+                    action.Source = null;
+                    action.Source = new Uri(path);
+                    Assert.True(service.IsDisposed);
+                    Wait(() => service.Data != null);
+                    action.Invoke(null);
+                    Assert.Equal(2, service.Plays);
+                }
 
                 // Nothing is opened for an action that was disposed while its sound was loading.
                 service.Data = null;

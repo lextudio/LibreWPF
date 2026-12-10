@@ -11,6 +11,7 @@ internal sealed unsafe partial class AppleWebViewService : IPortableWebViewServi
 {
     private const string ObjectiveCLibrary = "/usr/lib/libobjc.A.dylib";
     private const string WebKitLibrary = "/System/Library/Frameworks/WebKit.framework/WebKit";
+    private const string CoreFoundationLibrary = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
     private const string DelegateClassName = "LibreWpfWebViewDelegate";
 
     private static readonly AppleWebViewService s_default = new();
@@ -27,7 +28,7 @@ internal sealed unsafe partial class AppleWebViewService : IPortableWebViewServi
 
     internal static nint GetContentView(nint window) => SendObject(window, GetSelector("contentView"));
 
-    public IPortableWebView? Create(IPortableWebViewClient client)
+    public IPortableWebView? Create(IPortableWebViewClient client, string documentScript)
     {
         ArgumentNullException.ThrowIfNull(client);
 
@@ -39,7 +40,7 @@ internal sealed unsafe partial class AppleWebViewService : IPortableWebViewServi
 
         NativeLibrary.Load(WebKitLibrary); // the classes are found only after their framework is in the process
         using var pool = new Pool();
-        return new WebView(client);
+        return new WebView(client, documentScript);
     }
 
     private sealed class WebView : IPortableWebView
@@ -51,13 +52,22 @@ internal sealed unsafe partial class AppleWebViewService : IPortableWebViewServi
         private nint _view, _delegate, _parent;
         private Rect _frame;
 
-        internal WebView(IPortableWebViewClient client)
+        private int _answers; // calls of the page that the client is answering
+
+        internal WebView(IPortableWebViewClient client, string documentScript)
         {
             _client = client;
-            _view = SendObject(SendObject(GetClass("WKWebView"), GetSelector("alloc")), GetSelector("init"));
+            nint configuration = SendObject(SendObject(GetClass("WKWebViewConfiguration"), GetSelector("alloc")), GetSelector("init"));
+            nint script = SendScript(SendObject(GetClass("WKUserScript"), GetSelector("alloc")),
+                GetSelector("initWithSource:injectionTime:forMainFrameOnly:"), ToNSString(documentScript), AtDocumentStart, 1);
+            SendObject(SendObject(configuration, GetSelector("userContentController")), GetSelector("addUserScript:"), script);
+            SendVoid(script, GetSelector("release"));
+            _view = SendView(SendObject(GetClass("WKWebView"), GetSelector("alloc")), GetSelector("initWithFrame:configuration:"), default, configuration);
+            SendVoid(configuration, GetSelector("release"));
             _delegate = SendObject(SendObject(GetDelegateClass(), GetSelector("alloc")), GetSelector("init"));
             s_views[_delegate] = new WeakReference<WebView>(this);
             SendObject(_view, GetSelector("setNavigationDelegate:"), _delegate);
+            SendObject(_view, GetSelector("setUIDelegate:"), _delegate);
         }
 
         ~WebView()
@@ -175,6 +185,41 @@ internal sealed unsafe partial class AppleWebViewService : IPortableWebViewServi
 
         public void Refresh(bool noCache) => Send(noCache ? "reloadFromOrigin" : "reload");
 
+        public string? Evaluate(string script)
+        {
+            // The process of the page does nothing else while a script there waits for an answer: this method would never return.
+            if (_answers != 0)
+            {
+                throw new InvalidOperationException(
+                    "A script of the page is calling the application and waits for it to return. Call the page later, for example with Dispatcher.BeginInvoke.");
+            }
+
+            using var pool = new Pool();
+            var evaluation = new Evaluation();
+            SendObject(View, GetSelector("evaluateJavaScript:completionHandler:"), ToNSString(script), evaluation.Start());
+            while (!evaluation.IsCompleted)
+            {
+                // The answer comes through the run loop of this thread.
+                _ = CFRunLoopRunInMode(s_defaultRunLoopMode.Value, 0.05, 1);
+            }
+
+            return evaluation.Error == null ? evaluation.Result : throw new InvalidOperationException(evaluation.Error);
+        }
+
+        /// <summary>Lets the client answer a script that waits.</summary>
+        internal T Answer<T>(Func<IPortableWebViewClient, T> answer)
+        {
+            _answers++;
+            try
+            {
+                return answer(_client);
+            }
+            finally
+            {
+                _answers--;
+            }
+        }
+
         public void Show(nint parent, in PortableRect bounds, double clientWidth, double clientHeight)
         {
             nint view = View;
@@ -270,6 +315,12 @@ internal sealed unsafe partial class AppleWebViewService : IPortableWebViewServi
                 (nint)(delegate* unmanaged<nint, nint, nint, nint, nint, void>)&OnFailed, "v@:@@@");
             AddMethod(type, GetSelector("webView:didFailProvisionalNavigation:withError:"),
                 (nint)(delegate* unmanaged<nint, nint, nint, nint, nint, void>)&OnFailedToStart, "v@:@@@");
+            AddMethod(type, GetSelector("webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:"),
+                (nint)(delegate* unmanaged<nint, nint, nint, nint, nint, nint, void>)&OnAlert, "v@:@@@@?");
+            AddMethod(type, GetSelector("webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:"),
+                (nint)(delegate* unmanaged<nint, nint, nint, nint, nint, nint, void>)&OnConfirm, "v@:@@@@?");
+            AddMethod(type, GetSelector("webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:"),
+                (nint)(delegate* unmanaged<nint, nint, nint, nint, nint, nint, nint, void>)&OnPrompt, "v@:@@@@@?");
             RegisterClassPair(type);
             s_delegateClass = type;
         }
@@ -304,9 +355,144 @@ internal sealed unsafe partial class AppleWebViewService : IPortableWebViewServi
             Report(e);
         }
 
-        // A block holds its function after a pointer and two integers of 32 bits. It must be called exactly once.
-        ((delegate* unmanaged<nint, nint, void>)(*(nint*)(decision + 16)))(decision, allow ? 1 : 0);
+        // Here and below, the block must be called exactly once.
+        ((delegate* unmanaged<nint, nint, void>)((Block*)decision)->Invoke)(decision, allow ? 1 : 0);
     }
+
+    [UnmanagedCallersOnly]
+    private static void OnAlert(nint self, nint command, nint view, nint text, nint frame, nint completed)
+    {
+        try
+        {
+            Find(self)?.Answer(client =>
+            {
+                client.Alert(ToString(text) ?? string.Empty);
+                return true;
+            });
+        }
+        catch (Exception e)
+        {
+            Report(e);
+        }
+
+        ((delegate* unmanaged<nint, void>)((Block*)completed)->Invoke)(completed);
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnConfirm(nint self, nint command, nint view, nint text, nint frame, nint completed)
+    {
+        bool isConfirmed = false;
+        try
+        {
+            isConfirmed = Find(self)?.Answer(client => client.Confirm(ToString(text) ?? string.Empty)) == true;
+        }
+        catch (Exception e)
+        {
+            Report(e);
+        }
+
+        ((delegate* unmanaged<nint, byte, void>)((Block*)completed)->Invoke)(completed, isConfirmed ? (byte)1 : (byte)0);
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnPrompt(nint self, nint command, nint view, nint text, nint defaultText, nint frame, nint completed)
+    {
+        nint pool = PushPool();
+        nint answer = 0;
+        try
+        {
+            // A frame in the page can come from anywhere, and the client takes a call of the application for a prompt.
+            string? result = SendBool(frame, GetSelector("isMainFrame")) == 0
+                ? null
+                : Find(self)?.Answer(client => client.Prompt(ToString(text) ?? string.Empty, ToString(defaultText)));
+            answer = result == null ? 0 : ToNSString(result);
+        }
+        catch (Exception e)
+        {
+            Report(e);
+        }
+
+        ((delegate* unmanaged<nint, nint, void>)((Block*)completed)->Invoke)(completed, answer);
+        PopPool(pool);
+    }
+
+    /// <summary>The beginning of each Objective-C block.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Block
+    {
+        internal nint Type;
+        internal int Flags, Reserved;
+        internal nint Invoke, Descriptor;
+    }
+
+    /// <summary>A script that runs, and the block that takes its result.</summary>
+    private sealed class Evaluation
+    {
+        private const int IsGlobal = 1 << 28; // the system neither copies nor frees such a block
+
+        // The system may look at a block after it has called it. Blocks are therefore used again and never freed.
+        private static readonly Stack<nint> s_free = new();
+        private static readonly Dictionary<nint, Evaluation> s_running = [];
+        private static nint s_descriptor;
+
+        internal bool IsCompleted { get; private set; }
+
+        internal string? Result { get; private set; }
+
+        internal string? Error { get; private set; }
+
+        // On the main thread only, as the completion.
+        internal nint Start()
+        {
+            if (!s_free.TryPop(out nint block))
+            {
+                if (s_descriptor == 0)
+                {
+                    nuint* descriptor = (nuint*)NativeMemory.Alloc(2, (nuint)sizeof(nuint));
+                    (descriptor[0], descriptor[1]) = (0, (nuint)sizeof(Block));
+                    s_descriptor = (nint)descriptor;
+                }
+
+                block = (nint)NativeMemory.Alloc((nuint)sizeof(Block));
+                *(Block*)block = new Block
+                {
+                    Type = NativeLibrary.GetExport(NativeLibrary.Load("/usr/lib/libSystem.B.dylib"), "_NSConcreteGlobalBlock"),
+                    Flags = IsGlobal,
+                    Invoke = (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnCompleted,
+                    Descriptor = s_descriptor,
+                };
+            }
+
+            s_running.Add(block, this);
+            return block;
+        }
+
+        [UnmanagedCallersOnly]
+        private static void OnCompleted(nint block, nint result, nint error)
+        {
+            try
+            {
+                if (s_running.Remove(block, out Evaluation? evaluation))
+                {
+                    s_free.Push(block);
+                    evaluation.Error = error == 0 ? null : ToString(SendObject(error, GetSelector("localizedDescription"))) ?? "The script failed.";
+                    evaluation.Result = error == 0 ? ToString(result) : null;
+                    evaluation.IsCompleted = true;
+                }
+            }
+            catch (Exception e)
+            {
+                Report(e);
+            }
+        }
+
+        private static string? ToString(nint text) => AppleWebViewService.ToString(text);
+    }
+
+    private const nint AtDocumentStart = 0;
+
+    private static readonly Lazy<nint> s_defaultRunLoopMode =
+        new(static () => *(nint*)NativeLibrary.GetExport(NativeLibrary.Load(CoreFoundationLibrary), "kCFRunLoopDefaultMode"));
 
     [UnmanagedCallersOnly]
     private static void OnCommitted(nint self, nint command, nint view, nint navigation)
@@ -463,6 +649,15 @@ internal sealed unsafe partial class AppleWebViewService : IPortableWebViewServi
 
     [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
     private static partial nint SendObject(nint receiver, nint selector, nint first, nint second);
+
+    [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
+    private static partial nint SendScript(nint receiver, nint selector, nint source, nint time, byte mainFrameOnly);
+
+    [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
+    private static partial nint SendView(nint receiver, nint selector, Rect frame, nint configuration);
+
+    [LibraryImport(CoreFoundationLibrary)]
+    private static partial int CFRunLoopRunInMode(nint mode, double seconds, byte returnAfterSourceHandled);
 
     [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
     private static partial nint SendLoadData(nint receiver, nint selector, nint data, nint type, nint encoding, nint baseUrl);

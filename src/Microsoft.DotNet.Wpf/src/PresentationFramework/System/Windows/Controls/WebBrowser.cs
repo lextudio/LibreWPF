@@ -289,6 +289,11 @@ namespace System.Windows.Controls
                 throw new ArgumentNullException(nameof(scriptName));
             }
 
+            if (!IsActiveXAvailable)
+            {
+                return InvokePortableScript(scriptName, args);
+            }
+
             UnsafeNativeMethods.IDispatchEx scriptObjectEx = null;
             UnsafeNativeMethods.IHTMLDocument2 htmlDocument = NativeHTMLDocument;
             if (htmlDocument != null)

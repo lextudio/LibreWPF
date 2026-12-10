@@ -18,6 +18,7 @@ namespace System.Windows.Controls
     {
         private IPortableWebView _webView;
         private bool _webViewRequested;
+        private bool _hasDocument;
         private SourceChangedEventHandler _sourceChangedHandler;
 
         private bool TryGetWebView(out IPortableWebView webView)
@@ -25,7 +26,7 @@ namespace System.Windows.Controls
             if (!_webViewRequested)
             {
                 _webViewRequested = true;
-                _webView = PortableWpfServiceRegistry.TryGetWebView(out IPortableWebViewService service) ? service.Create(new WebViewClient(this)) : null;
+                _webView = PortableWpfServiceRegistry.TryGetWebView(out IPortableWebViewService service) ? service.Create(new WebViewClient(this), WebScript.DocumentScript) : null;
                 if (_webView != null)
                 {
                     LayoutUpdated += (_, _) => PlaceWebView();
@@ -106,6 +107,16 @@ namespace System.Windows.Controls
             }
         }
 
+        private object InvokePortableScript(string scriptName, object[] args)
+        {
+            if (_webView == null || !_hasDocument)
+            {
+                throw new InvalidOperationException(SR.CannotInvokeScript);
+            }
+
+            return WebScript.GetResult(_webView.Evaluate(WebScript.GetInvocation(scriptName, args)));
+        }
+
         private Uri PortableSource
         {
             get
@@ -167,9 +178,28 @@ namespace System.Windows.Controls
                 return !cancel;
             }, Threading.DispatcherPriority.Send);
 
-            public void Navigated(string url) => Raise(url, browser.OnNavigated);
+            public void Navigated(string url)
+            {
+                browser._hasDocument = true;
+                Raise(url, browser.OnNavigated);
+            }
 
             public void LoadCompleted(string url) => Raise(url, browser.OnLoadCompleted);
+
+            public void Alert(string text) => ShowMessage(text, MessageBoxButton.OK);
+
+            public bool Confirm(string text) => ShowMessage(text, MessageBoxButton.OKCancel) == MessageBoxResult.OK;
+
+            // Internet Explorer has a dialog for prompt(), WPF has none: it is cancelled.
+            public string Prompt(string text, string defaultText) => text == WebScript.CallMarker
+                ? browser.Dispatcher.Invoke(() => WebScript.Call(browser._objectForScripting, defaultText), Threading.DispatcherPriority.Send)
+                : null;
+
+            private MessageBoxResult ShowMessage(string text, MessageBoxButton buttons) => browser.Dispatcher.Invoke(() =>
+            {
+                const string Title = "Message from webpage"; // as Internet Explorer names it
+                return Window.GetWindow(browser) is { } owner ? MessageBox.Show(owner, text, Title, buttons) : MessageBox.Show(text, Title, buttons);
+            }, Threading.DispatcherPriority.Send);
 
             private void Raise(string url, Action<NavigationEventArgs> raise)
             {

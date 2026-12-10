@@ -813,6 +813,7 @@
     <Compile Include="System\Windows\Controls\VisualStates.cs" />
     <Compile Include="System\Windows\Controls\WebBrowser.cs" />
     <Compile Include="System\Windows\Controls\WebBrowser.Portable.cs" />
+    <Compile Include="System\Windows\Controls\WebScript.cs" />
     <Compile Include="System\Windows\Controls\WrapPanel.cs" />
     <Compile Include="System\Windows\ControlTemplate.cs" />
     <Compile Include="System\Windows\CornerRadius.cs" />

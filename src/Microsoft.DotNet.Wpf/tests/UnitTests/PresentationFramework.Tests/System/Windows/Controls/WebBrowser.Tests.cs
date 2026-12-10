@@ -3,6 +3,7 @@
 
 #nullable enable
 
+using System.Runtime.InteropServices;
 using System.Windows.Automation.Peers;
 using System.Windows.Input;
 using System.Windows.Navigation;
@@ -146,11 +147,95 @@ public sealed class WebBrowserTests
         });
     }
 
+    [Fact(Skip = "Windows has the control that shows web pages.", SkipWhen = nameof(IsWindows))]
+    public void Scripts_AreCalledAndCallTheApplication()
+    {
+        OwnDispatcherThread.Run(() =>
+        {
+            var service = new WebViewService();
+            using IDisposable registration = PortableWpfServiceRegistry.RegisterWebView(service);
+            var browser = new WebBrowser();
+            browser.NavigateToString("text");
+            WebView view = service.View;
+            Assert.Throws<InvalidOperationException>(() => browser.InvokeScript("run")); // no page yet
+            view.Load("about:blank");
+
+            view.Calls.Clear();
+            Assert.Equal(3, Invoke("""["n","3"]""", "a</script>", 1.5, true, null!, DBNull.Value, long.MaxValue, double.NaN));
+            Assert.Contains("""(["run",["s","a\u003C/script\u003E"],["n","1.5"],["b",true],["u"],["l"],["n","9223372036854775807"],["n","NaN"]])""", Assert.Single(view.Calls));
+            Assert.Equal(3.5, Invoke("""["n","3.5"]"""));
+            Assert.Equal(3e10, Invoke("""["n","30000000000"]"""));
+            Assert.Equal("x", Invoke("""["s","x"]"""));
+            Assert.Equal(false, Invoke("""["b",false]"""));
+            Assert.Equal(DBNull.Value, Invoke("""["l"]"""));
+            Assert.Null(Invoke("""["u"]"""));
+            Assert.Null(Invoke("""["o"]"""));
+            Assert.Equal(unchecked((int)0x80020006), Assert.Throws<COMException>(() => Invoke("""["m"]""")).HResult);
+            Assert.Equal("text", Assert.Throws<COMException>(() => Invoke("""["e","text"]""")).Message);
+            Assert.Throws<ArgumentException>(() => Invoke("""["u"]""", new object()));
+
+            Assert.Equal("""["u"]""", Ask("""["get","Name"]""")); // nothing to call yet
+            var target = new ScriptTarget();
+            browser.ObjectForScripting = target;
+            Assert.Equal("""["s","name"]""", Ask("""["get","name"]"""));
+            Assert.Equal("""["u"]""", Ask("""["set","Name",["n","7"]]"""));
+            Assert.Equal("7", target.Name);
+            Assert.Equal("""["f"]""", Ask("""["get","Add"]"""));
+            Assert.Equal("""["b",true]""", Ask("""["has","add"]"""));
+            Assert.Equal("""["b",false]""", Ask("""["has","other"]"""));
+            Assert.Equal("""["n","3.5"]""", Ask("""["call","Add",["n","1"],["n","2.5"]]"""));
+            Assert.Equal("""["n","11"]""", Ask("""["call","Add",["s","1"]]"""));
+            Assert.Equal("""["s","int 1"]""", Ask("""["call","Pick",["n","1"]]"""));
+            Assert.Equal("""["s","string 1"]""", Ask("""["call","Pick",["s","1"]]"""));
+            Assert.Equal("""["e","on purpose"]""", Ask("""["call","Fail"]"""));
+            foreach (string request in new[]
+            {
+                """["call","Add"]""", """["call","Add",["s","x"]]""", """["call","other"]""", """["set","Add",["u"]]""", """["set","ReadOnly",["s","x"]]""",
+                """["call","Hidden"]""", """["call","GetType"]""", "no JSON",
+            })
+            {
+                Assert.StartsWith("""["e",""", Ask(request));
+            }
+
+            Assert.Equal("""["u"]""", Ask("""["get","Hidden"]"""));
+            Assert.Equal("read", target.ReadOnly);
+            Assert.Null(view.Client.Prompt("a question", "text")); // of the page
+            browser.Dispose();
+
+            object Invoke(string answer, params object[] arguments)
+            {
+                view.Answer = answer;
+                return browser.InvokeScript("run", arguments);
+            }
+
+            string Ask(string request) => view.Client.Prompt("LibreWPF.window.external", request)!;
+        });
+    }
+
+    [ComVisible(true)]
+    public sealed class ScriptTarget
+    {
+        public string Name { get; set; } = "name";
+
+        public string ReadOnly { get; private set; } = "read";
+
+        public double Add(double a, double b = 10) => a + b;
+
+        public string Pick(string value) => "string " + value;
+
+        public string Pick(int value) => "int " + value;
+
+        public void Fail() => throw new InvalidOperationException("on purpose");
+
+        [ComVisible(false)]
+        public void Hidden() => throw new InvalidOperationException();
+    }
+
     private sealed class WebViewService : IPortableWebViewService
     {
         public WebView View { get; private set; } = null!;
 
-        public IPortableWebView Create(IPortableWebViewClient client) => View = new WebView(client);
+        public IPortableWebView Create(IPortableWebViewClient client, string documentScript) => View = new WebView(client);
     }
 
     private sealed class WebView(IPortableWebViewClient client) : IPortableWebView
@@ -192,6 +277,14 @@ public sealed class WebBrowserTests
         public void GoForward() => Calls.Add("forward");
 
         public void Refresh(bool noCache) => Calls.Add("refresh " + noCache);
+
+        public string Answer { get; set; } = string.Empty;
+
+        public string Evaluate(string script)
+        {
+            Calls.Add(script);
+            return Answer;
+        }
 
         public void Show(nint parent, in PortableRect bounds, double clientWidth, double clientHeight) => Bounds = (parent, bounds, clientWidth, clientHeight);
 

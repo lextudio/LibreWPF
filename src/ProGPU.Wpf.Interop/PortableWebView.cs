@@ -4,10 +4,12 @@ namespace ProGPU.Wpf.Interop;
 public interface IPortableWebViewService
 {
     /// <summary>Called on the thread of the element that shows the view. Null if a view cannot be created there.</summary>
-    IPortableWebView? Create(IPortableWebViewClient client);
+    /// <param name="client">Hears about the pages.</param>
+    /// <param name="documentScript">Runs in the main frame of each page before the scripts of the page.</param>
+    IPortableWebView? Create(IPortableWebViewClient client, string documentScript);
 }
 
-/// <summary>Learns about the pages of the main frame. All calls come on the thread that created the view.</summary>
+/// <summary>Learns about the pages of the main frame, and answers the dialogs of their scripts. All calls come on the thread that created the view.</summary>
 public interface IPortableWebViewClient
 {
     /// <summary>False cancels the navigation.</summary>
@@ -17,6 +19,14 @@ public interface IPortableWebViewClient
 
     /// <summary>Also raised, after <see cref="Navigated"/>, for an address that cannot be loaded.</summary>
     void LoadCompleted(string url);
+
+    /// <summary>The script waits until this method returns, as for the two following ones.</summary>
+    void Alert(string text);
+
+    bool Confirm(string text);
+
+    /// <summary>Null if the user has cancelled. Only the main frame of a page can ask.</summary>
+    string? Prompt(string text, string? defaultText);
 }
 
 /// <summary>Navigation goes on in the background; the client hears about it.</summary>
@@ -44,6 +54,10 @@ public interface IPortableWebView : IDisposable
     void GoForward();
 
     void Refresh(bool noCache);
+
+    /// <summary>Runs a script in the page and waits for its value, which has to be a string.</summary>
+    /// <exception cref="InvalidOperationException">The script failed, or the page waits for an answer of the client.</exception>
+    string? Evaluate(string script);
 
     /// <summary>Puts the view above a native view. The bounds lie in a client area of the given size, which fills that native view.</summary>
     void Show(nint parent, in PortableRect bounds, double clientWidth, double clientHeight);

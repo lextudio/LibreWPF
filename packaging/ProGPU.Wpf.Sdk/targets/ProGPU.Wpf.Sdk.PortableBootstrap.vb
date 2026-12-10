@@ -1,7 +1,7 @@
 ' The Visual Basic form of ProGPU.Wpf.Sdk.PortableBootstrap.cs (keep the two in step). Visual Basic has no module initializer, and its entry point can be
-' written by the user, generated from Application.xaml or generated for a start-up form. So PresentationFramework's own module initializer, which runs
-' before the first Application, Window or other PresentationFramework object, looks for this type by name in the entry assembly and calls Initialize.
-' Another host's entry assembly does not contain it. A Windows Forms program without WPF does not load PresentationFramework and does not get this file.
+' written by the user, generated from Application.xaml or generated for a start-up form. So the module initializers of PresentationFramework and
+' System.Windows.Forms, which run before the program's first object of either, look for this type by name in the entry assembly and call Initialize.
+' Another host's entry assembly does not contain it.
 Option Strict On
 Option Explicit On
 Option Infer On
@@ -12,10 +12,16 @@ Namespace Global.ProGPU.Wpf.Sdk
     <Global.System.ComponentModel.EditorBrowsable(Global.System.ComponentModel.EditorBrowsableState.Never)>
     Friend NotInheritable Class ProGpuWpfSdkPortableBootstrapVisualBasic
 
+        Private Shared s_initialized As Integer
+
         Private Sub New()
         End Sub
 
         Public Shared Sub Initialize()
+            ' A program can load both assemblies, and each of them calls this once.
+            If Global.System.Threading.Interlocked.Exchange(s_initialized, 1) <> 0 Then Return
+
+#If PROGPU_WPF_BOOTSTRAP_WPF Then
             Dim enableNativeModalSessions = Global.System.Windows.Media.ProGPU.ProGpuWpfStartupOptions.FromCommandLine().EnableNativeModalSessions
 #If Not PROGPU_WPF_NATIVE_MIL Then
             ' On Windows the real MIL draws the window.
@@ -27,9 +33,12 @@ Namespace Global.ProGPU.Wpf.Sdk
             End If
 #End If
             InitializeWpf(enableNativeModalSessions)
+#Else
+            InitializeWindowsForms(Global.LibreWinForms.ProGPU.ProGpuStartupOptions.FromCommandLine().EnableNativeModalSessions)
+#End If
         End Sub
 
-#If Not PROGPU_WPF_NATIVE_MIL Then
+#If PROGPU_WPF_BOOTSTRAP_WPF AndAlso Not PROGPU_WPF_NATIVE_MIL Then
         <Global.System.Runtime.CompilerServices.MethodImpl(Global.System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>
         Private Shared Sub RegisterGlyphOutlines()
             Global.System.Windows.Media.ProGPU.ProGpuWpfGlyphOutlines.Register()
@@ -45,11 +54,12 @@ Namespace Global.ProGPU.Wpf.Sdk
                 Global.LibreWinForms.ProGPU.ProGpuPlatform.Register()
             End If
 #End If
-#If PROGPU_WPF_USE_LIBREWINFORMS Then
+#If PROGPU_WPF_BOOTSTRAP_WPF AndAlso PROGPU_WPF_USE_LIBREWINFORMS Then
             Global.System.Windows.Forms.Integration.WindowsFormsHost.EnableWindowsFormsInterop()
 #End If
         End Sub
 
+#If PROGPU_WPF_BOOTSTRAP_WPF Then
         <Global.System.Runtime.CompilerServices.MethodImpl(Global.System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>
         Private Shared Sub InitializeWpf(enableNativeModalSessions As Boolean)
 #If PROGPU_WPF_NATIVE_MIL Then
@@ -95,5 +105,6 @@ Namespace Global.ProGPU.Wpf.Sdk
                     Global.System.Windows.Media.ProGPU.WpfPortableWindowActivation.CreateHostOptions(window, createOptions())))
             If Not registered Then Throw New Global.System.InvalidOperationException(failure)
         End Sub
+#End If
     End Class
 End Namespace

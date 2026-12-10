@@ -9,7 +9,8 @@ namespace System.Windows.Media
 {
     /// <summary>
     /// Takes the place of the native media player for <see cref="MediaPlayerState"/>, with the same rules: a speed of 0 means paused, the speed stays when
-    /// another source is opened, and media that has ended stays at its end until its position is set. It plays sound only.
+    /// another source is opened, media that has ended stays at its end until its position is set, and while a video is paused a new position shows its
+    /// picture only with <see cref="ScrubbingEnabled"/>.
     /// </summary>
     internal sealed class PortableMediaPlayback
     {
@@ -18,6 +19,8 @@ namespace System.Windows.Media
         private IPortableAudioPlayback _playback;
         private double _speedRatio;
         private bool _hasEnded;
+        private bool _scrubbingEnabled;
+        private long _scrubbingEnd;
 
         internal PortableMediaPlayback(MediaEventsHelper events, Dispatcher dispatcher)
         {
@@ -26,7 +29,15 @@ namespace System.Windows.Media
             _timer.Tick += (_, _) => OnTick();
         }
 
+        /// <summary>The video has another picture, or none any more.</summary>
+        internal event EventHandler FrameChanged;
+
         internal bool IsOpen => _playback != null;
+
+        internal bool HasAudio => Video?.HasAudio ?? IsOpen;
+
+        /// <summary>The opened media if it has pictures.</summary>
+        internal IPortableVideoPlayback Video => _playback as IPortableVideoPlayback;
 
         internal TimeSpan Duration => _playback?.Duration ?? TimeSpan.Zero;
 
@@ -61,6 +72,15 @@ namespace System.Windows.Media
             }
         }
 
+        internal bool ScrubbingEnabled
+        {
+            set
+            {
+                _scrubbingEnabled = value;
+                Update();
+            }
+        }
+
         internal double Volume
         {
             set => _playback?.Volume = value;
@@ -88,6 +108,7 @@ namespace System.Windows.Media
                 }
 
                 _playback = service.Open(path);
+                _timer.Interval = TimeSpan.FromMilliseconds(Video == null ? 30 : 15); // also the pace of the pictures
                 _playback.Volume = volume;
                 _playback.Balance = balance;
                 _events.RaiseMediaOpened();
@@ -107,6 +128,7 @@ namespace System.Windows.Media
         {
             Release();
             _speedRatio = 0;
+            _scrubbingEnabled = false;
         }
 
         private void Release()
@@ -116,6 +138,10 @@ namespace System.Windows.Media
             IPortableAudioPlayback playback = _playback;
             _playback = null;
             playback?.Dispose();
+            if (playback is IPortableVideoPlayback)
+            {
+                FrameChanged?.Invoke(this, EventArgs.Empty);
+            }
         }
 
         internal void Fail(Exception exception)
@@ -151,16 +177,39 @@ namespace System.Windows.Media
             }
             else
             {
-                _timer.Stop();
                 _playback.Pause();
+                Scrub();
             }
         }
 
         private void OnTick()
         {
-            if (_playback == null || !_playback.IsPlaying)
+            if (Video?.UpdateFrame() == true)
+            {
+                FrameChanged?.Invoke(this, EventArgs.Empty);
+            }
+
+            if (_hasEnded || _speedRatio <= 0)
+            {
+                if (Environment.TickCount64 > _scrubbingEnd)
+                {
+                    _timer.Stop();
+                }
+            }
+            else if (_playback == null || !_playback.IsPlaying)
             {
                 End();
+            }
+        }
+
+        // The picture of the new position is decoded in the background. It is there within this time.
+        private void Scrub()
+        {
+            _timer.Stop();
+            if (_scrubbingEnabled && Video != null)
+            {
+                _scrubbingEnd = Environment.TickCount64 + 2000;
+                _timer.Start();
             }
         }
 
@@ -171,6 +220,7 @@ namespace System.Windows.Media
             {
                 _playback.Pause();
                 _hasEnded = true;
+                Scrub();
                 if (_speedRatio > 0)
                 {
                     _events.RaiseMediaEnded();

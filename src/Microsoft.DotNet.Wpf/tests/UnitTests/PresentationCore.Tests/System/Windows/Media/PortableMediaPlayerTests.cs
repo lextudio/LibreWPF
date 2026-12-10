@@ -140,17 +140,102 @@ public class PortableMediaPlayerTests
         Assert.True(service.IsDisposed);
     }
 
+    [Fact(Skip = "Requires portable media selected before WPF construction.", SkipUnless = nameof(IsPortable))]
+    public void PlayerShowsThePicturesOfAVideo()
+    {
+        var service = new VideoService();
+        using IDisposable registration = PortableWpfServiceRegistry.RegisterAudioPlayback(service);
+        var player = new MediaPlayer();
+        var source = (IPortableMediaPlayerSource)player;
+        int changes = 0;
+        Assert.True(((IPortableInvalidationSource)player).TrySubscribeInvalidated((sender, _) =>
+        {
+            Assert.Same(player, sender);
+            changes++;
+        }, out IDisposable subscription));
+        player.Open(new Uri("file:///a.mp4"));
+        Pump();
+        Assert.True(player.HasVideo);
+        Assert.False(player.HasAudio);
+        Assert.Equal((320, 240), (player.NaturalVideoWidth, player.NaturalVideoHeight));
+        Assert.False(source.TryGetPortableMediaPlayerFrame(out _));
+
+        // While it is paused, a new position is shown only with scrubbing.
+        service.HasNewFrame = true;
+        player.Pause();
+        player.Position = TimeSpan.FromSeconds(1);
+        Wait(() => changes != 0, 100);
+        Assert.Equal(0, changes);
+        player.ScrubbingEnabled = true;
+        Wait(() => changes != 0);
+        Assert.Equal(1, changes);
+        Assert.True(source.TryGetPortableMediaPlayerFrame(out PortableMediaPlayerFrame frame));
+        Assert.Same(service, frame.NativeImage);
+
+        player.Play();
+        service.HasNewFrame = true;
+        Wait(() => changes == 2);
+        Assert.Equal(2, changes);
+
+        // Closing takes the picture away.
+        player.Close();
+        Assert.Equal(3, changes);
+        Assert.False(player.HasVideo);
+        Assert.Equal(0, player.NaturalVideoWidth);
+        Assert.False(source.TryGetPortableMediaPlayerFrame(out _));
+
+        subscription.Dispose();
+        player.Open(new Uri("file:///b.mp4"));
+        player.Close();
+        Assert.Equal(3, changes);
+    }
+
     private static void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
 
-    private static void Wait(Func<bool> condition)
+    private static void Wait(Func<bool> condition, int milliseconds = 5000)
     {
-        long end = Environment.TickCount64 + 5000;
+        long end = Environment.TickCount64 + milliseconds;
         while (!condition() && Environment.TickCount64 < end)
         {
             Thread.Sleep(5);
             MediaContext.From(Dispatcher.CurrentDispatcher).TimeManager.Tick(); // no window renders here
             Pump();
         }
+    }
+
+    private sealed class VideoService : IPortableAudioPlaybackService, IPortableVideoPlayback
+    {
+        private bool _hasFrame;
+
+        public bool HasNewFrame { get; set; }
+        public bool HasAudio => false;
+        public int NaturalWidth => 320;
+        public int NaturalHeight => 240;
+        public TimeSpan Duration => TimeSpan.FromSeconds(10);
+        public TimeSpan Position { get; set; }
+        public bool IsPlaying { get; private set; }
+        public double Volume { set { } }
+        public double Balance { set { } }
+        public double SpeedRatio { set { } }
+        public bool UpdateFrame()
+        {
+            bool isNew = HasNewFrame;
+            HasNewFrame = false;
+            _hasFrame |= isNew;
+            return isNew;
+        }
+
+        public bool TryGetPortableMediaPlayerFrame(out PortableMediaPlayerFrame frame)
+        {
+            frame = new PortableMediaPlayerFrame(320, 240, 1, this);
+            return _hasFrame;
+        }
+
+        public IPortableAudioPlayback Open(string path) => this;
+        public IPortableAudioPlayback Open(ReadOnlySpan<byte> data) => this;
+        public void Play() => IsPlaying = true;
+        public void Pause() => IsPlaying = false;
+        public void Dispose() => _hasFrame = false;
     }
 
     private sealed class AudioService : IPortableAudioPlaybackService, IPortableAudioPlayback

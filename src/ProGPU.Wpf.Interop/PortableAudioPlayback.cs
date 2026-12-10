@@ -3,10 +3,10 @@ namespace ProGPU.Wpf.Interop;
 /// <summary>Plays sounds where WPF has neither Windows Media Player nor PlaySound.</summary>
 public interface IPortableAudioPlaybackService
 {
-    /// <summary>Opens a local file.</summary>
+    /// <summary>Opens a local file. The result for a video is an <see cref="IPortableVideoPlayback"/>.</summary>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     /// <exception cref="InvalidDataException">The system cannot decode the file.</exception>
-    /// <exception cref="NotSupportedException">The file contains video.</exception>
+    /// <exception cref="NotSupportedException">The file contains video, which the service does not play.</exception>
     IPortableAudioPlayback Open(string path);
 
     /// <summary>Opens the content of a sound file.</summary>

@@ -39,13 +39,20 @@ public class PortableMediaPlayerSourceTests
     public void DetachRemovesPortableFrameWithoutOpeningNativeMedia()
     {
         var player = new MediaPlayer();
-        PortableMediaPlayerSourceFactory.Attach(player, new Provider());
+        var provider = new Provider();
+        PortableMediaPlayerSourceFactory.Attach(player, provider);
         PortableMediaPlayerSourceFactory.Detach(player);
 
         Assert.False(((IPortableMediaPlayerSource)player)
             .TryGetPortableMediaPlayerFrame(out _));
-        Assert.False(((IPortableInvalidationSource)player)
-            .TrySubscribeInvalidated((_, _) => { }, out _));
+
+        // Only the portable player has pictures of its own to announce.
+        int invalidationCount = 0;
+        Assert.Equal(
+            PortableWpfRuntime.ConfiguredMediaBackend == PortableWpfMediaBackend.Portable,
+            ((IPortableInvalidationSource)player).TrySubscribeInvalidated((_, _) => invalidationCount++, out _));
+        provider.Invalidate();
+        Assert.Equal(0, invalidationCount);
     }
 
     private sealed class Provider :

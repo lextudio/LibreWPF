@@ -170,7 +170,8 @@ namespace System.Windows.Media
 
                 UInt32 height = 0;
 
-                if (!_isPortable) HRESULT.Check(MILMedia.GetNaturalHeight(_nativeMedia, ref height));
+                if (_isPortable) height = (UInt32)(_portablePlayback.Video?.NaturalHeight ?? 0);
+                else HRESULT.Check(MILMedia.GetNaturalHeight(_nativeMedia, ref height));
                 return (Int32)height;
             }
         }
@@ -186,7 +187,8 @@ namespace System.Windows.Media
 
                 UInt32 width = 0;
 
-                if (!_isPortable) HRESULT.Check(MILMedia.GetNaturalWidth(_nativeMedia, ref width));
+                if (_isPortable) width = (UInt32)(_portablePlayback.Video?.NaturalWidth ?? 0);
+                else HRESULT.Check(MILMedia.GetNaturalWidth(_nativeMedia, ref width));
                 return (Int32)width;
             }
         }
@@ -202,7 +204,7 @@ namespace System.Windows.Media
 
                 bool hasAudio = !_isPortable;
 
-                if (_isPortable) hasAudio = _portablePlayback.IsOpen;
+                if (_isPortable) hasAudio = _portablePlayback.HasAudio;
                 else HRESULT.Check(MILMedia.HasAudio(_nativeMedia, ref hasAudio));
                 return hasAudio;
             }
@@ -219,7 +221,8 @@ namespace System.Windows.Media
 
                 bool hasVideo = false;
 
-                if (!_isPortable) HRESULT.Check(MILMedia.HasVideo(_nativeMedia, ref hasVideo));
+                if (_isPortable) hasVideo = _portablePlayback.Video != null;
+                else HRESULT.Check(MILMedia.HasVideo(_nativeMedia, ref hasVideo));
                 return hasVideo;
             }
         }
@@ -339,7 +342,8 @@ namespace System.Windows.Media
                 VerifyAPI();
                 if (value != _scrubbingEnabled)
                 {
-                    if (!_isPortable) HRESULT.Check(MILMedia.SetIsScrubbingEnabled(_nativeMedia, value));
+                    if (_isPortable) _portablePlayback.ScrubbingEnabled = value;
+                    else HRESULT.Check(MILMedia.SetIsScrubbingEnabled(_nativeMedia, value));
                     _scrubbingEnabled = value;
                 }
             }
@@ -857,6 +861,9 @@ namespace System.Windows.Media
             // there is no discrepancy between the two.
             HRESULT.Check(MILMedia.Open(_nativeMedia, toOpen));
         }
+
+        /// <summary>The player that takes the place of the native one; otherwise null.</summary>
+        internal PortableMediaPlayback PortablePlayback => _portablePlayback;
 
         private void OpenPortable(string source)
         {

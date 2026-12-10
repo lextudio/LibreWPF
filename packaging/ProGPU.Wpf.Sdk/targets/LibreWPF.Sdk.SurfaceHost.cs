@@ -111,6 +111,12 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
 
     public object PresentationSource => _source;
 
+    /// <summary>The platform's view that the surface belongs to. Native views, such as the pages of a WebBrowser, are put into it.</summary>
+    public Func<nint>? NativeView
+    {
+        set => ((IPortableNativeViewHost)_source).NativeViewProvider = value;
+    }
+
     public ProGpuWpfCompositionTarget Target => _target;
 
     /// <summary>Whether the next tick should render: something changed since the last <see cref="Render"/>.</summary>

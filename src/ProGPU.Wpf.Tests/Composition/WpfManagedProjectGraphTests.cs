@@ -20427,7 +20427,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("System.Windows.PortableGeometryHitTestBufferOverride HitTestEllipseBoundsBufferOverride", presentationCoreRef, StringComparison.Ordinal);
         Assert.Contains("event System.EventHandler RenderRequested", presentationCoreRef, StringComparison.Ordinal);
         Assert.Contains("void SetClientOrigin(double x, double y) { }", presentationCoreRef, StringComparison.Ordinal);
-        Assert.Contains("internal sealed class PortablePresentationSource : PresentationSource, IPortablePresentationSourceHost, IPortableDesktopGeometryHost, IPortableNativeCaretHost, IWin32Window, IDisposable", portableSource, StringComparison.Ordinal);
+        Assert.Contains("internal sealed class PortablePresentationSource : PresentationSource, IPortablePresentationSourceHost, IPortableDesktopGeometryHost, IPortableNativeCaretHost, IPortableNativeViewHost, IWin32Window, IDisposable", portableSource, StringComparison.Ordinal);
         Assert.Contains("private readonly PortableCompositionTarget _compositionTarget", portableSource, StringComparison.Ordinal);
         Assert.Contains("private readonly PortableKeyboardInputProvider _keyboardInputProvider", portableSource, StringComparison.Ordinal);
         Assert.Contains("private readonly PortableMouseInputProvider _mouseInputProvider", portableSource, StringComparison.Ordinal);

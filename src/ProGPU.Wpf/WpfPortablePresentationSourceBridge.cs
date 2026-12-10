@@ -41,6 +41,10 @@ public sealed class WpfPortablePresentationSourceBridge : IDisposable, IPortable
             (caretHost.NativeCaretService == null ||
              caretHost.NativeCaretService is WpfPortablePresentationSourceBridge previous && ReferenceEquals(previous._host, host)))
             caretHost.NativeCaretService = this;
+        if (source is IPortableNativeViewHost viewHost &&
+            (viewHost.NativeViewProvider == null ||
+             viewHost.NativeViewProvider.Target is WpfPortablePresentationSourceBridge previousBridge && ReferenceEquals(previousBridge._host, host)))
+            viewHost.NativeViewProvider = GetNativeView;
     }
 
     public object Source => _source;
@@ -78,6 +82,10 @@ public sealed class WpfPortablePresentationSourceBridge : IDisposable, IPortable
 
         return false;
     }
+
+    // The NSView that the window is drawn into. Other systems have no native views to show in a window.
+    private nint GetNativeView() =>
+        OperatingSystem.IsMacOS() && TryGetNativeHandle(out nint window) ? Platform.AppleWebViewService.GetContentView(window) : 0;
 
     bool IPortableNativeCaretService.TryUpdate(object owner, in PortableRect clientBounds)
     {
@@ -233,6 +241,8 @@ public sealed class WpfPortablePresentationSourceBridge : IDisposable, IPortable
         ReleaseNativeCaret();
         if (_source is IPortableNativeCaretHost caretHost && ReferenceEquals(caretHost.NativeCaretService, this))
             caretHost.NativeCaretService = null;
+        if (_source is IPortableNativeViewHost viewHost && ReferenceEquals(viewHost.NativeViewProvider?.Target, this))
+            viewHost.NativeViewProvider = null;
 
         _source.RenderRequested -= OnSourceRenderRequested;
         _source.CursorRequested -= OnSourceCursorRequested;

@@ -43,6 +43,25 @@ public sealed class WpfPortablePresentationSourceBridgeTests
         Assert.Same(explicitProvider, source.NativeCaretService);
     }
 
+    [Fact]
+    public void NativeViewProviderFollowsTheBridgeAndKeepsAnExplicitOne()
+    {
+        using var host = new ProGpuWpfWindowHost();
+        var source = new FakePortablePresentationSource();
+        Assert.True(WpfPortablePresentationSourceBridge.TryBind(host, source, out var first));
+        Assert.Equal(0, source.NativeViewProvider!()); // there is no native window yet
+        Assert.True(WpfPortablePresentationSourceBridge.TryBind(host, source, out var second));
+        first!.Dispose();
+        Assert.Same(second, source.NativeViewProvider!.Target);
+        second!.Dispose();
+        Assert.Null(source.NativeViewProvider);
+        Func<nint> provider = () => 1;
+        source.NativeViewProvider = provider;
+        Assert.True(WpfPortablePresentationSourceBridge.TryBind(host, source, out var third));
+        third!.Dispose();
+        Assert.Same(provider, source.NativeViewProvider);
+    }
+
     private sealed class CaretService : IPortableNativeCaretService
     {
         public bool TryUpdate(object owner, in PortableRect clientBounds) => false;
@@ -703,8 +722,14 @@ public sealed class WpfPortablePresentationSourceBridgeTests
             .Invoke(target.Compositor, new object[] { index });
     }
 
-    private sealed class FakePortablePresentationSource : IPortablePresentationSourceHost, IPortableNativeCaretHost
+    private sealed class FakePortablePresentationSource : IPortablePresentationSourceHost, IPortableNativeCaretHost, IPortableNativeViewHost
     {
+        public Func<nint>? NativeViewProvider { get; set; }
+        public bool TryGetClientSize(out double width, out double height)
+        {
+            width = height = 0;
+            return false;
+        }
         public IPortableNativeCaretService? NativeCaretService { get; set; }
         private object? _rootVisual;
 

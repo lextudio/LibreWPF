@@ -145,6 +145,165 @@ public sealed class PortableMultiFrameEncodingTests
         Assert.Equal("Second", read.GetQuery("/tEXt/{str=Comment}"));
     }
 
+    [Theory]
+    [InlineData("jpg", "/app1/ifd")]
+    [InlineData("tiff", "/ifd")]
+    public void PhotoMetadata_IsKept(string format, string root)
+    {
+        var metadata = new BitmapMetadata(format)
+        {
+            Title = "Caf\u00e9 \u5317\u4eac",
+            Author = new(["First", "Second"]),
+            Keywords = new(["a", "b"]),
+            Comment = "Comment",
+            Subject = "Subject",
+            Rating = 4,
+            Copyright = "Copyright",
+            ApplicationName = "Test",
+            CameraManufacturer = "Maker",
+            CameraModel = "Model",
+            DateTaken = "2024-02-03 04:05:06",
+        };
+        var values = new (string Query, object Value)[]
+        {
+            (root + "/{ushort=274}", (ushort)6),
+            (root + "/exif/{ushort=33434}", 1UL | (250UL << 32)), // 1/250 s
+            (root + "/exif/{ushort=37380}", -1L),
+            (root + "/exif/{ushort=34855}", new ushort[] { 100, 200, 300 }),
+            (root + "/gps/{ushort=1}", "N"),
+            (root + "/gps/{ushort=2}", new ulong[] { 1, 2, 3 }),
+            (root + "/gps/{ushort=0}", new byte[] { 2, 3, 0, 0 }),
+        };
+        foreach ((string query, object value) in values)
+        {
+            metadata.SetQuery(query, value);
+        }
+
+        metadata.SetQuery(root + "/exif/{ushort=36864}", new BitmapMetadataBlob("0232"u8.ToArray()));
+        BitmapFrame frame = BitmapFrame.Create(Bitmap(3, 2, Distinct), null, metadata, null);
+        BitmapFrame loaded = SaveAndDecode(CreateEncoder(format), frame).Frames[0];
+
+        // What was read is written again.
+        foreach (BitmapFrame saved in new[] { loaded, SaveAndDecode(CreateEncoder(format), loaded).Frames[0] })
+        {
+            var read = (BitmapMetadata)saved.Metadata;
+            Assert.Equal(format, read.Format);
+            Assert.Equal((metadata.Title, metadata.Comment, metadata.Subject), (read.Title, read.Comment, read.Subject));
+            Assert.Equal("Caf\u00e9 \u5317\u4eac", read.Title);
+            Assert.Equal(["First", "Second"], read.Author);
+            Assert.Equal(["a", "b"], read.Keywords);
+            Assert.Equal(4, read.Rating);
+            Assert.Equal(("Copyright", "Test", "Maker", "Model"), (read.Copyright, read.ApplicationName, read.CameraManufacturer, read.CameraModel));
+            Assert.Equal(new DateTime(2024, 2, 3, 4, 5, 6).ToString(), read.DateTaken);
+            Assert.Equal("2024:02:03 04:05:06", read.GetQuery(root + "/exif/{ushort=36867}"));
+            foreach ((string query, object value) in values)
+            {
+                Assert.Equal(value, read.GetQuery(query));
+            }
+
+            Assert.Equal("0232"u8.ToArray(), ((BitmapMetadataBlob)read.GetQuery(root + "/exif/{ushort=36864}")).GetBlobValue());
+            Assert.Equal((3, 2), (saved.PixelWidth, saved.PixelHeight));
+            if (format == "tiff")
+            {
+                Assert.Equal(Pixels(frame), Pixels(saved));
+            }
+        }
+    }
+
+    [Fact]
+    public void PhotoMetadata_AcceptsTheSpellingsOfWic()
+    {
+        var metadata = new BitmapMetadata("jpg");
+        metadata.SetQuery("/app1/{ushort=0}/{ushort=34665}/{ushort=36867}", "date");
+        foreach (string query in new[] { "/app1/ifd/exif/{ushort=36867}", "/app1/ifd/exif:{uint=36867}", "/app1/ifd/exif/subifd:{uint=36867}", "/APP1/IFD/{ushort=34665}/{ushort=36867}" })
+        {
+            Assert.Equal("date", metadata.GetQuery(query));
+            Assert.True(metadata.ContainsQuery(query));
+        }
+
+        metadata.RemoveQuery("/app1/ifd/exif:{uint=36867}");
+        Assert.Empty(metadata);
+        Assert.Null(metadata.Title);
+        metadata.Title = "Title";
+        metadata.RemoveQuery("System.Title");
+        Assert.Empty(metadata);
+        Assert.Throws<ArgumentException>(() => metadata.SetQuery("/app1/ifd/{ushort=270}", DateTime.Now));
+        Assert.Throws<ArgumentException>(() => metadata.SetQuery("System.Title", 1));
+    }
+
+    [Fact]
+    public void MetadataOfAnotherFormat_IsIgnored()
+    {
+        BitmapFrame frame = BitmapFrame.Create(Bitmap(2, 2, Distinct), null, new BitmapMetadata("tiff") { Title = "Title" }, null);
+        Assert.Empty((BitmapMetadata)SaveAndDecode(new JpegBitmapEncoder(), frame).Frames[0].Metadata);
+    }
+
+    [Fact]
+    public void TiffMetadata_DoesNotReplaceTheLayoutOfThePixels()
+    {
+        var metadata = new BitmapMetadata("tiff");
+        foreach (int tag in new[] { 256, 258, 259, 273, 279, 284, 317, 322 })
+        {
+            metadata.SetQuery($"/ifd/{{ushort={tag}}}", (ushort)7);
+        }
+
+        BitmapSource source = Bitmap(3, 2, Distinct);
+        Assert.Equal(Pixels(source), Pixels(SaveAndDecode(new TiffBitmapEncoder(), BitmapFrame.Create(source, null, metadata, null)).Frames[0]));
+    }
+
+    [Fact]
+    public void ExifOfACamera_IsReadInBigEndianOrderAndGivesTheResolution()
+    {
+        byte[] exif = [.. "MM\0*"u8, 0, 0, 0, 8, 0, 4,
+            0x01, 0x0F, 0, 2, 0, 0, 0, 3, (byte)'A', (byte)'b', 0, 0,
+            0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 8, 0, 0,
+            0x01, 0x1A, 0, 5, 0, 0, 0, 1, 0, 0, 0, 62,
+            0x01, 0x1B, 0, 5, 0, 0, 0, 1, 0, 0, 0, 62,
+            0, 0, 0, 0, 0, 0, 0, 144, 0, 0, 0, 1];
+        BitmapFrame frame = DecodeWithExif(exif);
+        var metadata = (BitmapMetadata)frame.Metadata;
+        Assert.Equal("Ab", metadata.CameraManufacturer);
+        Assert.Equal((ushort)8, metadata.GetQuery("System.Photo.Orientation"));
+        Assert.Equal((144.0, 144.0), (frame.DpiX, frame.DpiY));
+    }
+
+    [Fact]
+    public void DamagedExif_DoesNotKeepTheImageFromBeingShown()
+    {
+        var metadata = new BitmapMetadata("jpg") { Title = "A title of some length", DateTaken = "2024-02-03" };
+        using var stream = new MemoryStream();
+        var encoder = new JpegBitmapEncoder { Frames = { BitmapFrame.Create(Bitmap(2, 2, Distinct), null, metadata, null) } };
+        encoder.Save(stream);
+        byte[] file = stream.ToArray();
+        int length = ((file[22] << 8) | file[23]) - 8;
+        byte[] exif = file[30..(30 + length)];
+        Assert.Equal("II*\0"u8.ToArray(), exif[..4]);
+        for (int i = 0; i <= length; i++)
+        {
+            Assert.Equal(2, DecodeWithExif(exif[..i]).PixelWidth);
+            foreach (byte value in new byte[] { 0, 1, 0xFF })
+            {
+                byte[] damaged = [.. exif];
+                damaged[Math.Min(i, length - 1)] = value;
+                var read = (BitmapMetadata)DecodeWithExif(damaged).Metadata;
+                _ = (read.Title, read.DateTaken, read.Author, read.Rating);
+            }
+        }
+    }
+
+    // A JPEG file without a JFIF header.
+    private static BitmapFrame DecodeWithExif(byte[] exif)
+    {
+        using var stream = new MemoryStream();
+        var encoder = new JpegBitmapEncoder { Frames = { BitmapFrame.Create(Bitmap(2, 2, Distinct)) } };
+        encoder.Save(stream);
+        int length = exif.Length + 8;
+        byte[] file = [0xFF, 0xD8, 0xFF, 0xE1, (byte)(length >> 8), (byte)length, .. "Exif\0\0"u8, .. exif, .. stream.ToArray().AsSpan(20)];
+        return BitmapDecoder.Create(new MemoryStream(file), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
+    }
+
+    private static BitmapEncoder CreateEncoder(string format) => format == "tiff" ? new TiffBitmapEncoder() : new JpegBitmapEncoder();
+
     [Fact]
     public void CodecInfo_NamesTheMimeTypeFirst()
     {

@@ -329,7 +329,7 @@ namespace System.Windows.Media.Imaging
         #endregion
 
         internal override void WritePortableFrames(System.IO.Stream stream, IList<BitmapFrame> frames) =>
-            PortableJpegWriter.Write(stream, frames[0], _qualityLevel, Rotation, FlipHorizontal, FlipVertical);
+            PortableJpegWriter.Write(stream, frames[0], GetPortableMetadata(frames[0]), _qualityLevel, Rotation, FlipHorizontal, FlipVertical);
 
         #region Internal Abstract
 

@@ -1291,6 +1291,7 @@
     <Compile Include="System\Windows\Media\Imaging\PortableColorQuantizer.cs" />
     <Compile Include="System\Windows\Media\Imaging\PortablePixelRow.cs" />
     <Compile Include="System\Windows\Media\Imaging\PortableBitmapCodecInfo.cs" />
+    <Compile Include="System\Windows\Media\Imaging\PortableExif.cs" />
     <Compile Include="System\Windows\Media\Imaging\PortableGifWriter.cs" />
     <Compile Include="System\Windows\Media\Imaging\PortablePngWriter.cs" />
     <Compile Include="System\Windows\Media\Imaging\PortableTiffWriter.cs" />

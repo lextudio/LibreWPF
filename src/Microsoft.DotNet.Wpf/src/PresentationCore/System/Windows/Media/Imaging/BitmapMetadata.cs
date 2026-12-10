@@ -736,6 +736,9 @@ namespace System.Windows.Media.Imaging
         /// <summary>The queries and their values where there is no WIC metadata; otherwise null.</summary>
         internal IReadOnlyDictionary<string, object> PortableQueries => _portableQueries;
 
+        // Where the tags of a TIFF or JPEG file start, or null for other files.
+        private string PortableExifRoot => _portableFormat switch { "jpg" => PortableExif.JpegRoot, "tiff" => PortableExif.TiffRoot, _ => null };
+
         // Blocks such as "ifd" or "xmp" take a metadata reader and writer of WIC. Without one, only the metadata of a file can be built.
         private static (string Format, Guid GuidFormat) GetPortableFormat(string containerFormat) => containerFormat.ToLowerInvariant() switch
         {
@@ -1170,7 +1173,15 @@ namespace System.Windows.Media.Imaging
 
             if (_portableQueries != null)
             {
-                _portableQueries[query] = value;
+                if (PortableExifRoot is { } root)
+                {
+                    PortableExif.Set(_portableQueries, root, query, value);
+                }
+                else
+                {
+                    _portableQueries[query] = value;
+                }
+
                 WritePostscript();
                 return;
             }
@@ -1238,7 +1249,7 @@ namespace System.Windows.Media.Imaging
             if (_portableQueries != null)
             {
                 ReadPreamble();
-                return _portableQueries.TryGetValue(query, out object value) ? value : null;
+                return PortableExifRoot is { } root ? PortableExif.Get(_portableQueries, root, query) : _portableQueries.GetValueOrDefault(query);
             }
 
             EnsureBitmapMetadata();
@@ -1300,7 +1311,15 @@ namespace System.Windows.Media.Imaging
 
             if (_portableQueries != null)
             {
-                _portableQueries.Remove(query);
+                if (PortableExifRoot is { } root)
+                {
+                    PortableExif.Remove(_portableQueries, root, query);
+                }
+                else
+                {
+                    _portableQueries.Remove(query);
+                }
+
                 WritePostscript();
                 return;
             }
@@ -1365,7 +1384,7 @@ namespace System.Windows.Media.Imaging
             if (_portableQueries != null)
             {
                 ReadPreamble();
-                return _portableQueries.ContainsKey(query);
+                return PortableExifRoot is { } root ? PortableExif.Get(_portableQueries, root, query) != null : _portableQueries.ContainsKey(query);
             }
 
             EnsureBitmapMetadata();

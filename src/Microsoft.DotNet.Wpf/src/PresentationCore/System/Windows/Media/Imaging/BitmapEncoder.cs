@@ -642,6 +642,10 @@ namespace System.Windows.Media.Imaging
             WritePortableBmpFrame(stream, frames[0]);
         }
 
+        /// <summary>The metadata of a frame, or null. Metadata of another kind of file is ignored, as by WIC encoders.</summary>
+        internal IReadOnlyDictionary<string, object> GetPortableMetadata(BitmapFrame frame) =>
+            frame.Metadata is BitmapMetadata metadata && metadata.GuidFormat == ContainerFormat ? metadata.PortableQueries : null;
+
         private static void WritePortableBmpFrame(System.IO.Stream stream, BitmapFrame frame)
         {
             int width = frame.PixelWidth;

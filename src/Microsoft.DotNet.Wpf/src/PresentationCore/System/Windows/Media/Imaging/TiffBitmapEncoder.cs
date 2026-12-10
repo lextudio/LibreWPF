@@ -165,7 +165,7 @@ namespace System.Windows.Media.Imaging
 
         #endregion
 
-        internal override void WritePortableFrames(System.IO.Stream stream, IList<BitmapFrame> frames) => PortableTiffWriter.Write(stream, frames);
+        internal override void WritePortableFrames(System.IO.Stream stream, IList<BitmapFrame> frames) => PortableTiffWriter.Write(stream, frames, GetPortableMetadata);
 
         #region Internal Abstract
 

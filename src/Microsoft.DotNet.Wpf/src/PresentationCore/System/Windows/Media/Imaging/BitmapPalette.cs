@@ -415,90 +415,33 @@ namespace System.Windows.Media.Imaging
             _colors = new ReadOnlyCollection<Color>(extractedColors);
         }
 
+        // The colors of the bitmap in the order of their first use if there are no more than maxColorCount of them, else a choice that represents them.
         private static List<Color> ExtractManagedColors(BitmapSource bitmapSource, int maxColorCount)
         {
-            PixelFormat format = bitmapSource.Format;
-            int bytesPerPixel;
-            bool alpha;
-            bool premultiplied;
-            bool redFirst;
-
-            switch (format.Format)
+            byte[] pixels = PortablePixelRow.CopyPixels(bitmapSource, out int stride);
+            ushort[] samples = new ushort[checked(bitmapSource.PixelWidth * 4)];
+            List<Color> colors = new List<Color>(maxColorCount);
+            HashSet<Color> seen = new HashSet<Color>();
+            PortableColorQuantizer quantizer = new PortableColorQuantizer();
+            for (int y = 0; y < bitmapSource.PixelHeight; y++)
             {
-                case PixelFormatEnum.Bgr24:
-                    bytesPerPixel = 3;
-                    alpha = false;
-                    premultiplied = false;
-                    redFirst = false;
-                    break;
-                case PixelFormatEnum.Rgb24:
-                    bytesPerPixel = 3;
-                    alpha = false;
-                    premultiplied = false;
-                    redFirst = true;
-                    break;
-                case PixelFormatEnum.Bgr32:
-                    bytesPerPixel = 4;
-                    alpha = false;
-                    premultiplied = false;
-                    redFirst = false;
-                    break;
-                case PixelFormatEnum.Bgra32:
-                    bytesPerPixel = 4;
-                    alpha = true;
-                    premultiplied = false;
-                    redFirst = false;
-                    break;
-                case PixelFormatEnum.Pbgra32:
-                    bytesPerPixel = 4;
-                    alpha = true;
-                    premultiplied = true;
-                    redFirst = false;
-                    break;
-                default:
-                    return new List<Color>();
-            }
-
-            int width = bitmapSource.PixelWidth;
-            int height = bitmapSource.PixelHeight;
-            int stride = checked(width * bytesPerPixel);
-            byte[] pixels = new byte[checked(stride * height)];
-            bitmapSource.CopyPixels(pixels, stride, 0);
-
-            List<Color> colors = new List<Color>(Math.Min(maxColorCount, 256));
-            HashSet<uint> seen = new HashSet<uint>();
-            for (int y = 0; y < height && colors.Count < maxColorCount; y++)
-            {
-                int rowOffset = y * stride;
-                for (int x = 0; x < width && colors.Count < maxColorCount; x++)
+                PortablePixelRow.Read(pixels.AsSpan(y * stride, stride), bitmapSource.Format, bitmapSource.Palette, samples);
+                for (int i = 0; i < samples.Length; i += 4)
                 {
-                    int offset = rowOffset + (x * bytesPerPixel);
-                    byte a = alpha ? pixels[offset + 3] : (byte)255;
-                    byte r = redFirst ? pixels[offset] : pixels[offset + 2];
-                    byte g = pixels[offset + 1];
-                    byte b = redFirst ? pixels[offset + 2] : pixels[offset];
-
-                    if (premultiplied && a > 0 && a < 255)
+                    Color color = Color.FromArgb(
+                        PortablePixelRow.ToByte(samples[i + 3]),
+                        PortablePixelRow.ToByte(samples[i]),
+                        PortablePixelRow.ToByte(samples[i + 1]),
+                        PortablePixelRow.ToByte(samples[i + 2]));
+                    quantizer.Add(color);
+                    if (colors.Count <= maxColorCount && seen.Add(color))
                     {
-                        r = Unpremultiply(r, a);
-                        g = Unpremultiply(g, a);
-                        b = Unpremultiply(b, a);
-                    }
-
-                    uint key = ((uint)a << 24) | ((uint)r << 16) | ((uint)g << 8) | b;
-                    if (seen.Add(key))
-                    {
-                        colors.Add(Color.FromArgb(a, r, g, b));
+                        colors.Add(color);
                     }
                 }
             }
 
-            return colors;
-        }
-
-        private static byte Unpremultiply(byte component, byte alpha)
-        {
-            return (byte)Math.Min(255, ((component * 255) + (alpha / 2)) / alpha);
+            return colors.Count <= maxColorCount ? colors : quantizer.Choose(maxColorCount);
         }
 
         /// <summary>

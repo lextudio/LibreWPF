@@ -1283,6 +1283,8 @@
     <Compile Include="System\Windows\Media\Imaging\PngBitmapDecoder.cs" />
     <Compile Include="System\Windows\Media\Imaging\PngBitmapEncoder.cs" />
     <Compile Include="System\Windows\Media\Imaging\PortableJpegWriter.cs" />
+    <Compile Include="System\Windows\Media\Imaging\PortableBitmapTransform.cs" />
+    <Compile Include="System\Windows\Media\Imaging\PortableColorQuantizer.cs" />
     <Compile Include="System\Windows\Media\Imaging\PortablePixelRow.cs" />
     <Compile Include="System\Windows\Media\Imaging\PortablePngWriter.cs" />
     <Compile Include="System\Windows\Media\Imaging\PropVariant.cs" />

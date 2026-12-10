@@ -89,6 +89,23 @@ namespace System.Windows.Media.Imaging
             _bitmapInit.EnsureInitializedComplete();
             BitmapSourceSafeMILHandle wicFormatter = null;
 
+            if (UsesPortablePixelStorage)
+            {
+                try
+                {
+                    PortableBitmapTransform.Convert(Source, DestinationFormat, DestinationPalette, AlphaThreshold).SetAsPixelsOf(this, Source.DpiX, Source.DpiY);
+                }
+                catch
+                {
+                    _bitmapInit.Reset();
+                    throw;
+                }
+
+                CreationCompleted = true;
+                UpdateCachedSettings();
+                return;
+            }
+
             using (FactoryMaker factoryMaker = new FactoryMaker())
             {
                 try

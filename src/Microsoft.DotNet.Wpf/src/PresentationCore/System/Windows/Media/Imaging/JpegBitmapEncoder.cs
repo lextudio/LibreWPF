@@ -328,6 +328,9 @@ namespace System.Windows.Media.Imaging
 
         #endregion
 
+        internal override void WritePortableFrame(System.IO.Stream stream, BitmapFrame frame) =>
+            PortableJpegWriter.Write(stream, frame, _qualityLevel, Rotation, FlipHorizontal, FlipVertical);
+
         #region Internal Abstract
 
         /// Need to implement this to derive from the "sealed" object

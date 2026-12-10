@@ -174,6 +174,8 @@ namespace System.Windows.Media.Imaging
                 byte bitDepth = 0;
                 byte colorType = 0;
                 byte interlaceMethod = 0;
+                double dpiX = 96.0;
+                double dpiY = 96.0;
                 List<Color> paletteColors = null;
                 byte[] paletteAlpha = null;
                 using MemoryStream idat = new MemoryStream();
@@ -216,6 +218,19 @@ namespace System.Windows.Media.Imaging
                             }
 
                             break;
+                        case "pHYs":
+                            // Pixels per meter; with any other unit the chunk gives an aspect ratio only.
+                            if (chunkData.Length == 9 && chunkData[8] == 1)
+                            {
+                                uint densityX = BinaryPrimitives.ReadUInt32BigEndian(chunkData);
+                                uint densityY = BinaryPrimitives.ReadUInt32BigEndian(chunkData.AsSpan(4));
+                                if (densityX > 0 && densityY > 0)
+                                {
+                                    dpiX = densityX * 0.0254;
+                                    dpiY = densityY * 0.0254;
+                                }
+                            }
+                            break;
                         case "PLTE":
                             paletteColors = ReadPalette(chunkData);
                             break;
@@ -226,7 +241,7 @@ namespace System.Windows.Media.Imaging
                             idat.Write(chunkData, 0, chunkData.Length);
                             break;
                         case "IEND":
-                            frame = CreateFrame(width, height, bitDepth, colorType, interlaceMethod, paletteColors, paletteAlpha, idat);
+                            frame = CreateFrame(width, height, dpiX, dpiY, bitDepth, colorType, interlaceMethod, paletteColors, paletteAlpha, idat);
                             if (!frame.IsFrozen && frame.CanFreeze)
                             {
                                 frame.Freeze();
@@ -275,6 +290,8 @@ namespace System.Windows.Media.Imaging
         private static BitmapFrame CreateFrame(
             int width,
             int height,
+            double dpiX,
+            double dpiY,
             byte bitDepth,
             byte colorType,
             byte interlaceMethod,
@@ -330,8 +347,8 @@ namespace System.Windows.Media.Imaging
             BitmapSource source = BitmapSource.Create(
                 width,
                 height,
-                96.0,
-                96.0,
+                dpiX,
+                dpiY,
                 PixelFormats.Bgra32,
                 null,
                 pixels,

@@ -129,6 +129,9 @@ namespace System.Windows.Media.Imaging
 
         #endregion
 
+        internal override void WritePortableFrame(System.IO.Stream stream, BitmapFrame frame) =>
+            PortablePngWriter.Write(stream, frame, _interlaceOption == PngInterlaceOption.On);
+
         #region Internal Abstract
 
         /// Need to implement this to derive from the "sealed" object

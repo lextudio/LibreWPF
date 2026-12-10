@@ -1282,6 +1282,9 @@
     <Compile Include="System\Windows\Media\Imaging\LateBoundBitmapDecoder.cs" />
     <Compile Include="System\Windows\Media\Imaging\PngBitmapDecoder.cs" />
     <Compile Include="System\Windows\Media\Imaging\PngBitmapEncoder.cs" />
+    <Compile Include="System\Windows\Media\Imaging\PortableJpegWriter.cs" />
+    <Compile Include="System\Windows\Media\Imaging\PortablePixelRow.cs" />
+    <Compile Include="System\Windows\Media\Imaging\PortablePngWriter.cs" />
     <Compile Include="System\Windows\Media\Imaging\PropVariant.cs" />
     <Compile Include="System\Windows\Media\Imaging\RenderTargetBitmap.cs" />
     <Compile Include="System\Windows\Media\Imaging\TiffBitmapDecoder.cs" />

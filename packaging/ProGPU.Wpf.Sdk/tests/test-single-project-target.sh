@@ -124,6 +124,31 @@ out="$(cd "$work" && "$dotnet_cmd" msbuild w.csproj -nologo 2>&1 || true)"
 has "$out" 'COPY=kernel32.dll,user32.dll,PresentationCore.dll,kernel32.pdb,PresentationFramework.Aero2.dll,PresentationFramework.Fluent.dll' "the desktop keeps the shims and the themes"
 filters t.csproj net10.0-ios '<LibreWpfMobileFluentOnly>false</LibreWpfMobileFluentOnly>'
 has "$(cd "$work" && "$dotnet_cmd" msbuild t.csproj -nologo 2>&1 || true)" 'PresentationFramework.Aero2.dll,PresentationFramework.Fluent.dll' "LibreWpfMobileFluentOnly=false ships Aero2"
+# A device Release build strips the executable to the names in the SDK's symbol list; ProGPU's exported entry points must be in it.
+if [[ "$(uname)" == Darwin ]] && command -v clang >/dev/null && command -v nm >/dev/null; then
+  mkdir -p "$work/nat ive"
+  echo 'void progpu_native_text_a(void){} void other(void){} static void progpu_native_hidden(void){} int main(void){progpu_native_hidden();return 0;}' > "$work/nat ive/m.c"
+  clang "$work/nat ive/m.c" -o "$work/nat ive/App"
+  symbols() {
+    printf '_SDL_malloc\n' > "$work/nat ive/symbols.list"
+    cat > "$work/$1" <<P
+<Project DefaultTargets="_LinkNativeExecutable">
+  <PropertyGroup>
+    <TargetFramework>net10.0-ios</TargetFramework><LibreWpfMobileNativeRoot>/art</LibreWpfMobileNativeRoot>$2
+    <_IntermediateNativeLibraryDir>$work/nat ive/</_IntermediateNativeLibraryDir><_NativeExecutableName>App</_NativeExecutableName>
+    <_MtouchSymbolsList>$work/nat ive/symbols.list</_MtouchSymbolsList>
+  </PropertyGroup>
+  <Import Project="$props" />
+  <Import Project="$targets" />
+  <Target Name="_LinkNativeExecutable" />
+</Project>
+P
+    (cd "$work" && "$dotnet_cmd" msbuild "$1" -nologo 2>&1) || fail "the symbol list target failed"
+    tr '\n' ',' < "$work/nat ive/symbols.list"
+  }
+  [[ "$(symbols y.csproj '')" == '_SDL_malloc,_progpu_native_text_a,' ]] || fail "ProGPU's entry points join the list strip keeps (got: $(cat "$work/nat ive/symbols.list"))"
+  [[ "$(symbols z.csproj '<NoSymbolStrip>true</NoSymbolStrip>')" == '_SDL_malloc,' ]] || fail "nothing to keep when the app is not stripped"
+fi
 # Fonts, the app icon and the native engine, item by item per platform.
 assets() {
 cat > "$work/$1" <<P

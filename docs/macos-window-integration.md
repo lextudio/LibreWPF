@@ -95,7 +95,7 @@ render path unless set.
 | `ExtendsContentIntoTitleBar` | bool / false | `NSWindowStyleMaskFullSizeContentView`, transparent title bar, traffic lights kept. Content is laid out from the top of the window. |
 | `TitleBarHeight` | double / NaN (system default) | Height of the fused bar the traffic lights are centred in (`ExtendedTitleBarHeight`); also the drag height when `WindowChrome` is absent. |
 | `CaptionInsets` | Thickness, read-only | `Left` = space the traffic lights occupy, `Top` = bar height. Updated on fullscreen and appearance changes. Layout binds to it. |
-| `Backdrop` | `MacBackdrop` / `None` | Requested material: `None`, `Transparent`, `WindowBackground`, `ContentBackground`, `UnderWindowBackground`, `UnderPageBackground`. |
+| `Backdrop` | `MacBackdrop` / `None` | Requested material: `None`, `Transparent`, `WindowBackground`, `ContentBackground`, `UnderWindowBackground`, `UnderPageBackground`, the translucent `TitleBar`, `Menu`, `Popover`, `Sidebar`, `HudWindow`, and the Windows names `Mica`, `MicaAlt`, `Acrylic`, `ThinAcrylic`. |
 | `ActualBackdrop` | `MacBackdrop`, read-only | What the host applied (falls back to `None` when unsupported). |
 | `Appearance` | `System` / `Light` / `Dark` | `NSWindow.appearance`; `System` follows macOS. |
 
@@ -103,11 +103,17 @@ Deferred from the first cut (they can be added without breaking anything): `Show
 bar always hides the system title text, as Uno does) and `BackdropFallback` (an app that wants a
 solid colour when `ActualBackdrop` is `None` sets `Window.Background` from that property).
 
-`MacBackdrop` names are the macOS materials, not Windows names: Mica and Acrylic describe
-Windows materials and map to different macOS ones. The four non-trivial values are exactly what
+`MacBackdrop` names are the macOS materials. Mica and Acrylic describe Windows materials, and
+macOS has none that is the same, but an app that offers those four choices needs a value for each.
+So the enum also has `Mica`, `MicaAlt`, `Acrylic` and `ThinAcrylic`, each shown with the nearest
+translucent material (`TitleBar`, `Menu`, `Popover`, `HudWindow`), from the least to the most
+see-through as on Windows. `ActualBackdrop` reports the name that was asked for. The four background values are exactly what
 the backend's `NativeWindowBackdrop` offers today (`Blur` -> window background, `Acrylic` ->
-content background, `Mica` -> under window, `MicaAlt` -> under page). More materials (sidebar,
-title bar, HUD, popover) need a backend enum extension in the ProGPU repository and are phase B.
+content background, `Mica` -> under window, `MicaAlt` -> under page). These four are nearly opaque:
+they tint the window but show nothing of what is behind it. `TitleBar`, `Menu`, `Popover`, `Sidebar`
+and `HudWindow` are the translucent materials (in that order of see-through, with `Sidebar` near
+`TitleBar`). They need no backend enum value: for every material the host asks the controller only
+for a transparent window and adds its own `NSVisualEffectView` with the raw material value.
 
 `Backdrop` other than `None` implies a transparent framebuffer. Today that is only reachable via
 `AllowsTransparency`, which forces `WindowStyle.None`; the host must derive the framebuffer
@@ -116,9 +122,13 @@ transparency from `Backdrop` before the native window is created and must not re
 
 ### 4.3 Windows-shaped aliases (phase A.2, where meaning matches)
 
-- `Window.WindowBackdropType` (already in the fork, internal): make it public and map
-  `MainWindow` -> `UnderWindowBackground`, `TransientWindow` -> `ContentBackground`,
-  `TabbedWindow` -> `UnderPageBackground` on macOS. `MacWindow.Backdrop` wins when both are set.
+- `Window.WindowBackdropType` is public. On macOS a value the app set maps `MainWindow` and `Auto`
+  -> `Mica`, `TabbedWindow` -> `MicaAlt`, `TransientWindow` -> `Acrylic`, `None` -> `None`
+  (`MacWindow.ResolveBackdrop`). The background materials first planned here are nearly opaque and
+  would show no backdrop. `MacWindow.Backdrop` wins when it names a material. The property's default
+  (`MainWindow`, for every window) is not a request: only a value from the app counts (a local value,
+  a style or a binding), so a window that never set it stays opaque. Like `MacWindow.Backdrop`, it
+  must be set before the window is shown.
 - `ThemeMode` (.NET 9, `Light`/`Dark`/`System`): map to `MacWindow.Appearance` if the fork
   exposes it. Skipped when absent; not invented.
 
@@ -372,8 +382,7 @@ synthetic HID events, asserting the bound command ran. Pulse adopts it with a Vi
 (Vitals, Silicon, Proof on Command+1/2/3) and an Appearance submenu (Auto, Light, Dark),
 only after a published closure contains it.
 
-- `MacWindow.UnifiedToolbar` (`NSToolbar` thick bar) and more materials (backend enum extension in
-  ProGPU) remain separate and later.
+- `MacWindow.UnifiedToolbar` (`NSToolbar` thick bar) remains separate and later.
 
 ## 5. Risks
 

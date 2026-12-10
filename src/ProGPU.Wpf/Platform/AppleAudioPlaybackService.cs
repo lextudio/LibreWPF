@@ -4,7 +4,7 @@ using ProGPU.Wpf.Interop;
 
 namespace System.Windows.Media.ProGPU.Platform;
 
-/// <summary>Plays sounds with AVAudioPlayer of macOS and iOS, in the formats that the system decodes.</summary>
+/// <summary>Plays sounds with AVAudioPlayer and videos with AVPlayer of macOS and iOS, in the formats that the system decodes.</summary>
 internal sealed unsafe partial class AppleAudioPlaybackService : IPortableAudioPlaybackService
 {
     private const string ObjectiveCLibrary = "/usr/lib/libobjc.A.dylib";
@@ -37,8 +37,12 @@ internal sealed unsafe partial class AppleAudioPlaybackService : IPortableAudioP
             nint videoTracks = SendObject(asset, GetSelector("tracksWithMediaType:"), ToNSString("vide"));
             if (videoTracks != 0 && SendNInt(videoTracks, GetSelector("count")) != 0)
             {
-                // The sound alone would look like a working player without a picture.
-                throw new NotSupportedException("Video playback is not available with the portable media backend.");
+                if (SendBool(asset, GetSelector("isPlayable")) == 0)
+                {
+                    throw new InvalidDataException("The system cannot play this video.");
+                }
+
+                return new VideoPlayback(asset, SendObject(videoTracks, GetSelector("firstObject")));
             }
 
             nint error = 0;
@@ -73,12 +77,14 @@ internal sealed unsafe partial class AppleAudioPlaybackService : IPortableAudioP
     {
         if (player == 0)
         {
-            string? description = error == 0 ? null : Marshal.PtrToStringUTF8(SendObject(SendObject(error, GetSelector("localizedDescription")), GetSelector("UTF8String")));
-            throw new InvalidDataException("The system cannot play this sound. " + description);
+            throw new InvalidDataException("The system cannot play this sound. " + GetErrorText(error));
         }
 
         return new Playback(player);
     }
+
+    private static string? GetErrorText(nint error) =>
+        error == 0 ? null : Marshal.PtrToStringUTF8(SendObject(SendObject(error, GetSelector("localizedDescription")), GetSelector("UTF8String")));
 
     // The classes are found only after their framework is in the process.
     private static void Load() => NativeLibrary.Load(AVFoundationLibrary);
@@ -164,8 +170,9 @@ internal sealed unsafe partial class AppleAudioPlaybackService : IPortableAudioP
             }
         }
 
-        private static TimeSpan ToTimeSpan(double seconds) => seconds > 0 && seconds < TimeSpan.MaxValue.TotalSeconds ? TimeSpan.FromSeconds(seconds) : TimeSpan.Zero;
     }
+
+    private static TimeSpan ToTimeSpan(double seconds) => seconds > 0 && seconds < TimeSpan.MaxValue.TotalSeconds ? TimeSpan.FromSeconds(seconds) : TimeSpan.Zero;
 
     [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_autoreleasePoolPush")]
     private static partial nint PushPool();

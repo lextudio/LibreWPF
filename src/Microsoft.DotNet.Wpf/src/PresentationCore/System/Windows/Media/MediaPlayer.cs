@@ -739,7 +739,7 @@ namespace System.Windows.Media
             out PortableMediaPlayerFrame frame)
         {
             IPortableMediaPlayerSource source =
-                _portableMediaPlayerSource;
+                _portableMediaPlayerSource ?? _mediaPlayerState?.PortablePlayback?.Video;
             if (source is null)
             {
                 frame = default;
@@ -760,6 +760,17 @@ namespace System.Windows.Media
                     handler,
                     out subscription);
             }
+
+            if (_portableMediaPlayerSource is null && PortableWpfRuntime.ConfiguredMediaBackend == PortableWpfMediaBackend.Portable)
+            {
+                EnsureState(); // the player may be drawn before anything is opened
+                PortableMediaPlayback playback = _mediaPlayerState.PortablePlayback;
+                EventHandler changed = (_, e) => handler(this, e);
+                playback.FrameChanged += changed;
+                subscription = new PortableInvalidationSubscription(() => playback.FrameChanged -= changed);
+                return true;
+            }
+
             subscription = null;
             return false;
         }

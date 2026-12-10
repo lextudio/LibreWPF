@@ -1,3 +1,9 @@
+resource	CalendarViewBlackoutStrikethroughBrush	Light	dotnet-wpf=(missing)	fork=#72000000
+resource	CalendarViewBlackoutStrikethroughBrush	Dark	dotnet-wpf=(missing)	fork=#8BFFFFFF
+resource	CalendarViewBlackoutStrikethroughBrush	HC	dotnet-wpf=(missing)	fork=@SystemColorButtonTextColor
+resource	CalendarViewOutOfScopeForeground	Light	dotnet-wpf=(missing)	fork=#9E000000
+resource	CalendarViewOutOfScopeForeground	Dark	dotnet-wpf=(missing)	fork=#C5FFFFFF
+resource	CalendarViewOutOfScopeForeground	HC	dotnet-wpf=(missing)	fork=@SystemColorHotlightColor
 resource	ComboBoxItemThemeTouchPadding	Light,Dark,HC	dotnet-wpf=(missing)	fork=11,11,11,13
 resource	ComboBoxMinHeight	Light,Dark,HC	dotnet-wpf=24	fork=32
 resource	ComboBoxPopupThemeMinWidth	Light,Dark,HC	dotnet-wpf=(missing)	fork=80
@@ -16,6 +22,8 @@ setter	DataGridCheckBoxEditingElementDefaultStyle Foreground	HC	dotnet-wpf=#FFFF
 setter	DataGridCheckBoxEditingElementDefaultStyle Template	Light,Dark,HC	dotnet-wpf=xaml:72d4c21761dd	fork=xaml:74bb58d29e0f
 setter	DataGridCheckBoxElementDefaultStyle Foreground	HC	dotnet-wpf=#FFFFFFFF	fork=@SystemColorWindowTextColor
 setter	DataGridCheckBoxElementDefaultStyle Template	Light,Dark,HC	dotnet-wpf=xaml:72d4c21761dd	fork=xaml:74bb58d29e0f
+setter	DefaultCalendarButtonStyle Template	Light,Dark,HC	dotnet-wpf=xaml:e58a62995ef6	fork=xaml:ab322837fd3b
+setter	DefaultCalendarDayButtonStyle Template	Light,Dark,HC	dotnet-wpf=xaml:36f326afa5b7	fork=xaml:448a3584cb82
 setter	DefaultCalendarItemStyle Template	Light,Dark,HC	dotnet-wpf=xaml:5dd273186cbb	fork=xaml:d33494d1367b
 setter	DefaultDataGridCellsPresenterStyle Template	Light,Dark,HC	dotnet-wpf=xaml:169c6cb5e8c1	fork=xaml:2577314ccf21
 setter	ToolBarOverflowButtonStyle Foreground	HC	dotnet-wpf=#FFFFFFFF	fork=@SystemColorWindowTextColor

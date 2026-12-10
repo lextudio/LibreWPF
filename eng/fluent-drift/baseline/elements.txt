@@ -17,9 +17,9 @@ element	CalendarButton: pointer over background	HC	differs	winui=@SystemColorWin
 element	CalendarButton: text color	Light	equal	winui=#E4000000	wpf=#E4000000
 element	CalendarButton: text color	Dark	equal	winui=#FFFFFFFF	wpf=#FFFFFFFF
 element	CalendarButton: text color	HC	equal	winui=@SystemColorButtonTextColor	wpf=@SystemColorButtonTextColor
-element	CalendarDayButton: blackout mark	Light	differs	winui=#72000000	wpf=(none)
-element	CalendarDayButton: blackout mark	Dark	differs	winui=#8BFFFFFF	wpf=(none)
-element	CalendarDayButton: blackout mark	HC	differs	winui=@SystemColorButtonTextColor	wpf=(none)
+element	CalendarDayButton: blackout mark	Light	equal	winui=#72000000	wpf=#72000000
+element	CalendarDayButton: blackout mark	Dark	equal	winui=#8BFFFFFF	wpf=#8BFFFFFF
+element	CalendarDayButton: blackout mark	HC	equal	winui=@SystemColorButtonTextColor	wpf=@SystemColorButtonTextColor
 element	CalendarDayButton: disabled text color	Light	differs	winui=#5C000000	wpf=#E4000000
 element	CalendarDayButton: disabled text color	Dark	differs	winui=#5DFFFFFF	wpf=#FFFFFFFF
 element	CalendarDayButton: disabled text color	HC	differs	winui=@SystemColorGrayTextColor	wpf=@SystemColorButtonTextColor
@@ -30,9 +30,9 @@ element	CalendarDayButton: font size	Light,Dark,HC	equal	winui=14	wpf=14
 element	CalendarDayButton: margin	Light,Dark,HC	equal	winui=1	wpf=1
 element	CalendarDayButton: minimum height	Light,Dark,HC	equal	winui=40	wpf=40
 element	CalendarDayButton: minimum width	Light,Dark,HC	equal	winui=40	wpf=40
-element	CalendarDayButton: other month text color	Light	differs	winui=#9E000000	wpf=#E4000000
-element	CalendarDayButton: other month text color	Dark	differs	winui=#C5FFFFFF	wpf=#FFFFFFFF
-element	CalendarDayButton: other month text color	HC	differs	winui=@SystemColorHotlightColor	wpf=@SystemColorButtonTextColor
+element	CalendarDayButton: other month text color	Light	equal	winui=#9E000000	wpf=#9E000000
+element	CalendarDayButton: other month text color	Dark	equal	winui=#C5FFFFFF	wpf=#C5FFFFFF
+element	CalendarDayButton: other month text color	HC	equal	winui=@SystemColorHotlightColor	wpf=@SystemColorHotlightColor
 element	CalendarDayButton: pointer over background	Light	equal	winui=#09000000	wpf=#09000000
 element	CalendarDayButton: pointer over background	Dark	equal	winui=#0FFFFFFF	wpf=#0FFFFFFF
 element	CalendarDayButton: pointer over background	HC	differs	winui=@SystemColorWindowColor	wpf=@SystemColorHighlightTextColor

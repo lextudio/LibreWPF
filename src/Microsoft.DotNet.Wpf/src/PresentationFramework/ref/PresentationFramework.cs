@@ -2070,6 +2070,7 @@ namespace System.Windows
         public static readonly System.Windows.DependencyProperty TitleProperty;
         public static readonly System.Windows.DependencyProperty TopmostProperty;
         public static readonly System.Windows.DependencyProperty TopProperty;
+        public static readonly System.Windows.DependencyProperty WindowBackdropTypeProperty;
         public static readonly System.Windows.DependencyProperty WindowStateProperty;
         public static readonly System.Windows.DependencyProperty WindowStyleProperty;
         public Window() { }
@@ -2101,6 +2102,7 @@ namespace System.Windows
         public bool Topmost { get { throw null; } set { } }
         [System.ComponentModel.DefaultValueAttribute(System.Windows.WindowStartupLocation.Manual)]
         public System.Windows.WindowStartupLocation WindowStartupLocation { get { throw null; } set { } }
+        public System.Windows.WindowBackdropType WindowBackdropType { get { throw null; } set { } }
         public System.Windows.WindowState WindowState { get { throw null; } set { } }
         public System.Windows.WindowStyle WindowStyle { get { throw null; } set { } }
         bool ProGPU.Wpf.Interop.IPortableWindowStateSource.TryGetPortableWindowState(out ProGPU.Wpf.Interop.PortableWindowState state) { throw null; }
@@ -2147,6 +2149,14 @@ namespace System.Windows
         public void CopyTo(System.Windows.Window[] array, int index) { }
         public System.Collections.IEnumerator GetEnumerator() { throw null; }
         void System.Collections.ICollection.CopyTo(System.Array array, int index) { }
+    }
+    public enum WindowBackdropType
+    {
+        Auto = 0,
+        None = 1,
+        MainWindow = 2,
+        TransientWindow = 3,
+        TabbedWindow = 4,
     }
     [System.Windows.LocalizabilityAttribute(System.Windows.LocalizationCategory.None, Readability=System.Windows.Readability.Unreadable)]
     public enum WindowStartupLocation
@@ -12480,6 +12490,15 @@ namespace System.Windows.Platform.MacOS
         ContentBackground = 3,
         UnderWindowBackground = 4,
         UnderPageBackground = 5,
+        TitleBar = 6,
+        Menu = 7,
+        Popover = 8,
+        Sidebar = 9,
+        HudWindow = 10,
+        Mica = 11,
+        MicaAlt = 12,
+        Acrylic = 13,
+        ThinAcrylic = 14,
     }
     public enum MacMenuRole
     {

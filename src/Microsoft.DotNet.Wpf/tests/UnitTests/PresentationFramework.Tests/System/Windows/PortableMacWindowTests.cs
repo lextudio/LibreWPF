@@ -41,6 +41,50 @@ public class PortableMacWindowTests
         });
     }
 
+    [Theory]
+    [InlineData(WindowBackdropType.MainWindow, MacBackdrop.Mica)]
+    [InlineData(WindowBackdropType.Auto, MacBackdrop.Mica)]
+    [InlineData(WindowBackdropType.TabbedWindow, MacBackdrop.MicaAlt)]
+    [InlineData(WindowBackdropType.TransientWindow, MacBackdrop.Acrylic)]
+    [InlineData(WindowBackdropType.None, MacBackdrop.None)]
+    public void AWindowBackdropTypeTheAppSetAsksForTheNearestMaterial(WindowBackdropType backdropType, MacBackdrop expected)
+    {
+        RunInUiApartment(() =>
+        {
+            // MainWindow is also the default value, so setting it has to count as a request
+            var window = new Window { WindowBackdropType = backdropType };
+
+            Assert.True(((IPortableWindowStateSource)window).TryGetPortableWindowState(out PortableWindowState state));
+            Assert.Equal((int)expected, state.MacBackdrop);
+        });
+    }
+
+    [Fact]
+    public void TheDefaultWindowBackdropTypeIsNotARequest()
+    {
+        RunInUiApartment(() =>
+        {
+            var window = new Window();
+
+            Assert.Equal(WindowBackdropType.MainWindow, window.WindowBackdropType);
+            Assert.True(((IPortableWindowStateSource)window).TryGetPortableWindowState(out PortableWindowState state));
+            Assert.Equal((int)MacBackdrop.None, state.MacBackdrop);
+        });
+    }
+
+    [Fact]
+    public void AMacBackdropWinsOverTheWindowBackdropType()
+    {
+        RunInUiApartment(() =>
+        {
+            var window = new Window { WindowBackdropType = WindowBackdropType.TabbedWindow };
+            MacWindow.SetBackdrop(window, MacBackdrop.HudWindow);
+
+            Assert.True(((IPortableWindowStateSource)window).TryGetPortableWindowState(out PortableWindowState state));
+            Assert.Equal((int)MacBackdrop.HudWindow, state.MacBackdrop);
+        });
+    }
+
     [Fact]
     public void AReadOnlyResultIsPublishedAfterTheHostApplies()
     {

@@ -33,13 +33,26 @@ internal static partial class WpfMacWindowIntegration
         _ => NativeWindowBackdrop.None,
     };
 
-    /// <summary>NSVisualEffectMaterial raw value for a backdrop code (same materials as the backend enum).</summary>
+    /// <summary>
+    /// NSVisualEffectMaterial raw value for a backdrop code. Codes 2 to 5 are the materials of the backend enum;
+    /// 6 to 10 exist only here, because the effect view is added by <see cref="TryAddEffectView"/>, and
+    /// 11 to 14 are the Windows names (Mica, Mica Alt, Acrylic, Thin Acrylic) for four of those.
+    /// </summary>
     internal static long MapMaterial(int backdrop) => backdrop switch
     {
         2 => 12, // windowBackground
         3 => 18, // contentBackground
         4 => 21, // underWindowBackground
         5 => 22, // underPageBackground
+        6 => 3, // titlebar
+        7 => 5, // menu
+        8 => 6, // popover
+        9 => 7, // sidebar
+        10 => 13, // hudWindow
+        11 => 3, // Mica: titlebar
+        12 => 5, // Mica Alt: menu
+        13 => 6, // Acrylic: popover
+        14 => 13, // Thin Acrylic: hudWindow
         _ => 0,
     };
 

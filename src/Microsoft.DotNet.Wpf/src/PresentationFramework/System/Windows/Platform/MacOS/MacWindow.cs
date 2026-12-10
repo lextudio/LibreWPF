@@ -3,7 +3,12 @@
 
 namespace System.Windows.Platform.MacOS
 {
-    /// <summary>The system material drawn behind a window (macOS NSVisualEffectView materials).</summary>
+    /// <summary>
+    /// The system material drawn behind a window (macOS NSVisualEffectView materials). The four background
+    /// materials are nearly opaque; <see cref="TitleBar"/> to <see cref="HudWindow"/> show what is behind the
+    /// window blurred. <see cref="Mica"/> to <see cref="ThinAcrylic"/> are the Windows names for the nearest of
+    /// those; macOS has no material that is the same as a Windows one.
+    /// </summary>
     public enum MacBackdrop
     {
         /// <summary>An ordinary opaque window.</summary>
@@ -23,6 +28,33 @@ namespace System.Windows.Platform.MacOS
 
         /// <summary>The material under the page.</summary>
         UnderPageBackground = 5,
+
+        /// <summary>The title bar material: slightly translucent.</summary>
+        TitleBar = 6,
+
+        /// <summary>The menu material: translucent.</summary>
+        Menu = 7,
+
+        /// <summary>The popover material: more translucent than <see cref="Menu"/>.</summary>
+        Popover = 8,
+
+        /// <summary>The sidebar material, as in the Finder sidebar.</summary>
+        Sidebar = 9,
+
+        /// <summary>The heads-up display window material: the most translucent.</summary>
+        HudWindow = 10,
+
+        /// <summary>The nearest material to Windows Mica: the same as <see cref="TitleBar"/>.</summary>
+        Mica = 11,
+
+        /// <summary>The nearest material to Windows Mica Alt: the same as <see cref="Menu"/>.</summary>
+        MicaAlt = 12,
+
+        /// <summary>The nearest material to Windows Acrylic: the same as <see cref="Popover"/>.</summary>
+        Acrylic = 13,
+
+        /// <summary>The nearest material to Windows Thin Acrylic: the same as <see cref="HudWindow"/>.</summary>
+        ThinAcrylic = 14,
     }
 
     /// <summary>The appearance of a window, independent of the app's own theme.</summary>
@@ -156,6 +188,28 @@ namespace System.Windows.Platform.MacOS
         {
             ArgumentNullException.ThrowIfNull(window);
             return window;
+        }
+
+        /// <summary>
+        /// The backdrop a window asks the host for. <see cref="BackdropProperty"/> wins when it is set to a
+        /// material; otherwise a <see cref="Window.WindowBackdropType"/> that the app set is used under its
+        /// nearest macOS material. The default of that property is not a request, since it is
+        /// <see cref="WindowBackdropType.MainWindow"/> for every window.
+        /// </summary>
+        internal static MacBackdrop ResolveBackdrop(MacBackdrop backdrop, WindowBackdropType backdropType, bool backdropTypeIsSet)
+        {
+            if (backdrop != MacBackdrop.None || !backdropTypeIsSet)
+            {
+                return backdrop;
+            }
+
+            return backdropType switch
+            {
+                WindowBackdropType.Auto or WindowBackdropType.MainWindow => MacBackdrop.Mica,
+                WindowBackdropType.TabbedWindow => MacBackdrop.MicaAlt,
+                WindowBackdropType.TransientWindow => MacBackdrop.Acrylic,
+                _ => MacBackdrop.None,
+            };
         }
 
         private static void OnWindowRequestChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)

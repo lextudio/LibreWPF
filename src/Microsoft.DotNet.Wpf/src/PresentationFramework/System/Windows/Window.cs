@@ -144,7 +144,7 @@ namespace System.Windows
                 HasAllowsTransparency = true,
                 AllowsTransparency = AllowsTransparency,
                 HasMacWindow = true,
-                MacBackdrop = (int)MacWindow.GetBackdrop(this),
+                MacBackdrop = (int)GetRequestedMacBackdrop(),
                 HasOwner = Owner != null,
                 Owner = Owner
             };
@@ -3464,8 +3464,11 @@ namespace System.Windows
 
         /// <summary>
         /// Gets or sets a value determining preferred backdrop type for current <see cref="Window"/>.
+        /// On macOS a value set by the app asks for the nearest macOS material, unless
+        /// <see cref="MacWindow.BackdropProperty"/> names one; like that property, it has to be set before
+        /// the window is shown.
         /// </summary>
-        internal WindowBackdropType WindowBackdropType
+        public WindowBackdropType WindowBackdropType
         {
             get => (WindowBackdropType)GetValue(WindowBackdropTypeProperty);
             set => SetValue(WindowBackdropTypeProperty, value);
@@ -3474,7 +3477,7 @@ namespace System.Windows
         /// <summary>
         /// Property for <see cref="WindowBackdropType"/>.
         /// </summary>
-        internal static readonly DependencyProperty WindowBackdropTypeProperty = DependencyProperty.Register(
+        public static readonly DependencyProperty WindowBackdropTypeProperty = DependencyProperty.Register(
             nameof(WindowBackdropType),
             typeof(WindowBackdropType),
             typeof(Window),
@@ -3495,7 +3498,15 @@ namespace System.Windows
             }
 
             WindowBackdropManager.SetBackdrop(window, (WindowBackdropType)e.NewValue);
+            window.UpdatePortableMacWindow();
         }
+
+        /// <summary>The macOS backdrop this window asks for; see <see cref="MacWindow.ResolveBackdrop"/>.</summary>
+        private MacBackdrop GetRequestedMacBackdrop() =>
+            MacWindow.ResolveBackdrop(
+                MacWindow.GetBackdrop(this),
+                WindowBackdropType,
+                DependencyPropertyHelper.GetValueSource(this, WindowBackdropTypeProperty).BaseValueSource != BaseValueSource.Default);
 
 
         internal bool HwndCreatedButNotShown
@@ -7529,7 +7540,7 @@ namespace System.Windows
             var request = new PortableMacWindowRequest(
                 MacWindow.GetExtendsContentIntoTitleBar(this),
                 MacWindow.GetTitleBarHeight(this),
-                (int)MacWindow.GetBackdrop(this),
+                (int)GetRequestedMacBackdrop(),
                 (int)MacWindow.GetAppearance(this));
 
             if (_portableWindowActivation != null &&

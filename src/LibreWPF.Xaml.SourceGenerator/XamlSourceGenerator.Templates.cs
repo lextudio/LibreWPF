@@ -1270,6 +1270,14 @@ namespace LibreWPF.Xaml.SourceGenerator
             return null;
         }
 
+        /// <summary>The absolute pack URI of a resource of the assembly being compiled.</summary>
+        private static string ComponentPackUri(string resourcePath)
+        {
+            var assemblyName = s_context!.Features.ResourceAssemblyName ?? s_context.Compilation.AssemblyName ?? string.Empty;
+            return "pack://application:,,,/" + assemblyName + ";component/"
+                + string.Join("/", resourcePath.Split('/').Select(Uri.EscapeDataString));
+        }
+
         private static string BitmapImageCode(string value)
         {
             // A BitmapImage created from generated C# has no XAML BaseUri. Resolve a
@@ -1279,18 +1287,9 @@ namespace LibreWPF.Xaml.SourceGenerator
             if (!System.Text.RegularExpressions.Regex.IsMatch(imageUri, @"^[a-zA-Z][a-zA-Z0-9+.-]*:"))
             {
                 var (assembly, path) = ResolveResourceUri(imageUri, s_context!.ResourcePath);
-                if (assembly is not null)
-                {
-                    // Keep the explicitly named component, including any version and key qualifiers.
-                    imageUri = "/" + imageUri.TrimStart('/', '\\');
-                }
-                else
-                {
-                    var assemblyName = s_context.Features.ResourceAssemblyName ?? s_context.Compilation.AssemblyName ?? string.Empty;
-                    var escapedPath = string.Join("/", path.Split('/').Select(segment => Uri.EscapeDataString(Uri.UnescapeDataString(segment))));
-                    imageUri = "/" + assemblyName + ";component/" + escapedPath;
-                }
-                imageUri = "pack://application:,,," + imageUri;
+                imageUri = assembly is not null
+                    ? "pack://application:,,,/" + imageUri.TrimStart('/', '\\') // the explicitly named component, with any version and key qualifiers
+                    : ComponentPackUri(Uri.UnescapeDataString(path)); // the attribute can hold an escaped URI
             }
             return $"new global::System.Windows.Media.Imaging.BitmapImage(new global::System.Uri(\"{EscapeString(imageUri)}\", global::System.UriKind.RelativeOrAbsolute))";
         }

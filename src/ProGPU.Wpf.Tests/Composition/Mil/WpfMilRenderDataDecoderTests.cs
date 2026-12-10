@@ -171,6 +171,25 @@ public sealed partial class WpfMilRenderDataDecoderTests
     }
 
     [Fact]
+    public void VideoDrawingShowsThePictureOfItsPlayer()
+    {
+        var player = new FakeMediaPlayer(new PortableMediaPlayerFrame(64, 32, 7, new object()));
+        var drawing = new FakeVideoDrawing(new PortableVideoDrawingState(player, new PortableRect(1, 2, 30, 40)));
+        var sink = new VideoTestSink();
+        Assert.Equal(WpfDrawingReplayStatus.Applied, WpfDrawingReplay.Replay(drawing, sink));
+        var video = Assert.Single(sink.Videos);
+        Assert.Equal(7UL, video.Frame.ContentVersion);
+        Assert.Equal(new WpfReplayRect(1, 2, 30, 40), video.Rectangle);
+        Assert.Contains(player, WpfVisualInvalidationTracker.EnumerateTrackedDependencies(drawing));
+
+        // There is nothing to draw without a player or a place, and other objects are not players.
+        Assert.Equal(WpfDrawingReplayStatus.Skipped, WpfDrawingReplay.Replay(new FakeVideoDrawing(new(null, new PortableRect(1, 2, 30, 40))), sink));
+        Assert.Equal(WpfDrawingReplayStatus.Skipped, WpfDrawingReplay.Replay(new FakeVideoDrawing(new(player, null)), sink));
+        Assert.Equal(WpfDrawingReplayStatus.Unsupported, WpfDrawingReplay.Replay(new FakeVideoDrawing(new(new object(), new PortableRect(1, 2, 30, 40))), sink));
+        Assert.Single(sink.Videos);
+    }
+
+    [Fact]
     public void DecodeNativeDrawImageReplaysTypedDrawingImageAsVectorGeometry()
     {
         var portableGeometry = CreatePortableRectangleGeometry(10, 20, 20, 10);
@@ -671,6 +690,15 @@ public sealed partial class WpfMilRenderDataDecoderTests
         public bool TryResolveRawResource(uint resourceToken, out object resource)
         {
             return RawResources.TryGetValue(resourceToken, out resource!);
+        }
+    }
+
+    private sealed class FakeVideoDrawing(PortableVideoDrawingState drawing) : IPortableVideoDrawingStateSource
+    {
+        public bool TryGetPortableVideoDrawingState(out PortableVideoDrawingState state)
+        {
+            state = drawing;
+            return true;
         }
     }
 

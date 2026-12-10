@@ -36,6 +36,8 @@ using PortableTileBrush = ProGPU.Wpf.Interop.PortableTileBrush;
 using PortableTileBrushKind = ProGPU.Wpf.Interop.PortableTileBrushKind;
 using PortableTileBrushSource = ProGPU.Wpf.Interop.IPortableTileBrushSource;
 using PortableTileMode = ProGPU.Wpf.Interop.PortableTileMode;
+using PortableMediaPlayerSource = ProGPU.Wpf.Interop.IPortableMediaPlayerSource;
+using PortableVideoDrawingStateSource = ProGPU.Wpf.Interop.IPortableVideoDrawingStateSource;
 using PortableVisualBounds = ProGPU.Wpf.Interop.PortableVisualBounds;
 using PortableVisualBoundsSource = ProGPU.Wpf.Interop.IPortableVisualBoundsSource;
 using PortableVisualLayoutState = ProGPU.Wpf.Interop.PortableVisualLayoutState;
@@ -177,6 +179,11 @@ internal static partial class WpfDrawingReplay
         if (drawing is PortableImageDrawingStateSource)
         {
             return TryReplayImageDrawing(drawing, sink, imageSourceAdapter);
+        }
+
+        if (drawing is PortableVideoDrawingStateSource videoDrawing)
+        {
+            return ReplayVideoDrawing(videoDrawing, sink);
         }
 
         if (drawing is PortableGlyphRunDrawingStateSource)
@@ -2277,6 +2284,29 @@ internal static partial class WpfDrawingReplay
         return WpfDrawingReplayStatus.Applied;
     }
 
+    private static WpfDrawingReplayStatus ReplayVideoDrawing(PortableVideoDrawingStateSource drawing, IWpfCompositionCommandSink sink)
+    {
+        if (!drawing.TryGetPortableVideoDrawingState(out var state) || state.Player == null || state.Rect is not { } rectangle)
+        {
+            return WpfDrawingReplayStatus.Skipped;
+        }
+
+        if (state.Player is not PortableMediaPlayerSource player)
+        {
+            return WpfDrawingReplayStatus.Unsupported;
+        }
+
+        if (!player.TryGetPortableMediaPlayerFrame(out var frame))
+        {
+            return WpfDrawingReplayStatus.Skipped; // nothing is decoded yet
+        }
+
+        return sink is IWpfNativeVideoCommandSink videoSink
+            && videoSink.DrawNativeVideo(frame, new WpfReplayRect(rectangle.X, rectangle.Y, rectangle.Width, rectangle.Height))
+                ? WpfDrawingReplayStatus.Applied
+                : WpfDrawingReplayStatus.Unsupported;
+    }
+
     private static MediaImageSource? ResolveImageSource(
         object? imageSource,
         Func<object?, MediaImageSource?>? imageSourceAdapter)
@@ -3770,6 +3800,15 @@ internal static partial class WpfDrawingReplay
             }
 
             return IsUsableRect(imageRect, out bounds);
+        }
+
+        if (drawing is PortableVideoDrawingStateSource videoDrawing)
+        {
+            bounds = default;
+            return videoDrawing.TryGetPortableVideoDrawingState(out var videoState)
+                && videoState.Rect is { } videoRect
+                && TryReadPortableRect(videoRect, out var rectangle)
+                && IsUsableRect(rectangle, out bounds);
         }
 
         if (drawing is PortableGlyphRunDrawingStateSource)

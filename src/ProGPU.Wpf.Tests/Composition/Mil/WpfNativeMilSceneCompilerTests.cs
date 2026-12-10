@@ -2198,6 +2198,29 @@ public sealed partial class WpfNativeMilSceneCompilerTests
     }
 
     [Fact]
+    public void BuildBatchTranslatesVideoDrawingWithAndWithoutPicture()
+    {
+        var player = new FakeMediaPlayer(64, 32, 7);
+        var visual = new FakeVisual(new FakeRenderData(
+            CreateDrawDrawingRecord(1), [new FakeVideoDrawing(new(player, new PortableRect(3, 5, 20, 10)))]));
+        WpfNativeMilBatch result = new WpfNativeMilSceneCompiler().BuildBatch(visual, 64, 64);
+        WpfNativeMilMediaPlayerSource source = Assert.Single(result.MediaPlayerSources!);
+        Assert.Same(player, source.TextureSource);
+        int offset = FindCommand(result.Bytes, 0x8a);
+        Assert.Equal(3.0, ReadDouble(result.Bytes, offset + 12));
+        Assert.Equal(10.0, ReadDouble(result.Bytes, offset + 36));
+        Assert.Equal(source.Handle, ReadUInt32(result.Bytes, offset + 44));
+
+        foreach (object? empty in new object?[] { null, new FakeMediaPlayer() })
+        {
+            visual = new FakeVisual(new FakeRenderData(CreateDrawDrawingRecord(1), [new FakeVideoDrawing(new(empty, null))]));
+            result = new WpfNativeMilSceneCompiler().BuildBatch(visual, 64, 64);
+            Assert.Empty(result.MediaPlayerSources!);
+            Assert.Equal(0U, ReadUInt32(result.Bytes, FindCommand(result.Bytes, 0x8a) + 44));
+        }
+    }
+
+    [Fact]
     public void BuildBatchTranslatesDirectTypedBitmapDrawImage()
     {
         var bitmap = new FakeBitmapSource(new PortableBitmapSourcePixels(
@@ -5362,6 +5385,15 @@ public sealed partial class WpfNativeMilSceneCompilerTests
             out PortableGlyphRunDrawingState state)
         {
             state = _state;
+            return true;
+        }
+    }
+
+    private sealed class FakeVideoDrawing(PortableVideoDrawingState drawing) : IPortableVideoDrawingStateSource
+    {
+        public bool TryGetPortableVideoDrawingState(out PortableVideoDrawingState state)
+        {
+            state = drawing;
             return true;
         }
     }

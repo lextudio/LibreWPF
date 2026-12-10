@@ -20,6 +20,7 @@ using PortableRenderDataSource = ProGPU.Wpf.Interop.IPortableRenderDataSource;
 using PortableShaderEffectSource = ProGPU.Wpf.Interop.IPortableShaderEffectSource;
 using PortableShaderSamplerKind = ProGPU.Wpf.Interop.PortableShaderSamplerKind;
 using PortableTileBrushSource = ProGPU.Wpf.Interop.IPortableTileBrushSource;
+using PortableVideoDrawingStateSource = ProGPU.Wpf.Interop.IPortableVideoDrawingStateSource;
 using PortableVisualChildrenSource = ProGPU.Wpf.Interop.IPortableVisualChildrenSource;
 using PortableVisualLayoutState = ProGPU.Wpf.Interop.PortableVisualLayoutState;
 using PortableVisualLayoutStateSource = ProGPU.Wpf.Interop.IPortableVisualLayoutStateSource;
@@ -1098,6 +1099,13 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
             && imageDrawingState.HasImageSource)
         {
             VisitPortableDependency(ref state, visitor, imageDrawingState.ImageSource);
+        }
+
+        if (source is PortableVideoDrawingStateSource videoDrawingSource
+            && videoDrawingSource.TryGetPortableVideoDrawingState(out var videoDrawingState)
+            && videoDrawingState.Player != null)
+        {
+            VisitPortableDependency(ref state, visitor, videoDrawingState.Player);
         }
 
         if (source is PortableGlyphRunDrawingStateSource glyphRunDrawingSource

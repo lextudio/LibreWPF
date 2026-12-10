@@ -42,6 +42,7 @@
     The generator itself. UseLibreWpfXamlSourceGenerator=true is enough: the SDK references the generator package, so a project (or an IDE that builds
     other people's projects) needs no PackageReference of its own. LibreWpfXsgAutoReference=false keeps the project's own reference (a locally built
     generator, a different version); a project that already references the package is left alone.
+    The generator ships with LibreWPF, so it has the version of this SDK; the ProGPU packages are versioned on their own.
 
     One package serves C# and Visual Basic (it runs as a Roslyn generator in both). Languages whose compiler has no generators (F#) get their own
     package and an MSBuild task, selected here by $(Language) as they appear.
@@ -61,11 +62,11 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(UseLibreWpfXamlSourceGenerator)' == 'true' And '$(LibreWpfXsgAutoReference)' == 'true' And '$(_LibreWpfXsgGeneratorLanguage)' == 'true' And '@(_LibreWpfXsgExistingReference)' == '' And '$(ManagePackageVersionsCentrally)' != 'true'">
-    <PackageReference Include="LibreWPF.Xaml.SourceGenerator" Version="$(ProGpuPackageVersion)" PrivateAssets="all" />
+    <PackageReference Include="LibreWPF.Xaml.SourceGenerator" Version="$(ProGpuWpfSdkVersion)" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(UseLibreWpfXamlSourceGenerator)' == 'true' And '$(LibreWpfXsgAutoReference)' == 'true' And '$(_LibreWpfXsgGeneratorLanguage)' == 'true' And '@(_LibreWpfXsgExistingReference)' == '' And '$(ManagePackageVersionsCentrally)' == 'true'">
-    <PackageReference Include="LibreWPF.Xaml.SourceGenerator" VersionOverride="$(ProGpuPackageVersion)" PrivateAssets="all" />
+    <PackageReference Include="LibreWPF.Xaml.SourceGenerator" VersionOverride="$(ProGpuWpfSdkVersion)" PrivateAssets="all" />
   </ItemGroup>
 
   <!--

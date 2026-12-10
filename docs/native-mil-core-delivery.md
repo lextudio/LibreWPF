@@ -1668,7 +1668,7 @@ X11 About-dialog native-state connection (2026-09-09): ProGPU 91104e9f owns a ty
 thread-bound EWMH modal-hint lease, preserving preexisting/unrelated state and
 queued-removal/reopen ownership. LibreWPF acquires it for the actual X11 dialog
 and releases it before source focus completion, native Hide and destruction.
-Unsupported hint admission is explicit. Source ShowPortableDialog now hides the
+Without a window manager that supports the hint the dialog opens unhinted (2026-12-10). Source ShowPortableDialog now hides the
 real Window after host admission/pump failure, retaining its identity for retry
 instead of leaving it visibly modeless after an exception. Both renderers share
 this connection. This is advisory WM state, not full Linux native input gating;

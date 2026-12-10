@@ -163,10 +163,98 @@ namespace System.Windows.Media
             uint    copyWidthInBits
             );
 
+        // CalcProjectedBounds of WpfGfx/core/common/3dutils.cpp: the bounds of the 12 edges, cut at the near and far planes of the camera.
+        private static Rect ProjectBoundsManaged(Matrix3D matrix, Rect3D box)
+        {
+            const double Margin = 0.0001; // moves both planes out, so that the bounds are not too small
+            Span<Point4D> corners = stackalloc Point4D[8];
+            for (int i = 0; i < corners.Length; i++)
+            {
+                Point4D corner = matrix.Transform(new Point4D(
+                    box.X + ((i & 1) != 0 ? box.SizeX : 0), box.Y + ((i & 2) != 0 ? box.SizeY : 0), box.Z + ((i & 4) != 0 ? box.SizeZ : 0), 1));
+                if (!IsFloat(corner.X) || !IsFloat(corner.Y) || !IsFloat(corner.Z) || !IsFloat(corner.W))
+                {
+                    return new Rect(-float.MaxValue, -float.MaxValue, 2.0 * float.MaxValue, 2.0 * float.MaxValue);
+                }
+
+                corners[i] = corner;
+            }
+
+            double left = double.PositiveInfinity, top = double.PositiveInfinity, right = double.NegativeInfinity, bottom = double.NegativeInfinity;
+            for (int i = 0; i < corners.Length; i++)
+            {
+                for (int axis = 1; axis < corners.Length; axis <<= 1)
+                {
+                    if ((i & axis) == 0)
+                    {
+                        AddEdge(corners[i], corners[i | axis]);
+                    }
+                }
+            }
+
+            return left < right && top < bottom ? new Rect(left, top, right - left, bottom - top) : Rect.Empty;
+
+            static bool IsFloat(double value) => value > -float.MaxValue && value < float.MaxValue;
+
+            void AddEdge(Point4D start, Point4D end)
+            {
+                double enter = 0, leave = 1;
+                if (Cut((Margin * start.W) + start.Z, (Margin * end.W) + end.Z, ref enter, ref leave) &&
+                    Cut(((1 + Margin) * start.W) - start.Z, ((1 + Margin) * end.W) - end.Z, ref enter, ref leave))
+                {
+                    AddPoint(start, end, enter);
+                    AddPoint(start, end, leave);
+                }
+            }
+
+            // The values are the distances of both ends from a plane, negative on its hidden side.
+            static bool Cut(double start, double end, ref double enter, ref double leave)
+            {
+                if (start < 0 && end < 0)
+                {
+                    return false;
+                }
+
+                if (start < 0)
+                {
+                    enter = Math.Max(enter, start / (start - end));
+                }
+                else if (end < 0)
+                {
+                    leave = Math.Min(leave, start / (start - end));
+                }
+
+                return enter <= leave;
+            }
+
+            void AddPoint(Point4D start, Point4D end, double t)
+            {
+                double w = start.W + ((end.W - start.W) * t);
+                double x = (start.X + ((end.X - start.X) * t)) / w;
+                double y = (start.Y + ((end.Y - start.Y) * t)) / w;
+                if (w == 0)
+                {
+                    left = top = -float.MaxValue / 2;
+                    right = bottom = float.MaxValue / 2;
+                    return;
+                }
+
+                left = Math.Min(left, x);
+                top = Math.Min(top, y);
+                right = Math.Max(right, x);
+                bottom = Math.Max(bottom, y);
+            }
+        }
+
         internal static Rect ProjectBounds(
             ref Matrix3D viewProjMatrix, 
             ref Rect3D originalBox)
         {
+            if (PortableGeometryOperationsBridge.IsPortable)
+            {
+                return ProjectBoundsManaged(viewProjMatrix, originalBox);
+            }
+
             D3DMATRIX viewProjFloatMatrix = CompositionResourceManager.Matrix3DToD3DMATRIX(viewProjMatrix);
             MILRect3D originalBoxFloat = new MILRect3D(ref originalBox);
             MilRectF outRect = new MilRectF();

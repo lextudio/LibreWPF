@@ -393,6 +393,11 @@ namespace System.Windows.Media
                 return 0;
             }
 
+            if (PortableGeometryOperationsBridge.IsPortable)
+            {
+                return PortableGeometryMath.GetArea(GetPathGeometryData(), tolerance, type);
+            }
+
             double area;
 
             unsafe
@@ -789,6 +794,11 @@ namespace System.Windows.Media
                 return new PathGeometry();
             }
 
+            if (PortableGeometryOperationsBridge.IsPortable)
+            {
+                return PortableGeometryMath.Flatten(pathData, tolerance, type);
+            }
+
             PathGeometry resultGeometry = null;
 
             unsafe
@@ -866,6 +876,11 @@ namespace System.Windows.Media
             if (pathData.IsEmpty())
             {
                 return new PathGeometry();
+            }
+
+            if (PortableGeometryOperationsBridge.IsPortable)
+            {
+                return PortableGeometryMath.Widen(pathData, pen, tolerance, type);
             }
 
             PathGeometry resultGeometry = null;
@@ -1013,6 +1028,11 @@ namespace System.Windows.Media
             if (pathData.IsEmpty())
             {
                 return new PathGeometry();
+            }
+
+            if (PortableGeometryOperationsBridge.IsPortable)
+            {
+                return PortableGeometryMath.Outline(pathData, tolerance, type);
             }
 
             PathGeometry resultGeometry = null;

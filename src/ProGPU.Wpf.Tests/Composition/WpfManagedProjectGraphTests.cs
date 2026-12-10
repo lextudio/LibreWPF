@@ -414,8 +414,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("flow.ArrangeWithRows", layout, StringComparison.Ordinal);
         Assert.Contains("case TableRowGroup group:", layout, StringComparison.Ordinal);
         Assert.Contains("ColumnStart = checked((uint)cell.ColumnIndex)", layout, StringComparison.Ordinal);
-        Assert.Contains("cell.RowSpan != 1", layout, StringComparison.Ordinal);
-        Assert.Contains("!column.Width.IsAbsolute", layout, StringComparison.Ordinal);
+        Assert.Contains("ResolveColumnWidths(table, contentWidth)", layout, StringComparison.Ordinal);
         Assert.Contains("layout.BuildNavigation()", layout, StringComparison.Ordinal);
         string view = File.ReadAllText(FindRepoPath("src", "Microsoft.DotNet.Wpf", "src",
             "PresentationFramework", "MS", "Internal", "documents", "PortableFlowDocumentTextView.cs"));
@@ -426,7 +425,8 @@ public sealed class WpfManagedProjectGraphTests
         Assert.DoesNotContain("OrderBy", view, StringComparison.Ordinal);
         string paginator = File.ReadAllText(FindRepoPath("src", "Microsoft.DotNet.Wpf", "src",
             "PresentationFramework", "MS", "Internal", "documents", "PortableFlowDocumentPaginator.cs"));
-        AssertGuardBefore(paginator, "if (next.HasTables)", "CreateFragmentLines(next)");
+        AssertGuardBefore(paginator, "units = CreateUnits(next, height, out blockUnits)", "CreateFragmentLines(next, units, blockUnits, height)");
+        Assert.Contains("layout.IsHorizontalRow(i)", paginator, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -4357,16 +4357,15 @@ public sealed class WpfManagedProjectGraphTests
     }
 
     [Fact]
-    public void NativeSourceRejectionFixtureDoesNotLeaveBackgroundPaginationQueued()
+    public void NativeSourcePaginationFixtureDoesNotLeaveBackgroundPaginationQueued()
     {
         string source = File.ReadAllText(FindRepoPath(
             "src", "ProGPU.Wpf.RealPresentationFrameworkHarness", "NativeMilRichDocumentSmoke.cs"));
         int cancel = source.IndexOf("Set(paginator, \"IsBackgroundPaginationEnabled\", false);", StringComparison.Ordinal);
         int firstPage = source.IndexOf("Call(paginator, \"GetPage\", 0);", StringComparison.Ordinal);
         Assert.True(cancel >= 0 && firstPage > cancel);
-        Assert.Contains("Pagination silently omitted the source block control.", source, StringComparison.Ordinal);
-        Assert.Contains("Pagination silently omitted the source inline control.", source, StringComparison.Ordinal);
-        Assert.Contains("native row/cell fragmentation", source, StringComparison.Ordinal);
+        Assert.Contains("Pagination omitted the source block control.", source, StringComparison.Ordinal);
+        Assert.Contains("Pagination omitted the source inline control.", source, StringComparison.Ordinal);
     }
 
     [Fact]

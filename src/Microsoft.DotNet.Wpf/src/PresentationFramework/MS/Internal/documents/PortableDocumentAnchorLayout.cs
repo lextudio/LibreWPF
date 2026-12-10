@@ -19,6 +19,8 @@ internal sealed class PortableDocumentAnchorLayout : IDisposable
         PortableFlowDocumentLayout Layout, Size OuterSize);
     internal sealed record Placement(Entry Child, Rect OuterBounds, Point ContentOrigin);
     internal sealed record PlacedBatch(IReadOnlyList<Placement> Children, PortableTextExclusionRequest Exclusions);
+    // The native layout counts each line as an attempt, so this also limits the lines of a paragraph.
+    internal const uint MaximumAttempts = 1U << 20;
     private IReadOnlyList<Entry> _entries;
     private readonly Paragraph _paragraph;
     private readonly uint _generation;
@@ -41,9 +43,6 @@ internal sealed class PortableDocumentAnchorLayout : IDisposable
             PortableTextFloatAlignment alignment;
             if (child.Source.Anchor is Figure figure)
             {
-                if (figure.WrapDirection != WrapDirection.Both || !figure.Height.IsAuto ||
-                    figure.HorizontalOffset != 0 || figure.VerticalOffset != 0)
-                    throw new PlatformNotSupportedException("Figure wrap sides, fixed height and offsets require their source placement policy.");
                 alignment = figure.HorizontalAnchor switch
                 {
                     FigureHorizontalAnchor.ColumnLeft or FigureHorizontalAnchor.ContentLeft or FigureHorizontalAnchor.PageLeft => PortableTextFloatAlignment.Left,
@@ -84,7 +83,7 @@ internal sealed class PortableDocumentAnchorLayout : IDisposable
                     p.Top + box.Margin.Top + box.Border.Top + box.Padding.Top));
             exclusions[i] = new(p.Left, p.Top, p.Right, p.Bottom);
         }
-        return new(Array.AsReadOnly(children), new(new PortableTextExclusionOptions(256), exclusions));
+        return new(Array.AsReadOnly(children), new(new PortableTextExclusionOptions(MaximumAttempts), exclusions));
     }
 
     internal void ValidateFor(Paragraph paragraph)
@@ -134,9 +133,6 @@ internal sealed class PortableDocumentAnchorLayout : IDisposable
             bool delay = true;
             if (child.Source.Anchor is Figure figure)
             {
-                if (figure.WrapDirection != WrapDirection.Both || !figure.Height.IsAuto ||
-                    figure.HorizontalOffset != 0 || figure.VerticalOffset != 0)
-                    throw new PlatformNotSupportedException("Figure wrap sides, fixed height and offsets require their source placement policy.");
                 alignment = figure.HorizontalAnchor switch
                 {
                     FigureHorizontalAnchor.ColumnLeft or FigureHorizontalAnchor.ContentLeft or FigureHorizontalAnchor.PageLeft => PortableDocumentAnchorAlignment.Left,
@@ -174,6 +170,14 @@ internal sealed class PortableDocumentAnchorLayout : IDisposable
         return new(Array.AsReadOnly(placements), new(new PortableTextExclusionOptions(maximumAttempts), exclusions));
     }
 
+    // The outer width, or NaN. The column is the only frame of reference here, also for lengths in parts of the content or of the page.
+    private static double GetFixedWidth(AnchoredBlock anchor, double columnWidth)
+    {
+        if (anchor is Floater floater) return floater.Width;
+        FigureLength width = ((Figure)anchor).Width;
+        return width.IsAuto ? double.NaN : width.IsAbsolute ? width.Value : width.Value * columnWidth;
+    }
+
     internal static PortableDocumentAnchorLayout Create(FlowDocument document, Paragraph paragraph,
         double availableWidth, double pixelsPerDip, TextFormattingMode formattingMode)
     {
@@ -201,14 +205,14 @@ internal sealed class PortableDocumentAnchorLayout : IDisposable
         for (int i = 0; i < sources.Count; ++i)
         {
             AnchoredBlock anchor = sources[i].Anchor;
-            if (anchor is Figure figure && !figure.Width.IsAuto ||
-                anchor is Floater floater && !double.IsNaN(floater.Width))
-                throw new PlatformNotSupportedException("Non-auto anchor widths require source reference-frame resolution.");
+            double fixedWidth = GetFixedWidth(anchor, availableWidth);
             var box = boxes[i] = MbpInfo.FromElement(anchor, pixelsPerDip);
             double horizontal = box.Margin.Left + box.Border.Left + box.Padding.Left +
                 box.Margin.Right + box.Border.Right + box.Padding.Right;
             requests[i] = new() { AvailableWidth = (float)availableWidth, HorizontalInsets = (float)horizontal,
-                Mode = anchor is Floater { HorizontalAlignment: HorizontalAlignment.Stretch }
+                SpecifiedWidth = double.IsNaN(fixedWidth) ? 0 : (float)fixedWidth,
+                Mode = !double.IsNaN(fixedWidth) ? PortableDocumentAnchorWidthMode.Fixed :
+                    anchor is Floater { HorizontalAlignment: HorizontalAlignment.Stretch }
                     ? PortableDocumentAnchorWidthMode.Fill : PortableDocumentAnchorWidthMode.FitContent };
         }
         sizing.ResolveAnchorWidths(requests, widths);
@@ -217,7 +221,7 @@ internal sealed class PortableDocumentAnchorLayout : IDisposable
             for (int i = 0; i < sources.Count; ++i)
             {
                 layouts[i] = PortableFlowDocumentLayout.CreateAnchored(document, sources[i].Anchor,
-                    widths[i].ContentWidth, pixelsPerDip, formattingMode);
+                    Math.Max(1, widths[i].ContentWidth), pixelsPerDip, formattingMode);
                 requests[i].MeasuredWidth = (float)layouts[i].MeasuredContentWidth.Value;
                 requests[i].HasMeasurement = 1;
             }
@@ -227,7 +231,7 @@ internal sealed class PortableDocumentAnchorLayout : IDisposable
                 {
                     var previous = layouts[i];
                     layouts[i] = PortableFlowDocumentLayout.CreateAnchored(document, sources[i].Anchor,
-                        widths[i].ContentWidth, pixelsPerDip, formattingMode);
+                        Math.Max(1, widths[i].ContentWidth), pixelsPerDip, formattingMode);
                     previous.Dispose();
                 }
             if (generation != document.TextContainer.Generation)
@@ -238,7 +242,12 @@ internal sealed class PortableDocumentAnchorLayout : IDisposable
                 var box = boxes[i];
                 double vertical = box.Margin.Top + box.Border.Top + box.Padding.Top +
                     box.Margin.Bottom + box.Border.Bottom + box.Padding.Bottom;
-                entries[i] = new(sources[i], box, layouts[i], new(widths[i].OuterWidth, layouts[i].Size.Height + vertical));
+                double height = layouts[i].Size.Height;
+                if (sources[i].Anchor is Figure { Height.IsAbsolute: true } figure) height = Math.Max(height, figure.Height.Value - vertical);
+                // The native placement needs a size, which an empty block without padding does not have, and one that fits into the paragraph. Margins
+                // and padding that are wider than that overflow. The line has a width in whole ideal units, which can be a little less.
+                entries[i] = new(sources[i], box, layouts[i],
+                    new(Math.Clamp(widths[i].OuterWidth, 1, Math.Max(1, availableWidth - 0.01)), Math.Max(1, height + vertical)));
             }
             return new(paragraph, generation, entries, sizing);
         }

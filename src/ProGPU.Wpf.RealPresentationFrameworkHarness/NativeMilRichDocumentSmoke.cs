@@ -371,47 +371,21 @@ internal static class NativeMilRichDocumentSmoke
         if (Parent(button) != null || Parent(restoredButton) != null ||
             Parent(inlineButton) != null || Parent(restoredInlineButton) != null)
             throw new InvalidOperationException("Detached document retained its borrowed block control visual.");
-        // Bottomless object layout must not silently enter the paginator's
-        // line-only fragmentation path after releasing the editor view.
+        // The released document is paginated next. Its controls move to the
+        // pages, and the table is cut at its rows.
         Type paginatorSource = document.GetType().GetInterfaces().Single(type => type.Name == "IDocumentPaginatorSource");
         object paginator = paginatorSource.GetProperty("DocumentPaginator")!.GetValue(document)!;
-        // This fixture exercises synchronous rejection, not a live document
-        // viewer. Do not leave its unsupported layout queued for the later
-        // application's native dispatcher pump.
+        // This fixture paginates synchronously. Do not leave background work
+        // queued for the later application's native dispatcher pump.
         Set(paginator, "IsBackgroundPaginationEnabled", false);
-        try
-        {
-            Call(paginator, "GetPage", 0);
-            throw new InvalidOperationException("Pagination silently omitted the source block control.");
-        }
-        catch (TargetInvocationException error) when (error.InnerException is PlatformNotSupportedException unsupported &&
-            unsupported.Message.Contains("native object fragmentation", StringComparison.Ordinal))
-        {
-        }
-        if (Parent(restoredButton) != null)
-            throw new InvalidOperationException("Rejected pagination attached the source control.");
+        Call(paginator, "ComputePageCount");
+        int pageCount = (int)Get(paginator, "PageCount");
+        for (int page = 0; page < pageCount; ++page) Call(paginator, "GetPage", page);
+        if (Parent(restoredButton) == null) throw new InvalidOperationException("Pagination omitted the source block control.");
+        if (Parent(restoredInlineButton) == null) throw new InvalidOperationException("Pagination omitted the source inline control.");
         Call(Get(document, "Blocks"), "Remove", restoredContainer);
-        try
-        {
-            Call(paginator, "GetPage", 0);
-            throw new InvalidOperationException("Pagination silently omitted the source inline control.");
-        }
-        catch (TargetInvocationException error) when (error.InnerException is PlatformNotSupportedException unsupported &&
-            unsupported.Message.Contains("native object fragmentation", StringComparison.Ordinal))
-        {
-        }
-        if (Parent(restoredInlineButton) != null)
-            throw new InvalidOperationException("Rejected pagination attached the inline control.");
-        Call(Get(Get(restoredInlineContainer, "Parent"), "Inlines"), "Remove", restoredInlineContainer);
-        try
-        {
-            Call(paginator, "GetPage", 0);
-            throw new InvalidOperationException("Pagination silently treated table rows as vertical paragraphs.");
-        }
-        catch (TargetInvocationException error) when (error.InnerException is PlatformNotSupportedException unsupported &&
-            unsupported.Message.Contains("native row/cell fragmentation", StringComparison.Ordinal))
-        {
-        }
-        Console.WriteLine("Source rich document passed: native paragraph/list/object/table layout, original source ownership, cell hits/navigation, scrolling, MIL export, selection, resize, edit/undo, detachment and explicit pagination rejection.");
+        Call(paginator, "GetPage", 0);
+        if (Parent(restoredButton) != null) throw new InvalidOperationException("A released page kept the source control.");
+        Console.WriteLine("Source rich document passed: native paragraph/list/object/table layout, original source ownership, cell hits/navigation, scrolling, MIL export, selection, resize, edit/undo, detachment and pagination.");
     }
 }

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -437,8 +438,8 @@ public sealed class PortableFlowDocumentTests
         Assert.Equal(1U, flow.FragmentLines[1].ForcePageBefore);
         var old = Assert.IsType<PortableFlowDocumentPage>(paginator.GetPage(0));
         second.MinOrphanLines = 2;
-        Assert.Throws<PlatformNotSupportedException>(() => paginator.GetPage(0));
         Assert.False(old.IsValid); Assert.False(paginator.IsPageCountValid);
+        Assert.IsType<PortableFlowDocumentPage>(paginator.GetPage(0));
         second.MinOrphanLines = 0;
         flow.PaginatedPositions[1] = new() { Page = 1, Column = 1024, Y = 0 };
         Assert.Throws<InvalidOperationException>(() => paginator.GetPage(0));
@@ -470,7 +471,7 @@ public sealed class PortableFlowDocumentTests
     }
 
     [PortableMediaFact]
-    public void PaginatorReservesBlockInsetsAndRejectsUnrepresentedDecorationFragments()
+    public void PaginatorReservesBlockInsetsAndSplitsDecoratedBlocks()
     {
         var flow = new FlowProvider { PaginatedPositions = [new() { Y = 20 }, new() { Y = 120 }] };
         using var textRegistration = PortableWpfServiceRegistry.RegisterTextFormatting(new TextProvider());
@@ -488,10 +489,11 @@ public sealed class PortableFlowDocumentTests
 
         flow.PaginatedPositions = [new() { Y = 20 }, new() { Page = 1, Y = 0 }];
         paginator.PageSize = new Size(300, 401);
-        Assert.Throws<PlatformNotSupportedException>(() => paginator.GetPage(0));
-        Assert.False(page.IsValid); Assert.False(paginator.IsPageCountValid);
-        section.Background = null;
+        Assert.IsType<PortableFlowDocumentPage>(paginator.GetPage(0));
+        Assert.False(page.IsValid);
         Assert.IsType<PortableFlowDocumentPage>(paginator.GetPage(1));
+        Assert.Equal(2, paginator.PageCount);
+        section.Background = null;
 
         // Both painting and interaction require one translation per fragment.
         flow.PaginatedPositions = [new() { Y = 20 }, new() { Y = 121 }];
@@ -615,6 +617,80 @@ public sealed class PortableFlowDocumentTests
         Assert.Throws<InvalidOperationException>(() => document.PortableBottomlessFormatter.Format(new(300, 200), 1, TextFormattingMode.Ideal));
         Assert.False(document.StructuralCache.IsFormattingInProgress);
         Assert.Null(document.PortableBottomlessFormatter.Layout);
+    }
+
+    [PortableMediaTheory]
+    [InlineData("100,50", 400, "100,50")]
+    [InlineData("Auto,Auto", 400, "200,200")]
+    [InlineData("100,Auto,Auto", 400, "100,150,150")]
+    [InlineData("*,3*", 400, "100,300")]
+    // Star values are percentages of the table, and pixel columns are stretched when no column is automatic, as TableParaClient does it.
+    [InlineData("25*,Auto", 400, "100,300")]
+    [InlineData("60,25*", 400, "300,100")]
+    [InlineData("80*,80*", 400, "320,80")]
+    [InlineData("Auto,Auto", 0, "1,1")]
+    [InlineData("300,Auto", 100, "300,1")]
+    [InlineData("0,0", 400, "0,0")]
+    public void TableColumnWidthsFollowTheOriginalAlgorithm(string columns, double available, string expected)
+    {
+        var table = new Table { CellSpacing = 0 };
+        var converter = new GridLengthConverter();
+        var row = new TableRow();
+        foreach (string column in columns.Split(','))
+        {
+            table.Columns.Add(new TableColumn { Width = (GridLength)converter.ConvertFromInvariantString(column)! });
+            row.Cells.Add(new TableCell());
+        }
+        table.RowGroups.Add(new TableRowGroup());
+        table.RowGroups[0].Rows.Add(row);
+        _ = new FlowDocument(table);
+        string actual = string.Join(',', PortableFlowDocumentLayout.ResolveColumnWidths(table, available)
+            .Select(width => Math.Round(width, 6).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.Equal(expected, actual);
+    }
+
+    [PortableMediaFact]
+    public void PageSmallerThanItsPaddingStillHasContent()
+    {
+        var flow = new FlowProvider { PaginatedPositions = [new() { Y = 0 }] };
+        using var textRegistration = PortableWpfServiceRegistry.RegisterTextFormatting(new TextProvider());
+        using var flowRegistration = PortableWpfServiceRegistry.RegisterDocumentFlow(flow);
+        var document = new FlowDocument(new Paragraph(new Run("text"))) { PagePadding = new Thickness(50) };
+        var paginator = ((IDocumentPaginatorSource)document).DocumentPaginator;
+        paginator.PageSize = new Size(60, 12);
+        Assert.IsType<PortableFlowDocumentPage>(paginator.GetPage(0));
+        Assert.Equal(1, flow.PaginationHeight);
+        // The line is higher than the page. It is cut to the page instead of making the pagination fail.
+        Assert.Equal(1, flow.FragmentLines[0].Height + flow.FragmentLines[0].LeadingSpace);
+        ((IFlowDocumentFormatter)paginator).Suspend();
+    }
+
+    [PortableMediaFact]
+    public void FirstLineIndentHyphenationAndEmptyStyledInlinesAreFormatted()
+    {
+        using var textRegistration = PortableWpfServiceRegistry.RegisterTextFormatting(new TextProvider());
+        using var flowRegistration = PortableWpfServiceRegistry.RegisterDocumentFlow(new FlowProvider());
+        var paragraph = new Paragraph(new Run("first")) { TextIndent = 30, IsHyphenationEnabled = true };
+        paragraph.Inlines.Add(new Bold { FontSize = 40 });
+        paragraph.Inlines.Add(new LineBreak());
+        paragraph.Inlines.Add(new Run("second"));
+        var document = new FlowDocument(paragraph);
+        document.PortableBottomlessFormatter.Format(new(300, 200), 1, TextFormattingMode.Ideal);
+        var lines = document.PortableBottomlessFormatter.Layout.Lines;
+        Assert.Equal(2, lines.Count);
+        Assert.Equal(30, lines[0].Line.Start, 2);
+        Assert.Equal(0, lines[1].Line.Start, 2);
+        ((IFlowDocumentFormatter)document.PortableBottomlessFormatter).Suspend();
+    }
+
+    private sealed class PortableMediaTheoryAttribute : TheoryAttribute
+    {
+        public PortableMediaTheoryAttribute([CallerFilePath] string? sourceFilePath = null,
+            [CallerLineNumber] int sourceLineNumber = 0) : base(sourceFilePath, sourceLineNumber)
+        {
+            if (PortableWpfRuntime.ConfiguredMediaBackend != PortableWpfMediaBackend.Portable)
+                Skip = "Requires portable media selected before WPF construction.";
+        }
     }
 
     // Deterministic transport fixtures, not native layout/shaping or rendering oracles.

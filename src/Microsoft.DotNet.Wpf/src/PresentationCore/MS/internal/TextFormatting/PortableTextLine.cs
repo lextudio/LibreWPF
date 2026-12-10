@@ -207,12 +207,18 @@ internal sealed partial class PortableTextLine : TextLine
     private readonly GlyphTypeface _face;
     private sealed record SourceStyle(int Start, int End, TextRunProperties Properties, TextRun Run, GlyphTypeface Face,
         PortableTextFont Font, double EmSize, double Baseline, double Height, uint Language,
-        uint DigitZero, bool ContextualDigits, uint Percent, uint GroupSeparator, uint DecimalSeparator);
+        uint DigitZero, bool ContextualDigits, uint Percent, uint GroupSeparator, uint DecimalSeparator,
+        TextDecorationCollection ParagraphDecorations, Brush ParagraphBrush)
+    {
+        // How far BaselineAlignment moves the run up. Baseline includes it: it is the distance from the top of the run to the baseline of the line.
+        internal double Shift { get; init; }
+    }
     private readonly record struct SourceStyleRequest(int Start, int End, TextRunProperties Properties, TextRun Run,
         uint Language, CultureInfo DigitCulture, uint DigitZero, bool ContextualDigits,
         NumberSubstitutionMethod NumberMethod);
     private readonly SourceStyle[] _styles;
-    private sealed record SourceObject(int Position, TextEmbeddedObject Run, PortableTextInlineObject Metrics);
+    private sealed record SourceObject(int Position, TextEmbeddedObject Run, PortableTextInlineObject Metrics, double Ascent, double Height)
+    { internal double Shift { get; init; } }
     private readonly SourceObject[] _objects;
     private readonly List<(int ObjectIndex, Point Origin)> _lineObjects;
     private readonly Dictionary<int, TextRunBounds> _objectBounds;
@@ -229,7 +235,7 @@ internal sealed partial class PortableTextLine : TextLine
     private readonly List<TextRunProperties> _glyphProperties = new();
     private readonly List<(int Start, int End, sbyte Level)> _selectionRuns = new();
     private readonly List<(Rect Bounds, Brush Brush)> _backgrounds = new();
-    private List<(Rect Bounds, Brush Brush)> _underlines;
+    private List<(Rect Bounds, Brush Brush, Pen Pen)> _decorations;
     private readonly List<TextSpan<TextRun>> _runs;
     private readonly Rect _ink;
     private readonly int _trailing;
@@ -361,11 +367,10 @@ internal sealed partial class PortableTextLine : TextLine
         bool displayMode = UsesSourceDisplay(settings.TextFormattingMode, service);
         if (settings.IsSideways || settings.TextFormattingMode is not (TextFormattingMode.Ideal or TextFormattingMode.Display) ||
             pap.TextMarkerProperties != null ||
-            (pap.TextDecorations?.Count ?? 0) != 0 ||
             pap.Tabs?.Count > 0)
-            throw Unsupported($"display hinting, sideways text, markers, paragraph decorations or custom tabs " +
+            throw Unsupported($"display hinting, sideways text, markers or custom tabs " +
                 $"(mode={settings.TextFormattingMode}, sideways={settings.IsSideways}, marker={pap.TextMarkerProperties != null}, " +
-                $"decorations={pap.TextDecorations?.Count ?? 0}, justify={pap.Justify}, tabs={pap.Tabs?.Count ?? 0})");
+                $"justify={pap.Justify}, tabs={pap.Tabs?.Count ?? 0})");
 
         var builder = new StringBuilder();
         var runs = new List<TextSpan<TextRun>>();
@@ -379,7 +384,6 @@ internal sealed partial class PortableTextLine : TextLine
         int scopeDepth = 0;
         for (var current = scope; current != null; current = current.ParentScope)
         {
-            if (current.TextModifier.HasDirectionalEmbedding) throw Unsupported("directional modifier embedding");
             if (++scopeDepth > 128) throw Unsupported("modifier nesting budget");
         }
         TextRunProperties properties = null;
@@ -400,7 +404,7 @@ internal sealed partial class PortableTextLine : TextLine
             {
                 if (run is TextModifier modifier)
                 {
-                    if (modifier.HasDirectionalEmbedding) throw Unsupported("directional modifier embedding");
+                    // A directional embedding has no native counterpart. Its text keeps the order that its own characters give it.
                     if (++scopeDepth > 128) throw Unsupported("modifier nesting budget");
                     scope = new TextModifierScope(scope, modifier, cp);
                 }
@@ -414,10 +418,8 @@ internal sealed partial class PortableTextLine : TextLine
             }
             if (run is not TextCharacters && run is not TextEmbeddedObject) throw Unsupported("embedded document objects");
             var p = scope == null ? run.Properties : scope.ModifyProperties(run.Properties);
-            if (p == null || (p.TextEffects?.Count ?? 0) != 0 ||
-                p.BaselineAlignment != BaselineAlignment.Baseline)
-                throw Unsupported("run effects, baseline changes or custom typography");
-            ValidateUnderlines(p.TextDecorations);
+            if (p == null) throw Unsupported("a run without properties");
+            // Text effects (p.TextEffects) are not applied: the text is drawn without them.
             var digits = settings.DigitState;
             digits.SetTextRunProperties(p);
             uint digitZero = digits.DigitCulture == null ? 0U : GetDigitZero(digits.DigitCulture.NumberFormat.NativeDigits);
@@ -438,11 +440,8 @@ internal sealed partial class PortableTextLine : TextLine
                 if ((embedded.BreakBefore != LineBreakCondition.BreakDesired && embedded.BreakBefore != LineBreakCondition.BreakPossible) ||
                     (embedded.BreakAfter != LineBreakCondition.BreakDesired && embedded.BreakAfter != LineBreakCondition.BreakPossible))
                     throw Unsupported("restrained or indeterminate inline object breaks");
-                if (pap.LineHeight > 0) throw Unsupported("inline objects in fixed-line-height paragraphs");
-                // Decorations are not rejected: they were already validated as ordinary
-                // underlines above and travel with the object's style request like any run.
-                // An Image inside a Hyperlink inherits the link's underline this way, and
-                // rejecting it failed the whole line (OpenDevelop's NuGet search button).
+                // Decorations travel with the object's style request like any run.
+                // An Image inside a Hyperlink inherits the link's underline this way.
                 var metrics = embedded.Format(pap.Wrap && width > 0 ? Math.Max(0, width - indent) : double.PositiveInfinity);
                 if (metrics == null || !double.IsFinite(metrics.Width) || !double.IsFinite(metrics.Height) ||
                     !double.IsFinite(metrics.Baseline) || metrics.Width < 0 || metrics.Height < 0 ||
@@ -454,7 +453,8 @@ internal sealed partial class PortableTextLine : TextLine
                 builder.Append('\uFFFC');
                 sourceRanges.Add(new(cp - first, start, 1));
                 (objects ??= new()).Add(new(start, embedded,
-                    new(start, (float)metrics.Width, (float)metrics.Baseline, (float)(metrics.Height - metrics.Baseline))));
+                    new(start, (float)metrics.Width, (float)metrics.Baseline, (float)(metrics.Height - metrics.Baseline)),
+                    metrics.Baseline, metrics.Height));
                 runs.Add(new(1, run)); cp = checked(cp + 1); sourceLength = cp - first;
                 continue;
             }
@@ -522,6 +522,11 @@ internal sealed partial class PortableTextLine : TextLine
         // make caret and selection rectangles as tall as the block line.
         if (pap.LineHeight > 0 && defaultHeight > 0)
             baseline = height * baseline / defaultHeight;
+        AlignBaselines(styles, objects, baseline, pap.LineHeight > 0 ? height : 0);
+        if (pap.TextDecorations is { Count: > 0 } paragraphDecorations)
+            for (int i = 0; i < styles.Count; i++)
+                styles[i] = styles[i] with { ParagraphDecorations = paragraphDecorations,
+                    ParagraphBrush = pap.DefaultTextDecorationsBrush };
         var portableStyles = new PortableTextStyle[styles.Count];
         double layoutHeight = height;
         for (int i = 0; i < styles.Count; i++)
@@ -553,7 +558,9 @@ internal sealed partial class PortableTextLine : TextLine
         {
             var metrics = new PortableTextStyleMetrics[styles.Count];
             for (int i = 0; i < metrics.Length; i++)
-                metrics[i] = new((float)styles[i].Baseline, (float)(styles[i].Height - styles[i].Baseline));
+                // With an explicit line height, objects can still make a line higher (LineStackingStrategy.MaxHeight).
+                metrics[i] = pap.LineHeight > 0 ? new((float)baseline, (float)Math.Max(0, height - baseline)) :
+                    new((float)Math.Max(0, styles[i].Baseline), (float)Math.Max(0, styles[i].Height - styles[i].Baseline));
             var items = new PortableTextInlineObject[objects?.Count ?? 0];
             for (int i = 0; i < items.Length; i++) items[i] = objects[i].Metrics;
             if (floating != null)
@@ -774,7 +781,7 @@ internal sealed partial class PortableTextLine : TextLine
                             p.Typeface.Baseline(p.FontRenderingEmSize, 1, pixelsPerDip, settings.TextFormattingMode),
                             p.Typeface.LineSpacing(p.FontRenderingEmSize, 1, pixelsPerDip, settings.TextFormattingMode),
                             request.Language, substitute ? request.DigitZero : 0, false,
-                            mappedPercent, mappedGroup, mappedDecimal));
+                            mappedPercent, mappedGroup, mappedDecimal, null, null));
                         mappedStart += mapped.Length;
                     }
                     if (mappedStart != end) throw new InvalidOperationException("Source font ranges do not cover the styled run.");
@@ -1099,7 +1106,7 @@ internal sealed partial class PortableTextLine : TextLine
                     if (paragraph.Glyphs.Span[index].Cluster >= visibleEnd) trailingWidth += GetSourceAdvance(index);
             _width = Math.Max(0, Info.Width - trailingWidth);
             Rect ink = CreateGlyphRuns();
-            CacheUnderlines(visibleEnd, ref ink);
+            CacheDecorations(visibleEnd, ref ink);
             if (symbol != null && paragraph.CollapsedRange is { } range)
             {
                 var placement = paragraph.Glyphs.Span[range.SymbolGlyphIndex];
@@ -1125,64 +1132,169 @@ internal sealed partial class PortableTextLine : TextLine
         }
     }
 
-    private static void ValidateUnderlines(TextDecorationCollection decorations)
+    // TextStore.AdjustRunsVerticalOffset. The native paragraph gets the metrics of all runs before it has lines, so the runs are aligned to the
+    // highest text of the paragraph, not of their line. This differs when the lines of one paragraph have different font sizes.
+    private static void AlignBaselines(List<SourceStyle> styles, List<SourceObject> objects, double baseline, double lineHeight)
     {
-        if (decorations == null) return;
-        foreach (TextDecoration decoration in decorations)
-            if (!decoration.CanFreeze || decoration.Location != TextDecorationLocation.Underline ||
-                decoration.Pen != null || decoration.PenOffset != 0 ||
-                decoration.PenOffsetUnit != TextDecorationUnit.FontRecommended ||
-                decoration.PenThicknessUnit != TextDecorationUnit.FontRecommended)
-                throw Unsupported("custom, animated or non-underline run decorations");
+        bool needed = false;
+        double textAscent = 0, textDescent = 0;
+        int next = 0;
+        var runs = new (BaselineAlignment Alignment, double Ascent, double Height, int Object)[styles.Count];
+        for (int i = 0; i < runs.Length; i++)
+        {
+            var style = styles[i];
+            bool isObject = style.Run is TextEmbeddedObject;
+            runs[i] = isObject ? (style.Properties.BaselineAlignment, objects[next].Ascent, objects[next].Height, next)
+                : (style.Properties.BaselineAlignment, style.Baseline, style.Height, -1);
+            if (isObject) next++;
+            if (runs[i].Alignment != BaselineAlignment.Baseline) { needed = true; continue; }
+            textAscent = Math.Max(textAscent, runs[i].Ascent);
+            textDescent = Math.Max(textDescent, runs[i].Height - runs[i].Ascent);
+        }
+        if (!needed) return;
+
+        // All are distances up from the baseline.
+        double top = lineHeight > 0 ? baseline : textAscent, textBottom = -textDescent;
+        foreach (var run in runs)
+            if (run.Alignment == BaselineAlignment.Top) textBottom = Math.Min(textBottom, top - run.Height);
+            else if (run.Alignment == BaselineAlignment.TextTop) textBottom = Math.Min(textBottom, textAscent - run.Height);
+        double bottom = lineHeight > 0 ? baseline - lineHeight : textBottom;
+        for (int i = 0; i < runs.Length; i++)
+        {
+            var run = runs[i];
+            double shift = run.Alignment switch
+            {
+                BaselineAlignment.Top => top - run.Ascent,
+                BaselineAlignment.Bottom => bottom + run.Height - run.Ascent,
+                BaselineAlignment.TextTop => textAscent - run.Ascent,
+                BaselineAlignment.TextBottom => textBottom + run.Height - run.Ascent,
+                BaselineAlignment.Center => (top + bottom) / 2 + run.Height / 2 - run.Ascent,
+                BaselineAlignment.Superscript => top * 2 / 3,
+                BaselineAlignment.Subscript => bottom / 2,
+                _ => 0
+            };
+            if (shift == 0) continue;
+            if (run.Object < 0) styles[i] = styles[i] with { Shift = shift, Baseline = run.Ascent + shift };
+            else
+            {
+                var item = objects[run.Object];
+                objects[run.Object] = item with { Shift = shift, Metrics = new(item.Position, item.Metrics.Width,
+                    (float)Math.Max(0, item.Ascent + shift), (float)Math.Max(0, item.Height - item.Ascent - shift)) };
+            }
+        }
     }
 
-    private void CacheUnderlines(int visibleEnd, ref Rect ink)
+    private static bool HasUnderline(TextDecorationCollection decorations)
+    {
+        if (decorations != null)
+            foreach (TextDecoration decoration in decorations)
+                if (decoration.Location == TextDecorationLocation.Underline) return true;
+        return false;
+    }
+
+    private static bool HasUnderline(SourceStyle style) =>
+        HasUnderline(style.ParagraphDecorations) || HasUnderline(style.Properties.TextDecorations);
+
+    private static double GetDecorationThickness(double fontThickness, double emSize) =>
+        double.IsFinite(fontThickness) && fontThickness > 0 ? fontThickness * emSize : emSize / 20;
+
+    // One underline goes on below runs with different fonts. Line Services averages their metrics for it.
+    private void AverageUnderlines(int first, int visibleEnd, out int end, out double position, out double thickness)
+    {
+        double length = 0;
+        position = thickness = 0;
+        for (end = first; end < _styles.Length && HasUnderline(_styles[end]) &&
+            (end == first || _styles[end - 1].End == _styles[end].Start); end++)
+        {
+            SourceStyle style = _styles[end];
+            double weight = Math.Min(style.End, visibleEnd) - Math.Max(style.Start, Info.InputStart);
+            if (weight <= 0) continue;
+            length += weight;
+            position += weight * style.Face.UnderlinePosition * style.EmSize;
+            thickness += weight * GetDecorationThickness(style.Face.UnderlineThickness, style.EmSize);
+        }
+        if (length > 0) { position /= length; thickness /= length; }
+    }
+
+    private void CacheDecorations(int visibleEnd, ref Rect ink)
     {
         PortableRect[] rented = null;
         Span<PortableRect> rectangles = stackalloc PortableRect[64];
         try
         {
-            SourceStyle previous = null;
-            foreach (SourceStyle style in _styles)
+            int underlineEnd = 0;
+            double underlinePosition = 0, underlineThickness = 0;
+            for (int index = 0; index < _styles.Length; index++)
             {
+                SourceStyle style = _styles[index];
                 int start = Math.Max(style.Start, Info.InputStart);
                 int end = Math.Min(style.End, visibleEnd);
-                if (start >= end || (style.Properties.TextDecorations?.Count ?? 0) == 0)
-                { previous = null; continue; }
+                if (start >= end || (style.Properties.TextDecorations?.Count ?? 0) == 0 && style.ParagraphDecorations == null) continue;
+                if (index >= underlineEnd && HasUnderline(style))
+                    AverageUnderlines(index, visibleEnd, out underlineEnd, out underlinePosition, out underlineThickness);
 
-                // LineServices averages metrics for a continuous mixed-font
-                // underline. Do not substitute disconnected per-face heights.
-                if (previous != null && previous.End == style.Start &&
-                    (previous.Face.UnderlineThickness * previous.EmSize != style.Face.UnderlineThickness * style.EmSize ||
-                     previous.Face.UnderlinePosition * previous.EmSize != style.Face.UnderlinePosition * style.EmSize))
-                    throw Unsupported("continuous mixed-font underline metric averaging");
-                previous = style;
-
-                double thickness = style.Face.UnderlineThickness * style.EmSize;
-                double center = Baseline - style.Face.UnderlinePosition * style.EmSize;
-                if (!double.IsFinite(thickness) || thickness <= 0 || !double.IsFinite(center))
-                    throw Unsupported("invalid font underline metrics");
-                if (style.Properties.ForegroundBrush == null) continue;
                 if (Info.GlyphCount > rectangles.Length)
-                    rectangles = rented = ArrayPool<PortableRect>.Shared.Rent(Info.GlyphCount);
+                    rectangles = rented ??= ArrayPool<PortableRect>.Shared.Rent(Info.GlyphCount);
                 int count = _paragraph.GetSelection(_lineIndex, start, end, rectangles);
                 if ((uint)count > (uint)rectangles.Length)
                     throw new InvalidOperationException("The text provider returned an invalid decoration range count.");
-                _underlines ??= new();
                 for (int i = 0; i < count; i++)
                 {
                     var range = rectangles[i];
                     if (!double.IsFinite(range.X) || !double.IsFinite(range.Width) || range.Width < 0)
                         throw new InvalidOperationException("The text provider returned invalid decoration geometry.");
                     if (range.Width == 0) continue;
-                    var bounds = new Rect(NativeOrigin + range.X, center - thickness / 2, range.Width, thickness);
-                    foreach (TextDecoration decoration in style.Properties.TextDecorations)
-                        _underlines.Add((bounds, style.Properties.ForegroundBrush));
-                    ink.Union(bounds);
+                    AddDecorations(style.ParagraphDecorations, style.ParagraphBrush, style, range, underlinePosition, underlineThickness, ref ink);
+                    AddDecorations(style.Properties.TextDecorations, style.Properties.ForegroundBrush, style, range,
+                        underlinePosition, underlineThickness, ref ink);
                 }
             }
         }
         finally { if (rented != null) ArrayPool<PortableRect>.Shared.Return(rented); }
+    }
+
+    // LineServicesCallbacks.DrawTextDecoration, with the current values of animated decorations.
+    private void AddDecorations(TextDecorationCollection decorations, Brush brush, SourceStyle style, PortableRect range,
+        double underlinePosition, double underlineThickness, ref Rect ink)
+    {
+        if (decorations == null) return;
+        double strikethroughThickness = GetDecorationThickness(style.Face.StrikethroughThickness, style.EmSize);
+        foreach (TextDecoration decoration in decorations)
+        {
+            Pen pen = decoration.Pen;
+            if (pen == null && brush == null) continue;
+            // Distances down from the baseline of the line.
+            double offset = -style.Shift + decoration.Location switch
+            {
+                TextDecorationLocation.Underline => -underlinePosition,
+                TextDecorationLocation.Strikethrough => -style.Face.StrikethroughPosition * style.EmSize,
+                TextDecorationLocation.OverLine => strikethroughThickness - (style.Baseline - style.Shift),
+                _ => 0
+            };
+            double fontThickness = decoration.Location == TextDecorationLocation.Underline ? underlineThickness : strikethroughThickness;
+            double thickness = Math.Abs((pen?.Thickness ?? 1) * decoration.PenThicknessUnit switch
+            {
+                TextDecorationUnit.FontRecommended => fontThickness,
+                TextDecorationUnit.FontRenderingEmSize => style.EmSize,
+                _ => 1
+            });
+            double center = Baseline + offset + decoration.PenOffset * decoration.PenOffsetUnit switch
+            {
+                TextDecorationUnit.FontRecommended => offset,
+                TextDecorationUnit.FontRenderingEmSize => style.EmSize,
+                _ => 1
+            };
+            if (!double.IsFinite(center) || !double.IsFinite(thickness)) continue;
+            if (pen != null)
+            {
+                pen = pen.CloneCurrentValue();
+                pen.Thickness = thickness;
+                if (pen.CanFreeze) pen.Freeze();
+            }
+            var bounds = new Rect(NativeOrigin + range.X, center - thickness / 2, range.Width, thickness);
+            (_decorations ??= new()).Add((bounds, brush, pen));
+            ink.Union(bounds);
+        }
     }
 
     private Rect CreateGlyphRuns()
@@ -1220,8 +1332,11 @@ internal sealed partial class PortableTextLine : TextLine
                 var placement = measured.InlineObjects.Span[lo];
                 if (placement.InputPosition != item.Cluster || placement.LineIndex != _lineIndex || placement.GlyphIndex != first)
                     throw new InvalidOperationException("Native inline placement changed source or line ownership.");
-                var origin = new Point(NativeOrigin + placement.X, Baseline);
-                var objectLayoutBounds = new Rect(NativeOrigin + placement.X, placement.Y - Info.Y, placement.Width, placement.Height);
+                double shift = _objects[lo].Shift;
+                var origin = new Point(NativeOrigin + placement.X, Baseline - shift);
+                var objectLayoutBounds = shift == 0
+                    ? new Rect(NativeOrigin + placement.X, placement.Y - Info.Y, placement.Width, placement.Height)
+                    : new Rect(NativeOrigin + placement.X, origin.Y - _objects[lo].Ascent, placement.Width, _objects[lo].Height);
                 _drawingOrder.Add((true, _lineObjects.Count));
                 _lineObjects.Add((lo, origin));
                 int objectSourceStart = _paragraphStart + _sourceMap.ToSource(item.Cluster, true);
@@ -1313,11 +1428,11 @@ internal sealed partial class PortableTextLine : TextLine
             var language = XmlLanguage.GetLanguage(properties.CultureInfo.IetfLanguageTag);
             var run = _paragraph is IPortableDisplayTextParagraph
                 ? GlyphRun.TryCreate(face, level & 1, false, style.EmSize, (float)_generationPixelsPerDip,
-                    ids, new Point(NativeOrigin, Baseline), advances, offsets, characters,
+                    ids, new Point(NativeOrigin, Baseline - style.Shift), advances, offsets, characters,
                     null, clusters, carets, language, TextFormattingMode.Display)
                     ?? throw Unsupported("the source Display GlyphRun frame is not representable")
                 : new GlyphRun(face, level & 1, false, style.EmSize, (float)_generationPixelsPerDip,
-                    ids, new Point(NativeOrigin, Baseline), advances, offsets, characters, null, clusters, carets, language);
+                    ids, new Point(NativeOrigin, Baseline - style.Shift), advances, offsets, characters, null, clusters, carets, language);
             if (_paragraph is IPortableDisplayTextParagraph) run.InitializePortableDisplayGlyphRun(hintedRun, _generationPixelsPerDip);
             else if (hintedRun != null) run.InitializePortableHintedGlyphRun(hintedRun);
             else run.InitializePortableGlyphPositions(positions, _paragraph.GetNativeFont(fontIndex));
@@ -1385,13 +1500,21 @@ internal sealed partial class PortableTextLine : TextLine
                 }
             }
             _symbol?.Draw(drawingContext, new Point(), InvertAxes.None);
-            if (_underlines != null)
-                foreach (var underline in _underlines)
+            if (_decorations != null)
+                foreach (var decoration in _decorations)
                 {
                     // Match the existing source SimpleTextLine baseline/top-edge
                     // pairing. Both ProGPU renderers consume the typed rectangle.
-                    drawingContext.PushGuidelineY2(Baseline, underline.Bounds.Top - Baseline);
-                    try { drawingContext.DrawRectangle(underline.Brush, null, underline.Bounds); }
+                    drawingContext.PushGuidelineY2(Baseline, decoration.Bounds.Top - Baseline);
+                    try
+                    {
+                        if (decoration.Pen == null) drawingContext.DrawRectangle(decoration.Brush, null, decoration.Bounds);
+                        else
+                        {
+                            double y = decoration.Bounds.Top + decoration.Bounds.Height / 2;
+                            drawingContext.DrawLine(decoration.Pen, new(decoration.Bounds.Left, y), new(decoration.Bounds.Right, y));
+                        }
+                    }
                     finally { drawingContext.Pop(); }
                 }
         }

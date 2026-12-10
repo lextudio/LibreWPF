@@ -145,6 +145,8 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
     }
 
 
+    private const double MinimumTextWidth = 1;
+
     private static PortableFlowDocumentLayout CreateCore(FlowDocument document, BlockCollection sourceBlocks,
         double pageWidth, double pixelsPerDip, TextFormattingMode formattingMode, Thickness? pagePadding,
         bool requiresAnchoredFlow, IReadOnlyDictionary<Paragraph, PortableTextExclusionRequest> exclusions = null,
@@ -164,8 +166,6 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
             throw new PlatformNotSupportedException("Anchored document measurement requires native content extent measurement.");
         if ((exclusions is { Count: > 0 } || anchorFrames is { Count: > 0 }) && flow is not IPortablePositionedDocumentFlow)
             throw new PlatformNotSupportedException("Excluded source paragraphs require native positioned document arrangement.");
-        if (document.FlowDirection != FlowDirection.LeftToRight)
-            throw new PlatformNotSupportedException("Portable RTL document block ordering is not implemented.");
         var layout = new PortableFlowDocumentLayout();
         try
         {
@@ -181,7 +181,8 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
             layout._entries.Add(new(null, null, null, 0));
             layout._blocks.Add(new() { ParentIndex = PortableDocumentBlock.NoParent,
                 InsetLeft = padding.Left, InsetTop = padding.Top, InsetRight = padding.Right, InsetBottom = padding.Bottom });
-            foreach (Block block in sourceBlocks) layout.AddBlock(block, 0, 1, pixelsPerDip);
+            double contentWidth = Math.Max(0, pageWidth - padding.Left - padding.Right);
+            foreach (Block block in sourceBlocks) layout.AddBlock(block, 0, 1, pixelsPerDip, contentWidth);
             layout.CloseSubtree(0);
             layout.Boxes = new PortableDocumentBox[layout._blocks.Count];
             if (layout.HasTables)
@@ -203,16 +204,10 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
                 PortableDocumentBlock descriptor = layout._blocks[i];
                 if (layout.HasTables) layout._firstItems[i] = layout._items.Count;
                 descriptor.LineStart = checked((uint)layout._lines.Count);
-                if (layout._entries[i].Element is TableCell && layout.Boxes[i].Width <= 0)
-                    throw new PlatformNotSupportedException("Exhausted table cell width requires the zero-width content contract.");
                 if (layout._entries[i].Element is Paragraph paragraph)
                 {
-                    if (paragraph.TextIndent != 0)
-                        throw new PlatformNotSupportedException("Portable document first-line indentation requires native per-line width constraints.");
-                    if (paragraph.IsHyphenationEnabled)
-                        throw new PlatformNotSupportedException("Portable document hyphenation requires the native discretionary-break contract.");
-                    if (layout.Boxes[i].Width <= 0)
-                        throw new PlatformNotSupportedException("Exhausted document width requires zero-width wrapping, not unbounded paragraph formatting.");
+                    // Margins and padding can use up the width. A zero width would mean no wrapping at all, so the text wraps at each character.
+                    layout.Boxes[i].Width = Math.Max(layout.Boxes[i].Width, MinimumTextWidth);
                     PortableTextExclusionRequest request = null;
                     if (exclusions != null && exclusions.TryGetValue(paragraph, out request)) ++consumedExclusions;
                     PortableDocumentAnchorLayout anchors = null;
@@ -223,7 +218,7 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
                         try
                         {
                             if (anchors.Entries.Count == 0) throw new InvalidOperationException("Anchor frames targeted a paragraph without anchors.");
-                            placed = anchors.Place(frames, 256);
+                            placed = anchors.Place(frames, PortableDocumentAnchorLayout.MaximumAttempts);
                             layout._anchors.Add(new(i, anchors, placed));
                         }
                         catch { anchors.Dispose(); throw; }
@@ -305,8 +300,8 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
                         CollectionsMarshal.AsSpan(metrics), CollectionsMarshal.AsSpan(objects),
                         CollectionsMarshal.AsSpan(layout._rows), CollectionsMarshal.AsSpan(layout._columns),
                         CollectionsMarshal.AsSpan(layout._cells), CollectionsMarshal.AsSpan(layout._positionedParagraphs),
-                        local, layout.Boxes, layout.Positions, out double contentWidth);
-                    layout.MeasuredContentWidth = contentWidth;
+                        local, layout.Boxes, layout.Positions, out double measuredWidth);
+                    layout.MeasuredContentWidth = measuredWidth;
                 }
                 else extent = ((IPortablePositionedDocumentFlow)flow).ArrangeWithPositionedParagraphs(
                     CollectionsMarshal.AsSpan(layout._blocks), pageWidth,
@@ -333,7 +328,8 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
                     {
                         Rect bounds = childLayout.HostedChildBounds(childIndex);
                         bounds.Offset(parentBox.X + placement.ContentOrigin.X, parentBox.Y + placement.ContentOrigin.Y);
-                        layout.AddHostedChild(childLayout.HostedChildren[childIndex] with { DocumentBounds = bounds });
+                        layout.AddHostedChild(childLayout.HostedChildren[childIndex] with
+                        { DocumentBounds = bounds, BlockIndex = anchor.BlockIndex, LineIndex = -1 });
                     }
                 }
             }
@@ -352,7 +348,20 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
         }
     }
 
-    private void AddBlock(TextElement element, int parent, int depth, double pixelsPerDip,
+    private static bool IsRightToLeft(DependencyObject element) =>
+        (FlowDirection)element.GetValue(FrameworkElement.FlowDirectionProperty) == FlowDirection.RightToLeft;
+
+    internal Point MarkerPosition(MarkerEntry marker)
+    {
+        var target = _lines[marker.TargetLine]; var position = Positions[marker.TargetLine];
+        double x = position.X + target.Line.Start + (IsRightToLeft(target.Paragraph)
+            ? target.Line.WidthIncludingTrailingWhitespace - marker.Offset
+            : marker.Offset - marker.Line.Width);
+        return new(x, position.Y + target.Line.Baseline - marker.Line.Baseline);
+    }
+
+    // availableWidth is the width of the containing block. Only the columns of a table depend on it here.
+    private void AddBlock(TextElement element, int parent, int depth, double pixelsPerDip, double availableWidth,
         DocumentList markerList = null, int markerIndex = 0, TablePolicy? tablePolicy = null, int nativeRow = -1)
     {
         if (depth >= 128 || _entries.Count >= 1 << 20)
@@ -360,9 +369,10 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
         if (element is not Paragraph and not Section and not DocumentList and not ListItem and not BlockUIContainer
             and not Table and not TableRowGroup and not TableRow and not TableCell)
             throw new PlatformNotSupportedException("This portable document block requires its native layout contract.");
-        if ((FlowDirection)element.GetValue(Block.FlowDirectionProperty) != FlowDirection.LeftToRight)
-            throw new PlatformNotSupportedException("Portable RTL document block ordering is not implemented.");
         MbpInfo box = MbpInfo.FromElement(element, pixelsPerDip);
+        // All boxes are placed from the left. In content from right to left, the left values are those of the side where the text ends.
+        if (element.Parent is DependencyObject container && IsRightToLeft(container)) box.MirrorMargin();
+        if (IsRightToLeft(element)) box.MirrorBP();
         int index = _entries.Count;
         _entries.Add(new(element, box, markerList, markerIndex));
         _blocks.Add(new() { ParentIndex = checked((uint)parent),
@@ -370,60 +380,100 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
             MarginRight = box.Margin.Right, MarginBottom = box.Margin.Bottom,
             InsetLeft = box.Padding.Left + box.Border.Left, InsetTop = box.Padding.Top + box.Border.Top,
             InsetRight = box.Padding.Right + box.Border.Right, InsetBottom = box.Padding.Bottom + box.Border.Bottom });
+        double contentWidth = Math.Max(0, availableWidth - box.Margin.Left - box.Margin.Right -
+            box.Padding.Left - box.Padding.Right - box.Border.Left - box.Border.Right);
         switch (element)
         {
             case Table table:
-                if (table.Columns.Count == 0 || table.Columns.Count < table.ColumnCount)
-                    throw new PlatformNotSupportedException("Portable automatic table columns require native intrinsic sizing.");
                 int columnStart = _columns.Count, firstRow = _rows.Count;
-                if (table.Columns.Count > (1 << 20) - columnStart)
+                if (Math.Max(table.ColumnCount, table.Columns.Count) > (1 << 20) - columnStart)
                     throw new PlatformNotSupportedException("Portable table column budget exceeded.");
-                foreach (TableColumn column in table.Columns)
-                {
-                    if (!column.Width.IsAbsolute)
-                        throw new PlatformNotSupportedException("Portable automatic/star table columns require native intrinsic sizing.");
-                    _columns.Add(column.Width.Value);
-                }
-                var policy = new TablePolicy(columnStart, table.Columns.Count, table.CellSpacing);
+                double[] columnWidths = ResolveColumnWidths(table, contentWidth);
+                _columns.AddRange(columnWidths);
+                var policy = new TablePolicy(columnStart, columnWidths.Length, table.InternalCellSpacing);
                 foreach (TableRowGroup group in table.RowGroups)
-                    AddBlock(group, index, depth + 1, pixelsPerDip, tablePolicy: policy);
-                if (_rows.Count == firstRow)
-                    throw new PlatformNotSupportedException("Empty portable tables require a source insertion-row contract.");
+                    AddBlock(group, index, depth + 1, pixelsPerDip, contentWidth, tablePolicy: policy);
+                if (_rows.Count == firstRow) _columns.RemoveRange(columnStart, columnWidths.Length);
                 break;
             case TableRowGroup group:
                 foreach (TableRow row in group.Rows)
-                    AddBlock(row, index, depth + 1, pixelsPerDip, tablePolicy: tablePolicy);
+                    AddBlock(row, index, depth + 1, pixelsPerDip, contentWidth, tablePolicy: tablePolicy);
                 break;
             case TableRow row:
-                if (tablePolicy is not TablePolicy rowPolicy || row.Cells.Count == 0)
-                    throw new PlatformNotSupportedException("A portable table row requires actual source cells and column policy.");
+                var rowPolicy = tablePolicy.Value;
+                if (rowPolicy.ColumnCount == 0) break; // no row of the table has a cell
                 int rowIndex = _rows.Count;
                 _rows.Add(new() { BlockIndex = checked((uint)index),
                     ColumnStart = checked((uint)rowPolicy.ColumnStart), ColumnCount = checked((uint)rowPolicy.ColumnCount),
                     CellSpacing = rowPolicy.Spacing });
                 foreach (TableCell cell in row.Cells)
-                    AddBlock(cell, index, depth + 1, pixelsPerDip, nativeRow: rowIndex);
+                {
+                    double cellWidth = rowPolicy.Spacing * (cell.ColumnSpan - 1);
+                    for (int column = 0; column < cell.ColumnSpan; ++column)
+                        cellWidth += _columns[rowPolicy.ColumnStart + cell.ColumnIndex + column];
+                    AddBlock(cell, index, depth + 1, pixelsPerDip, cellWidth, nativeRow: rowIndex);
+                }
                 break;
             case TableCell cell:
-                if (nativeRow < 0 || cell.RowSpan != 1)
-                    throw new PlatformNotSupportedException("Portable row-spanning cells require native span-height constraints.");
+                // A cell over several rows takes its whole height in the first one: the native rows have no shared heights.
                 _cells.Add(new() { BlockIndex = checked((uint)index), RowIndex = checked((uint)nativeRow),
                     ColumnStart = checked((uint)cell.ColumnIndex), ColumnCount = checked((uint)cell.ColumnSpan) });
-                foreach (Block child in cell.Blocks) AddBlock(child, index, depth + 1, pixelsPerDip);
+                foreach (Block child in cell.Blocks) AddBlock(child, index, depth + 1, pixelsPerDip, contentWidth);
                 break;
             case Section section:
-                foreach (Block child in section.Blocks) AddBlock(child, index, depth + 1, pixelsPerDip);
+                foreach (Block child in section.Blocks) AddBlock(child, index, depth + 1, pixelsPerDip, contentWidth);
                 break;
             case ListItem item:
-                foreach (Block child in item.Blocks) AddBlock(child, index, depth + 1, pixelsPerDip);
+                foreach (Block child in item.Blocks) AddBlock(child, index, depth + 1, pixelsPerDip, contentWidth);
                 break;
             case DocumentList list:
                 long ordinal = list.StartIndex;
                 foreach (ListItem child in list.ListItems)
-                    AddBlock(child, index, depth + 1, pixelsPerDip, list, checked((int)ordinal++));
+                    AddBlock(child, index, depth + 1, pixelsPerDip, contentWidth, list, checked((int)ordinal++));
                 break;
         }
         CloseSubtree(index);
+    }
+
+    // TableParaClient.ValidateTableWidths for the only minimum and maximum widths that WPF uses: those of a column in pixels are its width, others
+    // have 1 and 10e5. A star value is a percentage of the table, as in HTML, so columns without a width take the rest.
+    internal static double[] ResolveColumnWidths(Table table, double contentWidth)
+    {
+        var widths = new double[table.ColumnCount];
+        var units = new GridLength[widths.Length];
+        double percent = 0, absolute = 0, stars = 0, autos = 0;
+        for (int i = 0; i < units.Length; ++i)
+        {
+            GridLength unit = units[i] = i < table.Columns.Count ? table.Columns[i].Width : TableColumn.DefaultWidth;
+            if (unit.IsAuto) ++autos;
+            else if (unit.IsAbsolute) absolute += unit.Value;
+            else
+            {
+                ++stars;
+                units[i] = new(Math.Clamp(unit.Value, 0, 100 - percent), GridUnitType.Star);
+                percent += units[i].Value;
+            }
+        }
+
+        double spacing = table.InternalCellSpacing * widths.Length, minimum = absolute + stars + autos;
+        double available = Math.Max(contentWidth - spacing, minimum);
+        if (stars + autos == 0) available = absolute; // a table of pixel columns is not stretched
+        double remaining = Math.Max((100 - percent) * available / 100, absolute + autos);
+        remaining = absolute + autos > 0 ? Math.Min(remaining, available - stars) : 0;
+        double absoluteWidth = Math.Min(absolute, remaining), autoWidth = 0;
+        if (autos > 0)
+        {
+            absoluteWidth = absolute;
+            autoWidth = Math.Max(autos, remaining - absolute);
+        }
+        else if (absolute > 0) absoluteWidth = remaining;
+
+        double starWidth = available - absoluteWidth - autoWidth;
+        for (int i = 0; i < widths.Length; ++i)
+            widths[i] = units[i].IsAuto ? autoWidth / autos
+                : units[i].IsAbsolute ? (absolute > 0 ? units[i].Value * absoluteWidth / absolute : 0)
+                : Math.Max(1, percent > 0 ? starWidth * units[i].Value / percent : 0);
+        return widths;
     }
 
     private void CloseSubtree(int index)
@@ -440,9 +490,6 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
         _childStarts = new int[count + 1];
         _siblingSlots = new int[count];
         Array.Fill(_siblingSlots, -1);
-        foreach (var cell in _cells)
-            if (FirstItem((int)cell.BlockIndex) == EndItem((int)cell.BlockIndex))
-                throw new PlatformNotSupportedException("Empty portable cells require their source caret/insertion contract.");
         for (int i = 1; i < count; ++i)
             if (FirstItem(i) != EndItem(i)) ++_childStarts[checked((int)_blocks[i].ParentIndex) + 1];
         for (int i = 1; i <= count; ++i) _childStarts[i] += _childStarts[i - 1];
@@ -474,6 +521,9 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
         var source = new PortableDocumentParagraphSource(paragraph, pixelsPerDip, Boxes[blockIndex].Width, exclusions, anchors, floating != null);
         var properties = new LineProperties(paragraph, document,
             new TextProperties(paragraph, paragraph.StaticElementStart, false, false, pixelsPerDip), null);
+        // The native paragraph has one width for all its lines. So with an indent the first line is formatted on its own, and the text after it
+        // begins a new native paragraph. Around floating blocks there is no indent.
+        bool indented = paragraph.TextIndent != 0 && exclusions == null && floating == null;
         var cache = new TextRunCache();
         TextLineBreak continuation = null;
         int extentIndex = -1;
@@ -484,7 +534,7 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
             {
                 if (_lines.Count >= 1 << 20) throw new PlatformNotSupportedException("Portable document line budget exceeded.");
                 TextLine line = formatter.FormatLine(source, position, Boxes[blockIndex].Width,
-                    position == source.Start ? properties.FirstLineProps : properties, continuation, cache);
+                    position == source.Start && indented ? properties.FirstLineProps : properties, continuation, cache);
                 try
                 {
                     if (line.Length <= 0 || line.Length > source.End - position)
@@ -526,6 +576,12 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
                 catch { line.Dispose(); throw; }
                 TextLineBreak next = line.GetTextLineBreak();
                 continuation?.Dispose(); continuation = next;
+                if (indented && position == source.Start)
+                {
+                    continuation = next?.CloneScope();
+                    next?.Dispose();
+                    cache = new TextRunCache();
+                }
                 position += line.Length;
                 if (floating != null && line is PortableTextLine { IsLastFragment: true } floated)
                 {
@@ -549,16 +605,14 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
             int first = checked((int)_blocks[index].LineStart);
             int subtreeEnd = checked((int)_blocks[index].SubtreeEnd);
             int end = subtreeEnd < _blocks.Count ? checked((int)_blocks[subtreeEnd].LineStart) : _lines.Count;
-            if (first == end)
-                throw new PlatformNotSupportedException("An empty list item requires a native marker-only line contract.");
+            if (first == end) continue; // an item without text has no line that could carry the marker
             int low = 0, high = _objects.Count;
             while (low < high)
             {
                 int middle = low + (high - low) / 2;
                 if (_objects[middle].BlockIndex <= index) low = middle + 1; else high = middle;
             }
-            if (low < _objects.Count && _objects[low].BlockIndex < _lines[first].BlockIndex)
-                throw new PlatformNotSupportedException("A list marker before a block object requires an explicit object baseline contract.");
+            if (low < _objects.Count && _objects[low].BlockIndex < _lines[first].BlockIndex) continue; // the same before a control
             Paragraph paragraph = _lines[first].Paragraph;
             var properties = new LineProperties(paragraph, document,
                 new TextProperties(paragraph, paragraph.StaticElementStart, false, false, pixelsPerDip), null);

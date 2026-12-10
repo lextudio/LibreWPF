@@ -1069,12 +1069,12 @@ namespace System.Windows.Media
 
         #region Data Members
 
-        /// <summary>
-        /// Current volume (ranges from 0 to 1)
-        /// </summary>
         // Without milcore there is no _nativeMedia. The properties keep their values, and nothing is played.
         private readonly bool _isPortable;
 
+        /// <summary>
+        /// Current volume (ranges from 0 to 1)
+        /// </summary>
         private double _volume;
 
         /// <summary>

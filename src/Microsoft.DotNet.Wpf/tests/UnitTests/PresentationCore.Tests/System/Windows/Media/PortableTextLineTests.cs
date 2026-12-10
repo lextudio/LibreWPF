@@ -510,6 +510,16 @@ public class PortableTextLineTests
         }
     }
 
+    private sealed class PortableMediaTheoryAttribute : TheoryAttribute
+    {
+        public PortableMediaTheoryAttribute([CallerFilePath] string? sourceFilePath = null,
+            [CallerLineNumber] int sourceLineNumber = 0) : base(sourceFilePath, sourceLineNumber)
+        {
+            if (PortableWpfRuntime.ConfiguredMediaBackend != PortableWpfMediaBackend.Portable)
+                Skip = "Requires a process initialized with portable media before WPF construction.";
+        }
+    }
+
     [PortableMediaFact]
     public void PublicFormatterUsesProviderForSimpleLatinAndRetainsContinuationAfterUnregister()
     {
@@ -1383,14 +1393,15 @@ public class PortableTextLineTests
     }
 
     [Fact]
-    public void DirectionalOrUnbalancedModifiersRemainExplicitFailures()
+    public void UnbalancedModifiersFailAndDirectionalOnesKeepTheText()
     {
         var p = new Properties();
         using var registration = PortableWpfServiceRegistry.RegisterTextFormatting(new Provider());
         using var formatter = new TextFormatterImp();
-        foreach (TextRun run in new TextRun[] { new Modifier(properties => properties, true), new TextEndOfSegment(1) })
-            Assert.Throws<PlatformNotSupportedException>(() => PortableTextLine.Create(
-                DocumentSettings(formatter, new DocumentSource([run, new TextCharacters("abc", p)]), p), 0, 800, 1));
+        FormatSettings settings(TextRun run) => DocumentSettings(formatter, new DocumentSource([run, new TextCharacters("abc", p)]), p);
+        Assert.Throws<PlatformNotSupportedException>(() => PortableTextLine.Create(settings(new TextEndOfSegment(1)), 0, 800, 1));
+        using var line = PortableTextLine.Create(settings(new Modifier(properties => properties, true)), 0, 800, 1);
+        Assert.StartsWith("ab", string.Concat(line.GetIndexedGlyphRuns().SelectMany(run => run.GlyphRun.Characters)));
     }
 
     private static FormatSettings DocumentSettings(TextFormatterImp formatter, TextSource source,
@@ -1770,7 +1781,7 @@ public class PortableTextLineTests
     }
 
     [PortableMediaFact]
-    public void ContinuousUnderlineRejectsUnimplementedMixedMetricAveraging()
+    public void ContinuousUnderlineAveragesMixedMetrics()
     {
         var provider = new Provider { MixedOneLine = true };
         using var registration = PortableWpfServiceRegistry.RegisterTextFormatting(provider);
@@ -1782,28 +1793,80 @@ public class PortableTextLineTests
             Properties = new Properties(family) { Decorations = TextDecorations.Underline },
             FollowingProperties = new Properties(family) { Size = 24, Decorations = TextDecorations.Underline }
         };
-        Assert.Contains("averaging", Assert.Throws<PlatformNotSupportedException>(() =>
-            PortableTextLine.Create(Settings(formatter, source), 0, 800, 1)).Message);
+        using var line = PortableTextLine.Create(Settings(formatter, source), 0, 800, 1);
+        Rect[] underlines = DrawLeaves(line).OfType<GeometryDrawing>().Where(drawing => drawing.Geometry.Bounds.Height < 5)
+            .Select(drawing => drawing.Geometry.Bounds).ToArray();
+        Assert.Equal(2, underlines.Length);
+        Assert.Equal(underlines[0].Top, underlines[1].Top, 6);
+        Assert.Equal(underlines[0].Height, underlines[1].Height, 6);
+        double em = line.GetIndexedGlyphRuns().First().GlyphRun.GlyphTypeface.UnderlineThickness;
+        Assert.InRange(underlines[0].Height, 12 * em + 0.001, 24 * em - 0.001);
     }
 
     [PortableMediaFact]
-    public void UnsupportedDecorationShapesRemainExplicit()
+    public void DecorationsUseTheirLocationPenAndOffset()
     {
         using var registration = PortableWpfServiceRegistry.RegisterTextFormatting(new Provider());
         using var formatter = new TextFormatterImp();
-        TextDecoration[] decorations =
-        [
-            new() { Location = TextDecorationLocation.Strikethrough },
-            new() { Pen = new Pen(Brushes.Red, 2) },
-            new() { PenOffset = 1 },
-            new() { PenThicknessUnit = TextDecorationUnit.Pixel }
-        ];
-        foreach (var decoration in decorations)
+        var family = new FontFamily(Path.Combine(AppContext.BaseDirectory, "LibreWPF", "Fonts", "Inter-Medium.ttf") + "#Inter");
+        (GeometryDrawing Drawing, double Center, double Baseline, GlyphTypeface Face) draw(TextDecoration decoration)
         {
-            var source = new Source { Properties = new Properties { Decorations = new() { decoration } } };
-            Assert.Contains("decorations", Assert.Throws<PlatformNotSupportedException>(() =>
-                PortableTextLine.Create(Settings(formatter, source), 0, 800, 1)).Message);
+            var source = new Source { AutoHeight = true, Properties = new Properties(family) { Decorations = new() { decoration } } };
+            using var line = PortableTextLine.Create(Settings(formatter, source), 0, 800, 1);
+            var drawing = Assert.Single(DrawLeaves(line).OfType<GeometryDrawing>());
+            Rect bounds = drawing.Geometry.Bounds;
+            return (drawing, bounds.Top + bounds.Height / 2, line.Baseline, line.GetIndexedGlyphRuns().First().GlyphRun.GlyphTypeface);
         }
+
+        var strike = draw(new() { Location = TextDecorationLocation.Strikethrough });
+        Assert.Equal(strike.Baseline - 12 * strike.Face.StrikethroughPosition, strike.Center, 6);
+        Assert.Equal(12 * strike.Face.StrikethroughThickness, strike.Drawing.Geometry.Bounds.Height, 6);
+        Assert.Equal(strike.Baseline, draw(new() { Location = TextDecorationLocation.Baseline }).Center, 6);
+        Assert.Equal(12 * strike.Face.StrikethroughThickness, draw(new() { Location = TextDecorationLocation.OverLine }).Center, 6);
+
+        var pen = draw(new() { Pen = new Pen(Brushes.Red, 2), PenThicknessUnit = TextDecorationUnit.Pixel });
+        Assert.Equal(2, pen.Drawing.Pen.Thickness, 6);
+        Assert.Equal(Colors.Red, Assert.IsType<SolidColorBrush>(pen.Drawing.Pen.Brush).Color);
+        double underline = pen.Baseline - 12 * pen.Face.UnderlinePosition;
+        Assert.Equal(underline, pen.Center, 6);
+        Assert.Equal(underline + 3, draw(new() { PenOffset = 3, PenOffsetUnit = TextDecorationUnit.Pixel }).Center, 6);
+        Assert.Equal(1, draw(new() { PenThicknessUnit = TextDecorationUnit.Pixel }).Drawing.Geometry.Bounds.Height, 6);
+    }
+
+    [PortableMediaTheory]
+    [InlineData(BaselineAlignment.Superscript)]
+    [InlineData(BaselineAlignment.Subscript)]
+    [InlineData(BaselineAlignment.Top)]
+    [InlineData(BaselineAlignment.TextTop)]
+    [InlineData(BaselineAlignment.Bottom)]
+    [InlineData(BaselineAlignment.TextBottom)]
+    [InlineData(BaselineAlignment.Center)]
+    public void BaselineAlignmentMovesTheRunAndKeepsTheOthers(BaselineAlignment alignment)
+    {
+        using var registration = PortableWpfServiceRegistry.RegisterTextFormatting(new Provider { MixedOneLine = true });
+        using var formatter = new TextFormatterImp();
+        var family = new FontFamily(Path.Combine(AppContext.BaseDirectory, "LibreWPF", "Fonts", "Inter-Medium.ttf") + "#Inter");
+        var large = new Properties(family) { Size = 24 };
+        var small = new Properties(family) { Alignment = alignment };
+        using var line = PortableTextLine.Create(Settings(formatter,
+            new Source { AutoHeight = true, Mixed = true, Properties = large, FollowingProperties = small }), 0, 800, 1);
+        double largeAscent = large.Typeface.Baseline(24, 1, 1, TextFormattingMode.Ideal);
+        double largeHeight = large.Typeface.LineSpacing(24, 1, 1, TextFormattingMode.Ideal);
+        double ascent = small.Typeface.Baseline(12, 1, 1, TextFormattingMode.Ideal);
+        double height = small.Typeface.LineSpacing(12, 1, 1, TextFormattingMode.Ideal);
+        double expected = alignment switch
+        {
+            BaselineAlignment.Superscript => largeAscent / 3,
+            BaselineAlignment.Subscript => largeAscent + (largeHeight - largeAscent) / 2,
+            BaselineAlignment.Center => largeHeight / 2 - height / 2 + ascent,
+            BaselineAlignment.Bottom or BaselineAlignment.TextBottom => largeHeight - height + ascent,
+            _ => ascent
+        };
+        GlyphRun[] runs = line.GetIndexedGlyphRuns().Select(run => run.GlyphRun).ToArray();
+        // The line can be higher than the large text, so positions are relative to the baseline of that.
+        Assert.Equal(line.Baseline, runs[0].BaselineOrigin.Y, 6);
+        Assert.Equal(expected - largeAscent, runs[^1].BaselineOrigin.Y - line.Baseline, 6);
+        Assert.True(line.Height >= largeHeight - 1e-6);
     }
 
     private static IEnumerable<Drawing> DrawLeaves(TextLine line)
@@ -1842,6 +1905,8 @@ public class PortableTextLineTests
         internal NumberSubstitution? Numbers { get; init; }
         internal TextRunTypographyProperties? Typography { get; init; }
         internal double Size { get; init; } = 12;
+        internal BaselineAlignment Alignment { get; init; } = BaselineAlignment.Baseline;
+        public override BaselineAlignment BaselineAlignment => Alignment;
         internal Properties(FontFamily? family = null)
         {
             string path = Path.Combine(AppContext.BaseDirectory, "LibreWPF", "Fonts", "LibreWPF.FluentSymbols.ttf");

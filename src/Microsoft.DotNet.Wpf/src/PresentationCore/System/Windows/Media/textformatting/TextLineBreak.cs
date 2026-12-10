@@ -44,6 +44,11 @@ namespace System.Windows.Media.TextFormatting
 
 
         /// <summary>
+        /// A break with the text modifiers that are open here, but without the state of the formatted paragraph. The next line is formatted anew.
+        /// </summary>
+        internal TextLineBreak CloneScope() => new(_currentScope, IntPtr.Zero);
+
+        /// <summary>
         /// Finalize the line break
         /// </summary>
         ~TextLineBreak()

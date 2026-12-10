@@ -61,12 +61,13 @@ internal sealed class PortableFlowDocumentVisual(FlowDocumentView owner) : Drawi
             layout.Lines[index].Line.Draw(drawing, new Point(position.X, position.Y), InvertAxes.None);
         }
         foreach (var marker in layout.Markers)
-        {
-            var target = layout.Lines[marker.TargetLine]; var position = layout.Positions[marker.TargetLine];
-            marker.Line.Draw(drawing, new Point(position.X + target.Line.Start + marker.Offset - marker.Line.Width,
-                position.Y + target.Line.Baseline - marker.Line.Baseline), InvertAxes.None);
-        }
-        foreach (var anchor in layout.Anchors)
+            marker.Line.Draw(drawing, layout.MarkerPosition(marker), InvertAxes.None);
+        foreach (var anchor in layout.Anchors) DrawAnchor(drawing, layout, anchor, depth);
+    }
+
+    internal static void DrawAnchor(DrawingContext drawing, PortableFlowDocumentLayout layout,
+        PortableFlowDocumentLayout.AnchoredParagraph anchor, int depth)
+    {
         {
             var parentBox = layout.Boxes[anchor.BlockIndex];
             foreach (var placement in anchor.Placement.Children)

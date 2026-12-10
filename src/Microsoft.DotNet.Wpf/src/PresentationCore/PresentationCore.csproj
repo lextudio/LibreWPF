@@ -771,6 +771,7 @@
     <Compile Include="System\Windows\Media\ColorConverter.cs" />
     <Compile Include="System\Windows\Media\ColorTransform.cs" />
     <Compile Include="System\Windows\Media\ColorTransformHelper.cs" />
+    <Compile Include="System\Windows\Media\PortableColorProfile.cs" />
     <Compile Include="System\Windows\Media\CombinedGeometry.cs" />
     <Compile Include="System\Windows\Media\Composition.cs" />
     <Compile Include="System\Windows\Media\CompositionTarget.cs" />

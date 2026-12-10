@@ -34,6 +34,13 @@ namespace System.Windows.Media
             _inputColorType = srcContext.ColorType;
             _outputColorType = dstContext.ColorType;
 
+            _sourceProfile = srcContext.PortableProfile;
+            _targetProfile = dstContext.PortableProfile;
+            if (_sourceProfile != null && _targetProfile != null)
+            {
+                return;
+            }
+
             _colorTransformHelper.CreateTransform(srcContext.ProfileHandle, dstContext.ProfileHandle);
         }
 
@@ -85,6 +92,12 @@ namespace System.Windows.Media
 
         internal unsafe void Translate(Span<float> srcValue, Span<float> dstValue)
         {
+            if (_sourceProfile != null)
+            {
+                _sourceProfile.Convert(srcValue, _targetProfile, dstValue);
+                return;
+            }
+
             // Transform colors using TranslateColors
             const UInt32 NumColors = 1;
 
@@ -193,6 +206,10 @@ namespace System.Windows.Media
         //------------------------------------------------------
 
         #region Private Fields
+
+        // Set where there is no Windows Color System.
+        private readonly PortableColorProfile _sourceProfile;
+        private readonly PortableColorProfile _targetProfile;
 
         private ColorTransformHelper _colorTransformHelper;
 

@@ -73,6 +73,12 @@ namespace System.Windows.Media
                 throw new InvalidOperationException(SR.Image_ColorContextInvalid);
             }
 
+            if (_portableProfile != null)
+            {
+                header = _portableProfile.Header;
+                return true;
+            }
+
             return UnsafeNativeMethodsMilCoreApi.Mscms.GetColorProfileHeader(_profileHandle, out header);
         }
 
@@ -84,6 +90,13 @@ namespace System.Windows.Media
             if (IsInvalid)
             {
                 throw new InvalidOperationException(SR.Image_ColorContextInvalid);
+            }
+
+            if (_portableProfile != null)
+            {
+                _portableProfile.Data.AsSpan(0, buffer == null ? 0 : (int)Math.Min(bufferSize, (uint)_portableProfile.Data.Length)).CopyTo(buffer);
+                bufferSize = (uint)_portableProfile.Data.Length;
+                return;
             }
 
             // If the buffer is null, this function will return FALSE because it didn't actually copy anything. That's fine and that's
@@ -98,7 +111,7 @@ namespace System.Windows.Media
         {
             get
             {
-                return _profileHandle == null || _profileHandle.IsInvalid;
+                return _portableProfile == null && (_profileHandle == null || _profileHandle.IsInvalid);
             }
         }
 
@@ -113,9 +126,18 @@ namespace System.Windows.Media
             }
         }
 
+        internal PortableColorProfile PortableProfile
+        {
+            get { return _portableProfile; }
+            set { _portableProfile = value; }
+        }
+
         #region Data members
 
         private SafeProfileHandle _profileHandle;
+
+        /// <summary>Takes the place of the handle where there is no Windows Color System.</summary>
+        private PortableColorProfile _portableProfile;
 
         #endregion
     }

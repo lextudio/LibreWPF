@@ -572,6 +572,12 @@ namespace System.Windows.Media
                 return;
             }
 
+            if (PortableGeometryOperationsBridge.IsPortable)
+            {
+                PortableGeometryMath.GetPointAtLengthFraction(GetPathGeometryData(), progress, out point, out tangent);
+                return;
+            }
+
             unsafe
             {
                 PathGeometryData pathData = GetPathGeometryData();

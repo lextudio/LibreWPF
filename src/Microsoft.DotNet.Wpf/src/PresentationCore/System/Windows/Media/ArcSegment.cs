@@ -70,16 +70,28 @@ namespace System.Windows.Media
                     Double  rotation = RotationAngle;
                     MilMatrix3x2D mat3X2 = CompositionResourceManager.MatrixToMilMatrix3x2D(ref matrix);
 
-                    Composition.MilCoreApi.MilUtility_ArcToBezier(
-                        current,    // =start point
-                        size,
-                        rotation,
-                        IsLargeArc,
-                        SweepDirection,
-                        endPoint,
-                        &mat3X2,
-                        points,
-                        out count); // = number of Bezier segments
+                    if (PortableGeometryOperationsBridge.IsPortable)
+                    {
+                        Span<Point> arcPoints = new(points, 12);
+                        count = PortableGeometryMath.ArcToBezier(current, size, rotation, IsLargeArc, SweepDirection, endPoint, arcPoints);
+                        foreach (ref Point arcPoint in arcPoints.Slice(0, Math.Max(1, 3 * count)))
+                        {
+                            arcPoint = matrix.Transform(arcPoint);
+                        }
+                    }
+                    else
+                    {
+                        Composition.MilCoreApi.MilUtility_ArcToBezier(
+                            current,    // =start point
+                            size,
+                            rotation,
+                            IsLargeArc,
+                            SweepDirection,
+                            endPoint,
+                            &mat3X2,
+                            points,
+                            out count); // = number of Bezier segments
+                    }
 
                     Invariant.Assert(count <= 4);
 

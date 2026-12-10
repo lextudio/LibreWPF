@@ -1606,7 +1606,10 @@ namespace System.Windows.Media
                     };
                 }
 
-                accumulatedGeometry.Children.Add(glyphGeometry.GetOutlinedPathGeometry(RelativeFlatteningTolerance, ToleranceType.Relative));
+                // The portable outline would replace the curves by lines that show at large sizes, so the glyph stays as its font defines it.
+                accumulatedGeometry.Children.Add(PortableGeometryOperationsBridge.IsPortable
+                    ? glyphGeometry
+                    : glyphGeometry.GetOutlinedPathGeometry(RelativeFlatteningTolerance, ToleranceType.Relative));
             }
             // Make sure to always return Geometry.Empty from public methods for empty geometries.
             if (accumulatedGeometry == null || accumulatedGeometry.IsEmpty())

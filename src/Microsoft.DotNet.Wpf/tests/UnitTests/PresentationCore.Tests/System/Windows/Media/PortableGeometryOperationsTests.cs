@@ -68,6 +68,20 @@ public class PortableGeometryOperationsTests
         service.Point.X.Should().Be(8); service.Relative.Should().BeFalse(); service.Calls.Should().Be(2);
     }
     [Fact]
+    public void CombineWithoutProviderSupportUsesTheManagedCombination()
+    {
+        var service = new GeometryService { IsCombineSupported = false };
+        using var registration = PortableWpfServiceRegistry.RegisterGeometryOperations(service);
+        PathGeometry result = PortableGeometryOperationsBridge.Combine(new RectangleGeometry(new Rect(0, 0, 10, 10)),
+            new RectangleGeometry(new Rect(5, 0, 10, 10)), GeometryCombineMode.Intersect, null, 0.25, ToleranceType.Absolute);
+        service.Calls.Should().Be(1);
+        PortableGeometryMath.GetArea(result.GetPathGeometryData(), 0.25, ToleranceType.Absolute).Should().BeApproximately(50, 1e-9);
+        PathGeometry none = PortableGeometryOperationsBridge.Combine(null!, new RectangleGeometry(new Rect(5, 0, 10, 10)),
+            GeometryCombineMode.Intersect, null, 0.25, ToleranceType.Absolute);
+        none.Figures.Should().BeEmpty();
+    }
+
+    [Fact]
     public void PathDataBoundsPreserveFillTransformAndSkipHollows()
     {
         var service = new GeometryService();
@@ -176,6 +190,7 @@ public class PortableGeometryOperationsTests
     private sealed class GeometryService : IPortableGeometryOperations
     {
         public int Calls;
+        public bool IsCombineSupported = true;
         public PortableGeometryCombineMode Mode;
         public PortableMatrix3x2 Transform;
         public double Tolerance;
@@ -218,6 +233,7 @@ public class PortableGeometryOperationsTests
         {
             Calls++;
             Mode = mode; Transform = transform; Tolerance = tolerance; Relative = relative;
+            if (!IsCombineSupported) throw new NotSupportedException();
             return new PortableGeometryPath
             {
                 FillRule = PortableFillRule.EvenOdd,

@@ -125,9 +125,22 @@ internal static class PortableGeometryOperationsBridge
         if ((uint)mode > (uint)GeometryCombineMode.Exclude ||
             (toleranceType != ToleranceType.Absolute && toleranceType != ToleranceType.Relative))
             throw new ArgumentException("Invalid geometry combination policy.");
-        PortableGeometryPath result = service.Combine(Export(first, 0), Export(second, 0),
-            (PortableGeometryCombineMode)mode, PortableGeometryPathExporter.ToPortableMatrix(transform),
-            tolerance, toleranceType == ToleranceType.Relative);
+        PortableGeometryOperand firstOperand = Export(first, 0), secondOperand = Export(second, 0);
+        PortableGeometryPath result;
+        try
+        {
+            result = service.Combine(firstOperand, secondOperand,
+                (PortableGeometryCombineMode)mode, PortableGeometryPathExporter.ToPortableMatrix(transform),
+                tolerance, toleranceType == ToleranceType.Relative);
+        }
+        catch (NotSupportedException)
+        {
+            // The provider does not take every path, such as a polygon that crosses itself many times.
+            return PortableGeometryMath.Combine(
+                first?.GetPathGeometryData() ?? Geometry.GetEmptyPathGeometryData(), second?.GetPathGeometryData() ?? Geometry.GetEmptyPathGeometryData(),
+                mode, transform?.Value ?? Media.Matrix.Identity, tolerance, toleranceType);
+        }
+
         if (result == null || result.Kind != PortableGeometryPathKind.Path ||
             result.FillRule is not PortableFillRule.EvenOdd and not PortableFillRule.Nonzero)
             throw new InvalidOperationException("The geometry provider did not return a materialized path.");

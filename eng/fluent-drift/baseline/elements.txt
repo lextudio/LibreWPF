@@ -1,0 +1,129 @@
+element	CalendarButton: current background	Light	equal	winui=@SystemAccentColorDark1	wpf=@SystemAccentColorDark1
+element	CalendarButton: current background	Dark	equal	winui=@SystemAccentColorLight2	wpf=@SystemAccentColorLight2
+element	CalendarButton: current background	HC	equal	winui=@SystemColorHighlightColor	wpf=@SystemColorHighlightColor
+element	CalendarButton: current text color	Light	equal	winui=#FFFFFFFF	wpf=#FFFFFFFF
+element	CalendarButton: current text color	Dark	equal	winui=#FF000000	wpf=#FF000000
+element	CalendarButton: current text color	HC	equal	winui=@SystemColorHighlightTextColor	wpf=@SystemColorHighlightTextColor
+element	CalendarButton: focus color	Light	equal	winui=#E4000000	wpf=#E4000000
+element	CalendarButton: focus color	Dark	equal	winui=#FFFFFFFF	wpf=#FFFFFFFF
+element	CalendarButton: focus color	HC	differs	winui=@SystemColorWindowTextColor	wpf=@SystemColorButtonTextColor
+element	CalendarButton: font size	Light,Dark,HC	equal	winui=14	wpf=14
+element	CalendarButton: margin	Light,Dark,HC	equal	winui=1	wpf=1
+element	CalendarButton: minimum height	Light,Dark,HC	equal	winui=40	wpf=40
+element	CalendarButton: minimum width	Light,Dark,HC	equal	winui=40	wpf=40
+element	CalendarButton: pointer over background	Light	equal	winui=#09000000	wpf=#09000000
+element	CalendarButton: pointer over background	Dark	equal	winui=#0FFFFFFF	wpf=#0FFFFFFF
+element	CalendarButton: pointer over background	HC	differs	winui=@SystemColorWindowColor	wpf=@SystemColorHighlightTextColor
+element	CalendarButton: text color	Light	equal	winui=#E4000000	wpf=#E4000000
+element	CalendarButton: text color	Dark	equal	winui=#FFFFFFFF	wpf=#FFFFFFFF
+element	CalendarButton: text color	HC	equal	winui=@SystemColorButtonTextColor	wpf=@SystemColorButtonTextColor
+element	CalendarDayButton: blackout mark	Light	differs	winui=#72000000	wpf=(none)
+element	CalendarDayButton: blackout mark	Dark	differs	winui=#8BFFFFFF	wpf=(none)
+element	CalendarDayButton: blackout mark	HC	differs	winui=@SystemColorButtonTextColor	wpf=(none)
+element	CalendarDayButton: disabled text color	Light	differs	winui=#5C000000	wpf=#E4000000
+element	CalendarDayButton: disabled text color	Dark	differs	winui=#5DFFFFFF	wpf=#FFFFFFFF
+element	CalendarDayButton: disabled text color	HC	differs	winui=@SystemColorGrayTextColor	wpf=@SystemColorButtonTextColor
+element	CalendarDayButton: focus color	Light	differs	winui=#E4000000	wpf=#00FFFFFF
+element	CalendarDayButton: focus color	Dark	differs	winui=#FFFFFFFF	wpf=#00FFFFFF
+element	CalendarDayButton: focus color	HC	differs	winui=@SystemColorWindowTextColor	wpf=#00FFFFFF
+element	CalendarDayButton: font size	Light,Dark,HC	equal	winui=14	wpf=14
+element	CalendarDayButton: margin	Light,Dark,HC	equal	winui=1	wpf=1
+element	CalendarDayButton: minimum height	Light,Dark,HC	equal	winui=40	wpf=40
+element	CalendarDayButton: minimum width	Light,Dark,HC	equal	winui=40	wpf=40
+element	CalendarDayButton: other month text color	Light	differs	winui=#9E000000	wpf=#E4000000
+element	CalendarDayButton: other month text color	Dark	differs	winui=#C5FFFFFF	wpf=#FFFFFFFF
+element	CalendarDayButton: other month text color	HC	differs	winui=@SystemColorHotlightColor	wpf=@SystemColorButtonTextColor
+element	CalendarDayButton: pointer over background	Light	equal	winui=#09000000	wpf=#09000000
+element	CalendarDayButton: pointer over background	Dark	equal	winui=#0FFFFFFF	wpf=#0FFFFFFF
+element	CalendarDayButton: pointer over background	HC	differs	winui=@SystemColorWindowColor	wpf=@SystemColorHighlightTextColor
+element	CalendarDayButton: pressed background	Light	differs	winui=#06000000	wpf=#09000000
+element	CalendarDayButton: pressed background	Dark	differs	winui=#0AFFFFFF	wpf=#0FFFFFFF
+element	CalendarDayButton: pressed background	HC	differs	winui=@SystemColorWindowColor	wpf=@SystemColorHighlightTextColor
+element	CalendarDayButton: selected border	Light	equal	winui=@SystemAccentColorDark1	wpf=@SystemAccentColorDark1
+element	CalendarDayButton: selected border	Dark	equal	winui=@SystemAccentColorLight2	wpf=@SystemAccentColorLight2
+element	CalendarDayButton: selected border	HC	equal	winui=@SystemColorHighlightColor	wpf=@SystemColorHighlightColor
+element	CalendarDayButton: selected border thickness	Light,Dark,HC	equal	winui=1	wpf=1
+element	CalendarDayButton: selected text color	Light	differs	winui=@SystemAccentColorDark2	wpf=#E4000000
+element	CalendarDayButton: selected text color	Dark	differs	winui=@SystemAccentColorLight3	wpf=#FFFFFFFF
+element	CalendarDayButton: selected text color	HC	differs	winui=@SystemColorHighlightColor	wpf=@SystemColorButtonTextColor
+element	CalendarDayButton: text color	Light	equal	winui=#E4000000	wpf=#E4000000
+element	CalendarDayButton: text color	Dark	equal	winui=#FFFFFFFF	wpf=#FFFFFFFF
+element	CalendarDayButton: text color	HC	equal	winui=@SystemColorButtonTextColor	wpf=@SystemColorButtonTextColor
+element	CalendarDayButton: today background	Light	equal	winui=@SystemAccentColorDark1	wpf=@SystemAccentColorDark1
+element	CalendarDayButton: today background	Dark	equal	winui=@SystemAccentColorLight2	wpf=@SystemAccentColorLight2
+element	CalendarDayButton: today background	HC	equal	winui=@SystemColorHighlightColor	wpf=@SystemColorHighlightColor
+element	CalendarDayButton: today text color	Light	equal	winui=#FFFFFFFF	wpf=#FFFFFFFF
+element	CalendarDayButton: today text color	Dark	equal	winui=#FF000000	wpf=#FF000000
+element	CalendarDayButton: today text color	HC	equal	winui=@SystemColorHighlightTextColor	wpf=@SystemColorHighlightTextColor
+element	CalendarItem: header font size	Light,Dark,HC	equal	winui=14	wpf=14
+element	CalendarItem: header font weight	Light,Dark,HC	equal	winui=SemiBold	wpf=SemiBold
+element	CalendarItem: header margin	Light,Dark,HC	equal	winui=7,6,3,7	wpf=7,6,3,7
+element	CalendarItem: header padding	Light,Dark,HC	equal	winui=8,7,8,8	wpf=8,7,8,8
+element	CalendarItem: header text color	Light	equal	winui=#E4000000	wpf=#E4000000
+element	CalendarItem: header text color	Dark	equal	winui=#FFFFFFFF	wpf=#FFFFFFFF
+element	CalendarItem: header text color	HC	equal	winui=@SystemColorButtonTextColor	wpf=@SystemColorButtonTextColor
+element	CalendarItem: previous button color	Light	differs	winui=#72000000	wpf=#9E000000
+element	CalendarItem: previous button color	Dark	differs	winui=#8BFFFFFF	wpf=#C5FFFFFF
+element	CalendarItem: previous button color	HC	equal	winui=@SystemColorButtonTextColor	wpf=@SystemColorButtonTextColor
+element	CalendarItem: previous button glyph size	Light,Dark,HC	equal	winui=8	wpf=8
+element	CalendarItem: previous button margin	Light,Dark,HC	differs	winui=3,6,3,7	wpf=7,6,7,7
+element	CalendarItem: weekday font size	Light,Dark,HC	differs	winui=12	wpf=14
+element	CalendarItem: weekday font weight	Light,Dark,HC	differs	winui=SemiBold	wpf=Bold
+element	CalendarItem: weekday margin	Light,Dark,HC	equal	winui=1	wpf=1
+element	CalendarItem: weekday padding	Light,Dark,HC	equal	winui=12	wpf=12
+element	DataGrid: background	Light	differs	winui=#00FFFFFF	wpf=#B3FFFFFF
+element	DataGrid: background	Dark	differs	winui=#00FFFFFF	wpf=#0FFFFFFF
+element	DataGrid: background	HC	differs	winui=@SystemColorWindowColor	wpf=@SystemColorButtonFaceColor
+element	DataGrid: corner radius	Light,Dark,HC	equal	winui=4	wpf=4
+element	DataGrid: grid lines	Light	differs	winui=#0F000000	wpf=gradient(0.33:#29000000 1:#0F000000)
+element	DataGrid: grid lines	Dark	differs	winui=#15FFFFFF	wpf=gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+element	DataGrid: grid lines	HC	differs	winui=@SystemColorGrayTextColor	wpf=@SystemColorWindowTextColor
+element	DataGrid: outer border	Light	differs	winui=#0F000000	wpf=gradient(0.33:#29000000 1:#0F000000)
+element	DataGrid: outer border	Dark	differs	winui=#15FFFFFF	wpf=gradient(0.33:#18FFFFFF 1:#12FFFFFF)
+element	DataGrid: outer border	HC	differs	winui=@SystemColorGrayTextColor	wpf=@SystemColorWindowTextColor
+element	DataGrid: outer border thickness	Light,Dark,HC	equal	winui=1	wpf=1
+element	DataGrid: text color	Light	equal	winui=#E4000000	wpf=#E4000000
+element	DataGrid: text color	Dark	equal	winui=#FFFFFFFF	wpf=#FFFFFFFF
+element	DataGrid: text color	HC	equal	winui=@SystemColorWindowTextColor	wpf=@SystemColorWindowTextColor
+element	DataGridCell: focus border color	Light	equal	winui=#E4000000	wpf=#E4000000
+element	DataGridCell: focus border color	Dark	equal	winui=#FFFFFFFF	wpf=#FFFFFFFF
+element	DataGridCell: focus border color	HC	equal	winui=@SystemColorWindowTextColor	wpf=@SystemColorWindowTextColor
+element	DataGridCell: focus border thickness	Light,Dark,HC	differs	winui=2	wpf=1
+element	DataGridCell: inner focus color	Light	differs	winui=#B3FFFFFF	wpf=#FFFFFFFF
+element	DataGridCell: inner focus color	Dark	differs	winui=#B3000000	wpf=#FF000000
+element	DataGridCell: inner focus color	HC	differs	winui=@SystemColorWindowColor	wpf=@SystemColorButtonFaceColor
+element	DataGridCell: inner focus thickness	Light,Dark,HC	equal	winui=1	wpf=1
+element	DataGridCell: minimum height	Light,Dark,HC	equal	winui=32	wpf=32
+element	DataGridCell: selected background	Light	differs	winui=#09000000	wpf=@SystemAccentColorDark1
+element	DataGridCell: selected background	Dark	differs	winui=#0FFFFFFF	wpf=@SystemAccentColorLight3
+element	DataGridCell: selected background	HC	differs	winui=@SystemColorHighlightColor	wpf=@SystemColorButtonTextColor
+element	DataGridCell: selected text color	Light	differs	winui=#E4000000	wpf=#FFFFFFFF
+element	DataGridCell: selected text color	Dark	differs	winui=#FFFFFFFF	wpf=#FF000000
+element	DataGridCell: selected text color	HC	differs	winui=@SystemColorHighlightTextColor	wpf=@SystemColorButtonFaceColor
+element	DataGridColumnHeader: background	Light,Dark	equal	winui=#00FFFFFF	wpf=#00FFFFFF
+element	DataGridColumnHeader: background	HC	differs	winui=@SystemColorWindowColor	wpf=#00FFFFFF
+element	DataGridColumnHeader: disabled text color	Light	equal	winui=#5C000000	wpf=#5C000000
+element	DataGridColumnHeader: disabled text color	Dark	equal	winui=#5DFFFFFF	wpf=#5DFFFFFF
+element	DataGridColumnHeader: disabled text color	HC	equal	winui=@SystemColorGrayTextColor	wpf=@SystemColorGrayTextColor
+element	DataGridColumnHeader: font weight	Light,Dark,HC	differs	winui=Normal	wpf=SemiBold
+element	DataGridColumnHeader: minimum height	Light,Dark,HC	equal	winui=32	wpf=32
+element	DataGridColumnHeader: padding	Light,Dark,HC	differs	winui=12,5,12,7	wpf=4,0,4,0
+element	DataGridColumnHeader: pointer over background	Light	equal	winui=#09000000	wpf=#09000000
+element	DataGridColumnHeader: pointer over background	Dark	equal	winui=#0FFFFFFF	wpf=#0FFFFFFF
+element	DataGridColumnHeader: pointer over background	HC	differs	winui=@SystemColorHighlightColor	wpf=@SystemColorHighlightTextColor
+element	DataGridColumnHeader: pressed background	Light	equal	winui=#06000000	wpf=#06000000
+element	DataGridColumnHeader: pressed background	Dark	equal	winui=#0AFFFFFF	wpf=#0AFFFFFF
+element	DataGridColumnHeader: pressed background	HC	differs	winui=@SystemColorHighlightColor	wpf=@SystemColorHighlightTextColor
+element	DataGridColumnHeader: separator	Light	differs	winui=#0F000000	wpf=#29000000
+element	DataGridColumnHeader: separator	Dark	differs	winui=#15FFFFFF	wpf=#18FFFFFF
+element	DataGridColumnHeader: separator	HC	differs	winui=@SystemColorGrayTextColor	wpf=@SystemColorButtonTextColor
+element	DataGridColumnHeader: text color	Light	differs	winui=#9E000000	wpf=#E4000000
+element	DataGridColumnHeader: text color	Dark	differs	winui=#C5FFFFFF	wpf=#FFFFFFFF
+element	DataGridColumnHeader: text color	HC	differs	winui=@SystemColorWindowTextColor	wpf=@SystemColorButtonTextColor
+element	DataGridComboBoxColumn: text padding	Light,Dark,HC	differs	winui=12,5,12,7	wpf=1
+element	DataGridRow: background	Light,Dark	equal	winui=#00FFFFFF	wpf=#00FFFFFF
+element	DataGridRow: background	HC	differs	winui=@SystemColorWindowColor	wpf=#00FFFFFF
+element	DataGridRow: pointer over background	Light	differs	winui=#09000000	wpf=(none)
+element	DataGridRow: pointer over background	Dark	differs	winui=#0FFFFFFF	wpf=(none)
+element	DataGridRow: pointer over background	HC	differs	winui=@SystemColorHighlightColor	wpf=(none)
+element	DataGridTextColumn: text padding	Light,Dark,HC	differs	winui=12,5,12,7	wpf=2,0,2,0

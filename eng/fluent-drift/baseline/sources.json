@@ -1,0 +1,12 @@
+{
+  "winui": {
+    "repository": "microsoft/microsoft-ui-xaml",
+    "commit": "d7b408df042e3e6396865618eebe48b760fffa6d",
+    "date": "2026-12-10"
+  },
+  "dotnet-wpf": {
+    "repository": "dotnet/wpf",
+    "commit": "8afe72d4e192ae67a1c8f2a060b2a6ba9643ae2c",
+    "date": "2026-12-09"
+  }
+}

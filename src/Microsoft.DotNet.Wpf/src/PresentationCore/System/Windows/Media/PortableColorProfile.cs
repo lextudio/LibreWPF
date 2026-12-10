@@ -10,9 +10,9 @@ namespace System.Windows.Media
 {
     /// <summary>
     /// An ICC profile where there is no Windows Color System. Any profile can be opened and described. Colors are converted for RGB profiles with a
-    /// matrix and tone curves and for gray profiles, which covers displays, cameras and working spaces, but not CMYK or other profiles with tables.
+    /// matrix and tone curves, for gray profiles, and with the tables of other profiles, such as those of printers (CMYK).
     /// </summary>
-    internal sealed class PortableColorProfile
+    internal sealed partial class PortableColorProfile
     {
         private const int HeaderSize = 128;
 
@@ -22,6 +22,8 @@ namespace System.Windows.Media
         private ToneCurve[] _curves;
         private double[] _toConnection;   // the matrix from linear red, green and blue to XYZ, in rows
         private double[] _fromConnection;
+        private Table _toConnectionTable;  // in place of the curves and the matrix
+        private Table _fromConnectionTable;
 
         private PortableColorProfile(byte[] data)
         {
@@ -34,7 +36,17 @@ namespace System.Windows.Media
 
         private bool IsGray => Header.phDataColorSpace == NativeMethods.ColorSpace.SPACE_GRAY;
 
-        internal int Channels => IsGray ? 1 : 3;
+        internal int Channels => Header.phDataColorSpace switch
+        {
+            NativeMethods.ColorSpace.SPACE_GRAY => 1,
+            NativeMethods.ColorSpace.SPACE_2_CHANNEL => 2,
+            NativeMethods.ColorSpace.SPACE_CMYK or NativeMethods.ColorSpace.SPACE_4_CHANNEL => 4,
+            NativeMethods.ColorSpace.SPACE_5_CHANNEL => 5,
+            NativeMethods.ColorSpace.SPACE_6_CHANNEL => 6,
+            NativeMethods.ColorSpace.SPACE_7_CHANNEL => 7,
+            NativeMethods.ColorSpace.SPACE_8_CHANNEL => 8,
+            _ => 3,
+        };
 
         /// <summary>The sRGB profile that WPF carries.</summary>
         internal static PortableColorProfile Srgb => s_srgb ??= TryOpen((byte[])new ResourceManager("ColorProfiles", typeof(PortableColorProfile).Assembly).GetObject("sRGB_icm"));
@@ -97,8 +109,8 @@ namespace System.Windows.Media
         /// <summary>Converts a color with a value from 0 to 1 for each channel. Colors that <paramref name="target"/> cannot show are clipped.</summary>
         internal void Convert(ReadOnlySpan<float> color, PortableColorProfile target, Span<float> result)
         {
-            EnsureConversion();
-            target.EnsureConversion();
+            EnsureToConnection();
+            target.EnsureFromConnection();
             if (color.Length < Channels || result.Length < target.Channels)
             {
                 throw new NotSupportedException("The color does not have the channels of its color profile.");
@@ -117,7 +129,11 @@ namespace System.Windows.Media
 
             // The connection space is XYZ relative to the white point of the medium: white has Y = 1 and a gray has the tint of white (D50).
             double x, y, z;
-            if (IsGray)
+            if (_toConnectionTable != null)
+            {
+                (x, y, z) = _toConnectionTable.ToXyz(color.Slice(0, Channels));
+            }
+            else if (IsGray)
             {
                 y = _curves[0].ToLinear(color[0]);
                 (x, z) = (y * 0.9642, y * 0.8249);
@@ -127,7 +143,11 @@ namespace System.Windows.Media
                 (x, y, z) = Multiply(_toConnection, _curves[0].ToLinear(color[0]), _curves[1].ToLinear(color[1]), _curves[2].ToLinear(color[2]));
             }
 
-            if (target.IsGray)
+            if (target._fromConnectionTable != null)
+            {
+                target._fromConnectionTable.FromXyz(x, y, z, result.Slice(0, target.Channels));
+            }
+            else if (target.IsGray)
             {
                 result[0] = target._curves[0].FromLinear(y);
             }
@@ -140,7 +160,24 @@ namespace System.Windows.Media
             }
         }
 
-        private void EnsureConversion()
+        // A profile that has tables is made to be used with them, even if it also has curves and a matrix.
+        private void EnsureToConnection()
+        {
+            if (_toConnectionTable == null && (_toConnectionTable = Table.TryRead(this, "A2B0")) == null)
+            {
+                EnsureCurves();
+            }
+        }
+
+        private void EnsureFromConnection()
+        {
+            if (_fromConnectionTable == null && (_fromConnectionTable = Table.TryRead(this, "B2A0")) == null)
+            {
+                EnsureCurves();
+            }
+        }
+
+        private void EnsureCurves()
         {
             if (_curves != null)
             {
@@ -156,7 +193,7 @@ namespace System.Windows.Media
 
             if (Header.phConnectionSpace != Xyz || Header.phDataColorSpace != NativeMethods.ColorSpace.SPACE_RGB || !_tags.ContainsKey(Tag("rXYZ")))
             {
-                throw new NotSupportedException("Portable color conversion supports RGB profiles with a matrix and gray profiles only.");
+                throw new NotSupportedException("The color profile has neither the tables nor the curves that portable color conversion needs.");
             }
 
             (double X, double Y, double Z) red = ReadXyz("rXYZ"), green = ReadXyz("gXYZ"), blue = ReadXyz("bXYZ");
@@ -207,9 +244,16 @@ namespace System.Windows.Media
             return Read(data, 0) == Tag("XYZ ") ? (Fixed(data, 8), Fixed(data, 12), Fixed(data, 16)) : throw Corrupt();
         }
 
-        private ToneCurve ReadCurve(string name)
+        private ToneCurve ReadCurve(string name) => new(ReadFunction(GetTag(name, 12), out _));
+
+        /// <summary>Reads a curve over the values from 0 to 1. <paramref name="data"/> may go on after the curve.</summary>
+        private static Func<double, double> ReadFunction(ReadOnlySpan<byte> data, out int length)
         {
-            ReadOnlySpan<byte> data = GetTag(name, 12);
+            if (data.Length < 12)
+            {
+                throw Corrupt();
+            }
+
             uint type = Read(data, 0);
             if (type == Tag("curv"))
             {
@@ -219,24 +263,20 @@ namespace System.Windows.Media
                     throw Corrupt();
                 }
 
+                length = 12 + ((int)count * 2);
                 if (count == 0)
                 {
-                    return new ToneCurve(value => value);
+                    return value => value;
                 }
 
                 if (count == 1)
                 {
                     double gamma = BinaryPrimitives.ReadUInt16BigEndian(data.Slice(12)) / 256.0;
-                    return new ToneCurve(value => Math.Pow(value, gamma));
+                    return value => Math.Pow(value, gamma);
                 }
 
-                double[] table = new double[count];
-                for (int i = 0; i < table.Length; i++)
-                {
-                    table[i] = BinaryPrimitives.ReadUInt16BigEndian(data.Slice(12 + (i * 2))) / 65535.0;
-                }
-
-                return new ToneCurve(value => Interpolate(table, value));
+                float[] table = ReadSamples(data.Slice(12), (int)count, 2);
+                return value => Interpolate(table, value);
             }
 
             if (type != Tag("para"))
@@ -251,6 +291,7 @@ namespace System.Windows.Media
                 throw Corrupt();
             }
 
+            length = 12 + (parameterCounts[function] * 4);
             double[] p = new double[7];
             for (int i = 0; i < parameterCounts[function]; i++)
             {
@@ -261,15 +302,32 @@ namespace System.Windows.Media
             (double g, double a, double b, double c, double d, double e, double f) = (p[0], p[1], p[2], p[3], p[4], p[5], p[6]);
             return function switch
             {
-                0 => new ToneCurve(value => Math.Pow(value, g)),
-                1 => new ToneCurve(value => value * a >= -b ? Math.Pow((a * value) + b, g) : 0),
-                2 => new ToneCurve(value => value * a >= -b ? Math.Pow((a * value) + b, g) + c : c),
-                3 => new ToneCurve(value => value >= d ? Math.Pow((a * value) + b, g) : c * value),
-                _ => new ToneCurve(value => value >= d ? Math.Pow((a * value) + b, g) + e : (c * value) + f),
+                0 => value => Math.Pow(value, g),
+                1 => value => value * a >= -b ? Math.Pow((a * value) + b, g) : 0,
+                2 => value => value * a >= -b ? Math.Pow((a * value) + b, g) + c : c,
+                3 => value => value >= d ? Math.Pow((a * value) + b, g) : c * value,
+                _ => value => value >= d ? Math.Pow((a * value) + b, g) + e : (c * value) + f,
             };
         }
 
-        private static double Interpolate(double[] table, double value)
+        /// <summary>Reads unsigned numbers of one or two bytes as values from 0 to 1.</summary>
+        private static float[] ReadSamples(ReadOnlySpan<byte> data, int count, int size)
+        {
+            if (data.Length / size < count)
+            {
+                throw Corrupt();
+            }
+
+            float[] samples = new float[count];
+            for (int i = 0; i < samples.Length; i++)
+            {
+                samples[i] = size == 1 ? data[i] / 255f : BinaryPrimitives.ReadUInt16BigEndian(data.Slice(i * 2)) / 65535f;
+            }
+
+            return samples;
+        }
+
+        private static double Interpolate(float[] table, double value)
         {
             double position = value * (table.Length - 1);
             int index = Math.Min((int)position, table.Length - 2);

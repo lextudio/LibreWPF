@@ -1097,7 +1097,12 @@ namespace System.Windows.Media
             {
                 Span<float> sRGBValue = [this.sRgbColor.r / 255.0f, this.sRgbColor.g / 255.0f, this.sRgbColor.b / 255.0f];
 
-                ColorTransform colorTransform = new ColorTransform(this.context, new ColorContext(PixelFormats.Bgra32));
+                ColorContext standard = new ColorContext(PixelFormats.Bgra32);
+
+                // Windows ignores the number of channels and reads the sRGB values as values of the other profile. That cannot work for CMYK.
+                ColorTransform colorTransform = this.context.PortableProfile != null
+                    ? new ColorTransform(standard, this.context)
+                    : new ColorTransform(this.context, standard);
                 colorTransform.Translate(sRGBValue, this.nativeColorValue);
             }
         }

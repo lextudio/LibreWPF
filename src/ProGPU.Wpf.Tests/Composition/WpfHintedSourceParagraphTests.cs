@@ -22,7 +22,7 @@ public sealed class WpfHintedSourceParagraphTests
         Assert.Equal(25, data.Glyphs[0].X); Assert.Equal(70.5f, data.Glyphs[0].Y);
         Assert.Equal(3U, data.Glyphs[0].FontIndex); Assert.Equal((sbyte)1, data.Glyphs[0].BidiLevel);
         Assert.Equal(new[] { 2, 4 }, data.LogicalCarets(0)); // Not synthetic input 0/7 endpoints.
-        Assert.Equal((0, 1), data.BoxRange(0)); Assert.Equal((0, 3), data.CaretRange(0));
+        Assert.Equal(0..1, data.LineIndex.GetBoxes(0)); Assert.Equal(0..3, data.LineIndex.GetCarets(0));
     }
 
     [Theory]
@@ -50,6 +50,6 @@ public sealed class WpfHintedSourceParagraphTests
         var data = new WpfHintedTextParagraph.SourceParagraphData([], [], [],
             [new() { Height = 10, InputStart = 3, InputEnd = 4 }], [new() { Flags = 1, BaselineOffset = 5 }], [], []);
         Assert.Empty(data.LogicalCarets(0));
-        Assert.Equal((0, 0), data.BoxRange(0)); Assert.Equal((0, 0), data.CaretRange(0));
+        Assert.Equal(0..0, data.LineIndex.GetBoxes(0)); Assert.Equal(0..0, data.LineIndex.GetCarets(0));
     }
 }

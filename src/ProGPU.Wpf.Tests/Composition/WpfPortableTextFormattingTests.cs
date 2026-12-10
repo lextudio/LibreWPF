@@ -49,6 +49,50 @@ public sealed class WpfPortableTextFormattingTests
         Assert.InRange(lines[0].Width, 139.0f, 139.3f);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EditorQueriesStayInsideTheirOwnLine(bool measured)
+    {
+        byte[] data = ReadArabicFont();
+        var font = new PortableTextFont(data, 0, new TtfFont(data).UnitsPerEm);
+        var provider = new WpfPortableTextFormatting();
+        const string source = "AAA BBB CCC DDD EEE\n\nFFF";
+        var request = new PortableTextParagraphRequest(source.AsMemory(), font, 24, 30, 120, false,
+            PortableTextAlignment.Left, Styles: new PortableTextStyle[] { new(0, source.Length, font, 24) });
+        IPortableTextParagraph paragraph = measured
+            ? provider.FormatInline(in request, [new PortableTextStyleMetrics(22, 8)], [])
+            : provider.Format(in request);
+        var lines = paragraph.Lines.ToArray();
+        Assert.True(lines.Length >= 4);
+        int line = 0;
+        foreach (var info in lines)
+        {
+            var stops = new List<int> { info.InputStart };
+            for (int next; (next = paragraph.GetNextLogicalCaret(line, stops[^1], false)) != stops[^1];) stops.Add(next);
+            Assert.Equal(info.InputEnd, stops[^1]);
+            Assert.Equal(stops.Count > 1 ? stops[^2] : stops[0], paragraph.GetNextLogicalCaret(line, info.InputEnd, true));
+            float previous = -1;
+            foreach (int stop in stops.Where(stop => stop < info.InputEnd && source[stop] != '\n'))
+            {
+                float distance = paragraph.GetCaretDistance(line, new(stop, false));
+                Assert.True(distance > previous);
+                Assert.Equal(stop, paragraph.HitTest(line, distance + 0.5f).Position);
+                previous = distance;
+            }
+
+            var rectangles = new PortableRect[8];
+            int count = paragraph.GetSelection(line, 0, source.Length, rectangles);
+            for (int i = 0; i < count; i++)
+            {
+                Assert.InRange(rectangles[i].Y, -0.01, info.Height);
+                Assert.InRange(rectangles[i].X + rectangles[i].Width, 0, 121);
+            }
+            Assert.Equal(0, paragraph.GetSelection(line, info.InputEnd, source.Length, rectangles));
+            line++;
+        }
+    }
+
     [Fact]
     public void DigitContextAdapterPreservesNativeStrongContextAndGraphemeBoundaries()
     {

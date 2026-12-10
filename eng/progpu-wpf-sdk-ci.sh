@@ -310,6 +310,8 @@ stage_or_pack_progpu_project "external/ProGPU/src/ProGPU.Transpiler/ProGPU.Trans
 stage_or_pack_progpu_project "external/ProGPU/src/ProGPU.Compute/ProGPU.Compute.csproj" "ProGPU.Compute"
 stage_or_pack_progpu_project "external/ProGPU/src/ProGPU.Vector/ProGPU.Vector.csproj" "ProGPU.Vector"
 stage_or_pack_progpu_project "external/ProGPU/src/ProGPU.Text/ProGPU.Text.csproj" "ProGPU.Text"
+stage_or_pack_progpu_project "external/ProGPU/src/ProGPU.RichText/ProGPU.RichText.csproj" "ProGPU.RichText"
+stage_or_pack_progpu_project "external/ProGPU/src/ProGPU.RichText.Native/ProGPU.RichText.Native.csproj" "ProGPU.RichText.Native"
 stage_or_pack_progpu_project "external/ProGPU/src/ProGPU.Scene/ProGPU.Scene.csproj" "ProGPU.Scene"
 stage_or_pack_progpu_project "external/ProGPU/src/ProGPU.Scene.Native/ProGPU.Scene.Native.csproj" "ProGPU.Scene.Native"
 stage_or_pack_progpu_project "external/ProGPU/src/ProGPU.Layout/ProGPU.Layout.csproj" "ProGPU.Layout"

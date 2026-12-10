@@ -14035,6 +14035,8 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("stage_or_pack_progpu_project \"external/ProGPU/src/ProGPU.Backend.Dawn/ProGPU.Backend.Dawn.csproj\" \"ProGPU.Backend.Dawn\"", sdkCiScript, StringComparison.Ordinal);
         Assert.Contains("stage_or_pack_progpu_project \"external/ProGPU/src/ProGPU.Backend.Native/ProGPU.Backend.Native.csproj\" \"ProGPU.Backend.Native\"", sdkCiScript, StringComparison.Ordinal);
         Assert.Contains("stage_or_pack_progpu_project \"external/ProGPU/src/ProGPU.Scene/ProGPU.Scene.csproj\" \"ProGPU.Scene\"", sdkCiScript, StringComparison.Ordinal);
+        Assert.Contains("stage_or_pack_progpu_project \"external/ProGPU/src/ProGPU.RichText/ProGPU.RichText.csproj\" \"ProGPU.RichText\"", sdkCiScript, StringComparison.Ordinal);
+        Assert.Contains("stage_or_pack_progpu_project \"external/ProGPU/src/ProGPU.RichText.Native/ProGPU.RichText.Native.csproj\" \"ProGPU.RichText.Native\"", sdkCiScript, StringComparison.Ordinal);
         Assert.Contains("stage_or_pack_progpu_project \"external/ProGPU/src/ProGPU.Layout/ProGPU.Layout.csproj\" \"ProGPU.Layout\"", sdkCiScript, StringComparison.Ordinal);
         Assert.Contains("stage_or_pack_progpu_project \"external/ProGPU/src/ProGPU.Virtualization/ProGPU.Virtualization.csproj\" \"ProGPU.Virtualization\"", sdkCiScript, StringComparison.Ordinal);
         Assert.Contains("stage_or_pack_progpu_project \"external/ProGPU/src/ProGPU.WinRT/ProGPU.WinRT.csproj\" \"ProGPU.WinRT\"", sdkCiScript, StringComparison.Ordinal);

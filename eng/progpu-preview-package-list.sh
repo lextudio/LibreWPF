@@ -11,6 +11,8 @@ progpu_preview_runtime_package_ids=(
   ProGPU.Compute
   ProGPU.Vector
   ProGPU.Text
+  ProGPU.RichText
+  ProGPU.RichText.Native
   ProGPU.Scene
   ProGPU.Scene.Native
   ProGPU.Layout

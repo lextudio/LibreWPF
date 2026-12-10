@@ -333,6 +333,12 @@ namespace System.Windows.Media.Imaging
         /// </summary>
         public void Unlock()
         {
+            UnlockWithoutSubscribeToCommittingBatch();
+            SubscribeToCommittingBatchAndWritePostscript();
+        }
+
+        private void UnlockWithoutSubscribeToCommittingBatch()
+        {
             WritePreamble();
 
             if (_lockCount == 0)
@@ -347,30 +353,33 @@ namespace System.Windows.Media.Imaging
                 if (_managedPixelBuffer != null)
                 {
                     BackBuffer = IntPtr.Zero;
-
-                    if (_hasDirtyRects)
-                    {
-                        _needsUpdate = true;
-                        WritePostscript();
-                        _hasDirtyRects = false;
-                    }
-
                     return;
                 }
 
                 // This makes the back buffer read-only.
                 _pBackBufferLock.Dispose();
                 _pBackBufferLock = null;
+            }
+        }
 
-                if (_hasDirtyRects)
+        private void SubscribeToCommittingBatchAndWritePostscript()
+        {
+            if (_lockCount == 0 && _hasDirtyRects)
+            {
+                if (_managedPixelBuffer != null)
                 {
-                    SubscribeToCommittingBatch();
-
-                    //
-                    // Notify listeners that we have changed.
-                    //
+                    _needsUpdate = true;
                     WritePostscript();
+                    _hasDirtyRects = false;
+                    return;
                 }
+
+                SubscribeToCommittingBatch();
+
+                //
+                // Notify listeners that we have changed.
+                //
+                WritePostscript();
             }
         }
 
@@ -796,8 +805,9 @@ namespace System.Windows.Media.Imaging
                 return;
             }
 
-            _syncObject = source.SyncObject;
-            lock (_syncObject)
+            // Lock() replaces _syncObject, so keep the object that is entered here.
+            object syncObject = _syncObject = source.SyncObject;
+            lock (syncObject)
             {
                 Guid formatGuid = source.Format.Guid;
 
@@ -831,9 +841,12 @@ namespace System.Windows.Media.Imaging
                 }
                 finally
                 {
-                    Unlock();
+                    UnlockWithoutSubscribeToCommittingBatch();
                 }
             }
+
+            // This raises events and can reach the thread that renders the source and waits for its lock, so it runs after the lock.
+            SubscribeToCommittingBatchAndWritePostscript();
 
             EndInit();
         }

@@ -117,9 +117,7 @@ internal sealed class WpfSourceDisplayTextParagraph : IPortableDisplayTextParagr
             if ((uint)lineIndex >= (uint)_generation.LogicalCarets.Length) throw new ArgumentOutOfRangeException(nameof(lineIndex));
             int[] stops = _generation.LogicalCarets[lineIndex];
             if (stops.Length == 0) throw new NotSupportedException("The original source line has no retained caret stops.");
-            int index = Array.BinarySearch(stops, position);
-            index = index >= 0 ? index + (previous ? -1 : 1) : ~index - (previous ? 1 : 0);
-            return stops[Math.Clamp(index, 0, stops.Length - 1)];
+            return WpfLogicalCaretStops.GetNext(stops, position, previous);
         }
     }
     public int GetSelection(int lineIndex, int start, int end, Span<PortableRect> rectangles)

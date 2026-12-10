@@ -379,8 +379,7 @@ internal sealed partial class WpfPortableTextFormatting : IPortableFloatingTextF
             _collapseCache = new(request, result);
             return result;
         }
-        private readonly (int Start, int Count)[] _boxes;
-        private readonly (int Start, int Count)[] _carets;
+        private readonly NativeTextLineIndex _lineIndex;
         private readonly int[][] _logicalCarets;
         public ReadOnlyMemory<PortableTextGlyph> Glyphs { get; }
         public ReadOnlyMemory<PortableTextLineInfo> Lines { get; }
@@ -407,10 +406,8 @@ internal sealed partial class WpfPortableTextFormatting : IPortableFloatingTextF
             }
             Glyphs = glyphs;
             var lines = new PortableTextLineInfo[native.Lines.Length];
-            _boxes = new (int, int)[lines.Length];
-            _carets = new (int, int)[lines.Length];
+            _lineIndex = new(lines.Length, native.Boxes.Span, native.Carets.Span);
             _logicalCarets = new int[lines.Length][];
-            int box = 0, caret = 0;
             double lineTop = 0;
             for (int i = 0; i < lines.Length; i++)
             {
@@ -419,51 +416,39 @@ internal sealed partial class WpfPortableTextFormatting : IPortableFloatingTextF
                     l.InputStart, l.InputEnd, l.Width, native.FragmentLayout.HasValue ? (float)native.Fragments.Span[i].Top :
                         native.HasMeasuredLines ? (float)lineTop : l.BaselineY, l.Height);
                 if (!native.FragmentLayout.HasValue) lineTop += l.Height;
-                int firstBox = box, firstCaret = caret;
-                while (box < native.Boxes.Length && native.Boxes.Span[box].LineIndex == i) box++;
-                while (caret < native.Carets.Length && native.Carets.Span[caret].LineIndex == i) caret++;
-                _boxes[i] = (firstBox, box - firstBox); _carets[i] = (firstCaret, caret - firstCaret);
-                var boundaries = new SortedSet<int> { l.InputStart, l.InputEnd };
-                for (int j = firstCaret; j < caret; j++) boundaries.Add(native.Carets.Span[j].InputPosition);
-                _logicalCarets[i] = new int[boundaries.Count];
-                boundaries.CopyTo(_logicalCarets[i]);
+                _logicalCarets[i] = WpfLogicalCaretStops.Create(native.Carets.Span[_lineIndex.GetCarets(i)], l.InputStart, l.InputEnd);
             }
             Lines = lines;
         }
 
         public PortableTextHit HitTest(int lineIndex, float distance)
         {
-            var range = _boxes[lineIndex];
-            if (range.Count == 0) return new(Lines.Span[lineIndex].InputStart, false);
-            Check(NativeTextInteractionInterop.HitTest(_native.Boxes.Span.Slice(range.Start, range.Count),
+            var boxes = _native.Boxes.Span[_lineIndex.GetBoxes(lineIndex)];
+            if (boxes.IsEmpty) return new(Lines.Span[lineIndex].InputStart, false);
+            Check(NativeTextInteractionInterop.HitTest(boxes,
                 distance, Lines.Span[lineIndex].Y, out var result));
             return new(result.InputPosition, result.Trailing != 0);
         }
 
         public float GetCaretDistance(int lineIndex, PortableTextHit hit)
         {
-            var range = _carets[lineIndex];
-            if (range.Count == 0) return 0;
-            Check(NativeTextInteractionInterop.GetCaret(_native.Carets.Span.Slice(range.Start, range.Count),
+            var carets = _native.Carets.Span[_lineIndex.GetCarets(lineIndex)];
+            if (carets.IsEmpty) return 0;
+            Check(NativeTextInteractionInterop.GetCaret(carets,
                 hit.Position, hit.Trailing, out var result));
             return result.X;
         }
 
         public int GetNextLogicalCaret(int lineIndex, int position, bool previous)
-        {
-            var values = _logicalCarets[lineIndex];
-            int index = Array.BinarySearch(values, position);
-            index = index >= 0 ? index + (previous ? -1 : 1) : ~index - (previous ? 1 : 0);
-            return values[Math.Clamp(index, 0, values.Length - 1)];
-        }
+            => WpfLogicalCaretStops.GetNext(_logicalCarets[lineIndex], position, previous);
 
         public int GetSelection(int lineIndex, int start, int end, Span<PortableRect> rectangles)
         {
-            var range = _boxes[lineIndex];
+            var boxes = _native.Boxes.Span[_lineIndex.GetBoxes(lineIndex)];
             var output = ArrayPool<NativeTextRectangle>.Shared.Rent(rectangles.Length);
             try
             {
-                Check(NativeTextInteractionInterop.GetSelection(_native.Boxes.Span.Slice(range.Start, range.Count),
+                Check(NativeTextInteractionInterop.GetSelection(boxes,
                     start, end, output.AsSpan(0, rectangles.Length), out uint written));
                 for (int i = 0; i < written; i++)
                 {

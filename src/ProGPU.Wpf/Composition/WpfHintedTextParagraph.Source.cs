@@ -68,9 +68,9 @@ internal sealed partial class WpfHintedTextParagraph
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(IsDisposed, this);
-            var range = Source.BoxRange(lineIndex);
+            var range = Source.LineIndex.GetBoxes(lineIndex);
             using var read = _generation.Resource.AcquireReadLease();
-            var boxes = read.Boxes.Slice(range.Start, range.Count);
+            var boxes = read.Boxes[range];
             if (boxes.IsEmpty) throw new NotSupportedException("The original line has no retained hit geometry.");
             Check(NativeTextInteractionInterop.HitTest(boxes, distance, boxes[0].Y, out var hit));
             return new(hit.InputPosition, hit.Trailing != 0);
@@ -82,10 +82,11 @@ internal sealed partial class WpfHintedTextParagraph
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(IsDisposed, this);
-            var range = Source.CaretRange(lineIndex);
+            var range = Source.LineIndex.GetCarets(lineIndex);
             using var read = _generation.Resource.AcquireReadLease();
-            if (range.Count == 0) throw new NotSupportedException("The original line has no retained caret geometry.");
-            Check(NativeTextInteractionInterop.GetCaret(read.Carets.Slice(range.Start, range.Count), hit.Position, hit.Trailing, out var caret));
+            var carets = read.Carets[range];
+            if (carets.IsEmpty) throw new NotSupportedException("The original line has no retained caret geometry.");
+            Check(NativeTextInteractionInterop.GetCaret(carets, hit.Position, hit.Trailing, out var caret));
             return caret.X;
         }
     }
@@ -97,9 +98,7 @@ internal sealed partial class WpfHintedTextParagraph
             ObjectDisposedException.ThrowIf(IsDisposed, this);
             int[] stops = Source.LogicalCarets(lineIndex);
             if (stops.Length == 0) throw new NotSupportedException("The original line has no logical caret stops.");
-            int index = Array.BinarySearch(stops, position);
-            index = index >= 0 ? index + (previous ? -1 : 1) : ~index - (previous ? 1 : 0);
-            return stops[Math.Clamp(index, 0, stops.Length - 1)];
+            return WpfLogicalCaretStops.GetNext(stops, position, previous);
         }
     }
 
@@ -136,7 +135,7 @@ internal sealed partial class WpfHintedTextParagraph
         internal readonly PortableTextGlyph[] Glyphs;
         internal readonly PortableTextLineInfo[] Lines;
         private readonly NativeHintedTextLineFrame[] _frames;
-        private readonly (int Start, int Count)[] _boxes, _carets;
+        internal readonly NativeTextLineIndex LineIndex;
         private readonly int[][] _logicalCarets;
 
         internal SourceParagraphData(NativeHintedGlyphResourceReadLease read)
@@ -150,7 +149,7 @@ internal sealed partial class WpfHintedTextParagraph
                 throw new ArgumentException("Source snapshots must preserve complete original glyph and line coverage.");
             _frames = frames.ToArray();
             Lines = new PortableTextLineInfo[lines.Length];
-            _boxes = new (int, int)[Lines.Length]; _carets = new (int, int)[Lines.Length];
+            LineIndex = new(Lines.Length, boxes, carets);
             _logicalCarets = new int[Lines.Length][];
             Glyphs = new PortableTextGlyph[glyphs.Length];
             for (int i = 0; i < Glyphs.Length; i++)
@@ -161,7 +160,6 @@ internal sealed partial class WpfHintedTextParagraph
                 Glyphs[i] = new(glyph.GlyphId, glyph.Cluster, ends[i], glyph.X, glyph.Y,
                     glyph.AdvanceX, levels[i], glyph.FontIndex);
             }
-            int box = 0, caret = 0;
             for (int i = 0; i < Lines.Length; i++)
             {
                 var line = lines[i]; var frame = _frames[i];
@@ -171,22 +169,14 @@ internal sealed partial class WpfHintedTextParagraph
                     throw new NotSupportedException("The source line requires its actual measured writer frame.");
                 Lines[i] = new(checked((int)line.GlyphStart), checked((int)line.GlyphCount), line.InputStart, line.InputEnd,
                     line.Width, (float)frame.Top, line.Height);
-                int firstBox = box, firstCaret = caret;
-                while (box < boxes.Length && boxes[box].LineIndex == i) box++;
-                while (caret < carets.Length && carets[caret].LineIndex == i) caret++;
-                _boxes[i] = (firstBox, box - firstBox); _carets[i] = (firstCaret, caret - firstCaret);
-                var logical = new SortedSet<int>();
-                for (int j = firstCaret; j < caret; j++) logical.Add(carets[j].InputPosition);
-                _logicalCarets[i] = [.. logical]; // Existing original stops only; no synthetic row endpoints.
+                _logicalCarets[i] = WpfLogicalCaretStops.Create(carets[LineIndex.GetCarets(i)]); // Existing original stops only; no synthetic row endpoints.
             }
-            if (box != boxes.Length || caret != carets.Length)
+            if (!LineIndex.IsComplete)
                 throw new InvalidOperationException("Original interaction records do not partition the retained source lines.");
         }
 
         internal NativeHintedTextLineFrame Frame(int line)
         { if ((uint)line >= (uint)Lines.Length) throw new ArgumentOutOfRangeException(nameof(line)); return _frames[line]; }
-        internal (int Start, int Count) BoxRange(int line) { _ = Frame(line); return _boxes[line]; }
-        internal (int Start, int Count) CaretRange(int line) { _ = Frame(line); return _carets[line]; }
         internal int[] LogicalCarets(int line) { _ = Frame(line); return _logicalCarets[line]; }
     }
 }

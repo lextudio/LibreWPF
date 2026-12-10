@@ -1273,11 +1273,10 @@ namespace LibreWPF.Xaml.SourceGenerator
         private static string BitmapImageCode(string value)
         {
             // A BitmapImage created from generated C# has no XAML BaseUri. Resolve a
-            // relative image URI against this XAML resource now, as the BAML loader does.
+            // relative image URI against this XAML resource now, as the BAML loader does. The result must be
+            // absolute: without a BaseUri the decoder takes a relative URI, even "/Assembly;component/...", for a file path.
             var imageUri = value.Trim();
-            if (!System.Text.RegularExpressions.Regex.IsMatch(imageUri, @"^[a-zA-Z][a-zA-Z0-9+.-]*:")
-                && !(imageUri.StartsWith("/", StringComparison.Ordinal)
-                    && imageUri.IndexOf(";component/", StringComparison.OrdinalIgnoreCase) >= 0))
+            if (!System.Text.RegularExpressions.Regex.IsMatch(imageUri, @"^[a-zA-Z][a-zA-Z0-9+.-]*:"))
             {
                 var (assembly, path) = ResolveResourceUri(imageUri, s_context!.ResourcePath);
                 if (assembly is not null)
@@ -1291,6 +1290,7 @@ namespace LibreWPF.Xaml.SourceGenerator
                     var escapedPath = string.Join("/", path.Split('/').Select(segment => Uri.EscapeDataString(Uri.UnescapeDataString(segment))));
                     imageUri = "/" + assemblyName + ";component/" + escapedPath;
                 }
+                imageUri = "pack://application:,,," + imageUri;
             }
             return $"new global::System.Windows.Media.Imaging.BitmapImage(new global::System.Uri(\"{EscapeString(imageUri)}\", global::System.UriKind.RelativeOrAbsolute))";
         }

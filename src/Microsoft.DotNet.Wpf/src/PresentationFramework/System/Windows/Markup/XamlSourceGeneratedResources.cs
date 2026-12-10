@@ -15,6 +15,14 @@ namespace System.Windows.Markup
     /// </summary>
     public static class XamlSourceGeneratedResources
     {
+        // Application's static constructor registers the pack scheme and the container behind pack://application:,,, URIs. BAML reaches it
+        // through Application.LoadComponent, which generated code does not call, so a program without an Application (a WPF control in a Windows
+        // Forms window) could not load an image. Every generated class registers here before it is used. This creates no Application.
+        static XamlSourceGeneratedResources()
+        {
+            _ = Application.Current;
+        }
+
         /// <summary>
         /// Sets <paramref name="property"/> of <paramref name="target"/> to a dynamic resource reference (<c>{DynamicResource key}</c>). Generated
         /// code uses this for objects that have no SetResourceReference (a Freezable such as the Color of a SolidColorBrush); a

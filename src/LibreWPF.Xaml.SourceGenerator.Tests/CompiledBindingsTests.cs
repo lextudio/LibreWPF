@@ -749,9 +749,9 @@ public class CompiledBindingsTests
     [InlineData("../Resources/banner #50%.gif", ";component/resources/banner%20%2350%25.gif")]
     [InlineData("/Icons/banner.gif", ";component/icons/banner.gif")]
     [InlineData("\\Icons\\banner.gif", ";component/icons/banner.gif")]
-    [InlineData("/Other;component/Images/Banner.gif", "/Other;component/Images/Banner.gif")]
+    [InlineData("/Other;component/Images/Banner.gif", "pack://application:,,,/Other;component/Images/Banner.gif")]
     [InlineData("https://example.com/Banner.gif", "https://example.com/Banner.gif")]
-    [InlineData("Icons;v1.0;component/Images/Banner.gif", "/Icons;v1.0;component/Images/Banner.gif")]
+    [InlineData("Icons;v1.0;component/Images/Banner.gif", "pack://application:,,,/Icons;v1.0;component/Images/Banner.gif")]
     [InlineData("pack://application:,,,/Icons;v1.0;component/Banner.gif", "pack://application:,,,/Icons;v1.0;component/Banner.gif")]
     public void ImageSource_PreservesExplicitUrisAndResolvesRelativeResources(string source, string expected)
     {
@@ -764,6 +764,7 @@ public class CompiledBindingsTests
 
         Assert.DoesNotContain(diagnostics, d => d.Id == "LWXSG0008");
         Assert.Contains(expected + "\", global::System.UriKind.RelativeOrAbsolute)", code);
+        Assert.Matches("BitmapImage\\(new global::System\\.Uri\\(\"(pack://application:,,,/[^\"]+;component/|https://)", code); // a relative URI would be read as a file path
         Assert.NotEmpty(Compile(xaml, WpfStandIns, "/src/Project/Src/Page.xaml", ("MSBuildProjectDirectory", "/src/Project")));
     }
 

@@ -10,7 +10,7 @@ work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 project() {
 cat > "$work/$1" <<P
 <Project DefaultTargets="Run">
-  <PropertyGroup><ProGpuPackageVersion>1.2.3</ProGpuPackageVersion>$2</PropertyGroup>
+  <PropertyGroup><ProGpuWpfSdkVersion>1.2.3</ProGpuWpfSdkVersion><ProGpuPackageVersion>4.5.6</ProGpuPackageVersion>$2</PropertyGroup>
   <ItemGroup>$3</ItemGroup>
   <Import Project="$targets" />
   <Target Name="Run"><Message Importance="high" Text="REF=@(PackageReference->'%(Identity)|%(Version)|%(VersionOverride)')" /></Target>

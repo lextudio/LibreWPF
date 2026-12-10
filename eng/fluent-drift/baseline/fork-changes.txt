@@ -25,6 +25,7 @@ setter	DataGridCheckBoxElementDefaultStyle Template	Light,Dark,HC	dotnet-wpf=xam
 setter	DefaultCalendarButtonStyle Template	Light,Dark,HC	dotnet-wpf=xaml:e58a62995ef6	fork=xaml:ab322837fd3b
 setter	DefaultCalendarDayButtonStyle Template	Light,Dark,HC	dotnet-wpf=xaml:36f326afa5b7	fork=xaml:448a3584cb82
 setter	DefaultCalendarItemStyle Template	Light,Dark,HC	dotnet-wpf=xaml:5dd273186cbb	fork=xaml:d33494d1367b
+setter	DefaultDataGridCellStyle Template	Light,Dark,HC	dotnet-wpf=xaml:44ecf6b1f14b	fork=xaml:5af7d658e7d7
 setter	DefaultDataGridCellsPresenterStyle Template	Light,Dark,HC	dotnet-wpf=xaml:169c6cb5e8c1	fork=xaml:2577314ccf21
 setter	ToolBarOverflowButtonStyle Foreground	HC	dotnet-wpf=#FFFFFFFF	fork=@SystemColorWindowTextColor
 setter	{x:Static DataGridComboBoxColumn.TextBlockComboBoxStyleKey} Template	Light,Dark,HC	dotnet-wpf=(missing)	fork=xaml:065e1cb7a09c

@@ -3705,7 +3705,8 @@ namespace System.Windows.Documents
                 if (_fontMappings == null)
                 {
                     _fontMappings = new Hashtable();
-                    RegistryKey rk = Registry.LocalMachine.OpenSubKey("Software\\Microsoft\\Windows NT\\CurrentVersion\\FontSubstitutes");
+                    // There is no registry, and so no substitutes, outside Windows.
+                    RegistryKey rk = Registry.LocalMachine?.OpenSubKey("Software\\Microsoft\\Windows NT\\CurrentVersion\\FontSubstitutes");
                     if (rk != null)
                     {
                         string[] names = rk.GetValueNames();

@@ -668,6 +668,13 @@ namespace System.Windows.Media.Imaging
         {
             ArgumentNullException.ThrowIfNull(containerFormat);
 
+            if (BitmapSource.UsesPortablePixelStorage)
+            {
+                (_portableFormat, _portableGuidFormat) = GetPortableFormat(containerFormat);
+                _portableQueries = new Dictionary<string, object>(StringComparer.Ordinal);
+                return;
+            }
+
             Guid guid = new Guid();
 
             // Find the length of the string needed
@@ -725,6 +732,20 @@ namespace System.Windows.Media.Imaging
             _portableGuidFormat = portableGuidFormat;
             _portableQueries = new Dictionary<string, object>(portableQueries, StringComparer.Ordinal);
         }
+
+        /// <summary>The queries and their values where there is no WIC metadata; otherwise null.</summary>
+        internal IReadOnlyDictionary<string, object> PortableQueries => _portableQueries;
+
+        // Blocks such as "ifd" or "xmp" take a metadata reader and writer of WIC. Without one, only the metadata of a file can be built.
+        private static (string Format, Guid GuidFormat) GetPortableFormat(string containerFormat) => containerFormat.ToLowerInvariant() switch
+        {
+            "gif" => ("gif", MILGuidData.GUID_ContainerFormatGif),
+            "jpg" or "jpeg" => ("jpg", MILGuidData.GUID_ContainerFormatJpeg),
+            "png" => ("png", MILGuidData.GUID_ContainerFormatPng),
+            "tiff" => ("tiff", MILGuidData.GUID_ContainerFormatTiff),
+            "wmphoto" => ("wmphoto", MILGuidData.GUID_ContainerFormatWmp),
+            _ => throw new NotSupportedException("Portable imaging has no metadata of this format. The formats are gif, jpg, png, tiff and wmphoto."),
+        };
 
         /// <summary>
         ///

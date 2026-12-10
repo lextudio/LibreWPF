@@ -129,8 +129,8 @@ namespace System.Windows.Media.Imaging
 
         #endregion
 
-        internal override void WritePortableFrame(System.IO.Stream stream, BitmapFrame frame) =>
-            PortablePngWriter.Write(stream, frame, _interlaceOption == PngInterlaceOption.On);
+        internal override void WritePortableFrames(System.IO.Stream stream, IList<BitmapFrame> frames) =>
+            PortablePngWriter.Write(stream, frames[0], frames[0].InternalMetadata, _interlaceOption == PngInterlaceOption.On);
 
         #region Internal Abstract
 

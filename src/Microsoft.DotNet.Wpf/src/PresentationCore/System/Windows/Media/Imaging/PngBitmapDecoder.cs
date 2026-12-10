@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.IO.Compression;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
 using MS.Internal;
 using System.Windows.Media;
@@ -178,6 +179,7 @@ namespace System.Windows.Media.Imaging
                 double dpiY = 96.0;
                 List<Color> paletteColors = null;
                 byte[] paletteAlpha = null;
+                var queries = new Dictionary<string, object>(StringComparer.Ordinal);
                 using MemoryStream idat = new MemoryStream();
                 Span<byte> chunkTypeBytes = stackalloc byte[4];
 
@@ -231,6 +233,14 @@ namespace System.Windows.Media.Imaging
                                 }
                             }
                             break;
+                        case "tEXt":
+                            int separator = chunkData.AsSpan().IndexOf((byte)0);
+                            if (separator > 0)
+                            {
+                                string keyword = Encoding.Latin1.GetString(chunkData, 0, separator);
+                                queries.TryAdd(PortablePngWriter.GetTextQuery(keyword), Encoding.Latin1.GetString(chunkData.AsSpan(separator + 1)));
+                            }
+                            break;
                         case "PLTE":
                             paletteColors = ReadPalette(chunkData);
                             break;
@@ -241,7 +251,8 @@ namespace System.Windows.Media.Imaging
                             idat.Write(chunkData, 0, chunkData.Length);
                             break;
                         case "IEND":
-                            frame = CreateFrame(width, height, dpiX, dpiY, bitDepth, colorType, interlaceMethod, paletteColors, paletteAlpha, idat);
+                            BitmapMetadata metadata = new BitmapMetadata("png", MILGuidData.GUID_ContainerFormatPng, queries);
+                            frame = CreateFrame(width, height, dpiX, dpiY, bitDepth, colorType, interlaceMethod, paletteColors, paletteAlpha, idat, metadata);
                             if (!frame.IsFrozen && frame.CanFreeze)
                             {
                                 frame.Freeze();
@@ -297,7 +308,8 @@ namespace System.Windows.Media.Imaging
             byte interlaceMethod,
             List<Color> paletteColors,
             byte[] paletteAlpha,
-            MemoryStream compressedData)
+            MemoryStream compressedData,
+            BitmapMetadata metadata)
         {
             if (!IsSupportedBitDepth(colorType, bitDepth))
             {
@@ -354,7 +366,7 @@ namespace System.Windows.Media.Imaging
                 pixels,
                 targetStride);
 
-            return BitmapFrame.Create(source);
+            return BitmapFrame.Create(source, null, metadata, null);
         }
 
         private static void DecodeAdam7Pixels(

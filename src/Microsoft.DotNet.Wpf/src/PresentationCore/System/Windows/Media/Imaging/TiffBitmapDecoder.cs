@@ -367,6 +367,15 @@ namespace System.Windows.Media.Imaging
                     case PlanarConfigurationTag:
                         directory.PlanarConfiguration = ReadSingleUnsignedValue(stream, startPosition, entry, littleEndian);
                         break;
+                    case XResolutionTag:
+                        directory.XResolution = ReadRational(stream, startPosition, entry, littleEndian);
+                        break;
+                    case YResolutionTag:
+                        directory.YResolution = ReadRational(stream, startPosition, entry, littleEndian);
+                        break;
+                    case ResolutionUnitTag:
+                        directory.ResolutionUnit = ReadSingleUnsignedValue(stream, startPosition, entry, littleEndian);
+                        break;
                     case ColorMapTag:
                         directory.ColorMap = ReadUnsignedValues(stream, startPosition, entry, littleEndian);
                         break;
@@ -509,8 +518,8 @@ namespace System.Windows.Media.Imaging
             BitmapSource source = BitmapSource.Create(
                 width,
                 height,
-                96.0,
-                96.0,
+                GetDpi(directory.XResolution, directory.ResolutionUnit),
+                GetDpi(directory.YResolution, directory.ResolutionUnit),
                 PixelFormats.Bgra32,
                 null,
                 pixels,
@@ -620,6 +629,23 @@ namespace System.Windows.Media.Imaging
                 }
             }
         }
+
+        private static double ReadRational(Stream stream, long startPosition, TiffEntry entry, bool littleEndian)
+        {
+            if (entry.Type != TiffTypeRational || entry.Count != 1)
+            {
+                return 0;
+            }
+
+            Span<byte> data = stackalloc byte[8];
+            SeekFromStart(stream, startPosition, entry.ValueOrOffset);
+            ReadExactly(stream, data);
+            uint denominator = ReadUInt32(data.Slice(4), littleEndian);
+            return denominator == 0 ? 0 : (double)ReadUInt32(data, littleEndian) / denominator;
+        }
+
+        // The unit is 2 for inches and 3 for centimeters. With 1 the values give an aspect ratio only.
+        private static double GetDpi(double resolution, uint unit) => resolution <= 0 ? 96 : unit switch { 2 => resolution, 3 => resolution * 2.54, _ => 96 };
 
         private static uint ReadSingleUnsignedValue(Stream stream, long startPosition, TiffEntry entry, bool littleEndian)
         {
@@ -785,6 +811,12 @@ namespace System.Windows.Media.Imaging
 
             public uint[] ColorMap { get; set; }
 
+            public double XResolution { get; set; }
+
+            public double YResolution { get; set; }
+
+            public uint ResolutionUnit { get; set; } = 2;
+
             public uint NextIfdOffset { get; set; }
         }
 
@@ -799,11 +831,15 @@ namespace System.Windows.Media.Imaging
         private const ushort RowsPerStripTag = 278;
         private const ushort StripByteCountsTag = 279;
         private const ushort PlanarConfigurationTag = 284;
+        private const ushort XResolutionTag = 282;
+        private const ushort YResolutionTag = 283;
+        private const ushort ResolutionUnitTag = 296;
         private const ushort ColorMapTag = 320;
 
         private const ushort TiffTypeByte = 1;
         private const ushort TiffTypeShort = 3;
         private const ushort TiffTypeLong = 4;
+        private const ushort TiffTypeRational = 5;
 
         private const int MaxPortableFrameCount = 1024;
 

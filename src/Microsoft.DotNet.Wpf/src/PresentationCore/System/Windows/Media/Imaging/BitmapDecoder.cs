@@ -899,6 +899,11 @@ namespace System.Windows.Media.Imaging
                 VerifyAccess();
                 EnsureBuiltInDecoder();
 
+                if (BitmapSource.UsesPortablePixelStorage)
+                {
+                    return _codecInfo ??= PortableBitmapCodecInfo.Create(PortableContainerFormat, "Decoder");
+                }
+
                 // There should always be a codec info.
                 if (_codecInfo == null)
                 {
@@ -915,6 +920,17 @@ namespace System.Windows.Media.Imaging
                 return _codecInfo;
             }
         }
+
+        private Guid PortableContainerFormat => this switch
+        {
+            BmpBitmapDecoder => MILGuidData.GUID_ContainerFormatBmp,
+            PngBitmapDecoder => MILGuidData.GUID_ContainerFormatPng,
+            JpegBitmapDecoder => MILGuidData.GUID_ContainerFormatJpeg,
+            GifBitmapDecoder => MILGuidData.GUID_ContainerFormatGif,
+            TiffBitmapDecoder => MILGuidData.GUID_ContainerFormatTiff,
+            IconBitmapDecoder => MILGuidData.GUID_ContainerFormatIco,
+            _ => Guid.Empty,
+        };
 
         /// <summary>
         /// Access to the individual frames. All BitmapFrames are frozen.

@@ -19,7 +19,7 @@ namespace System.Windows.Media.Imaging
 
         private static readonly uint[] s_crcTable = CreateCrcTable();
 
-        internal static void Write(Stream stream, BitmapSource source, bool interlace)
+        internal static void Write(Stream stream, BitmapSource source, BitmapMetadata metadata, bool interlace)
         {
             int width = source.PixelWidth;
             int height = source.PixelHeight;
@@ -48,6 +48,8 @@ namespace System.Windows.Media.Imaging
                 }
             }
 
+            List<byte[]> texts = GetTexts(metadata);
+
             stream.Write([0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]);
 
             byte[] header = new byte[13];
@@ -69,8 +71,41 @@ namespace System.Windows.Media.Imaging
                 WritePalette(stream, palette, 1 << depth);
             }
 
+            foreach (byte[] text in texts)
+            {
+                WriteChunk(stream, "tEXt", text);
+            }
+
             WriteChunk(stream, "IDAT", compressed.GetBuffer().AsSpan(0, checked((int)compressed.Length)));
             WriteChunk(stream, "IEND", default);
+        }
+
+        /// <summary>The query for the text with a keyword, such as "Title". It is the one part of the metadata that is stored.</summary>
+        internal static string GetTextQuery(string keyword) => "/tEXt/{str=" + keyword + "}";
+
+        // A keyword and its text, both Latin-1, with a zero byte between them.
+        private static List<byte[]> GetTexts(BitmapMetadata metadata)
+        {
+            var texts = new List<byte[]>();
+            if (metadata?.PortableQueries is { } queries)
+            {
+                foreach ((string query, object value) in queries)
+                {
+                    const string Start = "/tEXt/{str=";
+                    if (value is string text && query.StartsWith(Start, StringComparison.OrdinalIgnoreCase) && query.EndsWith('}'))
+                    {
+                        string keyword = query[Start.Length..^1];
+                        if (keyword.Length is 0 or > 79 || keyword.Contains('\0') || text.Contains('\0'))
+                        {
+                            throw new ArgumentException("A PNG text needs a keyword of 1 to 79 characters, and neither may contain a zero character.");
+                        }
+
+                        texts.Add(Encoding.Latin1.GetBytes(keyword + '\0' + text));
+                    }
+                }
+            }
+
+            return texts;
         }
 
         private static (byte ColorType, int Depth) GetLayout(PixelFormat format) => format.Format switch

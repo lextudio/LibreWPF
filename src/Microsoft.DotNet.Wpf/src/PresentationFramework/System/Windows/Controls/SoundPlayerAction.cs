@@ -16,6 +16,7 @@ using System.Media;
 using System.Windows.Navigation;
 using System.Windows.Threading;
 using System.Threading.Tasks;
+using ProGPU.Wpf.Interop;
 
 namespace System.Windows.Controls
 {
@@ -38,6 +39,8 @@ namespace System.Windows.Controls
        public void Dispose()
        {
            m_player?.Dispose();
+           m_portablePlayer?.Dispose();
+           m_isDisposed = true;
        }
 
 
@@ -91,6 +94,8 @@ namespace System.Windows.Controls
 
            // Invalidate items that depend on the Source uri
            m_player = null;
+           m_portablePlayer?.Dispose();
+           m_portablePlayer = null;
            m_playRequested = false;  // Suppress earlier requests to Play the sound
            
            if (m_streamLoadInProgress)
@@ -141,6 +146,10 @@ namespace System.Windows.Controls
                Debug.Assert(m_player.IsLoadCompleted);
 
                m_player.Play();
+           }
+           else if (m_portablePlayer != null)
+           {
+               PlayPortable();
            }
        }
 
@@ -206,10 +215,8 @@ namespace System.Windows.Controls
                    }
                    catch (PlatformNotSupportedException)
                    {
-                       // .NET has no SoundPlayer outside Windows. The action is silent there.
-                       newStream.Dispose();
-                       m_streamLoadInProgress = false;
-                       m_playRequested = false;
+                       // .NET has no SoundPlayer outside Windows.
+                       LoadPortable(newStream);
                        return null;
                    }
                }
@@ -222,6 +229,66 @@ namespace System.Windows.Controls
            }
            return null;
        }
+
+        private async void LoadPortable(Stream stream)
+        {
+            byte[] sound = null;
+            try
+            {
+                using (stream)
+                {
+                    using var content = new MemoryStream();
+                    await stream.CopyToAsync(content);
+                    sound = content.ToArray();
+                }
+            }
+            catch (IOException)
+            {
+            }
+
+            m_streamLoadInProgress = false;
+            if (m_uriChangedWhileLoadingStream)
+            {
+                m_uriChangedWhileLoadingStream = false;
+                BeginLoadStream();
+                return;
+            }
+
+            if (sound != null && !m_isDisposed && PortableWpfServiceRegistry.TryGetAudioPlayback(out IPortableAudioPlaybackService service))
+            {
+                try
+                {
+                    m_portablePlayer = service.Open(sound);
+                }
+                catch (InvalidDataException)
+                {
+                    // Without a sound that can be played the action is silent.
+                }
+            }
+
+            if (m_playRequested)
+            {
+                m_playRequested = false;
+                if (m_portablePlayer != null)
+                {
+                    PlayPortable();
+                }
+            }
+        }
+
+        // As SoundPlayer does, each request starts the sound from its beginning.
+        private void PlayPortable()
+        {
+            try
+            {
+                m_portablePlayer.Position = TimeSpan.Zero;
+                m_portablePlayer.Play();
+            }
+            catch (InvalidOperationException)
+            {
+                // There is no sound device.
+            }
+        }
 
         private void OnSoundPlayerLoadCompleted(Object sender, AsyncCompletedEventArgs e)
         {
@@ -250,6 +317,8 @@ namespace System.Windows.Controls
 
 
         private SoundPlayer m_player;
+        private IPortableAudioPlayback m_portablePlayer; // in place of m_player outside Windows
+        private bool m_isDisposed;
         private Uri m_lastRequestedAbsoluteUri;
 
         private bool m_streamLoadInProgress;

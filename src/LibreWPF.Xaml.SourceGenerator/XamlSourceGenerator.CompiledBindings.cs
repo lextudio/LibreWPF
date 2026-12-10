@@ -1136,7 +1136,7 @@ namespace LibreWPF.Xaml.SourceGenerator
             var context = s_context!;
             var (assembly, path) = ResolveResourceUri(source, context.ResourcePath);
             // F# has no module initializer to register dictionaries at start-up: a dictionary of this project is constructed by its generated class
-            // (the tool generates loose dictionaries too). Visual Basic generates no loose dictionaries yet.
+            // (the tool generates loose dictionaries too). Visual Basic's __XsgLoadDictionary registers the assembly's dictionaries first.
             if (context.Features.TargetsFSharp && assembly is null && !context.KnownResourcePaths.IsDefault && context.KnownResourcePaths.Contains(path))
             {
                 return "new global::LibreWPF.Xaml.Generated.__XsgResourceDictionary_" + Regex.Replace(path, "[^A-Za-z0-9_]", "_") + "()";
@@ -1340,6 +1340,11 @@ namespace LibreWPF.Xaml.SourceGenerator
             sb.AppendLine("    }");
             sb.AppendLine("}");
 
+            if (IsVisualBasic)
+            {
+                AddVisualBasicSource(spc, className, sb.ToString(), sourcePath);
+                return;
+            }
             spc.AddSource(className + ".g.cs", SourceText.From(sb.ToString(), Encoding.UTF8));
         }
 

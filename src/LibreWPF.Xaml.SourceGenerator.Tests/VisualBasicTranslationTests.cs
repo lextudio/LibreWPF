@@ -179,11 +179,87 @@ public class VisualBasicGeneratorTests
 
         // Without a module initializer the Application registers the other classes, so that StartupUri finds its window.
         var text = string.Join("\n", output.SyntaxTrees.Select(t => t.ToString()));
-        Assert.Contains("Call __XsgRegisterComponents(GetType(Global.Sample.MyApp).Assembly)", text);
+        Assert.Contains("Call Global.LibreWPF.Xaml.Generated.XsgSupport.registerComponents(GetType(Global.Sample.MyApp).Assembly)", text);
         Assert.Contains("RegisterComponent(\"Sample\", \"mainwindow.xaml\", Function() New Global.Sample.MainWindow())", text);
         // The attribute makes the compiler call InitializeComponent from MainWindow's implicit constructor; the Application's Main calls it itself.
         Assert.Contains(output.GetTypeByMetadataName("Sample.MainWindow")!.GetAttributes(), a => a.AttributeClass?.Name == "DesignerGeneratedAttribute");
         Assert.DoesNotContain(output.GetTypeByMetadataName("Sample.MyApp")!.GetAttributes(), a => a.AttributeClass?.Name == "DesignerGeneratedAttribute");
+    }
+
+    [Fact]
+    public void AResourceDictionary_InAVisualBasicLibrary_CompilesAndRegisters()
+    {
+        const string vb = """
+            Namespace Global.System.Windows.Markup
+                Public Class XamlSourceGeneratedResources
+                    Public Shared Sub RegisterDictionary(a As System.Reflection.Assembly, b As String, f As System.Func(Of System.Windows.ResourceDictionary))
+                    End Sub
+                    Public Shared Function TryCreateDictionary(a As String, b As String, ByRef d As System.Windows.ResourceDictionary) As Boolean
+                        Return False
+                    End Function
+                    Public Shared Function ResolveEntry(v As Object, o As System.Windows.ResourceDictionary) As Object
+                        Return v
+                    End Function
+                    Public Shared Function IsEntryBeingCreated(d As System.Windows.ResourceDictionary, k As Object) As Boolean
+                        Return False
+                    End Function
+                    Public Class LazyEntry
+                        Public Sub New(create As System.Func(Of Object), [shared] As Boolean)
+                        End Sub
+                    End Class
+                End Class
+            End Namespace
+            Namespace Global.System.Windows
+                Public Class ResourceDictionary
+                    Default Public Property Item(key As Object) As Object
+                        Get
+                            Return Nothing
+                        End Get
+                        Set(value As Object)
+                        End Set
+                    End Property
+                    Public Property Source As System.Uri
+                    Public ReadOnly Property MergedDictionaries As New System.Collections.ObjectModel.Collection(Of ResourceDictionary)
+                    Public Function Contains(key As Object) As Boolean
+                        Return False
+                    End Function
+                    Public Sub Add(key As Object, value As Object)
+                    End Sub
+                End Class
+                Public Class ResourceReferenceKeyNotFoundException
+                    Inherits System.Exception
+                    Public Sub New(m As String, key As Object)
+                    End Sub
+                End Class
+                Public Class Application
+                    Public Shared ReadOnly Property Current As Application
+                    Public Function TryFindResource(key As Object) As Object
+                        Return Nothing
+                    End Function
+                End Class
+            End Namespace
+            Namespace Global.System.Windows.Controls
+                Public Class Holder
+                    Public Property Value As Object
+                End Class
+            End Namespace
+            """;
+        const string ns = "xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"";
+        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p));
+        var compilation = Microsoft.CodeAnalysis.VisualBasic.VisualBasicCompilation.Create("Sample", [Microsoft.CodeAnalysis.VisualBasic.VisualBasicSyntaxTree.ParseText(vb)],
+            references, new Microsoft.CodeAnalysis.VisualBasic.VisualBasicCompilationOptions(OutputKind.DynamicallyLinkedLibrary, rootNamespace: "Sample"));
+        var driver = Microsoft.CodeAnalysis.VisualBasic.VisualBasicGeneratorDriver.Create([new XamlSourceGenerator().AsSourceGenerator()],
+            additionalTexts: [new MemoryText("/src/Colors.xaml", $"<ResourceDictionary {ns}><Holder x:Key=\"a\" /></ResourceDictionary>"),
+                new MemoryText("/src/Dict.xaml", $"<ResourceDictionary {ns}><ResourceDictionary.MergedDictionaries><ResourceDictionary Source=\"Colors.xaml\"/></ResourceDictionary.MergedDictionaries><Holder x:Key=\"b\" Value=\"{{StaticResource a}}\" /></ResourceDictionary>")]);
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+
+        Assert.Empty(diagnostics.Concat(output.GetDiagnostics()).Where(d => d.Severity == DiagnosticSeverity.Error));
+        // PresentationFramework calls this method by name, which registers every class that has an __XsgRegister.
+        Assert.Single(output.GetTypeByMetadataName("LibreWPF.Xaml.Generated.XsgSupport")!.GetMembers("registerComponents"));
+        foreach (var name in new[] { "colors", "dict" })
+        {
+            Assert.Single(output.GetTypeByMetadataName($"LibreWPF.Xaml.Generated.__XsgResourceDictionary_{name}_xaml")!.GetMembers("__XsgRegister"));
+        }
     }
 
     [Fact]

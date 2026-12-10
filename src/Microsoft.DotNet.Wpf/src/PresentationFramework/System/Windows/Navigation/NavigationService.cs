@@ -2610,7 +2610,7 @@ namespace System.Windows.Navigation
                 // A page compiled by the XAML source generator has no BAML resource to read: its root object is created by registered
                 // code. Nothing is registered (and this returns at once) in every application that does not use the generator.
                 if (_request is PackWebRequest
-                    && System.Windows.Markup.XamlSourceGeneratedResources.TryCreateComponent(source, out object generatedContent))
+                    && System.Windows.Markup.XamlSourceGeneratedResources.TryCreateRoot(source, initializeAssembly: false, out object generatedContent))
                 {
                     ((IContentContainer)this).OnContentReady(MimeTypeMapper.BamlMime, generatedContent, source, navState);
                     return;
@@ -2618,18 +2618,31 @@ namespace System.Windows.Navigation
 
                 if (_request is PackWebRequest)
                 {
-                    response = WpfWebRequestHelper.GetResponse(_request);
-                    if (response == null)
+                    try
                     {
-                        Uri requestUri = BindUriHelper.GetUriRelativeToPackAppBase(_request.RequestUri);
-                        throw new Exception(SR.Format(SR.GetResponseFailed, requestUri.ToString()));
+                        response = WpfWebRequestHelper.GetResponse(_request);
+                        if (response == null)
+                        {
+                            Uri requestUri = BindUriHelper.GetUriRelativeToPackAppBase(_request.RequestUri);
+                            throw new Exception(SR.Format(SR.GetResponseFailed, requestUri.ToString()));
+                        }
+
+                        // Have to use source instead of _request.RequestUri because the work around we put in
+                        // to make fragment work with FileWebRequest. See function CreateWebRequest for details.
+
+                        // Get Object from response
+                        GetObjectFromResponse(_request, response, source, navState);
                     }
+                    catch (IOException)
+                    {
+                        // No such resource: the page may belong to a generated assembly that has not registered yet, because nothing has used its code.
+                        if (!System.Windows.Markup.XamlSourceGeneratedResources.TryCreateRoot(source, initializeAssembly: true, out generatedContent))
+                        {
+                            throw;
+                        }
 
-                    // Have to use source instead of _request.RequestUri because the work around we put in
-                    // to make fragment work with FileWebRequest. See function CreateWebRequest for details.
-
-                    // Get Object from response
-                    GetObjectFromResponse(_request, response, source, navState);
+                        ((IContentContainer)this).OnContentReady(MimeTypeMapper.BamlMime, generatedContent, source, navState);
+                    }
                 }
                 else
                 {

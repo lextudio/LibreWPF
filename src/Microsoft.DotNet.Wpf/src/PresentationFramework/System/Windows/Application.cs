@@ -470,14 +470,29 @@ namespace System.Windows
 
             // A XAML file compiled by the XAML source generator has no BAML resource: its root object is created by registered code.
             // Nothing is registered (and this returns at once) in every application that does not use the generator.
-            if (System.Windows.Markup.XamlSourceGeneratedResources.TryCreateComponent(packUri, out object generatedComponent))
+            if (System.Windows.Markup.XamlSourceGeneratedResources.TryCreateRoot(packUri, initializeAssembly: false, out object generatedRoot))
             {
-                return generatedComponent;
+                return generatedRoot;
             }
 
-            PackagePart part = GetResourceOrContentPart(packUri);
-            ContentType contentType = new ContentType(part.ContentType);
-            Stream stream = part.GetSeekableStream();
+            ContentType contentType;
+            Stream stream;
+            try
+            {
+                PackagePart part = GetResourceOrContentPart(packUri);
+                contentType = new ContentType(part.ContentType);
+                stream = part.GetSeekableStream();
+            }
+            catch (IOException)
+            {
+                // No such resource: the file may belong to a generated assembly that has not registered yet, because nothing has used its code.
+                if (System.Windows.Markup.XamlSourceGeneratedResources.TryCreateRoot(packUri, initializeAssembly: true, out generatedRoot))
+                {
+                    return generatedRoot;
+                }
+
+                throw;
+            }
 
             ParserContext pc = new ParserContext
             {

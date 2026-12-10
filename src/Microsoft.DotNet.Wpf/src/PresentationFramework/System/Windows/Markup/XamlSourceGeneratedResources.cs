@@ -187,20 +187,7 @@ namespace System.Windows.Markup
             }
 
             string path = resourceLocator.IsAbsoluteUri ? resourceLocator.AbsolutePath : resourceLocator.OriginalString;
-            path = Uri.UnescapeDataString(path).Replace('\\', '/').TrimStart('/');
-            string assemblyName = null;
-            int marker = path.IndexOf(";component/", StringComparison.OrdinalIgnoreCase);
-            if (marker >= 0)
-            {
-                string assemblyPart = path.Substring(0, marker);
-                int version = assemblyPart.IndexOf(';');
-                assemblyName = version >= 0 ? assemblyPart.Substring(0, version) : assemblyPart;
-                path = path.Substring(marker + ";component/".Length);
-            }
-            else
-            {
-                assemblyName = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name;
-            }
+            string assemblyName = SplitAssemblyName(ref path) ?? System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name;
 
             if (assemblyName == null)
             {
@@ -212,12 +199,28 @@ namespace System.Windows.Markup
                 return true;
             }
 
-            if (initializeAssembly && marker >= 0 && EnsureInitialized(assemblyName))
+            if (initializeAssembly && EnsureInitialized(assemblyName))
             {
                 return TryCreateDictionary(assemblyName, path, out dictionary);
             }
 
             return false;
+        }
+
+        // "Lib;v1.0;component/views/page.xaml" -> "Lib" and "views/page.xaml". Null, and only the slashes normalized, when the path names no assembly.
+        private static string SplitAssemblyName(ref string path)
+        {
+            path = Uri.UnescapeDataString(path).Replace('\\', '/').TrimStart('/');
+            int marker = path.IndexOf(";component/", StringComparison.OrdinalIgnoreCase);
+            if (marker < 0)
+            {
+                return null;
+            }
+
+            string assemblyPart = path.Substring(0, marker);
+            path = path.Substring(marker + ";component/".Length);
+            int version = assemblyPart.IndexOf(';');
+            return version >= 0 ? assemblyPart.Substring(0, version) : assemblyPart;
         }
 
         // True when the assembly was loaded and initialized by this call (once per name): the runtime runs a module initializer with the first
@@ -237,6 +240,11 @@ namespace System.Windows.Markup
             {
                 System.Reflection.Assembly assembly = System.Reflection.Assembly.Load(new System.Reflection.AssemblyName(assemblyName));
                 System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+
+                // Visual Basic and F# have no module initializer: the generated code of those languages registers from this method instead.
+                assembly.GetType("LibreWPF.Xaml.Generated.XsgSupport", throwOnError: false)
+                    ?.GetMethod("registerComponents", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
+                    ?.CreateDelegate<Action<Assembly>>()(assembly);
             }
             catch (Exception e) when (e is System.IO.IOException || e is BadImageFormatException || e is ArgumentException)
             {
@@ -275,6 +283,43 @@ namespace System.Windows.Markup
         }
 
         /// <summary>
+        /// Creates what a XAML file compiled by the generator defines, whichever its root is: a registered component or a registered dictionary.
+        /// With <paramref name="initializeAssembly"/> the assembly that the locator names (the entry assembly when it names none) is loaded and
+        /// initialized first; false when that was done before, as its registrations have been looked up already.
+        /// </summary>
+        internal static bool TryCreateRoot(Uri resourceLocator, bool initializeAssembly, out object root)
+        {
+            root = null;
+            if (initializeAssembly)
+            {
+                if (resourceLocator == null)
+                {
+                    return false;
+                }
+
+                string path = resourceLocator.IsAbsoluteUri ? resourceLocator.AbsolutePath : resourceLocator.OriginalString;
+                string assemblyName = SplitAssemblyName(ref path) ?? System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name;
+                if (assemblyName == null || !EnsureInitialized(assemblyName))
+                {
+                    return false;
+                }
+            }
+
+            if (TryCreateComponent(resourceLocator, out root))
+            {
+                return true;
+            }
+
+            if (TryCreateDictionary(resourceLocator, initializeAssembly: false, out ResourceDictionary dictionary))
+            {
+                root = dictionary;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// Creates the component registered for a resource locator: a relative URI (<c>MainWindow.xaml</c>, resolved against the entry
         /// assembly), <c>pack://application:,,,/MainWindow.xaml</c> or <c>pack://application:,,,/Other;component/Page.xaml</c>. False, at
         /// once and without side effects, when no component was ever registered (every application that does not use the generator).
@@ -288,16 +333,7 @@ namespace System.Windows.Markup
             }
 
             string path = resourceLocator.IsAbsoluteUri ? resourceLocator.AbsolutePath : resourceLocator.OriginalString;
-            path = Uri.UnescapeDataString(path).Replace('\\', '/').TrimStart('/');
-            string assemblyName = null;
-            int marker = path.IndexOf(";component/", StringComparison.OrdinalIgnoreCase);
-            if (marker >= 0)
-            {
-                string assemblyPart = path.Substring(0, marker);
-                int version = assemblyPart.IndexOf(';');
-                assemblyName = version >= 0 ? assemblyPart.Substring(0, version) : assemblyPart;
-                path = path.Substring(marker + ";component/".Length);
-            }
+            string assemblyName = SplitAssemblyName(ref path);
 
             Func<object> factory = null;
             lock (s_lock)

@@ -123,7 +123,7 @@ internal static class Program
 
         dictionaries.Sort(StringComparer.Ordinal);
         classes.Sort(StringComparer.Ordinal);
-        order.AddRange(dictionaries);
+        AddInDependencyOrder(dictionaries, files, order);
         order.AddRange(classes);
         if (failed)
         {
@@ -137,6 +137,30 @@ internal static class Program
         }
 
         return 0;
+    }
+
+    // A dictionary that merges another one of the project constructs its class, which F# needs defined in an earlier file. Dictionaries that merge each
+    // other have no such order (they cannot be loaded either): the F# compiler then names the missing class.
+    private static void AddInDependencyOrder(List<string> names, List<(string Name, string Text)> files, List<string> order)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        void Visit(string name)
+        {
+            if (!visited.Add(name))
+            {
+                return;
+            }
+
+            var text = files.First(f => f.Name == name).Text;
+            foreach (var other in names.Where(n => n != name && text.Contains(n[..^".g.fs".Length] + "(", StringComparison.Ordinal)))
+            {
+                Visit(other);
+            }
+
+            order.Add(name);
+        }
+
+        names.ForEach(Visit);
     }
 
     private sealed class FileText(string path) : AdditionalText

@@ -355,6 +355,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         WgpuContext context = s_dawn.Context;
 
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
+        LibreWpfAndroidMediaService.EnsureRegistered();
         RegisterFonts();
         s_host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
         UseClipboard();

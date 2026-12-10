@@ -5,24 +5,28 @@ namespace System.Windows.Media.ProGPU.Platform;
 
 /// <summary>
 /// The current picture of a video, opaque BGRA pixels in memory, as a texture of each graphics device that draws it. A texture is filled when it is
-/// drawn, so pictures that are never shown are not uploaded.
+/// drawn, so pictures that are never shown are not uploaded. Public for the Android player, which LibreWPF.Sdk compiles into the application.
 /// </summary>
-internal sealed class VideoFrameTexture : IProGpuContextTextureLeaseSource, IDisposable
+public sealed class VideoFrameTexture : IProGpuContextTextureLeaseSource, IDisposable
 {
     private readonly object _lock = new();
     private readonly Dictionary<WgpuContext, Upload> _uploads = [];
     private byte[] _pixels = [];
     private bool _isDisposed;
 
-    internal int Width { get; private set; }
+    public int Width { get; private set; }
 
-    internal int Height { get; private set; }
+    public int Height { get; private set; }
 
     /// <summary>0 as long as there is no picture.</summary>
-    internal ulong Version { get; private set; }
+    public ulong Version { get; private set; }
 
     /// <summary>Copies a picture whose rows are <paramref name="stride"/> bytes apart.</summary>
-    internal void Update(ReadOnlySpan<byte> pixels, int width, int height, int stride)
+    public unsafe void Update(nint pixels, int width, int height, int stride) =>
+        Update(new ReadOnlySpan<byte>((void*)pixels, checked(stride * height)), width, height, stride);
+
+    /// <inheritdoc cref="Update(nint, int, int, int)"/>
+    public void Update(ReadOnlySpan<byte> pixels, int width, int height, int stride)
     {
         int row = checked(width * 4);
         lock (_lock)

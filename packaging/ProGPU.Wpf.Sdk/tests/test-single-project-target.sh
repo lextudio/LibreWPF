@@ -60,6 +60,8 @@ hasnt "$(run n.csproj net10.0-ios)" 'SurfaceHost' "EnableLibreWpfSurfaceHost=fal
 project e.csproj 'net10.0-ios;net10.0-android;net10.0-desktop' '<OutputType>Exe</OutputType>'
 has "$(run e.csproj net10.0-ios)" 'LibreWPF.Sdk.Entry.iOS.cs' "an iOS app gets the generated entry point"
 has "$(run e.csproj net10.0-android)" 'LibreWPF.Sdk.Entry.Android.cs' "an Android app gets the generated entry point"
+has "$(run e.csproj net10.0-android)" 'LibreWPF.Sdk.Media.Android.cs' "an Android app plays sounds and videos"
+hasnt "$(run e.csproj net10.0-ios)" 'LibreWPF.Sdk.Media' "iOS has its player in ProGPU.Wpf"
 hasnt "$(run e.csproj net10.0-desktop)" 'LibreWPF.Sdk.Entry' "the desktop keeps its own entry point"
 project aa.csproj 'net10.0-android' '<OutputType>Library</OutputType><AndroidApplication>true</AndroidApplication>'
 has "$(run aa.csproj net10.0-android)" 'LibreWPF.Sdk.Entry.Android.cs' "an Android app is a Library with AndroidApplication=true after the workload's props"

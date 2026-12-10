@@ -184,6 +184,11 @@ declares that activity multi-instance (`android.window.PROPERTY_SUPPORTS_MULTI_I
 "New window"; the new instance raises `PlatformWindows.NewWindowRequested`, as the iPad's "New Window" does. An iOS head still brings its `Info.plist`
 (with a `UIApplicationSceneManifest`). `LibreWpfGenerateEntryPoint=false` keeps the project's own entry code.
 
+`MediaElement`, `MediaPlayer` and `SoundPlayerAction` play local files on both phones: with AVFoundation on iOS (in ProGPU.Wpf) and
+with Android's `MediaPlayer` on Android (`targets/LibreWPF.Sdk.Media.Android.cs`, compiled with the generated entry point, so an app
+with its own entry code has no sound or video there). An app that should be silent in the background pauses its media itself, in
+`AppLifecycle.EnteredBackground`.
+
 Every finger is a WPF `TouchDevice`: `TouchDown`/`TouchMove`/`TouchUp` and the manipulation events reach elements as on a
 Windows touch screen (two fingers pinch an element with `IsManipulationEnabled`), and `CompositionTarget.Rendering` ticks, so
 animations run and manipulations get their frames. A `ScrollViewer` whose `PanningMode` is not `None` (or the

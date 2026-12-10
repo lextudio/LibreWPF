@@ -357,6 +357,38 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     /// <summary>Whether <paramref name="window"/> is drawn as a centred card over the window below it.</summary>
     public bool IsFloating(Window window) => _floating.ContainsKey(window);
 
+    // Window.MinWidth and the like are in the way when the host makes the window as large as the surface (a message box has
+    // them, and was laid out in a corner). They apply to the card of a floating window; a window that fills the screen has none.
+    private readonly record struct SizeLimits(double MinWidth, double MaxWidth, double MinHeight, double MaxHeight)
+    {
+        internal static readonly SizeLimits None = new(0, double.PositiveInfinity, 0, double.PositiveInfinity);
+
+        internal static SizeLimits Of(Window window) => new(window.MinWidth, window.MaxWidth, window.MinHeight, window.MaxHeight);
+
+        // As current values, so that a style or a binding stays in place.
+        internal void ApplyTo(Window window)
+        {
+            window.SetCurrentValue(FrameworkElement.MinWidthProperty, MinWidth);
+            window.SetCurrentValue(FrameworkElement.MaxWidthProperty, MaxWidth);
+            window.SetCurrentValue(FrameworkElement.MinHeightProperty, MinHeight);
+            window.SetCurrentValue(FrameworkElement.MaxHeightProperty, MaxHeight);
+        }
+    }
+
+    private readonly Dictionary<Window, SizeLimits> _limits = new();
+
+    private SizeLimits TakeLimits(Window window)
+    {
+        SizeLimits limits = SizeLimits.Of(window);
+        if (limits != SizeLimits.None) // also when the application has set one while the window is shown
+        {
+            _limits[window] = limits;
+            SizeLimits.None.ApplyTo(window);
+            return limits;
+        }
+        return _limits.TryGetValue(window, out limits) ? limits : SizeLimits.None;
+    }
+
     internal void ShowWindow(Window window)
     {
         LibreWpfWindowRouter.EnsureMediaContextRender(window);
@@ -378,6 +410,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         if (!_windows.Remove(window))
             return;
         _floatingTemplates.Remove(window);
+        if (_limits.Remove(window, out SizeLimits limits))
+            limits.ApplyTo(window);
         if (_floating.Remove(window, out FloatingWindow? floating))
         {
             window.Template = floating.Template;
@@ -424,11 +458,12 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     {
         if (ActiveWindow is not { } window)
             return;
+        SizeLimits limits = TakeLimits(window);
         window.Width = _pixelWidth;
         window.Height = _pixelHeight;
         if (_floating.TryGetValue(window, out FloatingWindow? floating))
         {
-            LayOutFloatingWindow(window, floating);
+            LayOutFloatingWindow(window, floating, limits);
             _needsRender = true;
             return;
         }
@@ -446,7 +481,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     //     AdornerDecorator > ContentPresenter (the window's Content)
     // The scale sits on the root, as on a full-screen window (a nested LayoutTransform rendered off-screen before LibreWPF
     // replayed a visual's transform inside its offset).
-    private void LayOutFloatingWindow(Window window, FloatingWindow floating)
+    private void LayOutFloatingWindow(Window window, FloatingWindow floating, SizeLimits limits)
     {
         int index = _windows.IndexOf(window);
         Window? below = index > 0 ? _windows[index - 1] : null;
@@ -454,6 +489,9 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         Thickness safe = PaddingFor(window);
         double maxWidth = Math.Max(1, _pixelWidth / scale - safe.Left - safe.Right - 32);
         double maxHeight = Math.Max(1, _pixelHeight / scale - safe.Top - safe.Bottom - 32);
+        maxWidth = Math.Min(maxWidth, limits.MaxWidth);
+        maxHeight = Math.Min(maxHeight, limits.MaxHeight);
+        double minWidth = Math.Min(limits.MinWidth, maxWidth), minHeight = Math.Min(limits.MinHeight, maxHeight);
         // Centred in what the safe area and the keyboard leave, 16 from their edges.
         var margin = new Thickness(safe.Left + 16, safe.Top + 16, safe.Right + 16, safe.Bottom + 16);
 
@@ -488,6 +526,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             built.Margin = margin;
             built.MaxWidth = maxWidth;
             built.MaxHeight = maxHeight;
+            built.MinWidth = minWidth;
+            built.MinHeight = minHeight;
             if (!double.IsNaN(floating.Width) && floating.SizeToContent is SizeToContent.Manual or SizeToContent.Height)
                 built.Width = Math.Min(floating.Width, maxWidth);
             if (!double.IsNaN(floating.Height) && floating.SizeToContent is SizeToContent.Manual or SizeToContent.Width)
@@ -506,6 +546,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         card.SetValue(FrameworkElement.MarginProperty, margin);
         card.SetValue(FrameworkElement.MaxWidthProperty, maxWidth);
         card.SetValue(FrameworkElement.MaxHeightProperty, maxHeight);
+        card.SetValue(FrameworkElement.MinWidthProperty, minWidth);
+        card.SetValue(FrameworkElement.MinHeightProperty, minHeight);
         if (!double.IsNaN(floating.Width) && floating.SizeToContent is SizeToContent.Manual or SizeToContent.Height)
             card.SetValue(FrameworkElement.WidthProperty, Math.Min(floating.Width, maxWidth));
         if (!double.IsNaN(floating.Height) && floating.SizeToContent is SizeToContent.Manual or SizeToContent.Width)

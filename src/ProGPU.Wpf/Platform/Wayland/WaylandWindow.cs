@@ -8,6 +8,7 @@ using NWayland.Protocols.Wayland;
 using NWayland.Protocols.XdgActivationV1;
 using NWayland.Protocols.XdgDecorationUnstableV1;
 using NWayland.Protocols.XdgShell;
+using NWayland.Protocols.XdgToplevelIconV1;
 using ProGPU.Wpf.Interop;
 using Silk.NET.Core;
 using Silk.NET.Core.Contexts;
@@ -223,6 +224,7 @@ internal sealed class WaylandWindow : IWindow
             _compositorDraws = _decoration != null;
             ApplyDecoration();
             ApplySizeLimits();
+            ApplyIcon();
             ApplyParent();
             if (_state == WindowState.Maximized)
             {
@@ -328,16 +330,38 @@ internal sealed class WaylandWindow : IWindow
         }
 
         bool fixedSize = _border == WindowBorder.Fixed && _state == WindowState.Normal;
+        var title = new Vector2D<int>(0, TitleHeight);
         // Equal limits are how a window says that it cannot be resized; zero means no limit.
-        Vector2D<int> limit = fixedSize ? _size + new Vector2D<int>(0, TitleHeight) : default;
-        _toplevel.SetMaxSize(limit.X, limit.Y);
-        if (!fixedSize && TitleHeight > 0)
+        Vector2D<int> limit = fixedSize ? _size + title : default;
+        if (!fixedSize)
         {
-            // Room for the buttons of the title bar.
-            limit = new(MinimumFramedWidth, TitleHeight + 1);
+            limit = new(
+                _maxContent.X > 0 ? Math.Max(_maxContent.X, _minContent.X) : 0,
+                _maxContent.Y > 0 ? Math.Max(_maxContent.Y, _minContent.Y) + title.Y : 0);
+        }
+
+        _toplevel.SetMaxSize(limit.X, limit.Y);
+        if (!fixedSize)
+        {
+            // Room for the buttons of the title bar, if this backend draws one.
+            var least = TitleHeight > 0 ? new Vector2D<int>(MinimumFramedWidth, 1) : default;
+            limit = new(
+                Math.Max(least.X, _minContent.X),
+                Math.Max(least.Y, _minContent.Y) is var y and > 0 ? y + title.Y : 0);
         }
 
         _toplevel.SetMinSize(limit.X, limit.Y);
+    }
+
+    private Vector2D<int> _minContent;
+    private Vector2D<int> _maxContent;
+
+    /// <summary>WPF's MinWidth, MinHeight, MaxWidth and MaxHeight of the content, in surface units; 0 is no limit.</summary>
+    internal void SetContentSizeLimits(Vector2D<int> min, Vector2D<int> max)
+    {
+        // Like the rest of xdg_toplevel's state, the limits take effect with the next commit of a frame.
+        (_minContent, _maxContent) = (min, max);
+        ApplySizeLimits();
     }
 
     // ---- The frame this backend draws when the compositor does not ----
@@ -1078,9 +1102,76 @@ internal sealed class WaylandWindow : IWindow
 
     public IWindow CreateWindow(WindowOptions opts) => new WaylandWindow(_connection, opts, popupParent: null);
 
-    // The icon of a Wayland window comes from the .desktop file that its application ID names.
+    // Without xdg_toplevel_icon_v1 the icon of a Wayland window comes from the .desktop file its application ID names.
     public void SetWindowIcon(ReadOnlySpan<RawImage> icons)
     {
+        _iconPictures.Clear();
+        foreach (RawImage image in icons)
+        {
+            if (image.Width > 0 && image.Height > 0 && image.Pixels.Length >= image.Width * image.Height * 4)
+            {
+                _iconPictures.Add(ToSquarePicture(image));
+            }
+        }
+
+        ApplyIcon();
+    }
+
+    private readonly List<WaylandPicture> _iconPictures = [];
+
+    /// <summary>Tells the compositor the icon. Like the title, it takes effect with the next commit.</summary>
+    private void ApplyIcon()
+    {
+        if (_toplevel == null || _connection.ToplevelIcons is not { } icons || _connection.Shm is not { } shm)
+        {
+            return;
+        }
+
+        if (_iconPictures.Count == 0)
+        {
+            // No icon object: the compositor's default icon again.
+            icons.SetIcon(_toplevel, null);
+            return;
+        }
+
+        XdgToplevelIconV1 icon = icons.CreateIcon();
+        var buffers = new List<WlBuffer>(_iconPictures.Count);
+        foreach (WaylandPicture picture in _iconPictures)
+        {
+            WlBuffer buffer = WaylandSharedMemory.CreateKeptBuffer(shm, picture);
+            buffers.Add(buffer);
+            icon.AddBuffer(buffer, 1);
+        }
+
+        icons.SetIcon(_toplevel, icon);
+        // Once set, the toplevel keeps the icon: the object and then its buffers can go.
+        icon.Destroy();
+        foreach (WlBuffer buffer in buffers)
+        {
+            buffer.Destroy();
+        }
+    }
+
+    /// <summary>The compositor takes square icons only: the image goes in the middle of a square of its longer side.</summary>
+    private static WaylandPicture ToSquarePicture(RawImage image)
+    {
+        int side = Math.Max(image.Width, image.Height);
+        var picture = new WaylandPicture(side, side);
+        int left = (side - image.Width) / 2;
+        int top = (side - image.Height) / 2;
+        ReadOnlySpan<byte> rgba = image.Pixels.Span;
+        for (int y = 0; y < image.Height; y++)
+        {
+            for (int x = 0; x < image.Width; x++)
+            {
+                int i = (y * image.Width + x) * 4;
+                uint a = rgba[i + 3];
+                uint r = rgba[i] * a / 255, g = rgba[i + 1] * a / 255, b = rgba[i + 2] * a / 255;
+                picture.Pixels[(top + y) * side + left + x] = a << 24 | r << 16 | g << 8 | b;
+            }
+        }
+
+        return picture;
     }
 
     public Vector2D<int> PointToClient(Vector2D<int> point) => point - _position;

@@ -17,6 +17,7 @@ using NWayland.Protocols.XdgDecorationUnstableV1;
 using NWayland.Protocols.XdgOutputUnstableV1;
 using NWayland.Protocols.XdgShell;
 using NWayland.Protocols.XdgToplevelDragV1;
+using NWayland.Protocols.XdgToplevelIconV1;
 
 namespace System.Windows.Media.ProGPU.Platform.Wayland;
 
@@ -67,6 +68,7 @@ internal sealed unsafe class WaylandConnection
         CursorShapes = Bind<WpCursorShapeManagerV1>(WpCursorShapeManagerV1.ProxyType, 1, 1, null);
         ToplevelDrags = Bind<XdgToplevelDragManagerV1>(XdgToplevelDragManagerV1.ProxyType, 1, 1, null);
         Activation = Bind<XdgActivationV1>(XdgActivationV1.ProxyType, 1, 1, null);
+        ToplevelIcons = Bind<XdgToplevelIconManagerV1>(XdgToplevelIconManagerV1.ProxyType, 1, 1, null);
         Input = new WaylandSeatInput(this);
         _outputManager = Bind<ZxdgOutputManagerV1>(ZxdgOutputManagerV1.ProxyType, 2, 3, null);
         // The compositor sends outputs' scales and the seat's capabilities after they are bound.
@@ -95,6 +97,7 @@ internal sealed unsafe class WaylandConnection
     internal WpCursorShapeManagerV1? CursorShapes { get; }
     internal XdgActivationV1? Activation { get; }
     internal XdgToplevelDragManagerV1? ToplevelDrags { get; }
+    internal XdgToplevelIconManagerV1? ToplevelIcons { get; }
     internal WlSeat? Seat { get; }
     internal WaylandSeatInput Input { get; }
     internal WaylandDataDevice? Data { get; }

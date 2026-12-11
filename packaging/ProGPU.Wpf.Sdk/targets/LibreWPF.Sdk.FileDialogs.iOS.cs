@@ -101,7 +101,7 @@ internal static partial class LibreWpfFileDialogs
     }
 
     // The scene the user works in, and what it already presents on top of WPF.
-    private static UIViewController? FindPresenter()
+    internal static UIViewController? FindPresenter()
     {
         UIWindow[] windows = UIApplication.SharedApplication.ConnectedScenes.OfType<UIWindowScene>()
             .Where(static scene => scene.ActivationState is UISceneActivationState.ForegroundActive or UISceneActivationState.ForegroundInactive)

@@ -496,6 +496,11 @@ public sealed class PortableFlowDocumentTests
         section.Background = null;
 
         // Both painting and interaction require one translation per fragment.
+        // Heights that are no exact binary fractions, summed up in another order, differ by rounding.
+        flow.PaginatedPositions = [new() { Y = 20 }, new() { Y = 120.0000001 }];
+        paginator.PageSize = new Size(300, 404);
+        paginator.ComputePageCount();
+        Assert.Equal(1, paginator.PageCount);
         flow.PaginatedPositions = [new() { Y = 20 }, new() { Y = 121 }];
         paginator.PageSize = new Size(300, 402);
         Assert.Throws<InvalidOperationException>(() => paginator.GetPage(0));

@@ -90,6 +90,54 @@ public class QueueTests
         Assert.Equal("B", LocalPrintServer.GetDefaultPrintQueue().Name);
     }
 
+    private sealed class FakePrintService : ProGPU.Wpf.Interop.IPortablePrintService
+    {
+        public bool IsAvailable { get; init; } = true;
+
+        public void Print(ProGPU.Wpf.Interop.PortablePrintDocument document) => throw new NotSupportedException();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ThePrintServiceOfAPlatformWithoutQueuesIsItsOnlyQueue(bool isAvailable)
+    {
+        ProGPU.Wpf.Interop.PortableWpfServiceRegistry.PrintService = new FakePrintService { IsAvailable = isAvailable };
+        PrintBackendAccess.Use(null);
+        try
+        {
+            var queues = new LocalPrintServer().GetPrintQueues().ToList();
+            if (!isAvailable)
+            {
+                Assert.Empty(queues);
+                return;
+            }
+
+            var queue = Assert.Single(queues);
+            Assert.Equal(queue.Name, LocalPrintServer.GetDefaultPrintQueue().Name);
+        }
+        finally
+        {
+            ProGPU.Wpf.Interop.PortableWpfServiceRegistry.PrintService = null;
+            PrintBackendAccess.Use(null);
+        }
+    }
+
+    [Theory]
+    [InlineData("US", "Letter")]
+    [InlineData("mx", "Letter")]
+    [InlineData("DE", "A4")]
+    [InlineData("CN", "A4")]
+    public void ThePaperOfThePrintServiceFollowsTheRegion(string region, string expected)
+    {
+        var capabilities = (CoreCapabilities)typeof(PrintQueue).Assembly.GetType("System.Printing.SystemDialogPrintAdapter", throwOnError: true)!
+            .GetMethod("GetCapabilities", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .Invoke(null, new object[] { region })!;
+
+        Assert.Contains(expected, Assert.Single(capabilities.PageMediaSizes, size => size.IsDefault).Size.Name);
+        Assert.Contains(PrintingTools.Core.PageOrientation.Landscape, capabilities.Orientations);
+    }
+
     [Fact]
     public void NoDefaultQueueIsAnError()
     {

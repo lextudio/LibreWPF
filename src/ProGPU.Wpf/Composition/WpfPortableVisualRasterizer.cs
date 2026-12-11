@@ -12,7 +12,9 @@ namespace System.Windows.Media.ProGPU.Composition;
 /// <summary>
 /// <see cref="IPortableVisualRasterizer"/> over a headless ProGPU composition target: the visual subtree is replayed into
 /// the scene, rendered into an offscreen texture and read back. One headless device is created lazily and reused
-/// (creating a WebGPU device per call would dominate the cost of small bitmaps); calls are serialized.
+/// (creating a WebGPU device per call would dominate the cost of small bitmaps); calls are serialized. A host that brought
+/// its own Dawn device (the phones, where no other WebGPU library is loaded) lends it: the target is then on that device,
+/// with its own compositor.
 /// </summary>
 internal sealed unsafe class WpfPortableVisualRasterizer : IPortableVisualRasterizer, IDisposable
 {
@@ -54,6 +56,12 @@ internal sealed unsafe class WpfPortableVisualRasterizer : IPortableVisualRaster
             // the caller's device after rasterizing (including on failure), so a menu rebuild
             // cannot send the next window frame's bitmaps to the offscreen device.
             using var restoreContext = ProGpuWgpuContext.PushCurrent(ProGpuWgpuContext.Current);
+            if (_target is { Context.IsDisposed: true } gone)
+            {
+                // The window whose device was borrowed has closed.
+                _target = null;
+                gone.Dispose();
+            }
             var target = _target ??= CreateTarget();
             using var targetContext = ProGpuWgpuContext.PushCurrent(target.Context);
             try
@@ -77,9 +85,22 @@ internal sealed unsafe class WpfPortableVisualRasterizer : IPortableVisualRaster
 
     private static ProGpuWpfCompositionTarget CreateTarget()
     {
-        var target = ProGpuWpfCompositionTarget.CreateHeadless(TextureFormat.Rgba8Unorm);
+        var target = FindHostDevice() is { } host
+            ? new ProGpuWpfCompositionTarget(host, new global::ProGPU.Scene.Compositor(host, TextureFormat.Rgba8Unorm), ownsContext: false, ownsCompositor: true)
+            : ProGpuWpfCompositionTarget.CreateHeadless(TextureFormat.Rgba8Unorm);
         target.WpfImageSourceAdapter = new WpfBitmapSourceImageAdapter();
         return target;
+    }
+
+    private static ProGpuWgpuContext? FindHostDevice()
+    {
+        var context = ProGpuWgpuContext.Current;
+        if (context is null or { IsDisposed: true } && !ProGpuWgpuContext.TryGetFirstActiveContext(out context))
+        {
+            return null;
+        }
+
+        return context is { IsDisposed: false, BackendKind: global::ProGPU.Backend.WgpuBackendKind.DawnNative } ? context : null;
     }
 
     private static byte[] RasterizeCore(

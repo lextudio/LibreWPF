@@ -10,7 +10,8 @@ namespace System.Printing;
 /// <summary>
 /// Prints WPF content to a queue: every page is rendered to a bitmap with <see cref="RenderTargetBitmap"/>, the bitmaps become a
 /// PDF and the backend's <see cref="IPrintDocumentSubmitter"/> sends it. This is what the CUPS backend needs (its queues take
-/// PDF); a backend without a submitter (the Win32 spooler here) is refused before anything is rendered.
+/// PDF); a backend without a submitter (the Win32 spooler here) is refused before anything is rendered. On a phone the PDF goes
+/// to the system's print dialog.
 /// </summary>
 internal static class QueuePrinter
 {
@@ -20,13 +21,21 @@ internal static class QueuePrinter
 
     internal static void Print(PrintQueue queue, object content, PrintTicket? printTicket = null)
     {
-        if (PrintBackend.Adapter is not IPrintDocumentSubmitter submitter)
+        var dialog = PrintBackend.Adapter as SystemDialogPrintAdapter;
+        var submitter = PrintBackend.Adapter as IPrintDocumentSubmitter;
+        if (dialog is null && submitter is null)
         {
             throw new PlatformNotSupportedException("This print backend cannot submit a prepared document to a queue.");
         }
 
         var ticket = ResolveTicket(queue, printTicket);
         var pageSize = new Size(ticket.PageMediaSize.Width * DipsPerPoint, ticket.PageMediaSize.Height * DipsPerPoint);
+        if (dialog is not null && ticket.Orientation == PrintingTools.Core.PageOrientation.Landscape)
+        {
+            // The dialog turns the paper to fit the page. A queue gets the orientation with the ticket instead.
+            pageSize = new Size(pageSize.Height, pageSize.Width);
+        }
+
         var pages = Pages(content, pageSize);
         if (pages.Count == 0)
         {
@@ -45,7 +54,13 @@ internal static class QueuePrinter
             pdf.AddPage(size.Width * 72d / DipsPerInch, size.Height * 72d / DipsPerInch, width, height, pixels);
         }
 
-        submitter.SubmitDocumentAsync(queue.Info.Id, pdf.ToArray(), "application/pdf", JobName(queue), ticket).GetAwaiter().GetResult();
+        if (dialog is not null)
+        {
+            dialog.Print(JobName(queue), pdf.ToArray(), pages.Count, pages[0].Size.Width / DipsPerPoint, pages[0].Size.Height / DipsPerPoint, ticket);
+            return;
+        }
+
+        submitter!.SubmitDocumentAsync(queue.Info.Id, pdf.ToArray(), "application/pdf", JobName(queue), ticket).GetAwaiter().GetResult();
     }
 
     /// <summary>

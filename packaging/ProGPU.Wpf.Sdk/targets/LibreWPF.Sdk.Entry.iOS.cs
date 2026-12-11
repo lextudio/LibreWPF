@@ -374,6 +374,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
         _host = new LibreWpfSurfaceHost(context, context.SwapChainFormat) { NativeView = () => (nint)_view.Handle };
+        _view.StartAccessibility(_host);
         LibreWpfFileDialogs.EnsureRegistered();
         _ownsApplication = _sceneWindow == null;
         if (_ownsApplication)
@@ -483,6 +484,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         // A long press, a handle drag or Select All opened, moved or closed the edit menu.
         if (_host.UpdateTextSelection()) _view.SetEditMenu(_host.EditMenu, ToPoints(_host.EditMenu?.Target));
         CheckPasteboard();
+        _view.UpdateAccessibility();
         // Every vsync pumps the dispatcher (timers, bindings, input); the GPU frame runs only when WPF changed something.
         if (!_host.NeedsRender) return;
         if (!context.TryReconfigureIfNeeded(pw, ph)) return;
@@ -600,6 +602,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         _keyObserver = null;
         _displayLink?.Invalidate();
         _displayLink = null;
+        _view?.StopAccessibility();
         try
         {
             if (_ownsApplication) _host?.CloseAll();
@@ -971,7 +974,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 
 // The view is the keyboard's responder (UITextInput): typed text, the delete key and input method composition (marked text)
 // go to the focused WPF element.
-internal sealed class LibreWpfMetalView : UIView, IUITextInput
+internal sealed partial class LibreWpfMetalView : UIView, IUITextInput
 {
     private TextInputOptions? _textInput;
     // UITextInput's document is the focused TextBox's text and selection (TextDocument), so the keyboard sees the words

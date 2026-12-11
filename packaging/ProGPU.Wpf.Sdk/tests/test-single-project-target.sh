@@ -59,7 +59,11 @@ hasnt "$(run n.csproj net10.0-ios)" 'SurfaceHost' "EnableLibreWpfSurfaceHost=fal
 # Generated entry points: an iOS or Android app compiles LibreWPF's own, a library or an opted-out app does not.
 project e.csproj 'net10.0-ios;net10.0-android;net10.0-desktop' '<OutputType>Exe</OutputType>'
 has "$(run e.csproj net10.0-ios)" 'LibreWPF.Sdk.Entry.iOS.cs' "an iOS app gets the generated entry point"
+has "$(run e.csproj net10.0-ios)" 'LibreWPF.Sdk.Accessibility.iOS.cs' "an iOS app serves screen readers"
+hasnt "$(run e.csproj net10.0-ios)" 'LibreWPF.Sdk.Accessibility.Android.cs' "an iOS app does not compile the Android bridge"
 has "$(run e.csproj net10.0-android)" 'LibreWPF.Sdk.Entry.Android.cs' "an Android app gets the generated entry point"
+has "$(run e.csproj net10.0-android)" 'LibreWPF.Sdk.Accessibility.Android.cs' "an Android app serves screen readers"
+hasnt "$(run e.csproj net10.0-android)" 'LibreWPF.Sdk.Accessibility.iOS.cs' "an Android app does not compile the iOS bridge"
 has "$(run e.csproj net10.0-android)" 'LibreWPF.Sdk.Media.Android.cs' "an Android app plays sounds and videos"
 has "$(run e.csproj net10.0-android)" 'LibreWPF.Sdk.WebView.Android.cs' "an Android app shows web pages"
 has "$(run e.csproj net10.0-android)" 'LibreWPF.Sdk.FileDialogs.Android.cs' "an Android app has file dialogs"
@@ -67,6 +71,7 @@ has "$(run e.csproj net10.0-ios)" 'LibreWPF.Sdk.FileDialogs.iOS.cs' "an iOS app 
 hasnt "$(run e.csproj net10.0-desktop)" 'LibreWPF.Sdk.FileDialogs' "the desktop keeps its own file dialogs"
 hasnt "$(run e.csproj net10.0-ios)" 'LibreWPF.Sdk.Media' "iOS has its player in ProGPU.Wpf"
 hasnt "$(run e.csproj net10.0-desktop)" 'LibreWPF.Sdk.Entry' "the desktop keeps its own entry point"
+hasnt "$(run e.csproj net10.0-desktop)" 'LibreWPF.Sdk.Accessibility' "the desktop host serves screen readers itself"
 project aa.csproj 'net10.0-android' '<OutputType>Library</OutputType><AndroidApplication>true</AndroidApplication>'
 has "$(run aa.csproj net10.0-android)" 'LibreWPF.Sdk.Entry.Android.cs' "an Android app is a Library with AndroidApplication=true after the workload's props"
 project l.csproj 'net10.0-ios' '<OutputType>Library</OutputType>'

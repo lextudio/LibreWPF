@@ -61,6 +61,9 @@
     <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.FileDialogs.cs" Condition="'$(IsLibreWpfMobile)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.FileDialogs.cs" Visible="false" />
     <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.FileDialogs.iOS.cs" Condition="'$(IsLibreWpfIOS)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.FileDialogs.iOS.cs" Visible="false" />
     <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.FileDialogs.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.FileDialogs.Android.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Accessibility.cs" Condition="'$(IsLibreWpfMobile)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Accessibility.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Accessibility.iOS.cs" Condition="'$(IsLibreWpfIOS)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Accessibility.iOS.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Accessibility.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Accessibility.Android.cs" Visible="false" />
     <AndroidJavaSource Include="$(MSBuildThisFileDirectory)android/java/org/librewpf/*.java" Condition="'$(IsLibreWpfAndroid)' == 'true'" Bind="false" Visible="false" />
     <ProguardConfiguration Include="$(MSBuildThisFileDirectory)android/librewpf.pro" Condition="'$(IsLibreWpfAndroid)' == 'true'" Visible="false" />
   </ItemGroup>

@@ -109,6 +109,12 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
 
     public UIElement Root => _root;
 
+    internal long RenderedFrames { get; private set; }
+
+    internal uint PixelWidth => _pixelWidth;
+
+    internal uint PixelHeight => _pixelHeight;
+
     public object PresentationSource => _source;
 
     /// <summary>The platform's view that the surface belongs to. Native views, such as the pages of a WebBrowser, are put into it.</summary>
@@ -651,6 +657,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         bool replayAll = ActiveWindow is { } top && _floating.ContainsKey(top);
         _target.ReplayVisualSubtree(root, _pixelWidth, _pixelHeight, CollectionsMarshal.AsSpan(CollectPopupOverlays()), replayAll);
         _target.Render(_pixelWidth, _pixelHeight, _pixelWidth, _pixelHeight, 1f, targetView);
+        RenderedFrames++;
     }
 
     private bool HasHostLayout(Window window) =>
@@ -2989,7 +2996,10 @@ internal sealed class LibreWpfPopupService : IPortablePopupServiceRegistrar
     }
 
     // Whether the Popup that owns this popup root sits in a visual tree: WPF then scales its content by the transform above it.
-    private static bool InheritsDeviceScale(Visual root)
+    private static bool InheritsDeviceScale(Visual root) => FindPopup(root) is { } popup && VisualTreeHelper.GetParent(popup) != null;
+
+    // The Popup that owns this popup root.
+    internal static System.Windows.Controls.Primitives.Popup? FindPopup(Visual root)
     {
         var pending = new Queue<(DependencyObject Element, int Depth)>();
         pending.Enqueue((root, 0));
@@ -2997,13 +3007,13 @@ internal sealed class LibreWpfPopupService : IPortablePopupServiceRegistrar
         {
             var (element, depth) = pending.Dequeue();
             if (element is FrameworkElement { Parent: System.Windows.Controls.Primitives.Popup popup })
-                return VisualTreeHelper.GetParent(popup) != null;
+                return popup;
             if (depth >= 4)
                 continue;
             int count = VisualTreeHelper.GetChildrenCount(element);
             for (int i = 0; i < count; i++)
                 pending.Enqueue((VisualTreeHelper.GetChild(element, i), depth + 1));
         }
-        return false;
+        return null;
     }
 }

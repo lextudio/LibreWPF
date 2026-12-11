@@ -199,6 +199,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
 
     protected override void OnDestroy()
     {
+        _view?.StopAccessibility();
         // A window activity takes its window with it (it cannot hand it to a recreated activity).
         if (ReferenceEquals(s_front, this)) s_front = null;
         // A recreated application activity is created after this one is destroyed, and takes over again.
@@ -720,6 +721,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         else _view?.SyncTextDocument();
         // A long press, a handle drag or Select All opened, moved or closed the edit menu.
         if (host.UpdateTextSelection()) _view?.SetEditMenu(host.EditMenu);
+        _view?.UpdateAccessibility(host);
         // Every vsync pumps the dispatcher (timers, bindings, input); the GPU frame runs only when WPF changed something.
         if (!host.NeedsRender) return;
         if (!context.TryReconfigureIfNeeded(_width, _height)) return;
@@ -945,7 +947,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
 /// The SurfaceView is also the text editor the soft keyboard talks to: its InputConnection turns committed and composing
 /// text into WPF text and delete-key input for the focused element, and hardware keys go the same way.
 /// </summary>
-internal sealed class LibreWpfSurfaceView : SurfaceView
+internal sealed partial class LibreWpfSurfaceView : SurfaceView
 {
     private readonly LibreWpfSurfaceActivity _owner;
     private TextInputOptions? _textInput;

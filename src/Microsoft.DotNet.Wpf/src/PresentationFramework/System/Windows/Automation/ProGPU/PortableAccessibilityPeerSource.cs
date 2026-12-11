@@ -411,6 +411,67 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
         return true;
     }
 
+    public bool TrySetRangeValue(string id, double value) => Invoke(() =>
+    {
+        if (double.IsNaN(value) || !_elements.TryGetValue(id, out var element)) return false;
+        if (UIElementAutomationPeer.CreatePeerForElement(element)?.GetPattern(PatternInterface.RangeValue)
+            is not IRangeValueProvider range || range.IsReadOnly || !element.IsEnabled)
+            return false;
+        range.SetValue(Math.Clamp(value, range.Minimum, range.Maximum));
+        BumpRevision();
+        return true;
+    });
+
+    public bool TryScroll(string id, PortableAccessibilityScroll direction) => Invoke(() =>
+    {
+        if (!_elements.TryGetValue(id, out var element)) return false;
+        AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(element);
+        if (peer?.GetPattern(PatternInterface.Scroll) is not IScrollProvider scroll ||
+            (ReadScroll(peer) & direction) == 0)
+            return false;
+        (ScrollAmount horizontal, ScrollAmount vertical) = direction switch
+        {
+            PortableAccessibilityScroll.Up => (ScrollAmount.NoAmount, ScrollAmount.LargeDecrement),
+            PortableAccessibilityScroll.Down => (ScrollAmount.NoAmount, ScrollAmount.LargeIncrement),
+            PortableAccessibilityScroll.Left => (ScrollAmount.LargeDecrement, ScrollAmount.NoAmount),
+            PortableAccessibilityScroll.Right => (ScrollAmount.LargeIncrement, ScrollAmount.NoAmount),
+            _ => (ScrollAmount.NoAmount, ScrollAmount.NoAmount),
+        };
+        scroll.Scroll(horizontal, vertical);
+        BumpRevision();
+        return true;
+    });
+
+    // Runs an action of a client on the root's thread.
+    private bool Invoke(Func<bool> action)
+    {
+        if (_disposed) return false;
+        Dispatcher dispatcher = _root.Dispatcher;
+        if (dispatcher.CheckAccess()) return action();
+        if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return false;
+        try { return dispatcher.Invoke(action); }
+        catch (TaskCanceledException) { return false; }
+        catch (InvalidOperationException) { return false; }
+    }
+
+    private static PortableAccessibilityScroll ReadScroll(AutomationPeer peer)
+    {
+        if (peer.GetPattern(PatternInterface.Scroll) is not IScrollProvider scroll)
+            return PortableAccessibilityScroll.None;
+        var directions = PortableAccessibilityScroll.None;
+        if (scroll.VerticallyScrollable)
+        {
+            if (scroll.VerticalScrollPercent > 0) directions |= PortableAccessibilityScroll.Up;
+            if (scroll.VerticalScrollPercent < 100) directions |= PortableAccessibilityScroll.Down;
+        }
+        if (scroll.HorizontallyScrollable)
+        {
+            if (scroll.HorizontalScrollPercent > 0) directions |= PortableAccessibilityScroll.Left;
+            if (scroll.HorizontalScrollPercent < 100) directions |= PortableAccessibilityScroll.Right;
+        }
+        return directions;
+    }
+
     public bool TryRequestFocus(string id)
     {
         if (_disposed) return false;
@@ -438,6 +499,9 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
             tabItem.IsSelected = true;
             return tabItem.IsSelected;
         }
+        // The peer of an item's container has no patterns; those belong to the item's own peer.
+        if (element is ListBoxItem listItem && ItemsControl.ItemsControlFromItemContainer(listItem) is Selector selector)
+            return PressListItem(listItem, selector);
         AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(element);
         if (peer == null) return false;
         if (peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke)
@@ -464,6 +528,29 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
             return element is not ComboBox comboBox || comboBox.IsDropDownOpen == expanding;
         }
         return false;
+    }
+
+    // As a click on the item does.
+    private bool PressListItem(ListBoxItem item, Selector selector)
+    {
+        if (!item.IsEnabled) return false;
+        switch (selector)
+        {
+            case ComboBox comboBox when item is ComboBoxItem comboBoxItem:
+                comboBox.NotifyComboBoxItemMouseUp(comboBoxItem);
+                break;
+            case ListBox { SelectionMode: SelectionMode.Multiple }:
+                item.IsSelected = !item.IsSelected;
+                break;
+            case ListBox { SelectionMode: SelectionMode.Extended } listBox:
+                listBox.SelectionChange.SelectJustThisItem(listBox.ItemInfoFromContainer(item), assumeInItemsCollection: true);
+                break;
+            default:
+                item.IsSelected = true;
+                break;
+        }
+        BumpRevision();
+        return true;
     }
 
     /// <summary>Test seam: number of layout notifications queued for the next flush.</summary>
@@ -567,7 +654,13 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
     {
         Action<string, PortableAccessibilityNotification>? sink = _notificationSink;
         if (sink == null || _disposed) return;
-        if (_idsByElement.TryGetValue(element, out string? id)) sink(id, notification);
+        if (!_idsByElement.TryGetValue(element, out string? id)) return;
+        sink(id, notification);
+        // The usual live region is a text that changes. The LiveRegionChanged event that an application raises for it reaches
+        // UI Automation clients only.
+        if (notification == PortableAccessibilityNotification.TitleChanged &&
+            AutomationProperties.GetLiveSetting(element) != AutomationLiveSetting.Off)
+            sink(id, PortableAccessibilityNotification.LiveRegionChanged);
     }
 
     private void SubscribeNameChange(FrameworkElement element)
@@ -695,6 +788,7 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
             SubscribeNameChange(frameworkElement);
             SubscribeTitleSource(frameworkElement);
             _lastTitles[frameworkElement] = PeerName(peer, frameworkElement);
+            var range = peer.GetPattern(PatternInterface.RangeValue) as IRangeValueProvider;
             nodes.Add(new PortableAccessibilityNode(
                 nodeId,
                 parentId,
@@ -717,7 +811,10 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
                 LabelledBy: AutomationProperties.GetLabeledBy(frameworkElement) is FrameworkElement label &&
                             IsPublishable(label)
                     ? GetId(label)
-                    : null));
+                    : null,
+                Minimum: range?.Minimum,
+                Maximum: range?.Maximum,
+                Scroll: ReadScroll(peer)));
             if (s_leafTypes.Contains(peer.GetAutomationControlType())) return;
         }
 
@@ -813,10 +910,15 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
                         source.CompositionTarget?.TransformToDevice.M11 ?? 1.0, 1e-6);
                     double elementScaleY = Math.Max(
                         source.CompositionTarget?.TransformToDevice.M22 ?? 1.0, 1e-6);
+                    // The size on the screen, since the popup's content may be scaled (the phone
+                    // hosts carry the device scale as a transform).
+                    Point origin = element.PointToScreen(new Point(0, 0));
+                    Point corner = element.PointToScreen(new Point(element.ActualWidth, element.ActualHeight));
                     frame = FrameFromScreen(
-                        element.PointToScreen(new Point(0, 0)),
+                        origin,
                         _root.PointToScreen(new Point(0, 0)),
-                        new Size(element.ActualWidth, element.ActualHeight),
+                        new Size(Math.Abs(corner.X - origin.X) / elementScaleX,
+                            Math.Abs(corner.Y - origin.Y) / elementScaleY),
                         elementScaleX,
                         elementScaleY,
                         rootScaleX,
@@ -1048,8 +1150,39 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
     private static string? NameOrNull(string name) =>
         string.IsNullOrWhiteSpace(name) ? null : name;
 
-    private static string? PeerName(AutomationPeer peer, FrameworkElement element) =>
-        NameOrNull(IsAccessTextContent(element) ? StripAccessKey(peer.GetName()) : peer.GetName());
+    private static string? PeerName(AutomationPeer peer, FrameworkElement element)
+    {
+        string? name = NameOrNull(IsAccessTextContent(element) ? StripAccessKey(peer.GetName()) : peer.GetName());
+        // An item without a name of its own is called by its ToString, which is the name of its class
+        // unless overridden: no name then, so that a client reads the item's text instead.
+        if (name != null && element.DataContext is { } item && name == item.GetType().ToString()) name = null;
+        // A button whose content is not just text (an icon and a word) has no name, and its content is not published.
+        return name ?? (element is ButtonBase ? ContentText(element) : null);
+    }
+
+    private static string? ContentText(FrameworkElement element)
+    {
+        var texts = new List<string>();
+        Collect(element, 0);
+        return texts.Count == 0 ? null : string.Join(", ", texts);
+
+        void Collect(DependencyObject parent, int depth)
+        {
+            if (depth > 16) return;
+            int count = VisualTreeHelper.GetChildrenCount(parent);
+            for (int i = 0; i < count; i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+                if (child is UIElement { Visibility: not Visibility.Visible }) continue;
+                // The glyphs of an icon font are no text.
+                if (child is TextBlock { Text: { } text } && !string.IsNullOrWhiteSpace(text) &&
+                    !text.AsSpan().ContainsAnyInRange('\uE000', '\uF8FF'))
+                    texts.Add(text.Trim());
+                else
+                    Collect(child, depth + 1);
+            }
+        }
+    }
 
     private static bool IsAccessTextContent(FrameworkElement element) =>
         element is AccessText ||

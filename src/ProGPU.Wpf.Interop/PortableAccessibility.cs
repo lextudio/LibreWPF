@@ -43,6 +43,17 @@ public enum PortableAccessibilityRole
     Menu,
 }
 
+/// <summary>The directions in which an element can scroll its content further.</summary>
+[Flags]
+public enum PortableAccessibilityScroll
+{
+    None = 0,
+    Up = 1,
+    Down = 2,
+    Left = 4,
+    Right = 8,
+}
+
 /// <summary>
 /// Logical frame in root-content points, with a top-left origin (the portable
 /// renderer and WPF convention). The host converts it to native screen coordinates.
@@ -54,7 +65,8 @@ public readonly record struct PortableAccessibilityFrame(
 /// One accessibility element published by a portable root.
 /// <see cref="Id"/> must stay stable while the source element exists: assistive
 /// clients and the native tree retain element identity. <see cref="ParentId"/> is
-/// null for a direct child of the root.
+/// null for a direct child of the root. <see cref="Minimum"/> and <see cref="Maximum"/> are
+/// null unless the element has a range value (a slider, a progress bar).
 /// </summary>
 public readonly record struct PortableAccessibilityNode(
     string Id,
@@ -75,7 +87,10 @@ public readonly record struct PortableAccessibilityNode(
     bool IsFocusable = false,
     bool? IsExpanded = null,
     bool IsEditable = false,
-    string? LabelledBy = null);
+    string? LabelledBy = null,
+    double? Minimum = null,
+    double? Maximum = null,
+    PortableAccessibilityScroll Scroll = PortableAccessibilityScroll.None);
 
 /// <summary>
 /// Live change notifications a provider publishes for an already-published element.
@@ -116,6 +131,12 @@ public interface IPortableAccessibilitySource
 
     /// <summary>Decrements a range-value element by its small change.</summary>
     bool TryDecrement(string id) => false;
+
+    /// <summary>Sets the value of a range-value element, limited to its range.</summary>
+    bool TrySetRangeValue(string id, double value) => false;
+
+    /// <summary>Scrolls the element's content by about a page in one direction.</summary>
+    bool TryScroll(string id, PortableAccessibilityScroll direction) => false;
 
     /// <summary>Scrolls the element into view.</summary>
     bool TryBringIntoView(string id) => false;

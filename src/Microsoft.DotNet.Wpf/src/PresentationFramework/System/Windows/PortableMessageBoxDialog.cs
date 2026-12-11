@@ -324,7 +324,7 @@ namespace System.Windows
             return canvas;
         }
 
-        private static Window ResolveOwner(object owner)
+        internal static Window ResolveOwner(object owner)
         {
             if (owner is Window explicitOwner)
             {

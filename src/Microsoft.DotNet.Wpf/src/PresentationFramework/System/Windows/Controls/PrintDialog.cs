@@ -288,11 +288,21 @@ namespace System.Windows.Controls
         Nullable<bool>
         ShowDialog()
         {
-            if (!OperatingSystem.IsWindows())
+            if (PortableWpfServiceRegistry.PrintService is { } printService)
             {
                 // Where the platform has a print dialog of its own, it appears when the application prints: it
                 // previews the finished document, so there is nothing to show before.
-                return PortableWpfServiceRegistry.PrintService?.IsAvailable == true;
+                return printService.IsAvailable;
+            }
+
+            if (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux())
+            {
+                return ShowPortableDialog();
+            }
+
+            if (!OperatingSystem.IsWindows())
+            {
+                return false;
             }
 
             Win32PrintDialog dlg = new Win32PrintDialog
@@ -329,6 +339,37 @@ namespace System.Windows.Controls
             }
 
             return (dialogResult == MS.Internal.Printing.NativeMethods.PD_RESULT_PRINT);
+        }
+
+        private bool ShowPortableDialog()
+        {
+            uint minPage = Math.Max(1, Math.Min(_minPage, _maxPage));
+            uint maxPage = Math.Max(minPage, Math.Max(_minPage, _maxPage));
+            var dialog = new PortablePrintDialog
+            {
+                // The default queue, unless the application or the user chose one before.
+                PrintQueue = PrintQueue,
+                PrintTicket = _printTicket,
+                MinPage = minPage,
+                MaxPage = maxPage,
+                PageRangeEnabled = _userPageRangeEnabled,
+                SelectedPagesEnabled = _selectedPagesEnabled,
+                CurrentPageEnabled = _currentPageEnabled,
+                PageRange = _pageRange,
+                PageRangeSelection = _pageRangeSelection
+            };
+            if (!dialog.ShowDialog())
+            {
+                return false;
+            }
+
+            _printTicket = dialog.PrintTicket;
+            _printQueue = dialog.PrintQueue;
+            _pageRange = dialog.PageRange;
+            _pageRangeSelection = dialog.PageRangeSelection;
+            _isPrintableAreaWidthUpdated = false;
+            _isPrintableAreaHeightUpdated = false;
+            return true;
         }
 
         /// <summary>
@@ -403,8 +444,11 @@ namespace System.Windows.Controls
         #region Private methods
 
         // A platform with only a print dialog of its own (iOS, Android) has one queue, which stands for that dialog.
+        // macOS and Linux have the queues of CUPS.
         private static bool HasPrintQueue =>
-            OperatingSystem.IsWindows() || PortableWpfServiceRegistry.PrintService?.IsAvailable == true;
+            PortableWpfServiceRegistry.PrintService is { } printService
+                ? printService.IsAvailable
+                : OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() || OperatingSystem.IsLinux();
 
         private
         PrintQueue
@@ -437,6 +481,11 @@ namespace System.Windows.Controls
                 // the printing system throws an exception.  We do not want this to propagate
                 // up.  Instead, returning null is fine.
                 //
+                printQueue = null;
+            }
+            catch (Exception e) when (!OperatingSystem.IsWindows() && !MS.Internal.CriticalExceptions.IsCriticalException(e))
+            {
+                // The same for CUPS: no default printer, or no print service that answers.
                 printQueue = null;
             }
 
@@ -594,6 +643,11 @@ namespace System.Windows.Controls
             XpsDocumentWriter writer      = null;
 
             PickCorrectPrintingEnvironment(ref printQueue, ref printTicket);
+
+            if (printQueue == null && !OperatingSystem.IsWindows())
+            {
+                throw new PrintDialogException("There is no default printer.");
+            }
 
             printQueue?.CurrentJobSettings.Description = description;
 

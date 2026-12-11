@@ -15,7 +15,7 @@ Implementation and application qualification remain tracked in
 | ProGPU native renderer | ProGPU's Build/release workflows publish and execute explicit NativeAOT package consumers. Those consumers exercise their recorded renderer/interop scenarios, not the complete WPF application stack. |
 | LibreWPF application | Full XAML, binding, resources, controls, platform services and third-party application NativeAOT compatibility remain unqualified. Switching to `LibreWPF.Sdk` does not make these paths AOT-compatible automatically. |
 | Accessibility | macOS: the portable Cocoa host publishes the WPF automation peer tree through AppKit (`NSAccessibility`): roles, actions, values, focus, selection, expansion, tables/outlines, tabs, popups, menus, ToolTips and change notifications. An out-of-process `AXUIElement` audit covers it (see below). Windows: a `WM_GETOBJECT` route reaches the source-built UIA providers, with a UIA audit lane in CI whose results are advisory until hosted evidence exists. iOS and Android: the single-project heads publish the same peer tree to VoiceOver and TalkBack (see "Phones" below). None of them is qualified with a real screen reader (VoiceOver, Narrator, TalkBack); text/IME ranges, virtualized lists, `AXColumns`/`AXHeader`, and Linux are not covered. |
-| Printing | Public printing signatures remain available, with an incomplete portable runtime surface. On iOS and Android `PrintDialog` prints through the system's print screen. On macOS and Linux `PrintDialog.ShowDialog()` returns `false`, and `PrintVisual` and `PrintDocument` reject unsupported execution. |
+| Printing | Public printing signatures remain available, with an incomplete portable runtime surface. On iOS and Android `PrintDialog` prints through the system's print screen. On macOS and Linux it shows a dialog of its own and prints to the queues of CUPS. |
 
 ## COM migration
 
@@ -95,8 +95,7 @@ The portable transport includes reference contracts and API-cycle runtime stubs
 to preserve WPF public signatures. It does not replace the complete upstream
 C++/CLI printing implementation with a portable print engine. The current
 [`PrintDialog`](../src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Controls/PrintDialog.cs)
-keeps non-Windows settings/page-range handling separate from unavailable native
-print execution. Windows-specific paths remain dependent on their Windows
+has a way to print for each kind of platform, described below. Windows-specific paths remain dependent on their Windows
 printing services and require their own qualification.
 
 On iOS and Android the platform offers no print queues, only a print screen of its own. The SDK's phone host
@@ -109,6 +108,22 @@ registers an `IPortablePrintService` (`PortableWpfServiceRegistry.PrintService`)
   wait, and does not tell whether the user printed.
 - There is one print queue. Its paper is A4, or Letter where that is usual, until the application chooses another size in
   the `PrintTicket`. The page range and the number of copies of the application are not passed on.
+
+On macOS and Linux there is no print service of that kind, and `PrintDialog` uses the print queues of CUPS (IPP, at
+`CUPS_SERVER` or `localhost:631`):
+
+- `PrintDialog.ShowDialog()` shows a dialog drawn by WPF
+  ([`PortablePrintDialog`](../src/Microsoft.DotNet.Wpf/src/PresentationFramework/MS/Internal/Printing/PortablePrintDialog.cs)):
+  printer, paper, orientation, colour, two-sided, copies and pages. It offers what the chosen queue can do. `PrintQueue`,
+  `PrintTicket`, `PageRange` and `PageRangeSelection` have the choices afterwards, as on Windows. It is not the print
+  panel of the system, its texts are English, and without a printer it says so and returns `false`.
+- `PrintVisual`, `PrintDocument` and an `XpsDocumentWriter` render the pages (at 200 dpi) into a PDF and send it to the
+  queue. They also work without the dialog, on the default queue; without one they throw `PrintDialogException`.
+- As on Windows the application applies the page range itself.
+- A landscape page is sent as a wide page with `orientation-requested` 4, and the filters of CUPS turn it.
+
+Checked on macOS with a test print server that keeps the PDFs. Not checked: a job on a real printer, and the dialog on
+Linux.
 
 The [existing printing plan](../reports/progpu-wpf-progpu-branch-plan.md) keeps
 the WPF API and moves printer discovery, settings/dialog UI, document delivery,

@@ -30,9 +30,9 @@ internal static class QueuePrinter
 
         var ticket = ResolveTicket(queue, printTicket);
         var pageSize = new Size(ticket.PageMediaSize.Width * DipsPerPoint, ticket.PageMediaSize.Height * DipsPerPoint);
-        if (dialog is not null && ticket.Orientation == PrintingTools.Core.PageOrientation.Landscape)
+        if (ticket.Orientation == PrintingTools.Core.PageOrientation.Landscape)
         {
-            // The dialog turns the paper to fit the page. A queue gets the orientation with the ticket instead.
+            // The page is as the user reads it; the queue or the dialog turns it to fit the paper.
             pageSize = new Size(pageSize.Height, pageSize.Width);
         }
 

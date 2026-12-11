@@ -314,6 +314,7 @@
     <Compile Include="MS\Internal\Navigation\JournalEntryStack.cs" />
     <Compile Include="MS\Internal\PrePostDescendentsWalker.cs" />
     <Compile Include="MS\Internal\Printing\NativeMethods.cs" />
+    <Compile Include="MS\Internal\Printing\PortablePrintDialog.cs" />
     <Compile Include="MS\Internal\Printing\PrintDlgExMarshaler.cs" />
     <Compile Include="MS\Internal\Printing\UnsafeNativeMethods.cs" />
     <Compile Include="MS\Internal\Printing\Win32PrintDialog.cs" />

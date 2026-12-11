@@ -29,19 +29,19 @@ records selected-owner content routing and its remaining application gates.
 
 ### Linux windowing behavior
 
-LibreWPF selects X11 when it runs in a Wayland desktop session that also exposes
-an XWayland `DISPLAY`. This preserves WPF desktop-coordinate behavior for
-`Window.Left`/`Top`, `Window.DragMove`, docking windows, and native popup
-placement. Set `PROGPU_WPF_LINUX_WINDOWING=wayland` to opt into native Wayland;
-native Wayland intentionally uses owner-composited popups because GLFW cannot
-position popup toplevels.
+In a Wayland session LibreWPF shows its own Wayland windows and needs no X11
+server or library. The compositor decides where a window is and tells nobody, so
+`Window.Left`/`Top` are not its real place. A library that needs desktop
+coordinates, for example to dock floating windows, can have X11 (also through
+XWayland) with `PROGPU_WPF_LINUX_WINDOWING=x11`. The
+[host documentation](src/ProGPU.Wpf/README.md#linux-windowing) has the details.
 
 Libraries that need to choose a docking or floating-window strategy can call
 `ProGpuWpfDiagnostics.TryGetWindowingCapabilities(...)`. The returned typed
 snapshot reports the actual backend and whether global positioning, interactive
-move, native popup windows, and owner-composited popups are available. Native
-Wayland reports global positioning and interactive movement as unsupported
-instead of silently pretending that an ignored absolute move succeeded.
+move, native popup windows, and owner-composited popups are available. Wayland
+reports global positioning as unsupported instead of silently pretending that an
+ignored absolute move succeeded.
 
 ## Upstream WPF Synchronization
 

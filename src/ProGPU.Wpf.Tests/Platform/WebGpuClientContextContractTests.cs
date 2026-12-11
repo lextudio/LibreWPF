@@ -23,7 +23,7 @@ public sealed class WebGpuClientContextContractTests
         Assert.True(standard > create && owned > create,
             "Both standard and owned popup factories must receive the prepared WebGPU window options.");
         Assert.Contains("windowOptions);", setup[owned..], StringComparison.Ordinal);
-        Assert.Contains("!createdOwnedCocoa && SilkNetGlfwDpiService.TryConfigureDpiWindowHints()", setup, StringComparison.Ordinal);
+        Assert.Contains("SilkNetGlfwDpiService.TryConfigureDpiWindowHints()", setup, StringComparison.Ordinal);
         // Transparent X11 windows still require their alpha-capable client visual.
         Assert.Contains("RequiresClientApiForTransparentFramebuffer(", setup, StringComparison.Ordinal);
         Assert.Contains("? GraphicsAPI.Default", setup, StringComparison.Ordinal);

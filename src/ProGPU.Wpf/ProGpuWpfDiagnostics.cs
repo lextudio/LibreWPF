@@ -1,3 +1,5 @@
+using System.Windows.Media.ProGPU.Platform.Wayland;
+
 namespace System.Windows.Media.ProGPU;
 
 public enum ProGpuWpfWindowingBackend
@@ -260,6 +262,17 @@ public static partial class ProGpuWpfDiagnostics
             IsWaylandDesktopSession(
                 Environment.GetEnvironmentVariable("XDG_SESSION_TYPE"),
                 Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")));
+        if (host.SilkWindow is WaylandWindow)
+        {
+            // Unlike GLFW's: the compositor moves the window, and popups are windows of their own.
+            capabilities = capabilities with
+            {
+                SupportsInteractiveMove = true,
+                SupportsNativePopupWindows = true,
+                UsesOwnerCompositedPopups = false,
+            };
+        }
+
         return native != null;
     }
 

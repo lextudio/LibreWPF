@@ -100,6 +100,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         Host.Closing += OnHostClosing;
         Host.InputReceived += OnHostInputReceived;
         Host.WindowEventReceived += OnHostWindowEventReceived;
+        Host.TextInputSource = window as IPortableTextInputSource;
         Host.DragDropReceived += OnHostDragDropReceived;
         Host.RenderWakeupRequested += OnHostRenderWakeupRequested;
         Host.UpdateTick += OnHostUpdateTick;
@@ -766,6 +767,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         Host.Closing -= OnHostClosing;
         Host.InputReceived -= OnHostInputReceived;
         Host.WindowEventReceived -= OnHostWindowEventReceived;
+        Host.TextInputSource = null;
         Host.DragDropReceived -= OnHostDragDropReceived;
         Host.RenderWakeupRequested -= OnHostRenderWakeupRequested;
         Host.UpdateTick -= OnHostUpdateTick;

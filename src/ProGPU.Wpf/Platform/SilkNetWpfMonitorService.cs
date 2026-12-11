@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using ProGPU.Backend;
 using ProGPU.Wpf.Interop;
+using System.Windows.Media.ProGPU.Platform.Wayland;
 using Silk.NET.GLFW;
 using Silk.NET.Maths;
 using Silk.NET.Windowing;
@@ -75,6 +76,11 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
 
     public IReadOnlyList<WpfMonitorInfo> GetMonitors()
     {
+        if (GetWaylandConnection() is { } wayland)
+        {
+            return wayland.GetMonitors();
+        }
+
         _configureBeforeMonitorQuery();
         var mainMonitor = _getMainMonitor();
         var monitors = _getMonitors();
@@ -99,6 +105,8 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
         if (OperatingSystem.IsWindows() || !_usesDefaultPrimaryDisplaySource ||
             Environment.CurrentManagedThreadId != _creatingThreadId)
             return false;
+        if (GetWaylandConnection() is { } wayland)
+            return TryGetWaylandRasterScale(wayland, out scale);
         _configureBeforeMonitorQuery();
         Glfw glfw = GlfwProvider.GLFW.Value;
         Silk.NET.GLFW.Monitor* primary = glfw.GetPrimaryMonitor();
@@ -114,23 +122,47 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
             _primaryRasterMonitor = 0;
             return false;
         }
-        if (_primaryRasterMonitor != (nint)primary)
+        // Preserve both actual source floats. The ordinary monitor adapter's
+        // averages, normalization and resolution/default fallbacks do not apply.
+        scale = CreatePrimaryRasterScale((nint)primary, x, y);
+        return true;
+    }
+
+    private bool TryGetWaylandRasterScale(WaylandConnection wayland, out PortablePrimaryDisplayRasterScale scale)
+    {
+        if (!wayland.TryGetPrimaryOutput(out nint output, out double factor))
+        {
+            scale = default;
+            _primaryRasterMonitor = 0;
+            return false;
+        }
+
+        scale = CreatePrimaryRasterScale(output, (float)factor, (float)factor);
+        return true;
+    }
+
+    private PortablePrimaryDisplayRasterScale CreatePrimaryRasterScale(nint primary, float x, float y)
+    {
+        if (_primaryRasterMonitor != primary)
             _primaryRasterIdentity = new object();
-        if (_primaryRasterMonitor != (nint)primary || _primaryRasterRevision == 0 ||
+        if (_primaryRasterMonitor != primary || _primaryRasterRevision == 0 ||
             x != _primaryRasterScaleX || y != _primaryRasterScaleY)
         {
             _primaryRasterRevision = checked(_primaryRasterRevision + 1);
-            _primaryRasterMonitor = (nint)primary;
+            _primaryRasterMonitor = primary;
             _primaryRasterScaleX = x;
             _primaryRasterScaleY = y;
         }
-        // Preserve both actual source floats. The ordinary monitor adapter's
-        // averages, normalization and resolution/default fallbacks do not apply.
-        scale = new PortablePrimaryDisplayRasterScale(x, y,
+
+        return new PortablePrimaryDisplayRasterScale(x, y,
             PortablePrimaryDisplayRasterPolicy.PrimaryMonitorContentScale,
             _primaryRasterIdentity, _primaryRasterRevision);
-        return true;
     }
+
+    private WaylandConnection? GetWaylandConnection() =>
+        _usesDefaultPrimaryDisplaySource && SilkNetGlfwPlatformSelector.UsesOwnWaylandWindows()
+            ? WaylandConnection.TryGetForCurrentThread()
+            : null;
 
     public bool TryGetFocusedScreenPosition(out double x, out double y)
     {
@@ -162,7 +194,7 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
 
     private static NativeWindowKind ResolveDesktopPointerPlatformKind()
     {
-        return ResolveDesktopPointerPlatformKind(
+        return SilkNetGlfwPlatformSelector.UsesOwnWaylandWindows() ? NativeWindowKind.Wayland : ResolveDesktopPointerPlatformKind(
             OperatingSystem.IsWindows(),
             OperatingSystem.IsMacOS(),
             OperatingSystem.IsLinux(),

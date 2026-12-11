@@ -37,6 +37,20 @@ public sealed class SilkNetGlfwPlatformSelectorTests
     }
 
     [Theory]
+    [InlineData("wayland", "wayland-0", null, true)]
+    [InlineData(null, "wayland-0", "", true)]
+    [InlineData("wayland", null, null, true)]
+    [InlineData("x11", null, null, false)]
+    [InlineData(null, null, null, false)]
+    [InlineData("x11", null, "Wayland", true)]
+    [InlineData("wayland", "wayland-0", "x11", false)]
+    [InlineData("wayland", "wayland-0", "wayland-glfw", false)]
+    public void AWaylandSessionGetsTheOwnWindowsUnlessTheVariableSaysOtherwise(
+        string? sessionType, string? waylandDisplay, string? configuredPreference, bool expected) =>
+        Assert.Equal(expected, SilkNetGlfwPlatformSelector.WantsOwnWaylandWindows(
+            sessionType, waylandDisplay, configuredPreference));
+
+    [Theory]
     [InlineData("wayland", "wayland-0", ":0", null, (int)LinuxGlfwPlatformPreference.X11)]
     [InlineData("wayland", "wayland-0", null, null, (int)LinuxGlfwPlatformPreference.Any)]
     [InlineData("x11", null, ":0", null, (int)LinuxGlfwPlatformPreference.Any)]

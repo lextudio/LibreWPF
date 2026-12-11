@@ -271,6 +271,22 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
 
     public event EventHandler<WpfWindowEventArgs>? WindowEventReceived;
 
+    /// <summary>The window's text, for an input method the window system has no own way to ask about.</summary>
+    internal IPortableTextInputSource? TextInputSource
+    {
+        get => _textInputSource;
+        set
+        {
+            _textInputSource = value;
+            if (_window is WaylandWindow window)
+            {
+                window.TextInputSource = value;
+            }
+        }
+    }
+
+    private IPortableTextInputSource? _textInputSource;
+
     public event EventHandler<ProGpuWpfWindowClosingEventArgs>? Closing;
 
     /// <summary>
@@ -1752,6 +1768,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         _canMaximize = canMaximize;
         if (_window != null)
         {
+            (_window as WaylandWindow)?.SetFrameOptions(
+                windowBorder == ProGpuWpfWindowBorder.HiddenResizable, canMinimize, canMaximize);
             _window.WindowBorder = ToSilkWindowBorder(windowBorder);
         }
 
@@ -2095,6 +2113,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 return;
             }
 
+            // For every window of the thread: one host's loop pumps them all.
+            WaylandConnection.Current?.TextInput?.Update();
             window.DoUpdate();
             EnsureCompositionTargetLoaded();
             if (ShouldPumpNativeRender())
@@ -2685,6 +2705,13 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         EnsureSilkPlatformsRegistered();
         WaylandWindow? waylandWindow = WaylandWindow.TryCreate(
             windowOptions, _options.IsPopupSurface ? popupOwner?._window : null);
+        waylandWindow?.SetFrameOptions(
+            _windowBorder == ProGpuWpfWindowBorder.HiddenResizable, _canMinimize, _canMaximize);
+        if (waylandWindow != null)
+        {
+            waylandWindow.TextInputSource = _textInputSource;
+        }
+
         _window = WpfPopupWindowFactory.Create(_options.IsPopupSurface,
             PortablePresentationSource != null,
             popupOwner?.NativeWindowHandle ?? global::ProGPU.Backend.NativeWindowHandle.Empty,
@@ -2697,7 +2724,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                     popupOwner?._window ?? throw new InvalidOperationException("The popup owner has no native window."),
                     windowOptions);
             });
-        _dpiWindowHintsConfigured = !createdOwnedCocoa && SilkNetGlfwDpiService.TryConfigureDpiWindowHints();
+        _dpiWindowHintsConfigured = !createdOwnedCocoa && waylandWindow == null &&
+            SilkNetGlfwDpiService.TryConfigureDpiWindowHints();
         _windowController = new SilkWindowController(_window);
         _windowController.SetIsPopup(_options.IsPopupSurface);
         ApplyWindowBorderToController();
@@ -3607,6 +3635,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                     ResolveGeometryViewportDimension(viewportHeight, pixelHeight)),
                 (float)dpiScale,
                 targetView);
+            (_window as WaylandWindow)?.OnPresenting();
             _target.Context.Wgpu.SurfacePresent(_target.Context.Surface);
             return true;
         }
@@ -4009,6 +4038,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             double submissionMs = Stopwatch.GetElapsedTime(submissionStarted).TotalMilliseconds;
             TraceNativeLoop("native MIL submission leaving: " + CreateNativeLoopTraceState());
             long presentStarted = Stopwatch.GetTimestamp();
+            (_window as WaylandWindow)?.OnPresenting();
             _target.Context.Wgpu.SurfacePresent(_target.Context.Surface);
             timings = (acquireMs, submissionMs,
                 Stopwatch.GetElapsedTime(presentStarted).TotalMilliseconds);

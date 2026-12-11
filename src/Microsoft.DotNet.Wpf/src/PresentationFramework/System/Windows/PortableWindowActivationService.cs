@@ -457,6 +457,13 @@ namespace System.Windows
             input.Handled = ProcessInput(source, window, input);
         }
 
+        // The mouse that PortableTouchScreen makes of a touch screen's first finger.
+        internal static void ProcessPromotedTouchInput(PresentationSource source, PortableInputEventArgs input)
+        {
+            if (source != null && source.RootVisual is UIElement root)
+                ProcessInput(source, root, input);
+        }
+
         internal static void ProcessInput(PresentationSource source, PortableInputEventArgs input)
         {
             if (source == null || input == null)
@@ -1418,7 +1425,7 @@ namespace System.Windows
         }
 
         private sealed class WindowActivationServiceRegistrar : IPortableWindowActivationServiceRegistrar,
-            IPortableWindowInputDispatcher, IPortableNativePointerInputService,
+            IPortableWindowInputDispatcher, IPortableNativePointerInputService, IPortableTouchInputService,
             IPortablePrimaryDisplayRasterScaleSource
         {
             [ThreadStatic]
@@ -1665,6 +1672,26 @@ namespace System.Windows
                 return presentationSource is PortablePresentationSource source &&
                     TryProcessNativePointerInput(source, input,
                         (PortableInputModifiers)shortcutModifiers, out handled);
+            }
+
+            public bool TryProcessTouchEvent(object windowOrPresentationSource, ProGPU.Wpf.Interop.PortableTouchInput input)
+            {
+                if (input == null)
+                    return false;
+                PresentationSource source = windowOrPresentationSource switch
+                {
+                    Window window when !window.IsDisposed => PresentationSource.CriticalFromVisual(window),
+                    PortablePresentationSource portable => portable,
+                    _ => null,
+                };
+                if (source == null || source.IsDisposed || source.RootVisual is not UIElement root)
+                    return false;
+                source.VerifyAccess();
+                // A modal window elsewhere takes a new touch, as it takes the mouse. A touch that began before it still
+                // moves and lifts here, so its device and its mouse press end.
+                if (input.Kind == PortableTouchEventKind.Down && !IsModalInputAllowed(root))
+                    return true;
+                return PortableTouchScreen.Process(source, input.Kind, input.Id, new Point(input.X, input.Y));
             }
 
             private static PortableInputEventArgs CreatePortableInputEvent(PortableWindowInputEvent input)

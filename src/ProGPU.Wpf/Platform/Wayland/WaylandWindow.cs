@@ -353,6 +353,11 @@ internal sealed class WaylandWindow : IWindow
         _toplevel.SetMinSize(limit.X, limit.Y);
     }
 
+    /// <summary>A finger on this window's surface, in surface coordinates. Raised on the connection's queue.</summary>
+    internal event Action<PortableTouchInput>? TouchReceived;
+
+    internal void RaiseTouch(PortableTouchInput input) => TouchReceived?.Invoke(input);
+
     private Vector2D<int> _minContent;
     private Vector2D<int> _maxContent;
 

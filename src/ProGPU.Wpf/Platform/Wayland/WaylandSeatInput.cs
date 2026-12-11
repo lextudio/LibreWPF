@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Numerics;
 using NWayland;
 using NWayland.Interop;
+using ProGPU.Wpf.Interop;
 using NWayland.Protocols.CursorShapeV1;
 using NWayland.Protocols.Wayland;
 using Silk.NET.Core;
@@ -22,8 +23,10 @@ internal sealed class WaylandSeatInput
     private WlPointer? _pointer;
     private WlKeyboard? _keyboard;
     private WlTouch? _touch;
-    // The finger that acts as the mouse, as X11 makes a touch screen's first finger act as the pointer.
+    // A finger on a title bar drawn by this backend acts as the mouse there, to move or resize the window.
     private int? _touchId;
+    // The fingers on windows, and where each one last was: the window raises them as touches.
+    private readonly Dictionary<int, (WaylandWindow Window, Vector2 Point)> _fingers = new();
     // Where the real pointer was when the finger came down: its motion is relative to that surface.
     private (WaylandWindow? Window, WaylandWindowFrame? Frame, WlSurface? FrameSurface) _pointerBeforeTouch;
     private WpCursorShapeDeviceV1? _cursorDevice;
@@ -84,6 +87,12 @@ internal sealed class WaylandSeatInput
         if (ReferenceEquals(KeyboardWindow, window))
         {
             KeyboardLeft();
+        }
+
+        // The window's source goes with it, and its touch devices with that: nothing is left to cancel.
+        foreach (var id in _fingers.Where(f => ReferenceEquals(f.Value.Window, window)).Select(f => f.Key).ToArray())
+        {
+            _fingers.Remove(id);
         }
     }
 
@@ -375,6 +384,19 @@ internal sealed class WaylandSeatInput
 
     private void TouchDown(uint serial, WlSurface surface, int id, WlFixed x, WlFixed y)
     {
+        if (_connection.FindWindow(surface) is { } window)
+        {
+            var point = new Vector2((float)(double)x, (float)(double)y);
+            _fingers[id] = (window, point);
+            RaiseTouch(window, PortableTouchEventKind.Down, id, point);
+            return;
+        }
+
+        if (_connection.FindFrame(surface) == null)
+        {
+            return;
+        }
+
         // A second finger, or a finger while a mouse button is down, is not the mouse.
         if (_touchId != null || !_state.Buttons.IsEmpty || _isWindowDragged)
         {
@@ -388,8 +410,22 @@ internal sealed class WaylandSeatInput
         PointerButton(serial, LeftButtonCode, pressed: true);
     }
 
+    private void RaiseTouch(WaylandWindow window, PortableTouchEventKind kind, int id, Vector2 point)
+    {
+        var input = new PortableTouchInput(kind, id, point.X, point.Y);
+        _connection.Post(() => window.RaiseTouch(input));
+    }
+
     private void TouchMoved(int id, WlFixed x, WlFixed y)
     {
+        if (_fingers.TryGetValue(id, out var finger))
+        {
+            var point = new Vector2((float)(double)x, (float)(double)y);
+            _fingers[id] = (finger.Window, point);
+            RaiseTouch(finger.Window, PortableTouchEventKind.Move, id, point);
+            return;
+        }
+
         if (id == _touchId)
         {
             PointerMoved(x, y);
@@ -398,6 +434,12 @@ internal sealed class WaylandSeatInput
 
     private void TouchUp(uint serial, int id)
     {
+        if (_fingers.Remove(id, out var finger))
+        {
+            RaiseTouch(finger.Window, PortableTouchEventKind.Up, id, finger.Point);
+            return;
+        }
+
         if (id == _touchId)
         {
             _touchId = null;
@@ -420,6 +462,12 @@ internal sealed class WaylandSeatInput
 
     private void TouchCancelled()
     {
+        foreach (var (id, finger) in _fingers)
+        {
+            RaiseTouch(finger.Window, PortableTouchEventKind.Cancel, id, finger.Point);
+        }
+
+        _fingers.Clear();
         if (_touchId != null)
         {
             // The compositor took the touch, as for a gesture of its own: no click.

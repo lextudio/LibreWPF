@@ -1760,6 +1760,24 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
 
     private (int MinWidth, int MinHeight, int MaxWidth, int MaxHeight) _sizeLimits;
 
+    // A finger on a native Wayland window: WPF makes a TouchDevice of it, and of the first finger also the mouse.
+    private void OnWaylandTouch(PortableTouchInput touch)
+    {
+        if (_isDisposed || PortablePresentationSource is not { } source ||
+            !PortableWpfServiceRegistry.TryGetWindowActivationService(PortableWpfServiceKey.PresentationFramework, out var service) ||
+            service is not IPortableTouchInputService touchService)
+        {
+            return;
+        }
+
+        // In the source's coordinates, as the pointer's are.
+        WpfInputEventArgs where = NormalizeInputEventForCurrentRenderSurface(
+            SilkNetWpfInputService.CreateMouseMoveEvent(new System.Numerics.Vector2((float)touch.X, (float)touch.Y), WpfInputModifiers.None),
+            isNativePlatformEvent: true);
+        touchService.TryProcessTouchEvent(source, new PortableTouchInput(touch.Kind, touch.Id, where.X, where.Y));
+        RequestRenderAndWakeNativeLoop();
+    }
+
     private void ApplySizeLimits()
     {
         if (_window is WaylandWindow window)
@@ -2736,6 +2754,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         if (waylandWindow != null)
         {
             waylandWindow.TextInputSource = _textInputSource;
+            waylandWindow.TouchReceived += OnWaylandTouch;
             waylandWindow.SetContentSizeLimits(
                 new(_sizeLimits.MinWidth, _sizeLimits.MinHeight), new(_sizeLimits.MaxWidth, _sizeLimits.MaxHeight));
             waylandWindow.IsNonActivating = !_options.IsPopupSurface && !_options.ShowActivated;

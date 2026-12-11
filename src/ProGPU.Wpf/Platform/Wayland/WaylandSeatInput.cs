@@ -1,0 +1,629 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Numerics;
+using NWayland;
+using NWayland.Interop;
+using NWayland.Protocols.CursorShapeV1;
+using NWayland.Protocols.Wayland;
+using Silk.NET.Core;
+using Silk.NET.Input;
+
+namespace System.Windows.Media.ProGPU.Platform.Wayland;
+
+/// <summary>The pointer and keyboard of a connection, handed to the window the compositor aims them at.</summary>
+internal sealed class WaylandSeatInput
+{
+    private readonly WaylandConnection _connection;
+    private readonly Dictionary<WaylandWindow, WaylandInputContext> _contexts = new();
+    private WaylandInputState _state = WaylandInputState.Empty;
+    private WaylandInputState _delivered = WaylandInputState.Empty;
+    private WlPointer? _pointer;
+    private WlKeyboard? _keyboard;
+    private WpCursorShapeDeviceV1? _cursorDevice;
+    private XkbKeyboard? _xkb;
+    private WaylandWindow? _pointerWindow;
+    private uint _enterSerial;
+    private uint _pressSerial;
+    private uint _lastSerial;
+    private Vector2 _scroll;
+    private Vector2 _wheelSteps;
+    private bool _hasWheelSteps;
+
+    private int _repeatRate = 25;
+    private int _repeatDelay = 600;
+    private (uint Code, long Due)? _repeat;
+
+    internal WaylandSeatInput(WaylandConnection connection) => _connection = connection;
+
+    internal WaylandWindow? KeyboardWindow { get; private set; }
+
+    internal IWlEventsListener CreateSeatListener() => new SeatListener(this);
+
+    internal WaylandInputContext CreateContext(WaylandWindow window)
+    {
+        var context = new WaylandInputContext(this, window);
+        _contexts[window] = context;
+        return context;
+    }
+
+    internal void ReleaseContext(WaylandInputContext context)
+    {
+        if (_contexts.TryGetValue(context.Window, out var current) && ReferenceEquals(current, context))
+        {
+            _contexts.Remove(context.Window);
+        }
+    }
+
+    /// <summary>The window lost its surface role: no leave event follows for it.</summary>
+    internal void ForgetWindow(WaylandWindow window)
+    {
+        if (ReferenceEquals(_pointerWindow, window))
+        {
+            PointerLeft();
+        }
+
+        if (ReferenceEquals(KeyboardWindow, window))
+        {
+            KeyboardLeft();
+        }
+    }
+
+    /// <summary>The press that justifies a move by the pointer, while the button is still down.</summary>
+    internal bool TryGetPressSerial(out uint serial)
+    {
+        serial = _pressSerial;
+        return serial != 0 && _state.Buttons.Contains(MouseButton.Left);
+    }
+
+    internal bool TryGetLastSerial(out uint serial)
+    {
+        serial = _lastSerial;
+        return serial != 0;
+    }
+
+    // What WPF reads while it handles an event is the state of that event: several can arrive at once after a slow
+    // frame, and Ctrl may be up again by the time the C of Ctrl+C is delivered.
+    internal bool IsKeyPressed(Key key) => _delivered.IsPressed(key);
+    internal bool IsScanCodePressed(int scanCode) => _delivered.ScanCodes.Contains(scanCode);
+    internal bool IsButtonPressed(MouseButton button) => _delivered.Buttons.Contains(button);
+
+    internal void ApplyCursor(WaylandWindow window)
+    {
+        if (_cursorDevice == null || !ReferenceEquals(_pointerWindow, window))
+        {
+            return;
+        }
+
+        if (_contexts.TryGetValue(window, out var context) && context.Cursor.IsHidden)
+        {
+            _pointer!.SetCursor(_enterSerial, null!, 0, 0);
+        }
+        else
+        {
+            _cursorDevice.SetShape(_enterSerial, context?.Cursor.Shape ?? WpCursorShapeDeviceV1.ShapeEnum.Default);
+        }
+
+        _connection.Flush();
+    }
+
+    // ---- Delivery: protocol callbacks record the state, the connection's queue tells WPF ----
+
+    private void Deliver(WaylandWindow? window, Action<WaylandInputContext> action)
+    {
+        if (window == null)
+        {
+            return;
+        }
+
+        WaylandInputState state = _state;
+        _connection.Post(() =>
+        {
+            _delivered = state;
+            if (_contexts.TryGetValue(window, out var context))
+            {
+                action(context);
+            }
+        });
+    }
+
+    private void MovePointer(WlFixed x, WlFixed y)
+    {
+        var position = new Vector2((float)(double)x, (float)(double)y);
+        Deliver(_pointerWindow, context => context.RaiseMove(position));
+    }
+
+    private void PointerLeft()
+    {
+        // During a move or resize by the compositor the button comes up outside the window, and the window is
+        // never told. WPF must not believe that it is still down.
+        foreach (MouseButton button in _state.Buttons)
+        {
+            _state = _state with { Buttons = _state.Buttons.Remove(button) };
+            Deliver(_pointerWindow, context => context.RaiseButton(button, pressed: false));
+        }
+
+        _pointerWindow = null;
+        _pressSerial = 0;
+    }
+
+    private void PointerButton(uint serial, uint code, bool pressed)
+    {
+        MouseButton button = TranslateButton(code);
+        if (pressed)
+        {
+            _lastSerial = serial;
+            _state = _state with { Buttons = _state.Buttons.Add(button) };
+            if (button == MouseButton.Left)
+            {
+                _pressSerial = serial;
+            }
+        }
+        else if (_state.Buttons.Contains(button))
+        {
+            _state = _state with { Buttons = _state.Buttons.Remove(button) };
+        }
+        else
+        {
+            return;
+        }
+
+        Deliver(_pointerWindow, context => context.RaiseButton(button, pressed));
+    }
+
+    // linux/input-event-codes.h
+    internal static MouseButton TranslateButton(uint code) => code switch
+    {
+        0x110 => MouseButton.Left,
+        0x111 => MouseButton.Right,
+        0x112 => MouseButton.Middle,
+        0x113 or 0x116 => MouseButton.Button4,
+        0x114 or 0x115 => MouseButton.Button5,
+        _ => MouseButton.Button6,
+    };
+
+    private void ScrollFrame()
+    {
+        // A wheel reports its steps, also parts of one; a touchpad only a distance, of which GLFW counts ten
+        // units as a step. Wayland's axes point down and right, Silk's the other way.
+        Vector2 steps = _hasWheelSteps ? _wheelSteps : _scroll / 10f;
+        _scroll = _wheelSteps = default;
+        _hasWheelSteps = false;
+        if (steps != default)
+        {
+            Deliver(_pointerWindow, context => context.RaiseScroll(-steps));
+        }
+    }
+
+    private void AddScroll(ref Vector2 target, WlPointer.AxisEnum axis, float value)
+    {
+        if (axis == WlPointer.AxisEnum.VerticalScroll)
+        {
+            target.Y += value;
+        }
+        else
+        {
+            target.X += value;
+        }
+    }
+
+    private void KeyboardEntered(WaylandWindow? window, uint serial)
+    {
+        _lastSerial = serial;
+        KeyboardWindow = window;
+        if (window != null)
+        {
+            _connection.Post(() => window.RaiseFocusChanged(true));
+        }
+    }
+
+    private void KeyboardLeft()
+    {
+        WaylandWindow? window = KeyboardWindow;
+        _repeat = null;
+        foreach (int scanCode in _state.ScanCodes)
+        {
+            Key key = XkbKeyboard.Translate((uint)(scanCode - 8), _xkb);
+            _state = _state.Release(key, scanCode);
+            Deliver(window, context => context.RaiseKey(key, scanCode, pressed: false));
+        }
+
+        _state = _state with { Modifiers = WaylandModifiers.None };
+        KeyboardWindow = null;
+        if (window != null)
+        {
+            _connection.Post(() => window.RaiseFocusChanged(false));
+        }
+    }
+
+    private void KeyChanged(uint serial, uint code, bool pressed)
+    {
+        Key key = XkbKeyboard.Translate(code, _xkb);
+        int scanCode = (int)code + 8;
+        if (!pressed)
+        {
+            _state = _state.Release(key, scanCode);
+            if (_repeat?.Code == code)
+            {
+                _repeat = null;
+            }
+
+            Deliver(KeyboardWindow, context => context.RaiseKey(key, scanCode, pressed: false));
+            return;
+        }
+
+        _lastSerial = serial;
+        _state = _state with { Keys = _state.Keys.Add(key), ScanCodes = _state.ScanCodes.Add(scanCode) };
+        TypeKey(code, key, scanCode);
+        if (_repeatRate > 0 && _xkb?.Repeats(code) == true)
+        {
+            _repeat = (code, Stopwatch.GetTimestamp() + Milliseconds(_repeatDelay));
+        }
+    }
+
+    private void TypeKey(uint code, Key key, int scanCode)
+    {
+        // The text depends on the modifiers now, so it is read before the queue is delivered.
+        bool shortcut = _state.IsPressed(Key.ControlLeft) || _state.IsPressed(Key.ControlRight) ||
+            _state.IsPressed(Key.AltLeft) || _state.IsPressed(Key.SuperLeft) || _state.IsPressed(Key.SuperRight);
+        string text = shortcut ? string.Empty : _xkb?.GetText(code) ?? string.Empty;
+        Deliver(KeyboardWindow, context =>
+        {
+            context.RaiseKey(key, scanCode, pressed: true);
+            foreach (char character in text)
+            {
+                context.RaiseCharacter(character);
+            }
+        });
+    }
+
+    /// <summary>The compositor reports a held key once; repeating it is the client's work.</summary>
+    internal void QueueKeyRepeat()
+    {
+        if (_repeat is not { } repeat || Stopwatch.GetTimestamp() < repeat.Due)
+        {
+            return;
+        }
+
+        // One repetition for each turn of the event loop: a slow handler must not build up a queue.
+        _repeat = (repeat.Code, Stopwatch.GetTimestamp() + Milliseconds(1000 / Math.Max(1, _repeatRate)));
+        TypeKey(repeat.Code, XkbKeyboard.Translate(repeat.Code, _xkb), (int)repeat.Code + 8);
+    }
+
+    /// <summary>How long the event loop may wait; -1 when no key is held.</summary>
+    internal int MillisecondsToKeyRepeat => _repeat is { } repeat
+        ? (int)Math.Max(0, Math.Ceiling((repeat.Due - Stopwatch.GetTimestamp()) * 1000.0 / Stopwatch.Frequency))
+        : -1;
+
+    private static long Milliseconds(int count) => count * Stopwatch.Frequency / 1000;
+
+    private sealed class SeatListener(WaylandSeatInput input) : WlSeat.Listener
+    {
+        protected override void Capabilities(WlSeat eventSender, WlSeat.CapabilityEnum capabilities)
+        {
+            bool hasPointer = (capabilities & WlSeat.CapabilityEnum.Pointer) != 0;
+            if (hasPointer && input._pointer == null)
+            {
+                input._pointer = eventSender.GetPointer(new PointerListener(input));
+                input._cursorDevice = input._connection.CursorShapes?.GetPointer(input._pointer);
+            }
+            else if (!hasPointer && input._pointer != null)
+            {
+                input.PointerLeft();
+                input._cursorDevice?.Destroy();
+                input._cursorDevice = null;
+                input._pointer.Release();
+                input._pointer = null;
+            }
+
+            bool hasKeyboard = (capabilities & WlSeat.CapabilityEnum.Keyboard) != 0;
+            if (hasKeyboard && input._keyboard == null)
+            {
+                input._keyboard = eventSender.GetKeyboard(new KeyboardListener(input));
+            }
+            else if (!hasKeyboard && input._keyboard != null)
+            {
+                input.KeyboardLeft();
+                input._keyboard.Release();
+                input._keyboard = null;
+            }
+        }
+    }
+
+    private sealed class PointerListener(WaylandSeatInput input) : WlPointer.Listener
+    {
+        protected override void Enter(WlPointer eventSender, uint serial, WlSurface surface, WlFixed surfaceX, WlFixed surfaceY)
+        {
+            input._enterSerial = serial;
+            input._pointerWindow = input._connection.FindWindow(surface);
+            if (input._pointerWindow != null)
+            {
+                input.ApplyCursor(input._pointerWindow);
+                input.MovePointer(surfaceX, surfaceY);
+            }
+        }
+
+        protected override void Leave(WlPointer eventSender, uint serial, WlSurface surface) => input.PointerLeft();
+
+        protected override void Motion(WlPointer eventSender, uint time, WlFixed surfaceX, WlFixed surfaceY) =>
+            input.MovePointer(surfaceX, surfaceY);
+
+        protected override void Button(WlPointer eventSender, uint serial, uint time, uint button, WlPointer.ButtonStateEnum state) =>
+            input.PointerButton(serial, button, state == WlPointer.ButtonStateEnum.Pressed);
+
+        protected override void Axis(WlPointer eventSender, uint time, WlPointer.AxisEnum axis, WlFixed value) =>
+            input.AddScroll(ref input._scroll, axis, (float)(double)value);
+
+        protected override void AxisDiscrete(WlPointer eventSender, WlPointer.AxisEnum axis, int discrete)
+        {
+            input._hasWheelSteps = true;
+            input.AddScroll(ref input._wheelSteps, axis, discrete);
+        }
+
+        protected override void AxisValue120(WlPointer eventSender, WlPointer.AxisEnum axis, int value120)
+        {
+            input._hasWheelSteps = true;
+            input.AddScroll(ref input._wheelSteps, axis, value120 / 120f);
+        }
+
+        protected override void Frame(WlPointer eventSender) => input.ScrollFrame();
+    }
+
+    private sealed class KeyboardListener(WaylandSeatInput input) : WlKeyboard.Listener
+    {
+        protected override void Keymap(WlKeyboard eventSender, WlKeyboard.KeymapFormatEnum format, WaylandFd fd, uint size)
+        {
+            XkbKeyboard? keyboard = XkbKeyboard.TryCreate(
+                fd.Consume(), size, format == WlKeyboard.KeymapFormatEnum.XkbV1);
+            if (keyboard != null)
+            {
+                input._xkb?.Dispose();
+                input._xkb = keyboard;
+            }
+        }
+
+        protected override void Enter(WlKeyboard eventSender, uint serial, WlSurface surface, ReadOnlySpan<byte> keys) =>
+            input.KeyboardEntered(input._connection.FindWindow(surface), serial);
+
+        protected override void Leave(WlKeyboard eventSender, uint serial, WlSurface surface) => input.KeyboardLeft();
+
+        protected override void Key(WlKeyboard eventSender, uint serial, uint time, uint key, WlKeyboard.KeyStateEnum state)
+        {
+            if (state != WlKeyboard.KeyStateEnum.Repeated)
+            {
+                input.KeyChanged(serial, key, state == WlKeyboard.KeyStateEnum.Pressed);
+            }
+        }
+
+        protected override void Modifiers(WlKeyboard eventSender, uint serial, uint modsDepressed, uint modsLatched, uint modsLocked, uint group)
+        {
+            if (input._xkb is { } keyboard)
+            {
+                keyboard.SetModifiers(modsDepressed, modsLatched, modsLocked, group);
+                input._state = input._state with { Modifiers = keyboard.ActiveModifiers };
+            }
+        }
+
+        protected override void RepeatInfo(WlKeyboard eventSender, int rate, int delay)
+        {
+            input._repeatRate = rate;
+            input._repeatDelay = delay;
+        }
+    }
+}
+
+[Flags]
+internal enum WaylandModifiers
+{
+    None = 0,
+    Control = 1,
+    Shift = 2,
+    Alt = 4,
+    Super = 8,
+}
+
+/// <summary>What is held down at one moment. Never changed, so that a queued event can keep the one it belongs to.</summary>
+internal sealed record WaylandInputState(
+    ImmutableHashSet<Key> Keys,
+    ImmutableHashSet<int> ScanCodes,
+    ImmutableHashSet<MouseButton> Buttons,
+    WaylandModifiers Modifiers)
+{
+    internal static readonly WaylandInputState Empty = new([], [], [], WaylandModifiers.None);
+
+    internal bool IsPressed(Key key) => Keys.Contains(key) || key switch
+    {
+        // Sticky keys and on-screen keyboards set a modifier without pressing its key.
+        Key.ControlLeft => IsSet(WaylandModifiers.Control, Key.ControlRight),
+        Key.ShiftLeft => IsSet(WaylandModifiers.Shift, Key.ShiftRight),
+        Key.AltLeft => IsSet(WaylandModifiers.Alt, Key.AltRight),
+        Key.SuperLeft => IsSet(WaylandModifiers.Super, Key.SuperRight),
+        _ => false,
+    };
+
+    /// <summary>The compositor reports the modifiers of a key after the key; the release must not wait for that.</summary>
+    internal WaylandInputState Release(Key key, int scanCode) => this with
+    {
+        Keys = Keys.Remove(key),
+        ScanCodes = ScanCodes.Remove(scanCode),
+        Modifiers = Modifiers & ~(key switch
+        {
+            Key.ControlLeft or Key.ControlRight => WaylandModifiers.Control,
+            Key.ShiftLeft or Key.ShiftRight => WaylandModifiers.Shift,
+            Key.AltLeft or Key.AltRight => WaylandModifiers.Alt,
+            Key.SuperLeft or Key.SuperRight => WaylandModifiers.Super,
+            _ => WaylandModifiers.None,
+        }),
+    };
+
+    private bool IsSet(WaylandModifiers modifier, Key otherSide) =>
+        (Modifiers & modifier) != 0 && !Keys.Contains(otherSide);
+}
+
+/// <summary>The input of one window in the shape the rest of the host knows from Silk.NET.</summary>
+internal sealed class WaylandInputContext : IInputContext
+{
+    private readonly WaylandSeatInput _seat;
+    private readonly WaylandMouse _mouse;
+    private readonly WaylandKeyboardDevice _keyboard;
+
+    internal WaylandInputContext(WaylandSeatInput seat, WaylandWindow window)
+    {
+        _seat = seat;
+        Window = window;
+        Cursor = new WaylandCursor(seat, window);
+        _mouse = new WaylandMouse(seat, Cursor);
+        _keyboard = new WaylandKeyboardDevice(seat);
+        Mice = [_mouse];
+        Keyboards = [_keyboard];
+    }
+
+    internal WaylandWindow Window { get; }
+    internal WaylandCursor Cursor { get; }
+
+    public nint Handle => Window.SurfaceHandle;
+    public IReadOnlyList<IMouse> Mice { get; }
+    public IReadOnlyList<IKeyboard> Keyboards { get; }
+    public IReadOnlyList<IGamepad> Gamepads => [];
+    public IReadOnlyList<IJoystick> Joysticks => [];
+    public IReadOnlyList<IInputDevice> OtherDevices => [];
+    public event Action<IInputDevice, bool>? ConnectionChanged { add { } remove { } }
+
+    internal void RaiseMove(Vector2 position) => _mouse.RaiseMove(position);
+    internal void RaiseButton(MouseButton button, bool pressed) => _mouse.RaiseButton(button, pressed);
+    internal void RaiseScroll(Vector2 steps) => _mouse.RaiseScroll(steps);
+    internal void RaiseKey(Key key, int scanCode, bool pressed) => _keyboard.RaiseKey(key, scanCode, pressed);
+    internal void RaiseCharacter(char character) => _keyboard.RaiseCharacter(character);
+
+    public void Dispose() => _seat.ReleaseContext(this);
+
+    private sealed class WaylandMouse(WaylandSeatInput seat, WaylandCursor cursor) : IMouse
+    {
+        private static readonly MouseButton[] s_buttons =
+            [MouseButton.Left, MouseButton.Right, MouseButton.Middle, MouseButton.Button4, MouseButton.Button5];
+
+        private Vector2 _position;
+
+        public string Name => "Wayland pointer";
+        public int Index => 0;
+        public bool IsConnected => true;
+        public IReadOnlyList<MouseButton> SupportedButtons => s_buttons;
+        public IReadOnlyList<ScrollWheel> ScrollWheels { get; private set; } = [default];
+        // A client cannot move the pointer.
+        public Vector2 Position { get => _position; set { } }
+        public ICursor Cursor => cursor;
+        public int DoubleClickTime { get; set; }
+        public int DoubleClickRange { get; set; }
+        public bool IsButtonPressed(MouseButton btn) => seat.IsButtonPressed(btn);
+
+        public event Action<IMouse, MouseButton>? MouseDown;
+        public event Action<IMouse, MouseButton>? MouseUp;
+        public event Action<IMouse, Vector2>? MouseMove;
+        public event Action<IMouse, ScrollWheel>? Scroll;
+        // WPF counts clicks itself.
+        public event Action<IMouse, MouseButton, Vector2>? Click { add { } remove { } }
+        public event Action<IMouse, MouseButton, Vector2>? DoubleClick { add { } remove { } }
+
+        internal void RaiseMove(Vector2 position)
+        {
+            _position = position;
+            MouseMove?.Invoke(this, position);
+        }
+
+        internal void RaiseButton(MouseButton button, bool pressed) =>
+            (pressed ? MouseDown : MouseUp)?.Invoke(this, button);
+
+        internal void RaiseScroll(Vector2 steps)
+        {
+            var wheel = new ScrollWheel(steps.X, steps.Y);
+            ScrollWheels = [wheel];
+            Scroll?.Invoke(this, wheel);
+        }
+    }
+
+    private sealed class WaylandKeyboardDevice(WaylandSeatInput seat) : IKeyboard
+    {
+        public string Name => "Wayland keyboard";
+        public int Index => 0;
+        public bool IsConnected => true;
+        public IReadOnlyList<Key> SupportedKeys => Enum.GetValues<Key>();
+        // WPF's clipboard goes through its own service.
+        public string ClipboardText { get => string.Empty; set { } }
+        public bool IsKeyPressed(Key key) => seat.IsKeyPressed(key);
+        public bool IsScancodePressed(int scancode) => seat.IsScanCodePressed(scancode);
+        public void BeginInput() { }
+        public void EndInput() { }
+
+        public event Action<IKeyboard, Key, int>? KeyDown;
+        public event Action<IKeyboard, Key, int>? KeyUp;
+        public event Action<IKeyboard, char>? KeyChar;
+
+        internal void RaiseKey(Key key, int scanCode, bool pressed) =>
+            (pressed ? KeyDown : KeyUp)?.Invoke(this, key, scanCode);
+
+        internal void RaiseCharacter(char character) => KeyChar?.Invoke(this, character);
+    }
+}
+
+/// <summary>The pointer's shape over one window; the compositor draws it.</summary>
+internal sealed class WaylandCursor(WaylandSeatInput seat, WaylandWindow window) : ICursor
+{
+    private StandardCursor _standard = StandardCursor.Default;
+    private CursorMode _mode = CursorMode.Normal;
+
+    internal bool IsHidden => _mode != CursorMode.Normal;
+    internal WpCursorShapeDeviceV1.ShapeEnum Shape => Translate(_standard);
+
+    public CursorType Type { get => CursorType.Standard; set { } }
+
+    public StandardCursor StandardCursor
+    {
+        get => _standard;
+        set
+        {
+            if (_standard != value)
+            {
+                _standard = value;
+                seat.ApplyCursor(window);
+            }
+        }
+    }
+
+    public CursorMode CursorMode
+    {
+        get => _mode;
+        set
+        {
+            if (_mode != value)
+            {
+                _mode = value;
+                seat.ApplyCursor(window);
+            }
+        }
+    }
+
+    public bool IsConfined { get => false; set { } }
+    public int HotspotX { get; set; }
+    public int HotspotY { get; set; }
+    public RawImage Image { get; set; }
+    public bool IsSupported(CursorMode mode) => mode is CursorMode.Normal or CursorMode.Hidden;
+    public bool IsSupported(StandardCursor standardCursor) => true;
+
+    internal static WpCursorShapeDeviceV1.ShapeEnum Translate(StandardCursor cursor) => cursor switch
+    {
+        StandardCursor.IBeam => WpCursorShapeDeviceV1.ShapeEnum.Text,
+        StandardCursor.Crosshair => WpCursorShapeDeviceV1.ShapeEnum.Crosshair,
+        StandardCursor.Hand => WpCursorShapeDeviceV1.ShapeEnum.Pointer,
+        StandardCursor.HResize => WpCursorShapeDeviceV1.ShapeEnum.EwResize,
+        StandardCursor.VResize => WpCursorShapeDeviceV1.ShapeEnum.NsResize,
+        StandardCursor.NwseResize => WpCursorShapeDeviceV1.ShapeEnum.NwseResize,
+        StandardCursor.NeswResize => WpCursorShapeDeviceV1.ShapeEnum.NeswResize,
+        // all_scroll is in version 1 of the protocol, all_resize only in version 2.
+        StandardCursor.ResizeAll => WpCursorShapeDeviceV1.ShapeEnum.AllScroll,
+        StandardCursor.NotAllowed => WpCursorShapeDeviceV1.ShapeEnum.NotAllowed,
+        StandardCursor.Wait => WpCursorShapeDeviceV1.ShapeEnum.Wait,
+        StandardCursor.WaitArrow => WpCursorShapeDeviceV1.ShapeEnum.Progress,
+        _ => WpCursorShapeDeviceV1.ShapeEnum.Default,
+    };
+}

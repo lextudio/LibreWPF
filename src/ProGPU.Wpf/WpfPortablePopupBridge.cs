@@ -121,7 +121,13 @@ internal sealed class WpfPortablePopupBridge : IDisposable
                 new PortableRect(monitor.WorkAreaX, monitor.WorkAreaY, monitor.WorkAreaWidth, monitor.WorkAreaHeight),
                 monitor.IsPrimary);
         }
-        return selection.TryGetBounds(out bounds);
+        if (!selection.TryGetBounds(out bounds))
+            return false;
+
+        // A compositor-placed popup (Wayland) is positioned by the compositor from the target: only its size is limited here.
+        if (_nativeHost.TrySetPlacementTarget(targetBounds))
+            bounds = new(PortablePopupPlacementBoundsKind.CompositorPlaced, bounds.Screen, bounds.WorkArea);
+        return true;
     }
 
     internal bool TryGetNativeMilOverlay(out WpfNativeMilVisualOverlay overlay)

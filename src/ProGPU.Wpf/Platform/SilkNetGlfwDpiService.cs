@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Silk.NET.Core.Contexts;
 using Silk.NET.GLFW;
 using Silk.NET.Windowing;
+using System.Windows.Media.ProGPU.Platform.Wayland;
 
 namespace System.Windows.Media.ProGPU.Platform;
 
@@ -51,6 +52,11 @@ internal static class SilkNetGlfwDpiService
     internal static bool TryGetWindowContentScale(IWindow? window, out WpfDeviceScale scale)
     {
         scale = default;
+        if (window is WaylandWindow waylandWindow)
+        {
+            return TryNormalizeContentScale(waylandWindow.Scale, waylandWindow.Scale, out scale);
+        }
+
         if (!TryGetGlfwWindowHandle(window, out nint glfwWindow) ||
             !TryGetExports(out GlfwDpiExports? exports))
         {
@@ -75,6 +81,11 @@ internal static class SilkNetGlfwDpiService
     {
         ArgumentNullException.ThrowIfNull(contentScaleChanged);
 
+        if (window is WaylandWindow waylandWindow)
+        {
+            return new WaylandScaleSubscription(waylandWindow, contentScaleChanged);
+        }
+
         if (!TryGetGlfwWindowHandle(window, out nint glfwWindow) ||
             !TryGetExports(out GlfwDpiExports? exports))
         {
@@ -96,6 +107,29 @@ internal static class SilkNetGlfwDpiService
             exports.SetWindowContentScaleCallback,
             previousCallback,
             callback);
+    }
+
+    private sealed class WaylandScaleSubscription : IDisposable
+    {
+        private readonly WaylandWindow _window;
+        private readonly Action<WpfDeviceScale> _changed;
+
+        internal WaylandScaleSubscription(WaylandWindow window, Action<WpfDeviceScale> changed)
+        {
+            _window = window;
+            _changed = changed;
+            window.ScaleChanged += OnScaleChanged;
+        }
+
+        private void OnScaleChanged(double value)
+        {
+            if (TryNormalizeContentScale(value, value, out WpfDeviceScale scale))
+            {
+                _changed(scale);
+            }
+        }
+
+        public void Dispose() => _window.ScaleChanged -= OnScaleChanged;
     }
 
     internal static bool UsesMonitorScaledWindowCoordinates(

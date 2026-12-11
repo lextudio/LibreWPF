@@ -1,2 +1,2 @@
-# Created by name from LibreWPF.Sdk.WebView.Android.cs.
--keep class org.librewpf.ScriptBridge { *; }
+# Created by name from the sources of the SDK.
+-keep class org.librewpf.** { *; }

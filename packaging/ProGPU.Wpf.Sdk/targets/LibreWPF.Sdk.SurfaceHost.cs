@@ -192,7 +192,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     }
 
     private Thickness _safeArea;
-    private double _inputPaneHeight;
+    private double _inputPaneHeight, _reportedInputPaneHeight;
 
     /// <summary>
     /// The system areas (status bar, home indicator, cutouts) in points, like UIKit's safe-area insets. Content is kept out
@@ -214,10 +214,18 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     /// </summary>
     public void SetInputPane(double occludedHeight)
     {
-        occludedHeight = Math.Max(0, occludedHeight);
-        if (_inputPaneHeight == occludedHeight)
+        _reportedInputPaneHeight = Math.Max(0, occludedHeight);
+        ApplyInputPane();
+    }
+
+    // Not while a finger is down: a touch that takes the focus from a TextBox hides the keyboard, and the layout would move away
+    // from under the finger. A ScrollViewer takes that for a flick, and a Button does not get the lift. UpdateTextInput applies
+    // it in the first frame without a touch.
+    private void ApplyInputPane()
+    {
+        if (_touchDevices.Count > 0 || _inputPaneHeight == _reportedInputPaneHeight)
             return;
-        _inputPaneHeight = occludedHeight;
+        _inputPaneHeight = _reportedInputPaneHeight;
         ApplyInsets();
     }
 
@@ -585,6 +593,23 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             CFRunLoopRunInMode(s_defaultRunLoopMode.Value, 0.05, 1);
     }
 
+    // Dispatcher.PushFrame waits for more input in the platform's loop, as it does for Window.ShowDialog: DragDrop.DoDragDrop and
+    // an application's own DispatcherFrame would return at once otherwise. Not in a browser, whose loop cannot run nested.
+    internal static void UsePlatformLoopForFrames()
+    {
+        if (NestedLoop == null && !OperatingSystem.IsIOS())
+            return;
+        int uiThread = Environment.CurrentManagedThreadId;
+        PortableWpfServiceRegistry.NativeInputPump = () =>
+        {
+            // The dispatcher of another thread has no platform input: it only waits for its queue.
+            if (Environment.CurrentManagedThreadId != uiThread)
+                return;
+            bool ran = false;
+            RunDialog(uiThread, () => !ran && (ran = true));
+        };
+    }
+
     private static readonly Lazy<nint> s_defaultRunLoopMode = new(static () =>
     {
         nint coreFoundation = System.Runtime.InteropServices.NativeLibrary.Load(
@@ -650,6 +675,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     /// </summary>
     public bool UpdateTextInput()
     {
+        ApplyInputPane();
         IInputElement? focused = System.Windows.Input.Keyboard.FocusedElement;
         // With several surfaces (iPadOS scenes) the keyboard belongs to the one showing the focused element.
         if (!Owns(focused))
@@ -960,6 +986,7 @@ internal static class LibreWpfWindowRouter
         {
             s_input = input;
             input.Register(CreateWindowCallbacks());
+            LibreWpfSurfaceHost.UsePlatformLoopForFrames();
         }
         s_hosts.Add(host);
         s_keyHost ??= host;
@@ -1961,7 +1988,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     // In device-independent units, scaled to pixels by the device scale.
     private const double TouchSlop = 8, HandleRadius = 7, HandleHitRadius = 24;
 
-    private bool _touchDown, _touchMoved, _longPressed;
+    private bool _touchDown, _touchMoved, _longPressed, _pressHeld;
     private double _touchX, _touchY;
     private long _touchTimestamp;
     // 1 or 2 while the start or the end handle of the selection is dragged.
@@ -1983,7 +2010,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     /// </summary>
     public bool UpdateTextSelection()
     {
-        if (_touchDown && !_touchMoved && !_longPressed && _promotion == MousePromotion.Pressed &&
+        if (_touchDown && !_touchMoved && !_longPressed && !_pressHeld && _promotion == MousePromotion.Pressed &&
             System.Diagnostics.Stopwatch.GetElapsedTime(_touchTimestamp).TotalSeconds >= LongPressSeconds)
             LongPress();
         UpdateHandles();
@@ -2035,7 +2062,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
             return true;
         }
         _touchDown = true;
-        _touchMoved = _longPressed = false;
+        _touchMoved = _longPressed = _pressHeld = false;
         _touchX = x;
         _touchY = y;
         _touchTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -2076,6 +2103,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         // A tap on the caret of the box being edited (WPF leaves the caret where it was): the head shows Paste there.
         tappedCaret = tap && _caretBeforeTouch >= 0 &&
             ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, _focusBeforeTouch) &&
+            _focusBeforeTouch is FrameworkElement edited && ElementBounds(edited).Contains(x, y) &&
             EditableText.Of(_focusBeforeTouch) is { SelectionLength: 0 } text && text.SelectionStart == _caretBeforeTouch;
         return false;
     }
@@ -2086,15 +2114,24 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         _draggedHandle = 0;
     }
 
-    // The finger stayed down: end WPF's press where it began (it focused the element and placed the caret), select the word
-    // there and open the menu. The rest of the touch goes nowhere.
+    // The finger stayed down. On an element with a context menu that is its right click, and in the text being edited it selects
+    // the word there and opens the edit menu: WPF's press ends where it began, and the rest of the touch goes nowhere. Anywhere
+    // else the press goes on: a RepeatButton repeats, a Thumb can still be dragged.
     private void LongPress()
     {
+        bool opensMenu = HasContextMenuAt(_touchX, _touchY);
+        FrameworkElement? focused = System.Windows.Input.Keyboard.FocusedElement is FrameworkElement element &&
+            element is TextBox or PasswordBox or RichTextBox && ElementBounds(element).Contains(_touchX, _touchY) ? element : null;
+        if (!opensMenu && focused == null)
+        {
+            _pressHeld = true;
+            return;
+        }
         _longPressed = true;
         TouchTakenBySelection();
-        // Press and hold on an element with a context menu is its right click, as on Windows: the press ends without a click
-        // (its capture goes first, so a Button under the finger is not clicked) and the menu opens.
-        if (HasContextMenuAt(_touchX, _touchY))
+        // As on Windows, the press ends without a click (its capture goes first, so a Button under the finger is not clicked)
+        // and the menu opens.
+        if (opensMenu)
         {
             System.Windows.Input.Mouse.Capture(null);
             Send(KindMouseUp, _touchX, _touchY, ButtonLeft);
@@ -2103,11 +2140,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
             return;
         }
         Send(KindMouseUp, _touchX, _touchY, ButtonLeft);
-        if (System.Windows.Input.Keyboard.FocusedElement is not FrameworkElement focused ||
-            focused is not (TextBox or PasswordBox or RichTextBox) ||
-            !ElementBounds(focused).Contains(_touchX, _touchY))
-            return;
-        if (EditableText.Of(focused) is { } text && ToElement(focused, _touchX, _touchY) is { } point)
+        if (EditableText.Of(focused!) is { } text && ToElement(focused!, _touchX, _touchY) is { } point)
             SelectWordAt(text, point);
         ShowEditMenu();
     }
@@ -2725,7 +2758,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     }
 
     // Whether press and hold at (x, y) on the surface's source opens a context menu: an element under it has one, and no text
-    // editor (whose press and hold selects a word) comes first.
+    // editor (whose press and hold selects a word) and no element whose style turns press and hold off (a Thumb) comes first.
     private bool HasContextMenuAt(double x, double y)
     {
         if (_source.RootVisual is not Visual root)
@@ -2733,7 +2766,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         for (DependencyObject? element = VisualTreeHelper.HitTest(root, new Point(x, y))?.VisualHit; element != null;
              element = VisualTreeHelper.GetParent(element) ?? LogicalTreeHelper.GetParent(element))
         {
-            if (element is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox)
+            if (element is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox ||
+                !System.Windows.Input.Stylus.GetIsPressAndHoldEnabled(element))
                 return false;
             if (element is FrameworkElement { ContextMenu: not null })
                 return true;

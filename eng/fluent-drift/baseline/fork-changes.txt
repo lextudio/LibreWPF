@@ -18,6 +18,8 @@ resource	{x:Static MenuItem.SubmenuHeaderTemplateKey}	Light,Dark,HC	dotnet-wpf=x
 resource	{x:Static MenuItem.SubmenuItemTemplateKey}	Light,Dark,HC	dotnet-wpf=xaml:b54395be5c7f	fork=xaml:2c4a43db50dd
 resource	{x:Static MenuItem.TopLevelHeaderTemplateKey}	Light,Dark,HC	dotnet-wpf=xaml:362593aeb980	fork=xaml:da745b66cf15
 resource	{x:Static MenuItem.TopLevelItemTemplateKey}	Light,Dark,HC	dotnet-wpf=xaml:a8849041d80a	fork=xaml:0960b6893909
+setter	BaseListViewStyle IsFlicksEnabled	Light,Dark,HC	dotnet-wpf=(missing)	fork=false
+setter	BaseListViewStyle PanningMode	Light,Dark,HC	dotnet-wpf=(missing)	fork=Both
 setter	DataGridCheckBoxEditingElementDefaultStyle Foreground	HC	dotnet-wpf=#FFFFFFFF	fork=@SystemColorWindowTextColor
 setter	DataGridCheckBoxEditingElementDefaultStyle Template	Light,Dark,HC	dotnet-wpf=xaml:72d4c21761dd	fork=xaml:74bb58d29e0f
 setter	DataGridCheckBoxElementDefaultStyle Foreground	HC	dotnet-wpf=#FFFFFFFF	fork=@SystemColorWindowTextColor
@@ -29,6 +31,8 @@ setter	DefaultDataGridCellStyle Template	Light,Dark,HC	dotnet-wpf=xaml:44ecf6b1f
 setter	DefaultDataGridCellsPresenterStyle Template	Light,Dark,HC	dotnet-wpf=xaml:169c6cb5e8c1	fork=xaml:2577314ccf21
 setter	ToolBarOverflowButtonStyle Foreground	HC	dotnet-wpf=#FFFFFFFF	fork=@SystemColorWindowTextColor
 setter	{x:Static DataGridComboBoxColumn.TextBlockComboBoxStyleKey} Template	Light,Dark,HC	dotnet-wpf=(missing)	fork=xaml:065e1cb7a09c
+setter	{x:Static GridView.GridViewStyleKey} IsFlicksEnabled	Light,Dark,HC	dotnet-wpf=(missing)	fork=false
+setter	{x:Static GridView.GridViewStyleKey} PanningMode	Light,Dark,HC	dotnet-wpf=(missing)	fork=Both
 setter	{x:Static ToolBar.ComboBoxStyleKey} Placement	Light,Dark,HC	dotnet-wpf=Bottom	fork=Custom
 setter	{x:Static ToolBar.ComboBoxStyleKey} Template	Light,Dark,HC	dotnet-wpf=xaml:814ef8cd2180	fork=xaml:395ba1bc52ea
 setter	{x:Type ComboBoxItem} Template	Light,Dark,HC	dotnet-wpf=xaml:0290a08f1848	fork=xaml:bc3549f22de5
@@ -40,9 +44,15 @@ setter	{x:Type ContextMenu} Template	Light,Dark,HC	dotnet-wpf=xaml:4c2717d7e278	
 setter	{x:Type DataGrid} Background	HC	dotnet-wpf=#FF2D3236	fork=@SystemColorButtonFaceColor
 setter	{x:Type DataGrid} Foreground	HC	dotnet-wpf=#FFFFFFFF	fork=@SystemColorWindowTextColor
 setter	{x:Type DataGrid} Template	Light,Dark,HC	dotnet-wpf=xaml:13b12db5d095	fork=xaml:4ea5dbed16a2
+setter	{x:Type ListBox} IsFlicksEnabled	Light,Dark,HC	dotnet-wpf=(missing)	fork=false
+setter	{x:Type ListBox} PanningMode	Light,Dark,HC	dotnet-wpf=(missing)	fork=Both
+setter	{x:Type ListView} IsFlicksEnabled	Light,Dark,HC	dotnet-wpf=(missing)	fork=false
+setter	{x:Type ListView} PanningMode	Light,Dark,HC	dotnet-wpf=(missing)	fork=Both
 setter	{x:Type ListView} Template	Light,Dark,HC	dotnet-wpf=xaml:10dbb5cc55f3	fork=xaml:26cc710fed10
 setter	{x:Type StatusBar} Background	HC	dotnet-wpf=#FF2D3236	fork=@SystemColorButtonFaceColor
 setter	{x:Type StatusBar} Foreground	HC	dotnet-wpf=#FFFFFFFF	fork=@SystemColorWindowTextColor
 setter	{x:Type ToolBarTray} Background	HC	dotnet-wpf=#FF2D3236	fork=@SystemColorButtonFaceColor
 setter	{x:Type ToolBar} Template	Light,Dark,HC	dotnet-wpf=xaml:93128e11b6b1	fork=xaml:3142dadc0599
 setter	{x:Type ToolTip} Template	Light,Dark,HC	dotnet-wpf=xaml:61b3515f0222	fork=xaml:b8413b682c0e
+setter	{x:Type TreeView} IsFlicksEnabled	Light,Dark,HC	dotnet-wpf=(missing)	fork=false
+setter	{x:Type TreeView} PanningMode	Light,Dark,HC	dotnet-wpf=(missing)	fork=Both

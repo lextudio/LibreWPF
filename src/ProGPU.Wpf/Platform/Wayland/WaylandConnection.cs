@@ -16,6 +16,7 @@ using NWayland.Protocols.XdgActivationV1;
 using NWayland.Protocols.XdgDecorationUnstableV1;
 using NWayland.Protocols.XdgOutputUnstableV1;
 using NWayland.Protocols.XdgShell;
+using NWayland.Protocols.XdgToplevelDragV1;
 
 namespace System.Windows.Media.ProGPU.Platform.Wayland;
 
@@ -64,6 +65,7 @@ internal sealed unsafe class WaylandConnection
         FractionalScale = Bind<WpFractionalScaleManagerV1>(WpFractionalScaleManagerV1.ProxyType, 1, 1, null);
         Viewporter = Bind<WpViewporter>(WpViewporter.ProxyType, 1, 1, null);
         CursorShapes = Bind<WpCursorShapeManagerV1>(WpCursorShapeManagerV1.ProxyType, 1, 1, null);
+        ToplevelDrags = Bind<XdgToplevelDragManagerV1>(XdgToplevelDragManagerV1.ProxyType, 1, 1, null);
         Activation = Bind<XdgActivationV1>(XdgActivationV1.ProxyType, 1, 1, null);
         Input = new WaylandSeatInput(this);
         _outputManager = Bind<ZxdgOutputManagerV1>(ZxdgOutputManagerV1.ProxyType, 2, 3, null);
@@ -92,6 +94,7 @@ internal sealed unsafe class WaylandConnection
     internal WpViewporter? Viewporter { get; }
     internal WpCursorShapeManagerV1? CursorShapes { get; }
     internal XdgActivationV1? Activation { get; }
+    internal XdgToplevelDragManagerV1? ToplevelDrags { get; }
     internal WlSeat? Seat { get; }
     internal WaylandSeatInput Input { get; }
     internal WaylandDataDevice? Data { get; }

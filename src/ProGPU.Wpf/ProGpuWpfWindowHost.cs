@@ -2833,6 +2833,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         if (waylandWindow != null)
         {
             waylandWindow.TextInputSource = _textInputSource;
+            waylandWindow.IsNonActivating = !_options.IsPopupSurface && !_options.ShowActivated;
         }
 
         _window = WpfPopupWindowFactory.Create(_options.IsPopupSurface,

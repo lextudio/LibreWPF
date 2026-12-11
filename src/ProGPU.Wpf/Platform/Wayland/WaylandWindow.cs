@@ -33,7 +33,8 @@ internal sealed class WaylandWindow : IWindow
     private static readonly TimeSpan ConfigureLimit = TimeSpan.FromSeconds(5);
 
     private readonly WaylandConnection _connection;
-    private readonly WaylandWindow? _popupParent;
+    private readonly bool _isPopup;
+    private WaylandWindow? _popupParent;
     private readonly List<WaylandWindow> _popups = new();
     private readonly HashSet<nint> _outputs = new();
     private readonly NativeView _native;
@@ -54,6 +55,7 @@ internal sealed class WaylandWindow : IWindow
     private bool _compositorMinimizes = true;
     private bool _compositorMaximizes = true;
     private WaylandWindow? _owner;
+    private bool _coversOwner;
 
     private Vector2D<int> _position;
     private Vector2D<int> _size;
@@ -85,6 +87,7 @@ internal sealed class WaylandWindow : IWindow
     {
         _connection = connection;
         _popupParent = popupParent;
+        _isPopup = popupParent != null;
         _title = options.Title ?? string.Empty;
         _size = _restoredSize = new(Math.Max(1, options.Size.X), Math.Max(1, options.Size.Y));
         _position = options.Position;
@@ -98,7 +101,12 @@ internal sealed class WaylandWindow : IWindow
         _native = new NativeView(this);
     }
 
-    internal bool IsPopup => _popupParent != null;
+    internal bool IsPopup => _isPopup;
+    internal WlSurface? Surface => _surface;
+    internal XdgToplevel? Toplevel => _toplevel;
+
+    /// <summary>The window is shown without taking the focus (Window.ShowActivated).</summary>
+    internal bool IsNonActivating { get; set; }
     internal WaylandConnection Connection => _connection;
     internal nint SurfaceHandle => _surface?.Handle ?? 0;
 
@@ -172,6 +180,25 @@ internal sealed class WaylandWindow : IWindow
         _surface.Commit();
         _configured = false;
         _xdgSurface = _connection.WmBase!.GetXdgSurface(_surface, new XdgSurfaceListener(this));
+        if (!_isPopup)
+        {
+            // Such a window belongs to a place in its owner: the completion list of an editor, the targets that show
+            // where a window can be docked. The compositor puts only a popup there.
+            _popupParent = IsNonActivating && _border == WindowBorder.Hidden && _owner?._xdgSurface != null ? _owner : null;
+            _coversOwner = _popupParent != null && _connection.Input.TryGetPressSerial(out _);
+            if (_coversOwner)
+            {
+                // Shown while the user drags something: it must not come between the pointer and the window below.
+                WlRegion nowhere = _connection.Compositor!.CreateRegion(null!);
+                _surface.SetInputRegion(nowhere);
+                nowhere.Destroy();
+            }
+            else
+            {
+                _surface.SetInputRegion(null!);
+            }
+        }
+
         if (_popupParent != null)
         {
             if (_popupParent._xdgSurface == null)
@@ -420,6 +447,11 @@ internal sealed class WaylandWindow : IWindow
     /// <summary>Lets the compositor move the window with the pointer, whose left button must be down.</summary>
     internal bool TryBeginMove()
     {
+        if (_connection.Input.TryMoveOtherWindow(this))
+        {
+            return true;
+        }
+
         if (_toplevel == null || !_connection.Input.TryGetPressSerial(out uint serial))
         {
             return false;
@@ -428,6 +460,16 @@ internal sealed class WaylandWindow : IWindow
         _toplevel.Move(_connection.Seat!, serial);
         _connection.Flush();
         return true;
+    }
+
+    /// <summary>The compositor moved the window with the pointer, and it is taken to be there.</summary>
+    internal void Follow(Vector2D<int> position)
+    {
+        if (position != _position)
+        {
+            _position = position;
+            _connection.Post(() => { if (!_disposed) Move?.Invoke(position); });
+        }
     }
 
     /// <summary>Asks the compositor to give the window the keyboard. It may refuse.</summary>
@@ -497,7 +539,7 @@ internal sealed class WaylandWindow : IWindow
             adjustment |= XdgPositioner.ConstraintAdjustmentEnum.FlipY;
         }
 
-        positioner.SetConstraintAdjustment(adjustment);
+        positioner.SetConstraintAdjustment(_coversOwner ? XdgPositioner.ConstraintAdjustmentEnum.None : adjustment);
         return positioner;
     }
 
@@ -771,9 +813,14 @@ internal sealed class WaylandWindow : IWindow
                 return;
             }
 
+            Vector2D<int> before = _position;
             _position = value;
             // Only the compositor places a toplevel; the value is no more than an origin there.
             Reposition();
+            if (_popup == null)
+            {
+                _connection.Input.OnPositionSet(this, new(before.X, before.Y));
+            }
         }
     }
 

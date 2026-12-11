@@ -22,22 +22,23 @@ namespace System.Windows
     //   scrolling with it, the press is withdrawn without a click and the rest of the touch only scrolls. A touch that
     //   stops a coasting ScrollViewer presses nothing, as WPF completes that manipulation instead of cancelling it.
     // - A press a Thumb takes (a Slider's, a ScrollBar's) keeps the drag: the touch leaves its manipulation.
-    // The same rules drive the iOS and Android heads (LibreWPF.Sdk.SurfaceHost.cs), which add the phone's text selection.
-    internal sealed class PortableTouchScreen
+    // A desktop window lets Process run every step. The iOS and Android heads (LibreWPF.Sdk.SurfaceHost.cs) drive the steps
+    // through IPortableTouchScreen themselves, as their touch text selection and popups come between a touch and its press.
+    internal sealed class PortableTouchScreen : IPortableTouchScreen
     {
-        private const double TouchSlop = 8;
-
         private enum MousePromotion { None, Pressed, Withheld, Withdrawn }
 
-        private static readonly ConditionalWeakTable<PresentationSource, PortableTouchScreen> s_inputs = new();
         private static readonly List<WeakReference<PortableTouchScreen>> s_live = new();
+        private static readonly ConditionalWeakTable<PresentationSource, DesktopTouch> s_desktop = new();
 
-        private readonly PresentationSource _source;
+        private readonly IPortableTouchMouse _mouse;
         private readonly Dictionary<long, PortableTouchDevice> _devices = new();
         private readonly WeakReference<UIElement> _lastManipulated = new(null);
+        private int _nextDeviceId = 1;
         private PortableTouchDevice _mouseTouch;
         private MousePromotion _promotion;
         private bool _withheldUp;
+        // Where the first finger touched down, in the host's units.
         private Point _start;
 
         static PortableTouchScreen()
@@ -46,38 +47,30 @@ namespace System.Windows
                 new ScrollChangedEventHandler(OnScrollViewerScrolled), handledEventsToo: true);
         }
 
-        private PortableTouchScreen(PresentationSource source) => _source = source;
-
-        internal static bool Process(PresentationSource source, PortableTouchEventKind kind, long id, Point point)
+        internal PortableTouchScreen(IPortableTouchMouse mouse)
         {
-            if (source == null || source.IsDisposed || source.RootVisual is not UIElement)
-                return false;
-            source.VerifyAccess();
-            PortableTouchScreen input = s_inputs.GetValue(source, s =>
+            _mouse = mouse ?? throw new ArgumentNullException(nameof(mouse));
+            lock (s_live)
             {
-                var created = new PortableTouchScreen(s);
-                lock (s_live)
-                {
-                    s_live.RemoveAll(r => !r.TryGetTarget(out _));
-                    s_live.Add(new WeakReference<PortableTouchScreen>(created));
-                }
-                return created;
-            });
-            switch (kind)
-            {
-                case PortableTouchEventKind.Down: input.Down(id, point); break;
-                case PortableTouchEventKind.Move: input.Move(id, point); break;
-                case PortableTouchEventKind.Up: input.Up(id, point, cancelled: false); break;
-                default: input.Up(id, point, cancelled: true); break;
+                s_live.RemoveAll(r => !r.TryGetTarget(out _));
+                s_live.Add(new WeakReference<PortableTouchScreen>(this));
             }
-            return true;
         }
 
-        private void Down(long id, Point point)
+        public bool IsTouching => _devices.Count > 0;
+
+        public bool IsPressed => _promotion == MousePromotion.Pressed;
+
+        public bool IsMouseHeldBack => _promotion is MousePromotion.Withheld or MousePromotion.Withdrawn;
+
+        public void Down(long id, object presentationSource, double x, double y, double hostX, double hostY)
         {
+            if (presentationSource is not PresentationSource source || source.RootVisual == null)
+                throw new ArgumentException("A touch needs a presentation source with a root.", nameof(presentationSource));
+            Point point = new(x, y);
             if (_devices.Remove(id, out PortableTouchDevice stale) && stale.IsActive)
                 stale.Up(point);
-            var device = new PortableTouchDevice(unchecked((int)id), _source);
+            var device = new PortableTouchDevice(_nextDeviceId++, source);
             bool first = _devices.Count == 0;
             _devices[id] = device;
             _lastManipulated.TryGetTarget(out UIElement last);
@@ -86,7 +79,7 @@ namespace System.Windows
             if (!first)
                 return;
             _mouseTouch = device;
-            _start = point;
+            _start = new Point(hostX, hostY);
             device.ManipulationEnded += OnMouseTouchManipulationEnded;
             UIElement manipulated = device.Manipulated;
             _promotion = manipulated == null || (manipulated is ScrollViewer && !(coasting && ReferenceEquals(manipulated, last)))
@@ -95,52 +88,42 @@ namespace System.Windows
             _withheldUp = false;
             if (manipulated != null)
                 _lastManipulated.SetTarget(manipulated);
-            if (_promotion == MousePromotion.None)
-            {
-                SendMouse(PortableInputEventKind.MouseMove, point, PortableMouseButton.None);
-                SendMouse(PortableInputEventKind.MouseDown, point, PortableMouseButton.Left);
-                _promotion = MousePromotion.Pressed;
-                // After the press, so a Thumb that took the mouse keeps the drag.
-                if (Mouse.Captured is Thumb)
-                    device.LeaveManipulation();
-            }
         }
 
-        private void Move(long id, Point point)
+        public void Move(long id, double x, double y)
         {
-            if (!_devices.TryGetValue(id, out PortableTouchDevice device))
-                return;
-            device.Move(point);
-            if (ReferenceEquals(device, _mouseTouch) && _promotion == MousePromotion.Pressed)
-                SendMouse(PortableInputEventKind.MouseMove, point, PortableMouseButton.None);
+            if (_devices.TryGetValue(id, out PortableTouchDevice device))
+                device.Move(new Point(x, y));
         }
 
-        private void Up(long id, Point point, bool cancelled)
+        public void Up(long id, double x, double y)
         {
-            if (!_devices.Remove(id, out PortableTouchDevice device))
-                return;
-            bool mouse = ReferenceEquals(device, _mouseTouch);
-            if (mouse && !cancelled)
-            {
-                device.Move(point);
-                WithdrawFlick(point);
-            }
-            if (device.IsActive)
-                device.Up(point);
-            if (!mouse)
-                return;
-            if (_promotion == MousePromotion.Pressed)
-            {
-                if (cancelled)
-                    Mouse.Capture(null);
-                SendMouse(PortableInputEventKind.MouseUp, cancelled ? _start : point, PortableMouseButton.Left);
-            }
-            // A withheld press waits past the lift for its manipulation to end, which may still replay it as a tap; a
-            // cancelled touch never presses.
-            if (_promotion == MousePromotion.Withheld && !cancelled)
-                _withheldUp = true;
-            else
+            if (_devices.Remove(id, out PortableTouchDevice device) && device.IsActive)
+                device.Up(new Point(x, y));
+        }
+
+        internal bool IsMouseTouch(long id) =>
+            _mouseTouch != null && _devices.TryGetValue(id, out PortableTouchDevice device) && ReferenceEquals(device, _mouseTouch);
+
+        public bool PromotePress(double hostX, double hostY, out bool handled)
+        {
+            handled = false;
+            if (_promotion == MousePromotion.Withheld)
+                return false;
+            handled = _mouse.Send(PortableTouchMouseKind.Move, hostX, hostY) |
+                _mouse.Send(PortableTouchMouseKind.Down, hostX, hostY);
+            _promotion = MousePromotion.Pressed;
+            // After the press, so a Thumb that took the mouse keeps the drag.
+            if (Mouse.Captured is Thumb)
+                _mouseTouch?.LeaveManipulation();
+            return true;
+        }
+
+        public void TakenByHost()
+        {
+            if (_promotion == MousePromotion.Withheld)
                 _promotion = MousePromotion.None;
+            _mouseTouch?.LeaveManipulation();
         }
 
         private void OnMouseTouchManipulationEnded(PortableTouchDevice device, bool cancel)
@@ -155,14 +138,18 @@ namespace System.Windows
                 return;
             }
             // The manipulation gave the touch up: the press happens now, where the touch began, and follows the finger.
+            // The device's position is in its source's units, which are the host's but in a popup a host draws itself.
             Point position = device.Position;
-            SendMouse(PortableInputEventKind.MouseMove, _start, PortableMouseButton.None);
-            SendMouse(PortableInputEventKind.MouseDown, _start, PortableMouseButton.Left);
-            SendMouse(PortableInputEventKind.MouseMove, position, PortableMouseButton.None);
+            Point offset = new(_start.X - device.StartPosition.X, _start.Y - device.StartPosition.Y);
+            Point now = new(position.X + offset.X, position.Y + offset.Y);
+            _mouse.Send(PortableTouchMouseKind.Move, _start.X, _start.Y);
+            _mouse.Send(PortableTouchMouseKind.Down, _start.X, _start.Y);
+            _mouse.Send(PortableTouchMouseKind.Move, now.X, now.Y);
             _promotion = MousePromotion.Pressed;
             if (_withheldUp)
             {
-                SendMouse(PortableInputEventKind.MouseUp, position, PortableMouseButton.Left);
+                _mouse.Send(PortableTouchMouseKind.Up, now.X, now.Y);
+                _mouse.Send(PortableTouchMouseKind.Leave, 0, 0);
                 _promotion = MousePromotion.None;
             }
         }
@@ -171,18 +158,15 @@ namespace System.Windows
         {
             if (!ReferenceEquals(sender, e.OriginalSource) || (e.HorizontalChange == 0 && e.VerticalChange == 0))
                 return;
-            PortableTouchScreen[] inputs;
+            List<PortableTouchScreen> screens = new();
             lock (s_live)
             {
-                inputs = new PortableTouchScreen[s_live.Count];
-                int n = 0;
                 foreach (WeakReference<PortableTouchScreen> r in s_live)
-                    if (r.TryGetTarget(out PortableTouchScreen input))
-                        inputs[n++] = input;
-                Array.Resize(ref inputs, n);
+                    if (r.TryGetTarget(out PortableTouchScreen screen))
+                        screens.Add(screen);
             }
-            foreach (PortableTouchScreen input in inputs)
-                input.OnScrolled((ScrollViewer)sender);
+            foreach (PortableTouchScreen screen in screens)
+                screen.OnScrolled((ScrollViewer)sender);
         }
 
         // The ScrollViewer the pressed touch manipulates moved: the touch is a pan, the press goes without a click.
@@ -194,12 +178,12 @@ namespace System.Windows
 
         // A flick can lift before the ScrollViewer it manipulates has scrolled (WPF samples a manipulation once a frame): a
         // touch that went past the slop along an axis that ScrollViewer pans is a pan all the same, and does not click.
-        private void WithdrawFlick(Point point)
+        public void WithdrawFlick(double hostX, double hostY, double slop)
         {
             if (_promotion != MousePromotion.Pressed || _mouseTouch?.Manipulated is not ScrollViewer viewer ||
                 !PortableTouchDevice.CanPan(viewer))
                 return;
-            bool across = Math.Abs(point.X - _start.X) > TouchSlop, along = Math.Abs(point.Y - _start.Y) > TouchSlop;
+            bool across = Math.Abs(hostX - _start.X) > slop, along = Math.Abs(hostY - _start.Y) > slop;
             if (viewer.PanningMode switch
             {
                 PanningMode.HorizontalOnly => across,
@@ -212,13 +196,107 @@ namespace System.Windows
         private void WithdrawPress()
         {
             Mouse.Capture(null);
-            SendMouse(PortableInputEventKind.MouseUp, _start, PortableMouseButton.Left);
+            _mouse.Send(PortableTouchMouseKind.Up, _start.X, _start.Y);
             _promotion = MousePromotion.Withdrawn;
+            _mouse.PressWithdrawn();
         }
 
-        private void SendMouse(PortableInputEventKind kind, Point point, PortableMouseButton button) =>
-            PortableWindowActivationService.ProcessPromotedTouchInput(_source,
-                new PortableInputEventArgs(kind, x: point.X, y: point.Y, button: button));
+        // A withheld press waits past the lift for its manipulation to end, which may still replay it as a tap; a
+        // cancelled touch never presses.
+        public void EndPromotion(bool up)
+        {
+            if (_promotion == MousePromotion.Withheld && (up || _withheldUp))
+                _withheldUp = true;
+            else
+                _promotion = MousePromotion.None;
+        }
+
+        // ---- A desktop window: nothing comes between a touch and its press, so the steps run here. ----
+        internal static bool Process(PresentationSource source, PortableTouchEventKind kind, long id, Point point)
+        {
+            if (source == null || source.IsDisposed || source.RootVisual is not UIElement)
+                return false;
+            source.VerifyAccess();
+            s_desktop.GetValue(source, s => new DesktopTouch(s)).Process(kind, id, point);
+            return true;
+        }
+
+        private sealed class DesktopTouch : IPortableTouchMouse
+        {
+            private const double TouchSlop = 8;
+
+            private readonly PresentationSource _source;
+            private readonly PortableTouchScreen _screen;
+            private long? _mouseId;
+
+            public DesktopTouch(PresentationSource source)
+            {
+                _source = source;
+                _screen = new PortableTouchScreen(this);
+            }
+
+            public void Process(PortableTouchEventKind kind, long id, Point point)
+            {
+                switch (kind)
+                {
+                    case PortableTouchEventKind.Down:
+                        bool first = !_screen.IsTouching;
+                        _screen.Down(id, _source, point.X, point.Y, point.X, point.Y);
+                        if (first)
+                        {
+                            _mouseId = id;
+                            _screen.PromotePress(point.X, point.Y, out _);
+                        }
+                        break;
+                    case PortableTouchEventKind.Move:
+                        _screen.Move(id, point.X, point.Y);
+                        if (id == _mouseId && _screen.IsPressed)
+                            Send(PortableTouchMouseKind.Move, point.X, point.Y);
+                        break;
+                    default:
+                        bool cancelled = kind == PortableTouchEventKind.Cancel;
+                        bool mouse = id == _mouseId;
+                        if (mouse && !cancelled)
+                        {
+                            _screen.Move(id, point.X, point.Y);
+                            _screen.WithdrawFlick(point.X, point.Y, TouchSlop);
+                        }
+                        _screen.Up(id, point.X, point.Y);
+                        if (!mouse)
+                            break;
+                        _mouseId = null;
+                        if (_screen.IsPressed)
+                        {
+                            if (cancelled)
+                                Mouse.Capture(null);
+                            Point at = cancelled ? _screen._start : point;
+                            Send(PortableTouchMouseKind.Up, at.X, at.Y);
+                        }
+                        _screen.EndPromotion(up: !cancelled);
+                        break;
+                }
+            }
+
+            public bool Send(PortableTouchMouseKind kind, double x, double y)
+            {
+                // The window has a real pointer of its own: the touch's mouse does not leave it.
+                if (kind == PortableTouchMouseKind.Leave)
+                    return false;
+                var input = new PortableInputEventArgs(kind switch
+                    {
+                        PortableTouchMouseKind.Down => PortableInputEventKind.MouseDown,
+                        PortableTouchMouseKind.Up => PortableInputEventKind.MouseUp,
+                        _ => PortableInputEventKind.MouseMove,
+                    }, x: x, y: y,
+                    button: kind is PortableTouchMouseKind.Down or PortableTouchMouseKind.Up ? PortableMouseButton.Left : PortableMouseButton.None);
+                PortableWindowActivationService.ProcessPromotedTouchInput(_source, input);
+                return input.Handled;
+            }
+
+            public void PressWithdrawn()
+            {
+            }
+        }
     }
 
     internal sealed class PortableTouchDevice : TouchDevice
@@ -243,9 +321,13 @@ namespace System.Windows
 
         public Point Position => _position;
 
+        /// <summary>Where the touch began, in its source's units.</summary>
+        public Point StartPosition { get; private set; }
+
         public void Down(Point position)
         {
             _position = position;
+            StartPosition = position;
             _action = TouchAction.Down;
             SetActiveSource(_source);
             Activate();

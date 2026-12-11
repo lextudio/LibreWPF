@@ -30,7 +30,7 @@ using Win32Error = MS.Internal.Interop.Win32Error;
 namespace System.Windows
 {
     [Localizability(LocalizationCategory.Ignore)]
-    public class Window : ContentControl, IWindowService, IPortableVisualOwnerHost, IPortableWindowStateSource, IPortableWindowLocationSink, IPortableAccessKeyScopeSource, IPortableWindowFrameLayout
+    public class Window : ContentControl, IWindowService, IPortableVisualOwnerHost, IPortableWindowStateSource, IPortableWindowLocationSink, IPortableWindowStateSink, IPortableAccessKeyScopeSource, IPortableWindowFrameLayout
     {
         //---------------------------------------------------
         //
@@ -147,6 +147,24 @@ namespace System.Windows
                 Owner = Owner
             };
             return true;
+        }
+
+        void IPortableWindowStateSink.OnPortableWindowStateChanged(int windowState)
+        {
+            VerifyAccess();
+            WindowState state = (WindowState)windowState;
+            if (_disposed || !IsPortableWindowActive || !IsValidWindowState(state) || WindowState == state)
+                return;
+
+            _portableWindowStateFromHost = true;
+            try
+            {
+                WindowState = state;
+            }
+            finally
+            {
+                _portableWindowStateFromHost = false;
+            }
         }
 
         void IPortableWindowLocationSink.OnPortableWindowLocationChanged(double left, double top)
@@ -5654,6 +5672,10 @@ namespace System.Windows
 
         private void OnWindowStateChanged(WindowState windowState)
         {
+            // Cleared at once: a StateChanged handler may set another state, which the host must hear of.
+            bool isFromPortableHost = _portableWindowStateFromHost;
+            _portableWindowStateFromHost = false;
+            bool isPortableStateChange = IsPortableWindowActive && _previousWindowState != windowState;
 
             //      WCP:  Window.Visible.Set : Make sure that window updates the styles
             //      when set while window is hidden
@@ -5767,7 +5789,16 @@ namespace System.Windows
 
             if (_portableWindowActivation != null)
             {
-                PortableWindowActivationService.SetWindowState(_portableWindowActivation, windowState);
+                if (!isFromPortableHost)
+                {
+                    PortableWindowActivationService.SetWindowState(_portableWindowActivation, windowState);
+                }
+
+                // There is no WM_SIZE, from which WmSizeChanged raises the event.
+                if (isPortableStateChange)
+                {
+                    OnStateChanged(EventArgs.Empty);
+                }
             }
         }
 
@@ -8367,6 +8398,7 @@ namespace System.Windows
 
         // The previous WindowState value before WindowState changes
         private WindowState                 _previousWindowState = WindowState.Normal;
+        private bool                        _portableWindowStateFromHost;
         private HwndWrapper         _hiddenWindow;
         private EventHandlerList    _events;
 

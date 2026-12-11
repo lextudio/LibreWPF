@@ -2096,7 +2096,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("internal static int ProcessDragDrop(", activationService, StringComparison.Ordinal);
         Assert.Contains("internal static int ProcessDragDropEvent(", activationService, StringComparison.Ordinal);
         Assert.Contains("ToDragDropRoutedEvent(dragDropEventKind)", activationService, StringComparison.Ordinal);
-        Assert.Contains("DragDrop.ProcessPortableDragDrop(", activationService, StringComparison.Ordinal);
+        Assert.Contains("DragDrop.ProcessPortableWindowDragDrop(", activationService, StringComparison.Ordinal);
         Assert.Contains("TryProcessPortableDragDrop(window, e)", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("public bool TryBeginDragMove()", proGpuHost, StringComparison.Ordinal);
         Assert.Contains("PlatformServices.WindowDecorations.TryBeginDragMove(_window)", proGpuHost, StringComparison.Ordinal);

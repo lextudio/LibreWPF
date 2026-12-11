@@ -460,7 +460,8 @@ public enum WpfWindowEventKind
     NonClientMouseMove,
     NonClientMouseDown,
     NonClientMouseUp,
-    NonClientMouseDoubleClick
+    NonClientMouseDoubleClick,
+    WindowStateChanged
 }
 
 public sealed class WpfWindowEventArgs : EventArgs
@@ -475,9 +476,11 @@ public sealed class WpfWindowEventArgs : EventArgs
         WpfMouseButton button = WpfMouseButton.None,
         int hitTestCode = 0,
         int? screenX = null,
-        int? screenY = null)
+        int? screenY = null,
+        ProGpuWpfWindowState? windowState = null)
     {
         Kind = kind;
+        WindowState = windowState;
         Files = files ?? Array.Empty<string>();
         Left = left;
         Top = top;
@@ -508,6 +511,8 @@ public sealed class WpfWindowEventArgs : EventArgs
     public int? ScreenX { get; }
 
     public int? ScreenY { get; }
+
+    public ProGpuWpfWindowState? WindowState { get; }
 }
 
 public enum WpfInputEventKind

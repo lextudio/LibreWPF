@@ -584,14 +584,18 @@ namespace System.Windows
 
             DragDropEffects mappedAllowedEffects = ToDragDropEffects(allowedEffects, DragDropEffects.Copy);
             DragDropEffects mappedAcceptedEffect = ToDragDropEffects(acceptedEffect, DragDropEffects.None);
-            DragDropEffects result = DragDrop.ProcessPortableDragDrop(
+            // A host that learns only of the drop has moved the pointer there first.
+            Point point = double.IsNaN(x) || double.IsNaN(y)
+                ? Mouse.GetPosition(window)
+                : new Point(ToInputCoordinate(x), ToInputCoordinate(y));
+            DragDropEffects result = DragDrop.ProcessPortableWindowDragDrop(
                 window,
                 ToDragDropRoutedEvent(dragDropEventKind),
                 dataObject,
                 DragDropKeyStates.None,
                 mappedAllowedEffects,
                 mappedAcceptedEffect,
-                new Point(ToInputCoordinate(x), ToInputCoordinate(y)));
+                point);
             return (int)result;
         }
 

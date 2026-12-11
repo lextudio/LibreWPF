@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Windows.Input;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -1039,6 +1040,97 @@ public partial class PortableWindowActivationServiceTests
                 Appearance.WindowBackdropManager.SetBackdrop(window, WindowBackdropType.MainWindow)
                     .Should().BeFalse();
                 handleQueries.Should().Be(initialHandleQueries);
+            }
+            finally
+            {
+                if (!window.IsDisposed) window.Close();
+                PortableWindowActivationService.Clear();
+            }
+        });
+    }
+
+    [PortableInputFact]
+    public void WhatAnotherApplicationDragsReachesTheElementUnderThePointer()
+    {
+        RunInUiApartment(() =>
+        {
+            var log = new List<string>();
+            DropBox Target(string name)
+            {
+                var border = new DropBox { AllowDrop = true, Height = 50 };
+                border.DragEnter += (_, e) => log.Add(name + " enter " + e.GetPosition(border));
+                border.DragOver += (_, e) => log.Add(name + " over");
+                border.DragLeave += (_, _) => log.Add(name + " leave");
+                border.Drop += (_, e) => { log.Add(name + " drop " + e.Data.GetData(DataFormats.UnicodeText)); e.Effects = DragDropEffects.Copy; };
+                return border;
+            }
+
+            DropBox first = Target("first"), second = Target("second");
+            second.DragEnter += (_, e) => { e.Effects = DragDropEffects.None; e.Handled = true; };
+            second.DragOver += (_, e) => { e.Effects = DragDropEffects.None; e.Handled = true; };
+            var panel = new StackPanel { Children = { first, second } };
+            using IPortablePresentationSourceHost source = PortablePresentationSourceHost.Create();
+            source.RootVisual = panel;
+            panel.Measure(new Size(200, 200));
+            panel.Arrange(new Rect(0, 0, 200, 200));
+            DragDropEffects Send(RoutedEvent dragEvent, double y) => DragDrop.ProcessPortableWindowDragDrop(
+                panel, dragEvent, new DataObject(DataFormats.UnicodeText, "text"), DragDropKeyStates.None,
+                DragDropEffects.Copy, DragDropEffects.None, new Point(10, y));
+
+            Send(DragDrop.DragEnterEvent, 20).Should().Be(DragDropEffects.Copy);
+            Send(DragDrop.DragOverEvent, 30).Should().Be(DragDropEffects.Copy);
+            Send(DragDrop.DragOverEvent, 70).Should().Be(DragDropEffects.None);
+            Send(DragDrop.DragOverEvent, 150).Should().Be(DragDropEffects.None);
+            log.Should().Equal("first enter 10,20", "first over", "first leave", "second enter 10,20", "second leave");
+
+            // Only a drop, as GLFW reports it. An element that refuses what it is shown does not get it.
+            log.Clear();
+            Send(DragDrop.DropEvent, 20).Should().Be(DragDropEffects.Copy);
+            Send(DragDrop.DropEvent, 70).Should().Be(DragDropEffects.None);
+            log.Should().Equal("first enter 10,20", "first drop text", "second enter 10,20", "second leave");
+        });
+    }
+
+    // The test process has no renderer, whose geometry a drawn element is hit-tested with.
+    private sealed class DropBox : FrameworkElement
+    {
+        protected override HitTestResult HitTestCore(PointHitTestParameters hitTestParameters) =>
+            new PointHitTestResult(this, hitTestParameters.HitPoint);
+    }
+
+    [PortableInputFact]
+    public void StateChangedIsRaisedOnceForTheProgramAndForTheUser()
+    {
+        RunInUiApartment(() =>
+        {
+            var activation = new object();
+            var sent = new List<WindowState>();
+            PortableWindowActivationService.Register(
+                activate: _ => activation, createHidden: _ => activation, getHandle: _ => new IntPtr(5678),
+                setWindowState: (_, state) => sent.Add((WindowState)state));
+            var window = new Window { Width = 200, Height = 100 };
+            var raised = new List<WindowState>();
+            window.StateChanged += (_, _) => raised.Add(window.WindowState);
+            try
+            {
+                new WindowInteropHelper(window).EnsureHandle();
+                var sink = (IPortableWindowStateSink)window;
+
+                window.WindowState = WindowState.Maximized;
+                sink.OnPortableWindowStateChanged((int)WindowState.Maximized);
+                raised.Should().Equal(WindowState.Maximized);
+                sent.Should().Equal(WindowState.Maximized);
+
+                // What the user did is not asked of the host again.
+                sink.OnPortableWindowStateChanged((int)WindowState.Normal);
+                raised.Should().Equal(WindowState.Maximized, WindowState.Normal);
+                sent.Should().Equal(WindowState.Maximized);
+
+                // A handler that does not accept it is heard.
+                window.StateChanged += (_, _) => window.WindowState = WindowState.Normal;
+                sink.OnPortableWindowStateChanged((int)WindowState.Minimized);
+                window.WindowState.Should().Be(WindowState.Normal);
+                sent.Should().Equal(WindowState.Maximized, WindowState.Normal);
             }
             finally
             {

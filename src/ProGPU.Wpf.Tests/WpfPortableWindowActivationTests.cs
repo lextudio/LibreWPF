@@ -1218,6 +1218,20 @@ public sealed partial class WpfPortableWindowActivationTests
     }
 
     [Fact]
+    public void AStateTheUserGaveTheWindowReachesItAndTheHost()
+    {
+        using var host = new ProGpuWpfWindowHost();
+        var window = new FakeWindow();
+        Assert.True(WpfPortableWindowActivation.TryAttach(host, window, new FakePortablePresentationSource(), out _));
+
+        RaiseHostWindowEvent(host, SilkNetWpfWindowEventService.CreateWindowStateChangedEvent(
+            Silk.NET.Windowing.WindowState.Maximized));
+
+        Assert.Equal((int)ProGpuWpfWindowState.Maximized, window.LastHostState);
+        Assert.Equal(ProGpuWpfWindowState.Maximized, host.WindowState);
+    }
+
+    [Fact]
     public void HostNonClientMouseEventsDispatchLegacyHwndSourceHooks()
     {
         using var host = new ProGpuWpfWindowHost();
@@ -2509,8 +2523,12 @@ public sealed partial class WpfPortableWindowActivationTests
         public IWpfWindowEventService WindowEvents => inner.WindowEvents;
     }
 
-    private sealed class FakeWindow : IPortableWindowStateSource, IPortableWindowLocationSink
+    private sealed class FakeWindow : IPortableWindowStateSource, IPortableWindowLocationSink, IPortableWindowStateSink
     {
+        public int? LastHostState { get; private set; }
+
+        public void OnPortableWindowStateChanged(int windowState) => LastHostState = windowState;
+
         public string? Title { get; set; }
 
         public object? Icon { get; set; }

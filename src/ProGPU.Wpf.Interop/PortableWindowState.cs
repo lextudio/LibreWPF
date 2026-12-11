@@ -14,6 +14,16 @@ public interface IPortableWindowLocationSink
     void OnPortableWindowLocationChanged(double left, double top);
 }
 
+/// <summary>
+/// Source-owned top-level window that learns from the native host that the user or the
+/// window manager maximized, minimized or restored it.
+/// </summary>
+public interface IPortableWindowStateSink
+{
+    /// <param name="windowState">The value as in <see cref="PortableWindowState.WindowState"/>.</param>
+    void OnPortableWindowStateChanged(int windowState);
+}
+
 public sealed class PortableWindowState
 {
     public bool HasTitle { get; set; }

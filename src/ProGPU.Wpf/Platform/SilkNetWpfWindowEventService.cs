@@ -47,8 +47,10 @@ public sealed class SilkNetWpfWindowEventService : IWpfWindowEventService
         window.FileDrop += fileDrop;
         window.Move += move;
         window.Resize += resize;
+        Action<WindowState> stateChanged = state => OnWindowEventReceived(window, CreateWindowStateChangedEvent(state));
+        window.StateChanged += stateChanged;
 
-        return new WindowEventSubscription(window, focusChanged, fileDrop, move, resize);
+        return new WindowEventSubscription(window, focusChanged, fileDrop, move, resize, stateChanged);
     }
 
     public static WpfWindowEventArgs CreateFocusChangedEvent(bool isFocused)
@@ -84,6 +86,17 @@ public sealed class SilkNetWpfWindowEventService : IWpfWindowEventService
     public static WpfWindowEventArgs CreateWindowSizeChangedEvent(int width, int height)
     {
         return new WpfWindowEventArgs(WpfWindowEventKind.WindowSizeChanged, width: width, height: height);
+    }
+
+    /// <remarks>WPF has no full screen: such a window is maximized to it.</remarks>
+    public static WpfWindowEventArgs CreateWindowStateChangedEvent(WindowState state)
+    {
+        return new WpfWindowEventArgs(WpfWindowEventKind.WindowStateChanged, windowState: state switch
+        {
+            WindowState.Minimized => ProGpuWpfWindowState.Minimized,
+            WindowState.Maximized or WindowState.Fullscreen => ProGpuWpfWindowState.Maximized,
+            _ => ProGpuWpfWindowState.Normal
+        });
     }
 
     public static WpfWindowEventArgs CreateNonClientMouseMoveEvent(int hitTestCode, int screenX, int screenY)
@@ -129,6 +142,7 @@ public sealed class SilkNetWpfWindowEventService : IWpfWindowEventService
         private readonly Action<string[]> _fileDrop;
         private readonly Action<Vector2D<int>> _move;
         private readonly Action<Vector2D<int>> _resize;
+        private readonly Action<WindowState> _stateChanged;
         private bool _isDisposed;
 
         public WindowEventSubscription(
@@ -136,13 +150,15 @@ public sealed class SilkNetWpfWindowEventService : IWpfWindowEventService
             Action<bool> focusChanged,
             Action<string[]> fileDrop,
             Action<Vector2D<int>> move,
-            Action<Vector2D<int>> resize)
+            Action<Vector2D<int>> resize,
+            Action<WindowState> stateChanged)
         {
             _window = window;
             _focusChanged = focusChanged;
             _fileDrop = fileDrop;
             _move = move;
             _resize = resize;
+            _stateChanged = stateChanged;
         }
 
         public void Dispose()
@@ -156,6 +172,7 @@ public sealed class SilkNetWpfWindowEventService : IWpfWindowEventService
             _window.FileDrop -= _fileDrop;
             _window.Move -= _move;
             _window.Resize -= _resize;
+            _window.StateChanged -= _stateChanged;
             _isDisposed = true;
         }
     }

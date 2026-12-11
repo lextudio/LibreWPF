@@ -1455,6 +1455,10 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             case WpfWindowEventKind.WindowSizeChanged:
                 DispatchPortableWindowSizeChangedHooks(e.Width, e.Height);
                 break;
+            case WpfWindowEventKind.WindowStateChanged:
+                if (e.WindowState is { } state && Window is IPortableWindowStateSink stateSink)
+                    stateSink.OnPortableWindowStateChanged((int)state);
+                break;
             case WpfWindowEventKind.NonClientMouseMove:
             case WpfWindowEventKind.NonClientMouseDown:
             case WpfWindowEventKind.NonClientMouseUp:

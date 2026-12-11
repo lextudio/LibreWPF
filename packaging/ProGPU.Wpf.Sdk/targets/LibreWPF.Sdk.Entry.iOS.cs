@@ -378,6 +378,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         {
             LibreWpfScenes.ApplicationStarted = true;
             UsePasteboard();
+            LibreWpfSurfaceHost.UsePlatformLauncher(OpenExternally);
         }
         else
         {
@@ -638,6 +639,18 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
                 // The app's own copy is not a change from outside: WPF keeps its richer copy of it.
                 _pasteboardChangeCount = UIPasteboard.General.ChangeCount;
             });
+    }
+
+    private static bool OpenExternally(Uri uri)
+    {
+        if (!uri.IsAbsoluteUri || uri.IsFile) return false;
+        using var url = new NSUrl(uri.AbsoluteUri);
+        // iOS tells later whether an app has taken it.
+        UIApplication.SharedApplication.OpenUrl(url, new UIApplicationOpenUrlOptions(), opened =>
+        {
+            if (!opened) Console.Error.WriteLine($"[LibreWPF] no app opens {uri.Scheme}: links");
+        });
+        return true;
     }
 
     private void CheckPasteboard()

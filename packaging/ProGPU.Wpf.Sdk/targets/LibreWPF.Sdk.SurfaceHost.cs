@@ -882,6 +882,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     private bool Send(int kind, double x, double y, int button)
     {
         _needsRender = true;
+        UpdateLayoutForInput();
         if (kind != KindMouseLeave && PopupAt(x, y) is { } popup)
         {
             Point local = popup.ToLocal(x, y);
@@ -901,9 +902,17 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         _pointerSource = kind == KindMouseLeave ? null : source;
         bool handled = _input.TryProcessPresentationSourceInputEvent(source, new PortableWindowInputEvent(kind, x: x, y: y, button: button));
         if (entered && kind == KindMouseMove)
+        {
+            UpdateLayoutForInput();
             System.Windows.Input.Mouse.Synchronize();
+        }
         return handled;
     }
+
+    // In Windows the layout comes before the next input. Here a tap sends a move and a press at once, and the move can change the
+    // layout: a Hyperlink loses its underline under the pointer. Text without a valid layout gives its TextBlock when it is hit,
+    // so the press would miss the Hyperlink. (WPF updates every tree of the thread, popups too.)
+    private void UpdateLayoutForInput() => ((UIElement?)ActiveWindow ?? _root).UpdateLayout();
 
     public void Dispose()
     {
@@ -2565,6 +2574,16 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
             // A step over an element can stop inside it (between a LineBreak's start and end): move to where a caret can be.
             return position.GetInsertionPosition(System.Windows.Documents.LogicalDirection.Forward);
         }
+    }
+
+    /// <summary>
+    /// Opens the Hyperlinks of pages (a Frame, a NavigationWindow) that leave the application with <paramref name="open"/>, which
+    /// returns false for an address that the platform cannot open.
+    /// </summary>
+    public static void UsePlatformLauncher(Func<Uri, bool> open)
+    {
+        if (PortableWpfServiceRegistry.TryGetLauncherService(PortableWpfServiceKey.PresentationFramework, out var launcher))
+            launcher.Register(request => open(request.Uri));
     }
 
     /// <summary>

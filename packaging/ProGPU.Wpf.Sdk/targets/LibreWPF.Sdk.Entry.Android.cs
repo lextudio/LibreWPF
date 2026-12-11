@@ -415,6 +415,8 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         s_host = new LibreWpfSurfaceHost(context, context.SwapChainFormat) { NativeView = static () => s_application?._view?.Handle ?? 0 };
         LibreWpfFileDialogs.EnsureRegistered();
         UseClipboard();
+        LibreWpfSurfaceHost.UsePlatformLauncher(static uri =>
+            uri.IsAbsoluteUri && LibreWpfAndroidWebViewService.OpenExternally(Android.Net.Uri.Parse(uri.AbsoluteUri)!));
         // Before Run, so an app that starts with ThemeMode.System gets the right colours on its first frame.
         UpdateTheme(Resources!.Configuration!);
         s_host.Resize(_width, _height, Resources!.DisplayMetrics!.Density);

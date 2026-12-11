@@ -31,6 +31,26 @@ internal sealed class LibreWpfAndroidWebViewService : IPortableWebViewService
 
     private static void Report(Exception e) => Android.Util.Log.Error("LibreWPF", "WebBrowser: " + e);
 
+    // For the links of a page in a WebBrowser, and for Hyperlinks. False: no app takes it.
+    internal static bool OpenExternally(Android.Net.Uri address)
+    {
+        // A link must not reach a component of the application or a file through another scheme.
+        if (address.Scheme?.ToLowerInvariant() is null or "intent" or "file" or "content" or "javascript" or "android-app") return false;
+        try
+        {
+            var intent = new Intent(Intent.ActionView, address);
+            intent.AddCategory(Intent.CategoryBrowsable);
+            intent.AddFlags(ActivityFlags.NewTask);
+            Android.App.Application.Context.StartActivity(intent);
+            return true;
+        }
+        catch (Exception e) when (e is ActivityNotFoundException or Java.Lang.SecurityException)
+        {
+            Report(e);
+            return false;
+        }
+    }
+
     private sealed class WebView : IPortableWebView
     {
         private readonly IPortableWebViewClient _client;
@@ -338,23 +358,6 @@ internal sealed class LibreWpfAndroidWebViewService : IPortableWebViewService
                 if (request?.Url is { } address) OpenExternally(address);
                 view?.Post(view.Destroy);
                 return true;
-            }
-        }
-
-        private static void OpenExternally(Android.Net.Uri address)
-        {
-            // A page must not reach a component of the application or a file through another scheme.
-            if (address.Scheme?.ToLowerInvariant() is null or "intent" or "file" or "content" or "javascript" or "android-app") return;
-            try
-            {
-                var intent = new Intent(Intent.ActionView, address);
-                intent.AddCategory(Intent.CategoryBrowsable);
-                intent.AddFlags(ActivityFlags.NewTask);
-                Android.App.Application.Context.StartActivity(intent);
-            }
-            catch (Exception e) when (e is ActivityNotFoundException or Java.Lang.SecurityException)
-            {
-                Report(e);
             }
         }
     }

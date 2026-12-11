@@ -411,23 +411,60 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
             }),
             UIKeyboard.Notifications.ObserveWillHide((_, _) => _host?.SetInputPane(0)),
         };
-        // The platform owns the loop: Run raises Startup, shows the main window and returns; the display link keeps it going.
-        if (_ownsApplication) LibreWpfEntry.CreateApplication().Run();
+        // Not from here, inside of UIKit's transition: it would not show a dialog that OnStartup opens. By the run loop, not by the
+        // main queue, which runs nothing else before its block ends.
+        if (_ownsApplication)
+        {
+            BeginInvokeOnMainThread(Run);
+            return;
+        }
         // A window the app gave a scene it did not ask for has not been shown by WPF yet.
-        else if (_windowGiven) LibreWpfWindowRouter.ShowOn(_host, _sceneWindow!);
+        if (_windowGiven) LibreWpfWindowRouter.ShowOn(_host, _sceneWindow!);
         else _host.ShowWindow(_sceneWindow!);
-        if (_view.Window?.IsKeyWindow == true) LibreWpfWindowRouter.SetKeyHost(_host);
+        StartFrames();
+        FinishStart();
+    }
+
+    // The platform owns the loop: Run raises Startup, shows the main window and returns; the display link keeps it going.
+    private void Run()
+    {
+        if (_closed) return;
+        StartFrames();
+        try
+        {
+            LibreWpfEntry.CreateApplication().Run();
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine("[LibreWPF] start failed: " + e);
+            throw;
+        }
+        FinishStart();
+    }
+
+    private void StartFrames()
+    {
+        _displayLink = CADisplayLink.Create(RenderFrame);
+        _displayLink.AddToRunLoop(NSRunLoop.Main, NSRunLoopMode.Common);
+    }
+
+    private bool _started;
+
+    // After Run, or in the first frame of a dialog that OnStartup opens.
+    private void FinishStart()
+    {
+        if (_started || _host == null) return;
+        _started = true;
+        if (_view!.Window?.IsKeyWindow == true) LibreWpfWindowRouter.SetKeyHost(_host);
         // The scene usually became active before the view appeared and the host existed.
         _host.SetActive(_view.Window?.WindowScene?.ActivationState == UISceneActivationState.ForegroundActive);
         SetNeedsStatusBarAppearanceUpdate();
-
-        _displayLink = CADisplayLink.Create(RenderFrame);
-        _displayLink.AddToRunLoop(NSRunLoop.Main, NSRunLoopMode.Common);
     }
 
     private void RenderFrame()
     {
         if (_host == null || _dawn == null) return;
+        FinishStart();
         WgpuContext context = _dawn.Context;
         var (pw, ph, scale) = _view!.DrawableMetrics();
         _host.Resize(pw, ph, scale);

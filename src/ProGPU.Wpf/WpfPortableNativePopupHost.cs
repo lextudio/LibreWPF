@@ -185,7 +185,7 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
             // native framebuffer/content callbacks are authoritative for source DPI.
             _popupHost.UpdatePortablePresentationSourceDpiScale(dpiScaleX, dpiScaleY);
             _popupHost.InputReceived += OnPopupInputReceived;
-            _ownerHost.UpdateTick += OnOwnerUpdateTick;
+            _ownerHost.OwnedPopupTick += OnOwnerUpdateTick;
         }
         catch { DisposePreservingFailure(); throw; }
     }
@@ -343,7 +343,7 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
         }
 
         _isDisposed = true;
-        _ownerHost.UpdateTick -= OnOwnerUpdateTick;
+        _ownerHost.OwnedPopupTick -= OnOwnerUpdateTick;
         _popupHost.InputReceived -= OnPopupInputReceived;
         _inputHandler = null;
         if (_isPumping)

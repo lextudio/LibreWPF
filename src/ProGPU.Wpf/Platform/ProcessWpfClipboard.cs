@@ -196,7 +196,7 @@ public sealed class ProcessWpfClipboard : IWpfClipboard
         throw new InvalidOperationException("No clipboard command could be started.", lastException);
     }
 
-    private static async ValueTask<WpfClipboardProcessResult> RunProcessAsync(
+    internal static async ValueTask<WpfClipboardProcessResult> RunProcessAsync(
         ProcessStartInfo startInfo,
         string? standardInput,
         CancellationToken cancellationToken)
@@ -226,7 +226,9 @@ public sealed class ProcessWpfClipboard : IWpfClipboard
 
         await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         var output = await outputTask.ConfigureAwait(false);
-        var error = await errorTask.ConfigureAwait(false);
+        // wl-copy, xclip and xsel leave a process behind that serves what was copied, and it keeps the standard
+        // error open until something else is copied. Only a command that failed has something to say there.
+        var error = process.ExitCode == 0 ? string.Empty : await errorTask.ConfigureAwait(false);
 
         return new WpfClipboardProcessResult(process.ExitCode, output, error);
     }

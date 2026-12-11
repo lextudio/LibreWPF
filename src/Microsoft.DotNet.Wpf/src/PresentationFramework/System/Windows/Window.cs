@@ -30,7 +30,7 @@ using Win32Error = MS.Internal.Interop.Win32Error;
 namespace System.Windows
 {
     [Localizability(LocalizationCategory.Ignore)]
-    public partial class Window : ContentControl, IWindowService, IPortableVisualOwnerHost, IPortableWindowStateSource, IPortableWindowLocationSink, IPortableWindowStateSink, IPortableAccessKeyScopeSource, IPortableWindowFrameLayout
+    public partial class Window : ContentControl, IWindowService, IPortableVisualOwnerHost, IPortableWindowStateSource, IPortableWindowLocationSink, IPortableWindowStateSink, IPortableTextInputSource, IPortableAccessKeyScopeSource, IPortableWindowFrameLayout
     {
         //---------------------------------------------------
         //
@@ -150,6 +150,12 @@ namespace System.Windows
             };
             return true;
         }
+
+        bool IPortableTextInputSource.TryGetPortableTextInput(out PortableTextInput input) =>
+            PortableTextInputService.TryGetTextInput(this, out input);
+
+        void IPortableTextInputSource.SetPortableComposition(string text, int caret) =>
+            PortableTextInputService.SetComposition(text, caret);
 
         void IPortableWindowStateSink.OnPortableWindowStateChanged(int windowState)
         {

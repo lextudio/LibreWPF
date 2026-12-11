@@ -1130,12 +1130,9 @@ public partial class MainWindow : Window
 
         if (OperatingSystem.IsLinux() &&
             capabilities.IsWaylandDesktopSession &&
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PROGPU_WPF_LINUX_WINDOWING")))
+            capabilities.Backend == ProGpuWpfWindowingBackend.X11)
         {
-            AssertEqual(
-                ProGpuWpfWindowingBackend.X11,
-                capabilities.Backend,
-                "Showcase live default Wayland-session backend with XWayland DISPLAY");
+            // Where LibreWPF's own Wayland windows cannot be used, as in the XWayland smoke test.
             AssertEqual(true, capabilities.SupportsGlobalPosition, "Showcase live XWayland global positioning");
             AssertEqual(true, capabilities.SupportsInteractiveMove, "Showcase live XWayland interactive move");
             AssertEqual(true, capabilities.SupportsNativePopupWindows, "Showcase live XWayland native popups");

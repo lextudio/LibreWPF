@@ -1,16 +1,20 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using NWayland;
 using NWayland.Interop;
 using NWayland.Protocols.CursorShapeV1;
 using NWayland.Protocols.FractionalScaleV1;
+using NWayland.Protocols.TextInputUnstableV3;
 using NWayland.Protocols.Viewporter;
 using NWayland.Protocols.Wayland;
 using NWayland.Protocols.XdgActivationV1;
 using NWayland.Protocols.XdgDecorationUnstableV1;
+using NWayland.Protocols.XdgOutputUnstableV1;
 using NWayland.Protocols.XdgShell;
 
 namespace System.Windows.Media.ProGPU.Platform.Wayland;
@@ -28,10 +32,13 @@ internal sealed unsafe class WaylandConnection
 {
     [ThreadStatic]
     private static WaylandConnection? t_current;
+    private static bool? s_isUsable;
 
     private readonly Dictionary<string, (uint Name, uint Version)> _globals = new();
     private readonly Queue<Action> _events = new();
+    private readonly ConcurrentQueue<Action> _foreignEvents = new();
     private readonly Dictionary<nint, WaylandWindow> _windows = new();
+    private readonly Dictionary<nint, WaylandWindowFrame> _frames = new();
     private readonly WlRegistry _registry;
     private readonly int _displayFd;
     private readonly int _wakeFd;
@@ -51,15 +58,26 @@ internal sealed unsafe class WaylandConnection
 
         Compositor = Bind<WlCompositor>(WlCompositor.ProxyType, 4, 6, null);
         WmBase = Bind<XdgWmBase>(XdgWmBase.ProxyType, 1, 5, new WmBaseListener());
+        Subcompositor = Bind<WlSubcompositor>(WlSubcompositor.ProxyType, 1, 1, null);
+        Shm = Bind<WlShm>(WlShm.ProxyType, 1, 1, null);
         Decorations = Bind<ZxdgDecorationManagerV1>(ZxdgDecorationManagerV1.ProxyType, 1, 1, null);
         FractionalScale = Bind<WpFractionalScaleManagerV1>(WpFractionalScaleManagerV1.ProxyType, 1, 1, null);
         Viewporter = Bind<WpViewporter>(WpViewporter.ProxyType, 1, 1, null);
         CursorShapes = Bind<WpCursorShapeManagerV1>(WpCursorShapeManagerV1.ProxyType, 1, 1, null);
         Activation = Bind<XdgActivationV1>(XdgActivationV1.ProxyType, 1, 1, null);
         Input = new WaylandSeatInput(this);
+        _outputManager = Bind<ZxdgOutputManagerV1>(ZxdgOutputManagerV1.ProxyType, 2, 3, null);
         // The compositor sends outputs' scales and the seat's capabilities after they are bound.
         BindOutputs();
         Seat = Bind<WlSeat>(WlSeat.ProxyType, 5, 8, Input.CreateSeatListener());
+        if (Seat != null)
+        {
+            Data = Bind<WlDataDeviceManager>(WlDataDeviceManager.ProxyType, 1, 3, null) is { } data
+                ? new WaylandDataDevice(this, data, Seat) : null;
+            TextInput = Bind<ZwpTextInputManagerV3>(ZwpTextInputManagerV3.ProxyType, 1, 1, null) is { } textInput
+                ? new WaylandTextInput(this, textInput, Seat) : null;
+        }
+
         display.Roundtrip();
         display.Roundtrip();
     }
@@ -67,6 +85,8 @@ internal sealed unsafe class WaylandConnection
     internal WlDisplay Display { get; }
     internal WlCompositor? Compositor { get; }
     internal XdgWmBase? WmBase { get; }
+    internal WlSubcompositor? Subcompositor { get; }
+    internal WlShm? Shm { get; }
     internal ZxdgDecorationManagerV1? Decorations { get; }
     internal WpFractionalScaleManagerV1? FractionalScale { get; }
     internal WpViewporter? Viewporter { get; }
@@ -74,12 +94,21 @@ internal sealed unsafe class WaylandConnection
     internal XdgActivationV1? Activation { get; }
     internal WlSeat? Seat { get; }
     internal WaylandSeatInput Input { get; }
+    internal WaylandDataDevice? Data { get; }
+    internal WaylandTextInput? TextInput { get; }
 
     private readonly Dictionary<uint, (WlOutput Output, OutputListener State)> _outputs = new();
+    private readonly ZxdgOutputManagerV1? _outputManager;
+
+    /// <summary>The connection the calling thread has already, if any.</summary>
+    internal static WaylandConnection? Current => t_current;
+
+    /// <summary>Whether this session has a compositor this backend can work with. It does not change.</summary>
+    internal static bool IsUsable => t_current != null || (s_isUsable ??= TryGetForCurrentThread() != null);
 
     /// <summary>
     /// The connection of the calling thread, or null when this session has no compositor this backend can work
-    /// with. It needs window title bars and pointer shapes from the compositor and does not draw its own.
+    /// with.
     /// </summary>
     internal static WaylandConnection? TryGetForCurrentThread()
     {
@@ -101,7 +130,7 @@ internal sealed unsafe class WaylandConnection
 
         if (connection.MissingRequirement is { } missing)
         {
-            Trace.TraceWarning($"The Wayland compositor has no {missing}; LibreWPF uses GLFW for its windows.");
+            Trace.TraceWarning($"The Wayland compositor has no {missing}; LibreWPF uses GLFW for its windows, with XWayland if there is one.");
             connection.Display.Dispose();
             close(connection._wakeFd);
             return null;
@@ -114,9 +143,18 @@ internal sealed unsafe class WaylandConnection
         Compositor == null ? "wl_compositor" :
         WmBase == null ? "xdg_wm_base" :
         Seat == null ? "wl_seat" :
-        Decorations == null ? "zxdg_decoration_manager_v1" :
-        CursorShapes == null ? "wp_cursor_shape_manager_v1" :
+        Decorations == null && !CanDrawFrames ? "wl_subcompositor or wl_shm" :
         null;
+
+    /// <summary>Whether a window may get the title bar this backend draws.</summary>
+    internal bool CanDrawFrames => Subcompositor != null && Shm != null;
+
+    internal void RegisterFrame(WlSurface surface, WaylandWindowFrame frame) => _frames[surface.Handle] = frame;
+
+    internal void UnregisterFrame(WlSurface surface) => _frames.Remove(surface.Handle);
+
+    internal WaylandWindowFrame? FindFrame(WlSurface? surface) =>
+        surface != null && _frames.TryGetValue(surface.Handle, out var frame) ? frame : null;
 
     internal void Register(WaylandWindow window) => _windows[window.SurfaceHandle] = window;
 
@@ -142,7 +180,60 @@ internal sealed unsafe class WaylandConnection
         return scale > 0 ? scale : largest;
     }
 
+    /// <summary>The screens in the order the compositor names them; Wayland calls none of them the primary one.</summary>
+    internal IReadOnlyList<WpfMonitorInfo> GetMonitors() =>
+        _outputs.OrderBy(output => output.Key)
+            .Select((output, index) => output.Value.State.CreateInfo(index))
+            .ToArray();
+
+    internal static WpfMonitorInfo CreateMonitorInfo(
+        string name,
+        bool isPrimary,
+        (int X, int Y) position,
+        (int Width, int Height) pixels,
+        int factor,
+        (int X, int Y, int Width, int Height) logical)
+    {
+        if (logical.Width <= 0 || logical.Height <= 0)
+        {
+            logical = (position.X, position.Y, pixels.Width / factor, pixels.Height / factor);
+        }
+        else if (factor > 1 && (logical.Width, logical.Height) == pixels)
+        {
+            // GNOME without fractional scaling lays its screens out in pixels and calls that logical, while a
+            // window that fills the screen is still the factor smaller.
+            logical = (logical.X / factor, logical.Y / factor, logical.Width / factor, logical.Height / factor);
+        }
+
+        return new WpfMonitorInfo(
+            name, logical.X, logical.Y, logical.Width, logical.Height,
+            pixels.Width > 0 && logical.Width > 0 ? Math.Round(pixels.Width / (double)logical.Width, 4) : factor,
+            isPrimary)
+        {
+            UsesLogicalCoordinates = true,
+        };
+    }
+
+    internal bool TryGetPrimaryOutput(out nint output, out double scale)
+    {
+        (output, scale) = (0, 1);
+        if (_outputs.Count == 0)
+        {
+            return false;
+        }
+
+        var (first, state) = _outputs[_outputs.Keys.Min()];
+        (output, scale) = (first.Handle, state.CreateInfo(0).DpiScale);
+        return true;
+    }
+
     internal void Post(Action action) => _events.Enqueue(action);
+
+    internal void PostFromAnyThread(Action action)
+    {
+        _foreignEvents.Enqueue(action);
+        Wake();
+    }
 
     /// <summary>Ends a waiting <see cref="Pump"/>. Any thread may call this.</summary>
     internal void Wake()
@@ -158,6 +249,10 @@ internal sealed unsafe class WaylandConnection
         int timeout = !wait || _events.Count > 0 ? 0 : Input.MillisecondsToKeyRepeat;
         Read(timeout);
         Input.QueueKeyRepeat();
+        while (_foreignEvents.TryDequeue(out Action? action))
+        {
+            _events.Enqueue(action);
+        }
 
         // Only what is queued now: a handler that queues more must not keep the caller here.
         for (int count = _events.Count; count > 0 && _events.Count > 0; count--)
@@ -248,7 +343,9 @@ internal sealed unsafe class WaylandConnection
         foreach (var (name, version) in _pendingOutputs)
         {
             var state = new OutputListener(this);
-            _outputs[name] = (_registry.Bind<WlOutput>(name, Math.Min(version, 4), state), state);
+            WlOutput output = _registry.Bind<WlOutput>(name, Math.Min(version, 4), state);
+            _outputs[name] = (output, state);
+            _outputManager?.GetXdgOutput(output, new OutputPlaceListener(state));
         }
 
         _pendingOutputs.Clear();
@@ -300,6 +397,39 @@ internal sealed unsafe class WaylandConnection
         private int _pending = 1;
 
         internal int Factor { get; private set; } = 1;
+        internal (int X, int Y, int Width, int Height) Logical { get; set; }
+
+        private (int X, int Y) _position;
+        private (int Width, int Height) _pixels;
+        private bool _isTurned;
+        private string _name = string.Empty;
+
+        /// <summary>Places and sizes are the logical ones that windows are measured in.</summary>
+        internal WpfMonitorInfo CreateInfo(int index)
+        {
+            (int width, int height) = _isTurned ? (_pixels.Height, _pixels.Width) : _pixels;
+            return CreateMonitorInfo(
+                _name.Length > 0 ? _name : $"Wayland-{index + 1}", index == 0, _position, (width, height), Factor, Logical);
+        }
+
+        protected override void Geometry(
+            WlOutput eventSender, int x, int y, int physicalWidth, int physicalHeight, WlOutput.SubpixelEnum subpixel,
+            string make, string model, WlOutput.TransformEnum transform)
+        {
+            _position = (x, y);
+            // Every second one of the eight is a quarter turn.
+            _isTurned = ((int)transform & 1) != 0;
+        }
+
+        protected override void Mode(WlOutput eventSender, WlOutput.ModeEnum flags, int width, int height, int refresh)
+        {
+            if ((flags & WlOutput.ModeEnum.Current) != 0)
+            {
+                _pixels = (width, height);
+            }
+        }
+
+        protected override void Name(WlOutput eventSender, string name) => _name = name;
 
         protected override void Scale(WlOutput eventSender, int factor) => _pending = Math.Max(1, factor);
 
@@ -311,6 +441,15 @@ internal sealed unsafe class WaylandConnection
                 owner.OnOutputScaleChanged();
             }
         }
+    }
+
+    private sealed class OutputPlaceListener(OutputListener output) : ZxdgOutputV1.Listener
+    {
+        protected override void LogicalPosition(ZxdgOutputV1 eventSender, int x, int y) =>
+            output.Logical = output.Logical with { X = x, Y = y };
+
+        protected override void LogicalSize(ZxdgOutputV1 eventSender, int width, int height) =>
+            output.Logical = output.Logical with { Width = width, Height = height };
     }
 
     private sealed class WmBaseListener : XdgWmBase.Listener

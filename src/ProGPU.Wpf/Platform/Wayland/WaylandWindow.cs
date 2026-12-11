@@ -29,6 +29,7 @@ namespace System.Windows.Media.ProGPU.Platform.Wayland;
 /// </remarks>
 internal sealed class WaylandWindow : IWindow
 {
+    private const int MinimumFramedWidth = 160;
     private static readonly TimeSpan ConfigureLimit = TimeSpan.FromSeconds(5);
 
     private readonly WaylandConnection _connection;
@@ -45,6 +46,13 @@ internal sealed class WaylandWindow : IWindow
     private XdgToplevel? _toplevel;
     private XdgPopup? _popup;
     private ZxdgToplevelDecorationV1? _decoration;
+    private WaylandWindowFrame? _frame;
+    private bool _compositorDraws;
+    private bool _canResizeBorderless;
+    private bool _canMinimize = true;
+    private bool _canMaximize = true;
+    private bool _compositorMinimizes = true;
+    private bool _compositorMaximizes = true;
     private WaylandWindow? _owner;
 
     private Vector2D<int> _position;
@@ -68,6 +76,7 @@ internal sealed class WaylandWindow : IWindow
     private bool _disposed;
     private bool _resizeQueued;
     private bool _renderMissed;
+    private WlCallback? _frameShown;
     private uint _repositionToken;
     private double _lastUpdate;
     private double _lastRender;
@@ -99,11 +108,11 @@ internal sealed class WaylandWindow : IWindow
     internal event Action<double>? ScaleChanged;
 
     /// <summary>
-    /// Creates a window when the process asked for this backend and the compositor has what it needs, else null.
+    /// Creates a window when the process uses this backend, else null.
     /// </summary>
     internal static WaylandWindow? TryCreate(WindowOptions options, IWindow? popupOwner)
     {
-        if (!SilkNetGlfwPlatformSelector.UsesNativeWayland())
+        if (!SilkNetGlfwPlatformSelector.UsesOwnWaylandWindows())
         {
             return null;
         }
@@ -182,7 +191,9 @@ internal sealed class WaylandWindow : IWindow
             _toplevel = _xdgSurface.GetToplevel(new ToplevelListener(this));
             _toplevel.SetTitle(_title);
             _toplevel.SetAppId(ResolveAppId());
-            _decoration = _connection.Decorations!.GetToplevelDecoration(_toplevel);
+            _decoration = _connection.Decorations?.GetToplevelDecoration(_toplevel, new DecorationListener(this));
+            // Until it says otherwise; it answers before the first configure is complete.
+            _compositorDraws = _decoration != null;
             ApplyDecoration();
             ApplySizeLimits();
             ApplyParent();
@@ -231,8 +242,12 @@ internal sealed class WaylandWindow : IWindow
         }
 
         _configured = false;
+        // No word of it may come for a window that is not shown.
+        ForgetFrame();
         _popupParent?._popups.Remove(this);
         _connection.Input.ForgetWindow(this);
+        _frame?.Dispose();
+        _frame = null;
         _decoration?.Destroy();
         _decoration = null;
         _popup?.Destroy();
@@ -287,9 +302,114 @@ internal sealed class WaylandWindow : IWindow
 
         bool fixedSize = _border == WindowBorder.Fixed && _state == WindowState.Normal;
         // Equal limits are how a window says that it cannot be resized; zero means no limit.
-        Vector2D<int> limit = fixedSize ? _size : default;
-        _toplevel.SetMinSize(limit.X, limit.Y);
+        Vector2D<int> limit = fixedSize ? _size + new Vector2D<int>(0, TitleHeight) : default;
         _toplevel.SetMaxSize(limit.X, limit.Y);
+        if (!fixedSize && TitleHeight > 0)
+        {
+            // Room for the buttons of the title bar.
+            limit = new(MinimumFramedWidth, TitleHeight + 1);
+        }
+
+        _toplevel.SetMinSize(limit.X, limit.Y);
+    }
+
+    // ---- The frame this backend draws when the compositor does not ----
+
+    /// <summary>The part of the window above its content that this backend draws.</summary>
+    private int TitleHeight => _frame != null ? WaylandWindowFrame.GetTitleHeight(FrameStyle) : 0;
+
+    private WaylandFrameStyle FrameStyle => new(
+        HasTitle: !_compositorDraws && _border != WindowBorder.Hidden && _state != WindowState.Fullscreen,
+        CanResize: _border == WindowBorder.Resizable || _border == WindowBorder.Hidden && _canResizeBorderless,
+        CanMinimize: _canMinimize && _compositorMinimizes,
+        CanMaximize: _canMaximize && _compositorMaximizes && _border == WindowBorder.Resizable,
+        IsMaximized: _state is WindowState.Maximized or WindowState.Fullscreen,
+        IsActive: _pending.Activated);
+
+    internal void SetFrameOptions(bool canResizeBorderless, bool canMinimize, bool canMaximize)
+    {
+        (_canResizeBorderless, _canMinimize, _canMaximize) = (canResizeBorderless, canMinimize, canMaximize);
+        UpdateFrame();
+    }
+
+    /// <summary>Makes the frame fit the window. It appears with the window's next commit.</summary>
+    private void UpdateFrame()
+    {
+        if (_toplevel == null || !_connection.CanDrawFrames)
+        {
+            return;
+        }
+
+        // A window without a title that can be resized has edges to drag, whoever draws the titles.
+        bool needed = _border == WindowBorder.Hidden ? _canResizeBorderless : !_compositorDraws;
+        if (!needed)
+        {
+            if (_frame != null)
+            {
+                _frame.Dispose();
+                _frame = null;
+                _xdgSurface!.SetWindowGeometry(0, 0, _size.X, _size.Y);
+                ApplySizeLimits();
+            }
+
+            return;
+        }
+
+        bool created = _frame == null;
+        _frame ??= new WaylandWindowFrame(this, _surface!);
+        WaylandFrameStyle style = FrameStyle;
+        _frame.Update(_size, _scale, _title, style);
+        int title = WaylandWindowFrame.GetTitleHeight(style);
+        // What the compositor places, snaps and reports the size of: the shadow is not part of it.
+        _xdgSurface!.SetWindowGeometry(0, -title, _size.X, _size.Y + title);
+        if (created)
+        {
+            ApplySizeLimits();
+        }
+    }
+
+    /// <summary>Shows a change of the frame alone.</summary>
+    internal void CommitFrame()
+    {
+        if (_configured)
+        {
+            _surface!.Commit();
+            _connection.Flush();
+        }
+    }
+
+    internal void BeginMove(uint serial)
+    {
+        _toplevel?.Move(_connection.Seat!, serial);
+        _connection.Flush();
+    }
+
+    internal void BeginResize(uint serial, XdgToplevel.ResizeEdgeEnum edge)
+    {
+        _toplevel?.Resize(_connection.Seat!, serial, edge);
+        _connection.Flush();
+    }
+
+    internal void ShowWindowMenu(uint serial, int x, int y)
+    {
+        _toplevel?.ShowWindowMenu(_connection.Seat!, serial, x, y + TitleHeight);
+        _connection.Flush();
+    }
+
+    internal void OnFrameButton(WaylandFramePart part)
+    {
+        switch (part)
+        {
+            case WaylandFramePart.Close:
+                _connection.Post(RequestClose);
+                break;
+            case WaylandFramePart.Minimize:
+                WindowState = WindowState.Minimized;
+                break;
+            case WaylandFramePart.Maximize:
+                WindowState = _state == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+                break;
+        }
     }
 
     private void ApplyDecoration() =>
@@ -347,7 +467,8 @@ internal sealed class WaylandWindow : IWindow
 
         XdgPositioner positioner = _connection.WmBase!.CreatePositioner();
         positioner.SetSize(_size.X, _size.Y);
-        positioner.SetAnchorRect(horizontal.AnchorStart, vertical.AnchorStart, horizontal.AnchorLength, vertical.AnchorLength);
+        // Counted from the corner of the parent with its title bar.
+        positioner.SetAnchorRect(horizontal.AnchorStart, vertical.AnchorStart + parent.TitleHeight, horizontal.AnchorLength, vertical.AnchorLength);
         positioner.SetAnchor((horizontal.After, vertical.After) switch
         {
             (true, true) => XdgPositioner.AnchorEnum.BottomRight,
@@ -430,6 +551,7 @@ internal sealed class WaylandWindow : IWindow
 
         _scale = scale;
         ApplySurfaceScale();
+        UpdateFrame();
         QueueGeometryEvents();
     }
 
@@ -453,6 +575,7 @@ internal sealed class WaylandWindow : IWindow
         if (_surface != null)
         {
             ApplySurfaceScale();
+            UpdateFrame();
         }
 
         QueueGeometryEvents();
@@ -510,6 +633,7 @@ internal sealed class WaylandWindow : IWindow
         else if (_toplevel != null)
         {
             OnToplevelConfigured(first);
+            UpdateFrame();
         }
 
         if (!first && before == _size)
@@ -523,7 +647,7 @@ internal sealed class WaylandWindow : IWindow
     {
         // The compositor may have moved the popup to keep it on the screen.
         Vector2D<int> position = _popupParent!._position +
-            new Vector2D<int>(_pendingPopupPosition.X, _pendingPopupPosition.Y);
+            new Vector2D<int>(_pendingPopupPosition.X, _pendingPopupPosition.Y - _popupParent.TitleHeight);
         if (position != _position)
         {
             _position = position;
@@ -536,7 +660,14 @@ internal sealed class WaylandWindow : IWindow
         WindowState state = _pending.Fullscreen ? WindowState.Fullscreen
             : _pending.Maximized ? WindowState.Maximized
             : WindowState.Normal;
-        bool minimized = first && _state == WindowState.Minimized;
+        if (first)
+        {
+            // The compositor has said by now who draws the title, which its sizes include.
+            UpdateFrame();
+        }
+
+        // The compositor never says that a window is minimized, only that the user works with it again.
+        bool minimized = _state == WindowState.Minimized && (first || !_pending.Activated);
         if (state != _state && !minimized)
         {
             _state = state;
@@ -546,7 +677,7 @@ internal sealed class WaylandWindow : IWindow
 
         if (_pending.Width > 0 && _pending.Height > 0)
         {
-            SetSize(new(_pending.Width, _pending.Height));
+            SetSize(new(_pending.Width, _pending.Height - TitleHeight));
         }
         else if (!first && state == WindowState.Normal && _restoredSize != _size)
         {
@@ -558,6 +689,21 @@ internal sealed class WaylandWindow : IWindow
             _restoredSize = _size;
         }
     }
+
+    internal event Action<WpfDragDropEventArgs>? DragDropReceived;
+
+    internal void RaiseDragDrop(WpfDragDropEventArgs args)
+    {
+        if (!_disposed)
+        {
+            DragDropReceived?.Invoke(args);
+        }
+    }
+
+    /// <summary>Where this window's text goes. A popup has none: it shows elements of the window below it.</summary>
+    internal global::ProGPU.Wpf.Interop.IPortableTextInputSource? TextInputSource { get; set; }
+
+    internal WaylandWindow? PopupParent => _popupParent;
 
     internal void RaiseFocusChanged(bool focused)
     {
@@ -667,6 +813,11 @@ internal sealed class WaylandWindow : IWindow
         {
             _title = value ?? string.Empty;
             _toplevel?.SetTitle(_title);
+            if (_frame != null)
+            {
+                UpdateFrame();
+                CommitFrame();
+            }
         }
     }
 
@@ -690,7 +841,14 @@ internal sealed class WaylandWindow : IWindow
             switch (value)
             {
                 case WindowState.Minimized:
-                    _toplevel.SetMinimized();
+                    if (_compositorMinimizes)
+                    {
+                        _toplevel.SetMinimized();
+                        _state = WindowState.Minimized;
+                    }
+
+                    // Without the request nothing happens, and whoever asked hears the old state again.
+                    _connection.Post(() => { if (!_disposed) StateChanged?.Invoke(_state); });
                     break;
                 case WindowState.Maximized:
                     _toplevel.UnsetFullscreen();
@@ -716,6 +874,7 @@ internal sealed class WaylandWindow : IWindow
         {
             _border = value;
             ApplyDecoration();
+            UpdateFrame();
             ApplySizeLimits();
         }
     }
@@ -795,7 +954,7 @@ internal sealed class WaylandWindow : IWindow
             return;
         }
 
-        if (!_configured)
+        if (!_configured || _frameShown != null)
         {
             _renderMissed = true;
             return;
@@ -806,6 +965,20 @@ internal sealed class WaylandWindow : IWindow
         _lastRender = now;
         Render?.Invoke(elapsed);
         _connection.Flush();
+    }
+
+    /// <summary>The next thing the caller does is to present what it drew.</summary>
+    /// <remarks>
+    /// Presenting in step with the screen waits until the compositor has shown the frame before, and it shows none of
+    /// a window that is covered or minimized: the thread would stand still, with every other window on it. So nothing
+    /// is drawn until the compositor asks for the next frame.
+    /// </remarks>
+    internal void OnPresenting() => _frameShown = _surface?.Frame(new FrameListener(this));
+
+    private void ForgetFrame()
+    {
+        _frameShown?.Dispose();
+        _frameShown = null;
     }
 
     public void ContinueEvents() => _connection.Wake();
@@ -899,6 +1072,24 @@ internal sealed class WaylandWindow : IWindow
         }
     }
 
+    private sealed class FrameListener(WaylandWindow window) : WlCallback.Listener
+    {
+        protected override void Done(WlCallback eventSender, uint callbackData)
+        {
+            if (!ReferenceEquals(eventSender, window._frameShown))
+            {
+                return;
+            }
+
+            window.ForgetFrame();
+            if (window._renderMissed)
+            {
+                window._renderMissed = false;
+                window._connection.Post(window.DoRender);
+            }
+        }
+    }
+
     private sealed class FractionalScaleListener(WaylandWindow window) : WpFractionalScaleV1.Listener
     {
         protected override void PreferredScale(WpFractionalScaleV1 eventSender, uint scale) =>
@@ -931,7 +1122,24 @@ internal sealed class WaylandWindow : IWindow
             window._pending = (width, height, maximized, fullscreen, activated);
         }
 
+        protected override void WmCapabilities(XdgToplevel eventSender, ReadOnlySpan<byte> capabilities)
+        {
+            window._compositorMinimizes = window._compositorMaximizes = false;
+            foreach (uint capability in MemoryMarshal.Cast<byte, uint>(capabilities))
+            {
+                window._compositorMinimizes |= capability == (uint)XdgToplevel.WmCapabilitiesEnum.Minimize;
+                window._compositorMaximizes |= capability == (uint)XdgToplevel.WmCapabilitiesEnum.Maximize;
+            }
+        }
+
         protected override void Close(XdgToplevel eventSender) => window._connection.Post(window.RequestClose);
+    }
+
+    private sealed class DecorationListener(WaylandWindow window) : ZxdgToplevelDecorationV1.Listener
+    {
+        // The compositor may refuse to draw the title; a configure of the window follows.
+        protected override void Configure(ZxdgToplevelDecorationV1 eventSender, ZxdgToplevelDecorationV1.ModeEnum mode) =>
+            window._compositorDraws = window._border == WindowBorder.Hidden || mode == ZxdgToplevelDecorationV1.ModeEnum.ServerSide;
     }
 
     private sealed class PopupListener(WaylandWindow window) : XdgPopup.Listener

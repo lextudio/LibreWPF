@@ -39,23 +39,33 @@ while continuing to provide:
 
 | Value | Windows |
 | --- | --- |
-| not set | X11 when `DISPLAY` is set, also through XWayland; otherwise GLFW's Wayland windows |
-| `x11` | X11 |
-| `wayland` | LibreWPF's own Wayland windows (`Platform/Wayland`); GLFW's when the compositor lacks a protocol they need |
+| not set | LibreWPF's own Wayland windows in a Wayland session, X11 elsewhere |
+| `wayland` | LibreWPF's own Wayland windows (`Platform/Wayland`) |
+| `x11` | X11, also through XWayland |
 | `wayland-glfw` | GLFW's Wayland windows |
 
-LibreWPF's own Wayland windows exist because GLFW does not hand out its `xdg_surface` and `xdg_toplevel`, without which a popup cannot leave its owner's window. They have:
+The own Wayland windows need no X11 server or library, and GLFW is not initialized for them. They need `xdg_wm_base`, `wl_seat`, and either `zxdg_decoration_manager_v1` or `wl_subcompositor` with `wl_shm`. Where the compositor lacks one of these, GLFW's windows are used: X11 when `DISPLAY` is set, otherwise GLFW's Wayland windows.
 
+They have:
+
+- a title bar and borders drawn by LibreWPF where the compositor draws none, as on GNOME;
 - menus, drop-downs and tooltips as `xdg_popup`, which the compositor keeps on the screen;
 - dialogs that name their owner (`set_parent`), and `Window.DragMove()` through the compositor;
-- fractional scale, cursor shapes, text with dead keys and Compose, key repeat and sticky keys.
+- fractional scale, cursor shapes (from the cursor theme where there is no `wp_cursor_shape_manager_v1`), text with dead keys and Compose, key repeat and sticky keys;
+- input methods (`zwp_text_input_manager_v3`), with the text being composed shown at the caret;
+- the clipboard for text, and dropping of files and text from other applications (`wl_data_device`);
+- `WindowState` as the user changes it.
 
-They need `xdg_wm_base`, `wl_seat`, server-side title bars (`zxdg_decoration_manager_v1`) and `wp_cursor_shape_manager_v1`. GNOME offers no server-side title bars, so GLFW's windows are used there. Tested on sway only.
+Nothing is drawn for a window the compositor does not show, so a covered or minimized window does not hold up the others.
 
 What Wayland does not tell a client, or this backend does not do yet:
 
-- `Window.Left` and `Top` keep the values they were given; only the compositor knows where a window is.
-- No input methods (text-input), no dropping of files, no window icon (it comes from the `.desktop` file that the application ID names), no limits for the size a user can give a window.
+- `Window.Left` and `Top` keep the values they were given; only the compositor knows where a window is. A docking library cannot find the window under a floating one; use `x11` for that.
+- What was copied is gone when the application ends, unless the desktop keeps it, as GNOME and KDE do. Pictures and other data without text stay within the application.
+- Dragging from a WPF window to another application.
+- No touch input, no dark title bar, no window icon (it comes from the `.desktop` file that the application ID names), no limits for the size a user can give a window.
+
+Tested on sway 1.9 and on GNOME's mutter 46, both without X11.
 
 `PROGPU_WPF_APP_ID` sets the application ID; the default is the name of the entry assembly.
 

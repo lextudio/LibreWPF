@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Windows.Media.ProGPU.Platform.Wayland;
 using Silk.NET.Windowing;
 
 namespace System.Windows.Media.ProGPU.Platform;
@@ -22,6 +23,11 @@ public sealed class SilkNetWpfDragDropService : IWpfDragDropService
     {
         ArgumentNullException.ThrowIfNull(window);
 
+        if (window is WaylandWindow waylandWindow)
+        {
+            return new WaylandSubscription(this, waylandWindow);
+        }
+
         Action<string[]> fileDrop = files => OnDragDropReceived(window, CreateFileDropEvent(files));
         window.FileDrop += fileDrop;
 
@@ -43,6 +49,23 @@ public sealed class SilkNetWpfDragDropService : IWpfDragDropService
     private void OnDragDropReceived(IWindow window, WpfDragDropEventArgs args)
     {
         DragDropReceived?.Invoke(window, args);
+    }
+
+    private sealed class WaylandSubscription : IDisposable
+    {
+        private readonly SilkNetWpfDragDropService _service;
+        private readonly WaylandWindow _window;
+
+        public WaylandSubscription(SilkNetWpfDragDropService service, WaylandWindow window)
+        {
+            _service = service;
+            _window = window;
+            _window.DragDropReceived += OnDragDropReceived;
+        }
+
+        public void Dispose() => _window.DragDropReceived -= OnDragDropReceived;
+
+        private void OnDragDropReceived(WpfDragDropEventArgs args) => _service.OnDragDropReceived(_window, args);
     }
 
     private sealed class DragDropSubscription : IDisposable

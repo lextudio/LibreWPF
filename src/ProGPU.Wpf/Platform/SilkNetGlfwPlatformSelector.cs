@@ -19,6 +19,7 @@ internal static class SilkNetGlfwPlatformSelector
     private static readonly object s_gate = new();
     private static bool s_configurationAttempted;
 
+    /// <remarks>Also with LibreWPF's own Wayland windows: LibreWinForms' windows in the same process are GLFW's.</remarks>
     internal static bool ConfigureBeforeFirstGlfwUse()
     {
         if (!OperatingSystem.IsLinux())
@@ -59,19 +60,34 @@ internal static class SilkNetGlfwPlatformSelector
     }
 
     /// <summary>
-    /// Whether LibreWPF's own Wayland windows were asked for ("wayland"). "wayland-glfw" selects GLFW's, which
-    /// also take over when the compositor lacks something the own ones need.
+    /// Whether this process shows LibreWPF's own Wayland windows: in every Wayland session, unless the variable says
+    /// otherwise or the compositor lacks something they need.
     /// </summary>
-    internal static bool UsesNativeWayland() =>
-        OperatingSystem.IsLinux() && string.Equals(
-            Environment.GetEnvironmentVariable(LinuxWindowingEnvironmentVariable),
-            "wayland",
-            StringComparison.OrdinalIgnoreCase);
+    internal static bool UsesOwnWaylandWindows() =>
+        OperatingSystem.IsLinux() &&
+        WantsOwnWaylandWindows(
+            Environment.GetEnvironmentVariable("XDG_SESSION_TYPE"),
+            Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"),
+            Environment.GetEnvironmentVariable(LinuxWindowingEnvironmentVariable)) &&
+        Wayland.WaylandConnection.IsUsable;
+
+    internal static bool WantsOwnWaylandWindows(
+        string? sessionType,
+        string? waylandDisplay,
+        string? configuredPreference) =>
+        string.Equals(configuredPreference, "wayland", StringComparison.OrdinalIgnoreCase) ||
+        !string.Equals(configuredPreference, "wayland-glfw", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(configuredPreference, "x11", StringComparison.OrdinalIgnoreCase) &&
+        IsWaylandSession(sessionType, waylandDisplay);
+
+    private static bool IsWaylandSession(string? sessionType, string? waylandDisplay) =>
+        string.Equals(sessionType, "wayland", StringComparison.OrdinalIgnoreCase)
+        || !string.IsNullOrWhiteSpace(waylandDisplay);
 
     internal static bool RequiresClientApiForTransparentFramebuffer(
         bool transparentFramebuffer)
     {
-        return RequiresClientApiForTransparentFramebuffer(
+        return !UsesOwnWaylandWindows() && RequiresClientApiForTransparentFramebuffer(
             OperatingSystem.IsLinux(),
             transparentFramebuffer,
             Environment.GetEnvironmentVariable("XDG_SESSION_TYPE"),
@@ -108,6 +124,7 @@ internal static class SilkNetGlfwPlatformSelector
                 && !string.IsNullOrWhiteSpace(x11Display));
     }
 
+    /// <summary>What GLFW uses where the own Wayland windows are not wanted or not possible.</summary>
     internal static LinuxGlfwPlatformPreference ResolvePreference(
         string? sessionType,
         string? waylandDisplay,
@@ -125,17 +142,13 @@ internal static class SilkNetGlfwPlatformSelector
             return LinuxGlfwPlatformPreference.Wayland;
         }
 
-        bool isWaylandSession =
-            string.Equals(sessionType, "wayland", StringComparison.OrdinalIgnoreCase)
-            || !string.IsNullOrWhiteSpace(waylandDisplay);
-        if (isWaylandSession && !string.IsNullOrWhiteSpace(x11Display))
+        if (IsWaylandSession(sessionType, waylandDisplay) && !string.IsNullOrWhiteSpace(x11Display))
         {
             // GLFW cannot position Wayland toplevels and does not expose the
             // xdg_toplevel + input serial needed by xdg_toplevel.move. Prefer
             // XWayland when it is available so WPF DragMove, floating docking
             // windows, native popup ownership, and screen coordinates retain
-            // their desktop semantics. Set PROGPU_WPF_LINUX_WINDOWING=wayland
-            // to opt into the native Wayland limitations explicitly.
+            // their desktop semantics.
             return LinuxGlfwPlatformPreference.X11;
         }
 

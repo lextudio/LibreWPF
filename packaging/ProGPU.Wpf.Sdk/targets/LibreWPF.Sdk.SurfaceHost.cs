@@ -1810,6 +1810,8 @@ internal sealed class LibreWpfTouchDevice : System.Windows.Input.TouchDevice
 //   press began) and the rest of the touch only scrolls. A touch that stops a coasting ScrollViewer presses nothing, as
 //   WPF completes that manipulation instead of cancelling it.
 // - A press a Thumb takes (a Slider's, a ScrollBar's) keeps the drag: the touch leaves its manipulation.
+// Desktop touch screens (native Wayland) follow the same rules in PresentationFramework's PortableTouchScreen, which has
+// no popups hosted in the surface and no touch text selection between the touch and the press: change both together.
 internal sealed unsafe partial class LibreWpfSurfaceHost
 {
     private enum MousePromotion { None, Pressed, Withheld, Withdrawn }

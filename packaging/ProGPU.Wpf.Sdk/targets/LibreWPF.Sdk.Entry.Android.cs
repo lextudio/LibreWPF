@@ -415,6 +415,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         // The surface view of the activity that shows the host, also after Android has recreated it.
         s_host = new LibreWpfSurfaceHost(context, context.SwapChainFormat) { NativeView = static () => s_application?._view?.Handle ?? 0 };
         LibreWpfFileDialogs.EnsureRegistered();
+        LibreWpfPrintService.EnsureRegistered();
         UseClipboard();
         LibreWpfSurfaceHost.UsePlatformLauncher(static uri =>
             uri.IsAbsoluteUri && LibreWpfAndroidWebViewService.OpenExternally(Android.Net.Uri.Parse(uri.AbsoluteUri)!));

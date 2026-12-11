@@ -13,6 +13,7 @@ using System.Runtime.CompilerServices;
 using System.Windows.Media;
 using System.Windows.Xps;
 using MS.Internal.Printing;
+using ProGPU.Wpf.Interop;
 using System.Windows.Xps.Serialization;
 using System.Windows.Documents;
 using System.Windows.Documents.Serialization;  // WritingCompletedEventArgs
@@ -289,7 +290,9 @@ namespace System.Windows.Controls
         {
             if (!OperatingSystem.IsWindows())
             {
-                return false;
+                // Where the platform has a print dialog of its own, it appears when the application prints: it
+                // previews the finished document, so there is nothing to show before.
+                return PortableWpfServiceRegistry.PrintService?.IsAvailable == true;
             }
 
             Win32PrintDialog dlg = new Win32PrintDialog
@@ -346,7 +349,7 @@ namespace System.Windows.Controls
         {
             ArgumentNullException.ThrowIfNull(visual);
 
-            if (!OperatingSystem.IsWindows())
+            if (!HasPrintQueue)
             {
                 throw new PlatformNotSupportedException(SR.PrintDialogInstallPrintSupportMessageBox);
             }
@@ -380,7 +383,7 @@ namespace System.Windows.Controls
         {
             ArgumentNullException.ThrowIfNull(documentPaginator);
 
-            if (!OperatingSystem.IsWindows())
+            if (!HasPrintQueue)
             {
                 throw new PlatformNotSupportedException(SR.PrintDialogInstallPrintSupportMessageBox);
             }
@@ -399,11 +402,15 @@ namespace System.Windows.Controls
 
         #region Private methods
 
+        // A platform with only a print dialog of its own (iOS, Android) has one queue, which stands for that dialog.
+        private static bool HasPrintQueue =>
+            OperatingSystem.IsWindows() || PortableWpfServiceRegistry.PrintService?.IsAvailable == true;
+
         private
         PrintQueue
         AcquireDefaultPrintQueue()
         {
-            if (!OperatingSystem.IsWindows())
+            if (!HasPrintQueue)
             {
                 return null;
             }
@@ -444,7 +451,7 @@ namespace System.Windows.Controls
         {
             PrintTicket printTicket = null;
 
-            if ((printQueue != null) && OperatingSystem.IsWindows())
+            if ((printQueue != null) && HasPrintQueue)
             {
                 printTicket = AcquireDefaultPrintTicketWindows(printQueue);
             }
@@ -499,12 +506,8 @@ namespace System.Windows.Controls
         {
             if (!OperatingSystem.IsWindows())
             {
-                if (_printTicket == null)
-                {
-                    _printTicket = AcquireDefaultPrintTicket(_printQueue);
-                }
-
-                UpdatePrintableAreaSizeFromPrintTicket(_printTicket);
+                // The property takes the ticket of the default queue, if there is one.
+                UpdatePrintableAreaSizeFromPrintTicket(PrintTicket);
                 return;
             }
 

@@ -2,7 +2,10 @@ using PrintingTools.Core;
 
 namespace System.Printing;
 
-/// <summary>The one place System.Printing reaches the platform print system (Win32 spooler or CUPS over IPP).</summary>
+/// <summary>
+/// The one place System.Printing reaches the platform print system (Win32 spooler, CUPS over IPP, or the print dialog of a
+/// platform that has nothing else).
+/// </summary>
 internal static class PrintBackend
 {
     private static readonly object Sync = new();
@@ -34,7 +37,11 @@ internal static class PrintBackend
     private static IPrintAdapter Create()
     {
         IPrintAdapter? adapter = null;
-        if (OperatingSystem.IsWindows())
+        if (ProGPU.Wpf.Interop.PortableWpfServiceRegistry.PrintService is { } service)
+        {
+            adapter = new SystemDialogPrintAdapter(service);
+        }
+        else if (OperatingSystem.IsWindows())
         {
             adapter = new PrintingTools.Windows.Win32PrintAdapterFactory().CreateAdapter();
         }

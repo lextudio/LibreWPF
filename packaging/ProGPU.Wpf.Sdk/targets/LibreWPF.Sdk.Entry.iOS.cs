@@ -376,6 +376,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         _host = new LibreWpfSurfaceHost(context, context.SwapChainFormat) { NativeView = () => (nint)_view.Handle };
         _view.StartAccessibility(_host);
         LibreWpfFileDialogs.EnsureRegistered();
+        LibreWpfPrintService.EnsureRegistered();
         _ownsApplication = _sceneWindow == null;
         if (_ownsApplication)
         {

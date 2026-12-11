@@ -103,7 +103,11 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         _source.RootVisual = _root;
         _source.RenderRequested += (_, _) => _needsRender = true;
         _target = new ProGpuWpfCompositionTarget(
-            context, new ProGpuCompositor(context, renderFormat), ownsContext: false, ownsCompositor: true);
+            context, new ProGpuCompositor(context, renderFormat), ownsContext: false, ownsCompositor: true)
+        {
+            // As the desktop host: draws bitmaps that are only pixels in memory (RenderTargetBitmap, WriteableBitmap).
+            WpfImageSourceAdapter = new global::System.Windows.Media.ProGPU.Composition.Mil.WpfBitmapSourceImageAdapter(),
+        };
         LibreWpfPopupService.Attach(this);
     }
 

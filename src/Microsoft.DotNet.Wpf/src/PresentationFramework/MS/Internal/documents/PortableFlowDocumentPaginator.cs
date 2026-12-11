@@ -215,6 +215,10 @@ internal sealed class PortableFlowDocumentPaginator : DynamicDocumentPaginator,
         return padding;
     }
 
+    // The provider adds line heights up within a page and the source layout within the document, so with line heights that are
+    // no exact binary fractions the two differ by rounding, which grows with the length of the document.
+    private const double PositionTolerance = 0.001;
+
     private void ValidatePositions(Unit[] units, PortableDocumentFragmentLine[] input,
         PortableDocumentFragmentPosition[] positions, int pages, uint expectedFragments, double height)
     {
@@ -223,24 +227,24 @@ internal sealed class PortableFlowDocumentPaginator : DynamicDocumentPaginator,
         {
             var current = positions[i];
             if (current.Page >= pages || current.Column >= Columns || !double.IsFinite(current.Y) || current.Y < 0 ||
-                current.Y + input[i].Height > height || (i == 0 && (current.Page != 0 || current.Column != 0)))
+                current.Y + input[i].Height > height + PositionTolerance || (i == 0 && (current.Page != 0 || current.Column != 0)))
                 throw new InvalidOperationException("Document provider returned invalid page geometry.");
             bool first = i == 0 || current.Page != positions[i - 1].Page || current.Column != positions[i - 1].Column;
             if (first)
             {
                 ++fragments;
-                if (current.Y < input[i].LeadingSpace)
+                if (current.Y < input[i].LeadingSpace - PositionTolerance)
                     throw new InvalidOperationException("Document provider omitted leading block insets.");
             }
             if (i == 0) continue;
             var previous = positions[i - 1];
             if (current.Page < previous.Page || current.Page > previous.Page + 1 ||
                 (current.Page == previous.Page && (current.Column < previous.Column ||
-                    (current.Column == previous.Column && current.Y < previous.Y + Math.Min(height, units[i - 1].Bottom - units[i - 1].Top)))))
+                    (current.Column == previous.Column && current.Y < previous.Y + Math.Min(height, units[i - 1].Bottom - units[i - 1].Top) - PositionTolerance))))
                 throw new InvalidOperationException("Document provider returned unordered page geometry.");
             // The fragment visual translates retained source drawing once.
             // Its interaction positions must retain the same interior spacing.
-            if (!first && !DoubleUtil.AreClose(current.Y - previous.Y, units[i].Top - units[i - 1].Top))
+            if (!first && Math.Abs(current.Y - previous.Y - (units[i].Top - units[i - 1].Top)) > PositionTolerance)
                 throw new InvalidOperationException("Document provider changed retained fragment spacing.");
         }
         if (fragments != expectedFragments)

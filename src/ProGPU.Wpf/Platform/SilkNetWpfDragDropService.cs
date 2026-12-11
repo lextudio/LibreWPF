@@ -34,7 +34,10 @@ public sealed class SilkNetWpfDragDropService : IWpfDragDropService
             WpfDragDropEventKind.Drop,
             new WpfDragDropData(files ?? Array.Empty<string>()),
             WpfDragDropEffects.Copy,
-            WpfDragDropEffects.Copy);
+            WpfDragDropEffects.Copy,
+            // GLFW does not say where, but it moves the pointer there first.
+            double.NaN,
+            double.NaN);
     }
 
     private void OnDragDropReceived(IWindow window, WpfDragDropEventArgs args)

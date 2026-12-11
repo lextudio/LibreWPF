@@ -623,6 +623,81 @@ namespace System.Windows
             return result;
         }
 
+        [ThreadStatic]
+        private static DependencyObject s_portableWindowDropTarget;
+
+        /// <summary>
+        /// What <see cref="OleDropTarget"/> does for a window's handle: finds the element under the pointer that takes
+        /// drops, and tells the elements when something that another application drags enters, leaves or is dropped.
+        /// </summary>
+        /// <param name="dragEvent">What happened to the window, which is often something else for an element in it.</param>
+        public static DragDropEffects ProcessPortableWindowDragDrop(
+            UIElement root,
+            RoutedEvent dragEvent,
+            IDataObject dataObject,
+            DragDropKeyStates dragDropKeyStates,
+            DragDropEffects allowedEffects,
+            DragDropEffects acceptedEffect,
+            Point rootPoint)
+        {
+            if (root == null || dataObject == null)
+            {
+                return DragDropEffects.None;
+            }
+
+            DependencyObject target = ReferenceEquals(dragEvent, DragLeaveEvent)
+                ? null
+                : PortableDragDropOperation.ResolveDropTarget(root.InputHitTest(rootPoint) as DependencyObject ?? root);
+            bool isNewTarget = !ReferenceEquals(target, s_portableWindowDropTarget);
+            if (isNewTarget)
+            {
+                LeavePortableWindowDropTarget(root, dataObject, dragDropKeyStates, allowedEffects, rootPoint);
+            }
+
+            if (target == null)
+            {
+                return DragDropEffects.None;
+            }
+
+            s_portableWindowDropTarget = target;
+            DragDropEffects effects = Process(isNewTarget ? DragEnterEvent : DragOverEvent, DragDropEffects.None);
+            if (ReferenceEquals(dragEvent, DropEvent))
+            {
+                if (effects == DragDropEffects.None)
+                {
+                    LeavePortableWindowDropTarget(root, dataObject, dragDropKeyStates, allowedEffects, rootPoint);
+                }
+                else
+                {
+                    s_portableWindowDropTarget = null;
+                    effects = Process(DropEvent, acceptedEffect);
+                }
+            }
+
+            return effects;
+
+            DragDropEffects Process(RoutedEvent routedEvent, DragDropEffects accepted) => ProcessPortableDragDrop(
+                target, routedEvent, dataObject, dragDropKeyStates, allowedEffects, accepted,
+                InputElement.TranslatePoint(rootPoint, root, target));
+        }
+
+        private static void LeavePortableWindowDropTarget(
+            UIElement root,
+            IDataObject dataObject,
+            DragDropKeyStates dragDropKeyStates,
+            DragDropEffects allowedEffects,
+            Point rootPoint)
+        {
+            DependencyObject target = s_portableWindowDropTarget;
+            s_portableWindowDropTarget = null;
+            if (target != null)
+            {
+                ProcessPortableDragDrop(
+                    target, DragLeaveEvent, dataObject, dragDropKeyStates, allowedEffects, DragDropEffects.None,
+                    InputElement.TranslatePoint(rootPoint, root, target));
+            }
+        }
+
         #endregion Internal Methods
 
         //------------------------------------------------------

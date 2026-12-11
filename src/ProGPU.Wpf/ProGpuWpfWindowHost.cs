@@ -5857,6 +5857,11 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             return;
         }
 
+        if (e is { Kind: WpfWindowEventKind.WindowStateChanged, WindowState: { } state })
+        {
+            _windowState = state;
+        }
+
         WindowEventReceived?.Invoke(this, e);
         RequestRenderAndWakeNativeLoop();
     }

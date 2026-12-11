@@ -270,7 +270,7 @@ namespace System.Windows
         // generic shared style) - if that turns out to matter in practice, the fix belongs at the
         // caller/coordinate-choice level (pick a drop point that avoids hitting such an element),
         // not by guessing at tree depth here.
-        private static DependencyObject ResolveDropTarget(DependencyObject hit)
+        internal static DependencyObject ResolveDropTarget(DependencyObject hit)
         {
             for (DependencyObject current = hit; current != null; current = GetVisualOrLogicalParent(current))
             {

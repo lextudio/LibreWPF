@@ -461,7 +461,7 @@ namespace System.Windows
         internal static void ProcessPromotedTouchInput(PresentationSource source, PortableInputEventArgs input)
         {
             if (source != null && source.RootVisual is UIElement root)
-                ProcessInput(source, root, input);
+                input.Handled = ProcessInput(source, root, input);
         }
 
         internal static void ProcessInput(PresentationSource source, PortableInputEventArgs input)
@@ -1693,6 +1693,8 @@ namespace System.Windows
                     return true;
                 return PortableTouchScreen.Process(source, input.Kind, input.Id, new Point(input.X, input.Y));
             }
+
+            public IPortableTouchScreen CreateTouchScreen(IPortableTouchMouse mouse) => new PortableTouchScreen(mouse);
 
             private static PortableInputEventArgs CreatePortableInputEvent(PortableWindowInputEvent input)
             {

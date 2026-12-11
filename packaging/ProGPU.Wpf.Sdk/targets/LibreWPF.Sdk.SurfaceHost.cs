@@ -91,6 +91,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         if (!PortableWpfServiceRegistry.TryGetWindowActivationService(PortableWpfServiceKey.PresentationFramework, out var input))
             throw new InvalidOperationException("PresentationFramework has not registered its portable activation service.");
         _input = input;
+        CreateTouchScreen(input);
 
         // The scale sits below the source root: WPF hit-tests in the root's own (untransformed) space,
         // so a transform on the root itself would make input points land at scaled-up positions.
@@ -233,7 +234,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     // it in the first frame without a touch.
     private void ApplyInputPane()
     {
-        if (_touchDevices.Count > 0 || _inputPaneHeight == _reportedInputPaneHeight)
+        if (_touch.IsTouching || _inputPaneHeight == _reportedInputPaneHeight)
             return;
         _inputPaneHeight = _reportedInputPaneHeight;
         ApplyInsets();
@@ -1676,130 +1677,6 @@ internal enum EditAction { Cut, Copy, Paste, SelectAll }
 /// </summary>
 internal sealed record EditMenuRequest(Rect Target, bool CanCut, bool CanCopy, bool CanPaste, bool CanSelectAll);
 
-// ---- Touch devices ----------------------------------------------------------------------------------------------------
-// Every finger is a WPF TouchDevice, so TouchDown/TouchMove/TouchUp and the manipulation events are raised as on a Windows
-// touch screen, and a ScrollViewer whose PanningMode is not None pans, coasts and reports boundary feedback through its own
-// manipulation handling (PanningRatio, PanningDeceleration). Positions are in the source root's space (surface pixels), as
-// the mouse's are.
-internal sealed class LibreWpfTouchDevice : System.Windows.Input.TouchDevice
-{
-    private readonly Visual _root;
-    private readonly PresentationSource _source;
-    private Point _position;
-    private System.Windows.Input.TouchAction _action;
-
-    // The portable source is not found through PresentationSource.FromVisual: it is given here.
-    public LibreWpfTouchDevice(int id, PresentationSource source) : base(id)
-    {
-        _source = source;
-        _root = source.RootVisual!;
-    }
-
-    /// <summary>Whether a manipulation takes this touch (it was captured by an element with IsManipulationEnabled).</summary>
-    public bool Manipulating { get; private set; }
-
-    /// <summary>The element whose manipulation takes this touch.</summary>
-    public UIElement? Manipulated => Manipulating ? Captured as UIElement : null;
-
-    /// <summary>Raised when the manipulation that took this touch ends: true when it was cancelled.</summary>
-    public event Action<LibreWpfTouchDevice, bool>? ManipulationEnded;
-
-    public Point Position => _position;
-
-    public void Down(Point position)
-    {
-        _position = position;
-        _action = System.Windows.Input.TouchAction.Down;
-        SetActiveSource(_source);
-        Activate();
-        ReportDown();
-        PassOverIdleScrollViewers();
-    }
-
-    public void Move(Point position)
-    {
-        _position = position;
-        _action = System.Windows.Input.TouchAction.Move;
-        ReportMove();
-    }
-
-    public void Up(Point position)
-    {
-        _position = position;
-        _action = System.Windows.Input.TouchAction.Up;
-        ReportUp();
-        Deactivate();
-    }
-
-    /// <summary>Takes the touch away from its manipulation: the rest of it is only the touch (and the mouse).</summary>
-    public void LeaveManipulation()
-    {
-        if (Manipulating)
-            Capture(null);
-    }
-
-    // WPF gives the touch to the innermost element with IsManipulationEnabled. The Fluent theme pans the ScrollViewer inside
-    // a TextBox, PasswordBox or ComboBox (PanningMode VerticalFirst), which has nothing to scroll in a single-line box, so a
-    // drag that began on one would not scroll the page around it. Such a ScrollViewer passes the touch to the next
-    // manipulated element out, as a phone's nested scroll views do.
-    private void PassOverIdleScrollViewers()
-    {
-        while (Manipulated is ScrollViewer viewer && !CanPan(viewer))
-        {
-            UIElement? outer = null;
-            for (DependencyObject? node = VisualTreeHelper.GetParent(viewer); node != null && outer == null;
-                node = VisualTreeHelper.GetParent(node))
-            {
-                if (node is UIElement { IsManipulationEnabled: true } element)
-                    outer = element;
-            }
-            if (outer == null)
-                return;
-            Capture(outer);
-        }
-    }
-
-    internal static bool CanPan(ScrollViewer viewer) => viewer.PanningMode switch
-    {
-        PanningMode.None => false,
-        PanningMode.HorizontalOnly => viewer.ScrollableWidth > 0,
-        PanningMode.VerticalOnly => viewer.ScrollableHeight > 0,
-        _ => viewer.ScrollableWidth > 0 || viewer.ScrollableHeight > 0,
-    };
-
-    protected override void OnManipulationStarted()
-    {
-        base.OnManipulationStarted();
-        Manipulating = true;
-    }
-
-    protected override void OnManipulationEnded(bool cancel)
-    {
-        base.OnManipulationEnded(cancel);
-        Manipulating = false;
-        ManipulationEnded?.Invoke(this, cancel);
-    }
-
-    public override System.Windows.Input.TouchPoint GetTouchPoint(IInputElement? relativeTo)
-    {
-        Point point = _position;
-        if (relativeTo is Visual visual && !ReferenceEquals(visual, _root))
-        {
-            try
-            {
-                point = _root.TransformToDescendant(visual)?.Transform(point) ?? point;
-            }
-            catch (InvalidOperationException)
-            {
-            }
-        }
-        return new System.Windows.Input.TouchPoint(this, point, new Rect(point, new Size(1, 1)), _action);
-    }
-
-    public override System.Windows.Input.TouchPointCollection GetIntermediateTouchPoints(IInputElement? relativeTo) =>
-        [GetTouchPoint(relativeTo)];
-}
-
 // ---- Touch to mouse ----------------------------------------------------------------------------------------------------
 // The first finger down (the head reports it through PointerDown/PointerMove/PointerUp) is also the left mouse button, as
 // Windows promotes a touch to the mouse, and WPF keeps the mouse away from a touch that a manipulation takes:
@@ -1810,64 +1687,48 @@ internal sealed class LibreWpfTouchDevice : System.Windows.Input.TouchDevice
 //   press began) and the rest of the touch only scrolls. A touch that stops a coasting ScrollViewer presses nothing, as
 //   WPF completes that manipulation instead of cancelling it.
 // - A press a Thumb takes (a Slider's, a ScrollBar's) keeps the drag: the touch leaves its manipulation.
-// Desktop touch screens (native Wayland) follow the same rules in PresentationFramework's PortableTouchScreen, which has
-// no popups hosted in the surface and no touch text selection between the touch and the press: change both together.
-internal sealed unsafe partial class LibreWpfSurfaceHost
+// Every finger is a WPF TouchDevice too. PresentationFramework's PortableTouchScreen keeps the devices and these rules for
+// desktop touch screens as well; this host drives it a step at a time, as its touch text selection and the popups it
+// draws come between a touch and its press.
+internal sealed unsafe partial class LibreWpfSurfaceHost : IPortableTouchMouse
 {
-    private enum MousePromotion { None, Pressed, Withheld, Withdrawn }
+    // Every finger and the mouse its first one makes, kept by PresentationFramework's PortableTouchScreen.
+    private IPortableTouchScreen _touch = null!;
 
-    private readonly Dictionary<long, LibreWpfTouchDevice> _touchDevices = [];
-    private int _nextTouchDeviceId = 1;
-    // The touch that is also the mouse, and the element the previous one manipulated (to tell a coasting ScrollViewer).
-    private LibreWpfTouchDevice? _mouseTouch;
-    private readonly WeakReference<UIElement?> _lastManipulated = new(null);
-    private MousePromotion _promotion;
-    private bool _withheldUp;
+    private void CreateTouchScreen(IPortableWindowActivationServiceRegistrar input) =>
+        _touch = (input as IPortableTouchInputService)?.CreateTouchScreen(this) ??
+            throw new PlatformNotSupportedException("The source provider does not support touch input.");
 
-    static LibreWpfSurfaceHost()
+    bool IPortableTouchMouse.Send(PortableTouchMouseKind kind, double x, double y) => kind switch
     {
-        EventManager.RegisterClassHandler(typeof(ScrollViewer), ScrollViewer.ScrollChangedEvent,
-            new ScrollChangedEventHandler(OnScrollViewerScrolled), handledEventsToo: true);
-    }
+        PortableTouchMouseKind.Down => Send(KindMouseDown, x, y, ButtonLeft),
+        PortableTouchMouseKind.Up => Send(KindMouseUp, x, y, ButtonLeft),
+        PortableTouchMouseKind.Leave => Send(KindMouseLeave, 0, 0, 0),
+        _ => Send(KindMouseMove, x, y, 0),
+    };
+
+    void IPortableTouchMouse.PressWithdrawn() => _touchMoved = true;
 
     /// <summary>A finger touched down: <paramref name="id"/> is the platform's identity of that finger.</summary>
     public void TouchDown(long id, double x, double y)
     {
         _needsRender = true;
-        if (_touchDevices.Remove(id, out var stale) && stale.IsActive)
-            stale.Up(TouchPoint(id, x, y));
         // A finger is a touch of the source under it where it touches down (a popup's, in its units) for the rest of it.
         HostedPopup? popup = PopupAt(x, y);
         if (popup != null)
             _touchPopups[id] = popup;
         else
             _touchPopups.Remove(id);
-        var device = new LibreWpfTouchDevice(_nextTouchDeviceId++,
-            (System.Windows.PresentationSource)(popup?.Source ?? _source));
-        bool first = _touchDevices.Count == 0;
-        _touchDevices[id] = device;
-        _lastManipulated.TryGetTarget(out UIElement? last);
-        bool coasting = first && last != null && System.Windows.Input.Manipulation.IsManipulationActive(last);
-        device.Down(TouchPoint(id, x, y));
-        if (!first)
-            return;
-        _mouseTouch = device;
-        device.ManipulationEnded += OnMouseTouchManipulationEnded;
-        UIElement? manipulated = device.Manipulated;
-        // Decided before the head's PointerDown for this finger.
-        _promotion = manipulated == null || (manipulated is ScrollViewer && !(coasting && ReferenceEquals(manipulated, last)))
-            ? MousePromotion.None
-            : MousePromotion.Withheld;
-        _withheldUp = false;
-        if (manipulated != null)
-            _lastManipulated.SetTarget(manipulated);
+        Point local = TouchPoint(id, x, y);
+        // Decides the first finger's press before the head's PointerDown for it.
+        _touch.Down(id, popup?.Source ?? _source, local.X, local.Y, x, y);
     }
 
     public void TouchMove(long id, double x, double y)
     {
         _needsRender = true;
-        if (_touchDevices.TryGetValue(id, out var device))
-            device.Move(TouchPoint(id, x, y));
+        Point local = TouchPoint(id, x, y);
+        _touch.Move(id, local.X, local.Y);
     }
 
     /// <summary>The finger lifted, or the platform cancelled it (then at its last position).</summary>
@@ -1876,8 +1737,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         _needsRender = true;
         Point point = TouchPoint(id, x, y);
         _touchPopups.Remove(id);
-        if (_touchDevices.Remove(id, out var device) && device.IsActive)
-            device.Up(point);
+        _touch.Up(id, point.X, point.Y);
     }
 
     private readonly Dictionary<long, HostedPopup> _touchPopups = [];
@@ -1887,107 +1747,18 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         _touchPopups.TryGetValue(id, out HostedPopup? popup) ? popup.ToLocal(x, y) : new Point(x, y);
 
     // Called by PointerDown after the touch text selection passed on the touch: false when the press is withheld.
-    private bool PromotePress(double x, double y, out bool handled)
-    {
-        handled = false;
-        if (_promotion == MousePromotion.Withheld)
-            return false;
-        handled = Send(KindMouseMove, x, y, 0) | Send(KindMouseDown, x, y, ButtonLeft);
-        _promotion = MousePromotion.Pressed;
-        // After the press, so a Thumb that took the mouse keeps the drag.
-        if (System.Windows.Input.Mouse.Captured is System.Windows.Controls.Primitives.Thumb)
-            _mouseTouch?.LeaveManipulation();
-        return true;
-    }
+    private bool PromotePress(double x, double y, out bool handled) => _touch.PromotePress(x, y, out handled);
 
     // The touch text selection took the touch (a selection handle, a long press): it leaves any manipulation, and a press
     // withheld for that manipulation is not replayed.
-    private void TouchTakenBySelection()
-    {
-        if (_promotion == MousePromotion.Withheld)
-            _promotion = MousePromotion.None;
-        _mouseTouch?.LeaveManipulation();
-    }
+    private void TouchTakenBySelection() => _touch.TakenByHost();
 
-    private void OnMouseTouchManipulationEnded(LibreWpfTouchDevice device, bool cancel)
-    {
-        if (!ReferenceEquals(device, _mouseTouch) || _promotion != MousePromotion.Withheld)
-            return;
-        if (!cancel)
-        {
-            // The manipulation used the touch: it never presses.
-            if (_withheldUp)
-                _promotion = MousePromotion.None;
-            return;
-        }
-        // The manipulation gave the touch up: the press happens now, where the touch began, and follows the finger.
-        Point position = device.Position;
-        Send(KindMouseMove, _touchX, _touchY, 0);
-        Send(KindMouseDown, _touchX, _touchY, ButtonLeft);
-        Send(KindMouseMove, position.X, position.Y, 0);
-        _promotion = MousePromotion.Pressed;
-        if (_withheldUp)
-        {
-            Send(KindMouseUp, position.X, position.Y, ButtonLeft);
-            Send(KindMouseLeave, 0, 0, 0);
-            _promotion = MousePromotion.None;
-        }
-    }
-
-    private static void OnScrollViewerScrolled(object sender, ScrollChangedEventArgs e)
-    {
-        if (!ReferenceEquals(sender, e.OriginalSource) || (e.HorizontalChange == 0 && e.VerticalChange == 0))
-            return;
-        foreach (LibreWpfSurfaceHost host in LibreWpfWindowRouter.Hosts)
-            host.OnScrolled((ScrollViewer)sender);
-    }
-
-    // The ScrollViewer the pressed touch manipulates moved: the touch is a pan, the press goes without a click.
-    private void OnScrolled(ScrollViewer viewer)
-    {
-        if (_promotion != MousePromotion.Pressed || _mouseTouch is not { } touch || !ReferenceEquals(touch.Manipulated, viewer))
-            return;
-        WithdrawPress();
-    }
-
-    // A flick can lift before the ScrollViewer it manipulates has scrolled (WPF samples a manipulation once a frame): a touch
-    // that went past the slop along an axis that ScrollViewer pans is a pan all the same, and does not click.
-    private void WithdrawFlick(double x, double y)
-    {
-        if (_promotion != MousePromotion.Pressed || _mouseTouch?.Manipulated is not ScrollViewer viewer ||
-            !LibreWpfTouchDevice.CanPan(viewer))
-            return;
-        double slop = TouchSlop * PixelsPerUnit;
-        bool across = Math.Abs(x - _touchX) > slop, along = Math.Abs(y - _touchY) > slop;
-        if (viewer.PanningMode switch
-            {
-                PanningMode.HorizontalOnly => across,
-                PanningMode.VerticalOnly => along,
-                _ => across || along,
-            })
-            WithdrawPress();
-    }
-
-    private void WithdrawPress()
-    {
-        System.Windows.Input.Mouse.Capture(null);
-        Send(KindMouseUp, _touchX, _touchY, ButtonLeft);
-        _promotion = MousePromotion.Withdrawn;
-        _touchMoved = true;
-    }
+    private void WithdrawFlick(double x, double y) => _touch.WithdrawFlick(x, y, TouchSlop * PixelsPerUnit);
 
     // True when the mouse does not follow the touch (withheld, or withdrawn by a pan).
-    private bool MouseHeldBack => _promotion is MousePromotion.Withheld or MousePromotion.Withdrawn;
+    private bool MouseHeldBack => _touch.IsMouseHeldBack;
 
-    // The touch lifted (up) or was cancelled. A withheld press waits past the lift for its manipulation to end, which may
-    // still replay it as a tap; a cancelled touch never presses.
-    private void EndPromotion(bool up)
-    {
-        if (_promotion == MousePromotion.Withheld && (up || _withheldUp))
-            _withheldUp = true;
-        else
-            _promotion = MousePromotion.None;
-    }
+    private void EndPromotion(bool up) => _touch.EndPromotion(up);
 }
 
 /// <summary>The modifier keys held during an event of a hardware keyboard or mouse, as WPF's portable input counts them.</summary>
@@ -2093,7 +1864,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     /// </summary>
     public bool UpdateTextSelection()
     {
-        if (_touchDown && !_touchMoved && !_longPressed && !_pressHeld && _promotion == MousePromotion.Pressed &&
+        if (_touchDown && !_touchMoved && !_longPressed && !_pressHeld && _touch.IsPressed &&
             System.Diagnostics.Stopwatch.GetElapsedTime(_touchTimestamp).TotalSeconds >= LongPressSeconds)
             LongPress();
         UpdateHandles();

@@ -166,9 +166,9 @@ Windows stack: the newest shown window is the one on screen and takes input, and
 Android head calls for the back gesture; `CloseAll()` closes every window and shuts the application down (the head calls it when
 the activity finishes or the iOS scene disconnects). A window shown over another one floats when it has an `Owner`, a `Width` or
 `Height`, or a `SizeToContent`: it is drawn as a card of the requested size, centred within the safe area, over the dimmed
-window below, instead of filling the screen. `ShowDialog` blocks on iOS (the host runs the main run loop nested, so rendering and
-touch go on) and returns `DialogResult`; Android's looper cannot run nested, so `ShowDialog` throws `PlatformNotSupportedException`
-there: call `Show()` and handle `Closed`.
+window below, instead of filling the screen. `ShowDialog` and `MessageBox.Show` block on iOS (the host runs the main run loop nested) and on Android (a nested
+`Looper.loop()`, which `targets/android/java/org/librewpf/ModalLoop.java` ends), so rendering and touch go on, and return the
+result. In a browser `ShowDialog` throws `PlatformNotSupportedException`: call `Show()` and handle `Closed`.
 
 ### Generated platform entry points
 

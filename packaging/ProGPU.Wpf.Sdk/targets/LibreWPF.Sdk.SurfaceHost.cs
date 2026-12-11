@@ -562,14 +562,25 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         window.ApplyTemplate();
     }
 
+    /// <summary>The entry point's own nested event loop: runs until the argument gives false. It can ask after each pump.</summary>
+    internal static Action<Func<bool>>? NestedLoop { get; set; }
+
+    /// <summary>Raised after WPF work has run, on its thread.</summary>
+    internal static event Action? Pumped;
+
     // ShowDialog blocks until the dialog ends, but the platform owns the event loop. On iOS the host runs the main run loop
-    // nested (UIKit's own modal pattern): the display link keeps pumping WPF and rendering, touches keep arriving. Android has
-    // no public way to nest its looper, so ShowDialog is refused there; show the window (it floats) and react to Closed.
+    // nested (UIKit's own modal pattern): the display link keeps pumping WPF and rendering, touches keep arriving. Android's
+    // entry point brings a loop of its own (NestedLoop). A browser has none: show the window (it floats) and react to Closed.
     internal static void RunDialog(object activation, Func<bool> keepRunning)
     {
+        if (NestedLoop != null)
+        {
+            NestedLoop(keepRunning);
+            return;
+        }
         if (!OperatingSystem.IsIOS())
             throw new PlatformNotSupportedException(
-                "Window.ShowDialog cannot block on this platform (its looper cannot run nested). Call Show() and handle Closed instead.");
+                "Window.ShowDialog cannot block on this platform (its event loop cannot run nested). Call Show() and handle Closed instead.");
         while (keepRunning())
             CFRunLoopRunInMode(s_defaultRunLoopMode.Value, 0.05, 1);
     }
@@ -591,6 +602,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         var frame = new DispatcherFrame();
         Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, () => frame.Continue = false);
         Dispatcher.PushFrame(frame);
+        Pumped?.Invoke();
     }
 
     /// <summary>Replays the visual tree and renders it into <paramref name="targetView"/> (a surface or offscreen texture).</summary>

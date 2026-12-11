@@ -136,9 +136,12 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
     [Obsolete("Android 13 and later use the OnBackInvokedDispatcher callback registered in OnCreate.")]
     public override void OnBackPressed() => HandleBack();
 
-    private void HandleBack()
+    // Outside of the input event, which must not wait for a dialog (a Closing handler may ask whether to save).
+    private void HandleBack() => _handler.Post(GoBack);
+
+    private void GoBack()
     {
-        if (Host is not { } host) { Finish(); return; }
+        if (Host is not { } host || !s_running) { Finish(); return; }
         // A page that handles PlatformNavigation.BackRequested keeps its window.
         if (host.RequestBack()) { LibreWpfSurfaceHost.PumpDispatcher(); return; }
         if (host.RequestClose() && host.ActiveWindow == null)
@@ -152,7 +155,9 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
 #if LIBREWPF_MAUI_ESSENTIALS
         Microsoft.Maui.ApplicationModel.Platform.OnNewIntent(intent);
 #endif
-        if (Host != null && AppLifecycle.TryParseUri(intent?.DataString, out Uri uri)) AppLifecycle.RaiseUriActivated(uri);
+        if (Host == null || !AppLifecycle.TryParseUri(intent?.DataString, out Uri uri)) return;
+        if (s_running) AppLifecycle.RaiseUriActivated(uri);
+        else AppLifecycle.SetLaunchUri(uri);
     }
 
     public override void OnTrimMemory(Android.Content.TrimMemory level)
@@ -201,6 +206,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         // The activity is going away for good (back, Finish, swipe from recents): WPF sees its windows close and the app end.
         if (IsFinishing && s_host != null)
         {
+            s_ending = true;
             try { s_host.CloseAll(); }
             catch (Exception e) { Android.Util.Log.Error(Tag, "close failed: " + e); }
             // The process ends below: take the window activities' tasks out of Recents with it.
@@ -233,6 +239,13 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
                 else StartWindow(holder.Surface!);
             }
             else if (_nativeWindow == 0) AttachSurface(holder.Surface!);
+            if (IsApplicationActivity && !s_running)
+            {
+                // Not from here, inside Android's layout of the window: it would not show a dialog that OnStartup opens.
+                if (!s_runPosted) _handler.Post(Run);
+                s_runPosted = true;
+                return;
+            }
             if (!_attached) Adopt();
         }
         catch (Exception e)
@@ -241,6 +254,36 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
             throw;
         }
         ScheduleFrame();
+    }
+
+    private readonly Handler _handler = new(Looper.MainLooper!);
+    private static bool s_runPosted, s_running;
+
+    // The platform owns the loop: Run raises Startup, shows the main window and returns; Choreographer keeps it going.
+    private static void Run()
+    {
+        s_running = true;
+        try
+        {
+            LibreWpfEntry.CreateApplication().Run();
+        }
+        catch (Exception e)
+        {
+            Android.Util.Log.Error(Tag, "start failed: " + e);
+            throw;
+        }
+        s_application?.FinishStart();
+        s_application?.ScheduleFrame();
+    }
+
+    // After Run, or when OnStartup opens a dialog.
+    private void FinishStart()
+    {
+        if (_attached || s_host == null) return;
+        _attached = true;
+        // The activity was resumed before its surface existed.
+        s_host.SetActive(_resumed);
+        ApplySystemBarIcons();
     }
 
     // The window's surface goes away when the activity leaves the screen (home, another app, the lock screen) while the
@@ -296,7 +339,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
     {
         _stopped = true;
         CancelFrame();
-        if (s_started > 0 && --s_started == 0 && s_host != null) AppLifecycle.RaiseEnteredBackground();
+        if (s_started > 0 && --s_started == 0 && s_running) AppLifecycle.RaiseEnteredBackground();
         base.OnStop();
     }
 
@@ -358,6 +401,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         LibreWpfAndroidMediaService.EnsureRegistered();
         LibreWpfAndroidWebViewService.EnsureRegistered();
         RegisterFonts();
+        LibreWpfSurfaceHost.NestedLoop ??= RunNestedLoop;
         // The surface view of the activity that shows the host, also after Android has recreated it.
         s_host = new LibreWpfSurfaceHost(context, context.SwapChainFormat) { NativeView = static () => s_application?._view?.Handle ?? 0 };
         UseClipboard();
@@ -365,12 +409,6 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         UpdateTheme(Resources!.Configuration!);
         s_host.Resize(_width, _height, Resources!.DisplayMetrics!.Density);
         ApplyInsets();
-        // The platform owns the loop: Run raises Startup, shows the main window and returns; Choreographer keeps it going.
-        LibreWpfEntry.CreateApplication().Run();
-        // The activity was resumed before its surface existed.
-        s_host.SetActive(_resumed);
-        ApplySystemBarIcons();
-        _attached = true;
     }
 
     // A window activity's first surface: its own Dawn device and host (WPF already runs), showing the window it was opened for.
@@ -583,9 +621,52 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         }
     }
 
+    // Window.ShowDialog and MessageBox.Show: the main thread handles its messages here until the dialog has ended.
+    private static void RunNestedLoop(Func<bool> keepRunning)
+    {
+        // A Closing handler that asks the user something, while there is no window left to show it in.
+        if (s_ending) throw new InvalidOperationException("The activity has ended: there is no screen for a dialog.");
+        while (keepRunning())
+        {
+            nint type = JNIEnv.FindClass("org/librewpf/ModalLoop"); // android/java/org/librewpf/ModalLoop.java
+            nint loop = JNIEnv.NewObject(type, JNIEnv.GetMethodID(type, "<init>", "()V"));
+            bool isEnding = false;
+            void EndLoop()
+            {
+                if (isEnding || keepRunning()) return;
+                isEnding = true;
+                JNIEnv.CallVoidMethod(loop, JNIEnv.GetMethodID(type, "exit", "()V"));
+            }
+
+            // A dialog opened by this one has a loop of its own, inside of this one: only the innermost may end.
+            Action? outer = s_endLoop;
+            if (outer != null) LibreWpfSurfaceHost.Pumped -= outer;
+            LibreWpfSurfaceHost.Pumped += s_endLoop = EndLoop;
+            try
+            {
+                // The caller may be inside a frame, which schedules the next one only when it is done.
+                s_application?.FinishStart();
+                s_application?.ScheduleFrame();
+                foreach (LibreWpfSurfaceActivity window in s_windowActivities) window.ScheduleFrame();
+                JNIEnv.CallVoidMethod(loop, JNIEnv.GetMethodID(type, "run", "()V"));
+            }
+            finally
+            {
+                LibreWpfSurfaceHost.Pumped -= EndLoop;
+                s_endLoop = outer;
+                if (outer != null) LibreWpfSurfaceHost.Pumped += outer;
+                JNIEnv.DeleteLocalRef(loop);
+                JNIEnv.DeleteGlobalRef(type);
+            }
+        }
+    }
+
+    private static Action? s_endLoop;
+    private static bool s_ending;
+
     private void ScheduleFrame()
     {
-        if (_frameScheduled || _stopped || _nativeWindow == 0) return;
+        if (_frameScheduled || _stopped || _nativeWindow == 0 || !s_running) return;
         _frameScheduled = true;
         Choreographer.Instance!.PostFrameCallback(this);
     }
@@ -601,6 +682,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
     {
         if (!_frameScheduled) return;
         _frameScheduled = false;
+        HandleInput();
         try
         {
             RenderFrame();
@@ -656,6 +738,9 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
             {
                 _view?.SetBackgroundColor(Android.Graphics.Color.Transparent);
                 _covered = false;
+                // The first frame of the first surface is not shown before another one is presented (seen on the emulator, API 35):
+                // a page that does not change, such as a dialog opened by OnStartup, would stay black.
+                host.InvalidateRender();
             }
         }
         finally
@@ -668,11 +753,40 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
     // The pointer that drives the mouse: the first finger down while no other is (-1 when none).
     private int _primaryPointer = -1;
 
-    // MotionEvent coordinates are already in surface pixels. Every pointer is a WPF touch device; the first one is also
-    // the mouse.
+    // WPF gets input at the start of the next frame, which shows its effect. Android waits until an input event is handled, and
+    // reports the application as not responding after five seconds: a handler that opens a dialog must not run inside of it.
+    private readonly System.Collections.Generic.Queue<InputEvent> _input = new();
+
+    internal void HandleInput()
+    {
+        while (_input.TryDequeue(out InputEvent? input))
+        {
+            if (input is MotionEvent touch)
+            {
+                HandleTouch(touch);
+                touch.Recycle();
+            }
+            else if (input is KeyEvent key && Host is { } host)
+            {
+                LibreWpfInputConnection.TrySendKey(host, key);
+            }
+        }
+    }
+
+    internal void PostKey(KeyEvent e) => _input.Enqueue(e);
+
     public bool OnTouch(View? v, MotionEvent? e)
     {
-        if (Host is not { } host || e == null) return false;
+        if (Host == null || e == null) return false;
+        _input.Enqueue(MotionEvent.Obtain(e)!); // Android uses the event itself again
+        return true;
+    }
+
+    // MotionEvent coordinates are already in surface pixels. Every pointer is a WPF touch device; the first one is also
+    // the mouse.
+    private void HandleTouch(MotionEvent e)
+    {
+        if (Host is not { } host) return;
         int index = e.ActionIndex;
         int id = e.GetPointerId(index);
         double x = e.GetX(index), y = e.GetY(index);
@@ -715,7 +829,6 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
                 }
                 break;
         }
-        return true;
     }
 
     // The system clipboard behind WPF's Clipboard (text). The clip's timestamp tells when another app copied; reading it,
@@ -901,14 +1014,17 @@ internal sealed class LibreWpfSurfaceView : SurfaceView
         outAttrs.ImeOptions = (Android.Views.InputMethods.ImeFlags)(int)action | Android.Views.InputMethods.ImeFlags.NoExtractUi;
         outAttrs.InitialSelStart = document?.SelectionStart ?? -1;
         outAttrs.InitialSelEnd = document?.SelectionEnd ?? -1;
-        return _connection = new LibreWpfInputConnection(this, host);
+        return _connection = new LibreWpfInputConnection(this, host, _owner.HandleInput);
     }
 
     // Hardware keyboards (and adb shell input text) arrive as key events rather than through the InputConnection.
     public override bool OnKeyDown(Keycode keyCode, KeyEvent? e)
     {
-        if (_textInput != null && _owner.Host is { } host && e != null && LibreWpfInputConnection.TrySendKey(host, e))
+        if (_textInput != null && _owner.Host != null && e != null && LibreWpfInputConnection.CanSendKey(e))
+        {
+            _owner.PostKey(e);
             return true;
+        }
         return base.OnKeyDown(keyCode, e);
     }
 }
@@ -920,8 +1036,18 @@ internal sealed class LibreWpfSurfaceView : SurfaceView
 // With a TextBox, the keyboard sees its text and selection (LibreWpfSurfaceHost.TextDocument): it reads the words around
 // the caret, replaces them for autocorrection and suggestions, and composes over a region of the text. A password or a
 // rich text box has no such document: the keyboard then sees only the text it is composing, which ends at the WPF caret.
-internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost host) : Android.Views.InputMethods.BaseInputConnection(view, false)
+internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost surfaceHost, Action handleInput) : Android.Views.InputMethods.BaseInputConnection(view, false)
 {
+    // Keys that came before the keyboard's own command still wait for the next frame: they go first.
+    private LibreWpfSurfaceHost Host
+    {
+        get
+        {
+            handleInput();
+            return surfaceHost;
+        }
+    }
+
     private string _composing = "";
     private int _composeStart = -1, _composeLength;
     private TextDocumentState? _known;
@@ -934,8 +1060,8 @@ internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost hos
     internal void Sync()
     {
         // The composing region is underlined, as an EditText does.
-        host.SetComposition(_composeStart, _composeStart < 0 ? 0 : _composeLength);
-        TextDocumentState? document = host.TextDocument();
+        Host.SetComposition(_composeStart, _composeStart < 0 ? 0 : _composeLength);
+        TextDocumentState? document = Host.TextDocument();
         if (document == null) return;
         if (document != _known)
         {
@@ -954,7 +1080,7 @@ internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost hos
     // The keyboard changed the text, the selection or the composing region: report it on the next frame.
     private void Report(TextDocumentState? document = null)
     {
-        _known = document ?? host.TextDocument();
+        _known = document ?? Host.TextDocument();
         _pending = true;
     }
 
@@ -963,15 +1089,15 @@ internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost hos
         _composeStart >= 0 ? (_composeStart, _composeLength) : (document.SelectionStart, document.SelectionLength);
 
     // The composing text ends at the WPF caret: retype only what changed after the common prefix.
-    private void ReplaceComposing(string text) => host.ReplaceComposition(_composing, text);
+    private void ReplaceComposing(string text) => Host.ReplaceComposition(_composing, text);
 
     public override bool CommitText(Java.Lang.ICharSequence? text, int newCursorPosition)
     {
         string value = text?.ToString() ?? "";
-        if (host.TextDocument() is { } document)
+        if (Host.TextDocument() is { } document)
         {
             var (start, length) = Target(document);
-            host.ReplaceTextRange(start, length, value);
+            Host.ReplaceTextRange(start, length, value);
             _composeStart = -1;
             Report();
             return true;
@@ -984,10 +1110,10 @@ internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost hos
     public override bool SetComposingText(Java.Lang.ICharSequence? text, int newCursorPosition)
     {
         string value = text?.ToString() ?? "";
-        if (host.TextDocument() is { } document)
+        if (Host.TextDocument() is { } document)
         {
             var (start, length) = Target(document);
-            host.ReplaceTextRange(start, length, value);
+            Host.ReplaceTextRange(start, length, value);
             _composeStart = value.Length == 0 ? -1 : start;
             _composeLength = value.Length;
             Report();
@@ -1001,7 +1127,7 @@ internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost hos
     // The keyboard composes over a word already in the text (to correct or complete it).
     public override bool SetComposingRegion(int start, int end)
     {
-        if (host.TextDocument() is not { } document) return true;
+        if (Host.TextDocument() is not { } document) return true;
         int from = Math.Clamp(Math.Min(start, end), 0, document.Text.Length);
         int to = Math.Clamp(Math.Max(start, end), from, document.Text.Length);
         _composeStart = from == to ? -1 : from;
@@ -1021,28 +1147,28 @@ internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost hos
     public override bool DeleteSurroundingText(int beforeLength, int afterLength)
     {
         _composing = "";
-        if (host.TextDocument() is { } document)
+        if (Host.TextDocument() is { } document)
         {
             int afterEnd = Math.Min(document.Text.Length, document.SelectionEnd + Math.Max(0, afterLength));
-            host.ReplaceTextRange(document.SelectionEnd, afterEnd - document.SelectionEnd, "");
+            Host.ReplaceTextRange(document.SelectionEnd, afterEnd - document.SelectionEnd, "");
             int beforeStart = Math.Max(0, document.SelectionStart - Math.Max(0, beforeLength));
-            host.ReplaceTextRange(beforeStart, document.SelectionStart - beforeStart, "");
+            Host.ReplaceTextRange(beforeStart, document.SelectionStart - beforeStart, "");
             _composeStart = -1;
             Report();
             return true;
         }
-        for (int i = 0; i < beforeLength; i++) host.DeleteBackward();
-        for (int i = 0; i < afterLength; i++) host.SendKey("Delete");
+        for (int i = 0; i < beforeLength; i++) Host.DeleteBackward();
+        for (int i = 0; i < afterLength; i++) Host.SendKey("Delete");
         return true;
     }
 
     // Android 14: a suggestion replaces a word in place. The base class would edit its own (empty) editable instead.
     public override bool ReplaceText(int start, int end, Java.Lang.ICharSequence text, int newCursorPosition, Android.Views.InputMethods.TextAttribute? textAttribute)
     {
-        if (host.TextDocument() is not { } document) return base.ReplaceText(start, end, text, newCursorPosition, textAttribute);
+        if (Host.TextDocument() is not { } document) return base.ReplaceText(start, end, text, newCursorPosition, textAttribute);
         int from = Math.Clamp(Math.Min(start, end), 0, document.Text.Length);
         int to = Math.Clamp(Math.Max(start, end), from, document.Text.Length);
-        host.ReplaceTextRange(from, to - from, text?.ToString() ?? "");
+        Host.ReplaceTextRange(from, to - from, text?.ToString() ?? "");
         _composeStart = -1;
         Report();
         return true;
@@ -1050,35 +1176,35 @@ internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost hos
 
     public override bool SetSelection(int start, int end)
     {
-        if (host.TextDocument() == null) return true;
-        host.SelectTextRange(Math.Min(start, end), Math.Abs(end - start));
+        if (Host.TextDocument() == null) return true;
+        Host.SelectTextRange(Math.Min(start, end), Math.Abs(end - start));
         Report();
         return true;
     }
 
     public override Java.Lang.ICharSequence? GetTextBeforeCursorFormatted(int n, Android.Views.InputMethods.GetTextFlags flags)
     {
-        if (host.TextDocument() is not { } document) return base.GetTextBeforeCursorFormatted(n, flags);
+        if (Host.TextDocument() is not { } document) return base.GetTextBeforeCursorFormatted(n, flags);
         int start = Math.Max(0, document.SelectionStart - Math.Max(0, n));
         return new Java.Lang.String(document.Text[start..document.SelectionStart]);
     }
 
     public override Java.Lang.ICharSequence? GetTextAfterCursorFormatted(int n, Android.Views.InputMethods.GetTextFlags flags)
     {
-        if (host.TextDocument() is not { } document) return base.GetTextAfterCursorFormatted(n, flags);
+        if (Host.TextDocument() is not { } document) return base.GetTextAfterCursorFormatted(n, flags);
         int end = Math.Min(document.Text.Length, document.SelectionEnd + Math.Max(0, n));
         return new Java.Lang.String(document.Text[document.SelectionEnd..end]);
     }
 
     public override Java.Lang.ICharSequence? GetSelectedTextFormatted(Android.Views.InputMethods.GetTextFlags flags)
     {
-        if (host.TextDocument() is not { } document) return base.GetSelectedTextFormatted(flags);
+        if (Host.TextDocument() is not { } document) return base.GetSelectedTextFormatted(flags);
         return document.SelectionLength == 0 ? null : new Java.Lang.String(document.Text.Substring(document.SelectionStart, document.SelectionLength));
     }
 
     public override Android.Views.InputMethods.ExtractedText? GetExtractedText(Android.Views.InputMethods.ExtractedTextRequest? request, Android.Views.InputMethods.GetTextFlags flags)
     {
-        if (host.TextDocument() is not { } document) return base.GetExtractedText(request, flags);
+        if (Host.TextDocument() is not { } document) return base.GetExtractedText(request, flags);
         return new Android.Views.InputMethods.ExtractedText
         {
             Text = new Java.Lang.String(document.Text),
@@ -1094,7 +1220,7 @@ internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost hos
     {
         _composing = "";
         _composeStart = -1;
-        host.SendKey("Enter");
+        Host.SendKey("Enter");
         Report();
         return true;
     }
@@ -1105,11 +1231,15 @@ internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost hos
         {
             _composing = "";
             _composeStart = -1;
-            TrySendKey(host, e);
+            TrySendKey(Host, e);
             Report();
         }
         return true;
     }
+
+    internal static bool CanSendKey(KeyEvent e) =>
+        e.KeyCode is Keycode.Del or Keycode.ForwardDel or Keycode.Enter or Keycode.NumpadEnter or Keycode.DpadLeft or Keycode.DpadRight or
+            Keycode.DpadUp or Keycode.DpadDown or Keycode.MoveHome or Keycode.MoveEnd or Keycode.Tab || e.UnicodeChar > 0;
 
     internal static bool TrySendKey(LibreWpfSurfaceHost host, KeyEvent e)
     {

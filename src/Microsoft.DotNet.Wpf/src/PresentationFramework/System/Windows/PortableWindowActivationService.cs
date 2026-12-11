@@ -385,8 +385,39 @@ namespace System.Windows
                 NotifyPortableInputProvidersDeactivated(window);
             }
 
+            bool wasActive = window.IsActive;
             window.HandleActivate(isActive);
+            if (isActive && !wasActive)
+            {
+                FocusActivatedWindow(window);
+            }
         }
+
+        // What WM_SETFOCUS does after WM_ACTIVATE (HwndKeyboardInputProvider.OnSetFocus): the focus goes back to the element of
+        // this window that had it, else to the window. Keys would go nowhere, or to the window that was active before.
+        private static void FocusActivatedWindow(Window window)
+        {
+            // An Activated handler may have closed the window or moved the focus.
+            if (window.IsDisposed || !window.IsActive || PresentationSource.CriticalFromVisual(window) == null ||
+                HasKeyboardFocus(window))
+            {
+                return;
+            }
+
+            IInputElement focused = FocusManager.GetFocusedElement(window);
+            if (focused != null)
+            {
+                Keyboard.Focus(focused);
+            }
+
+            if (!window.IsDisposed && window.IsActive && !HasKeyboardFocus(window))
+            {
+                Keyboard.Focus(window);
+            }
+        }
+
+        private static bool HasKeyboardFocus(Window window) =>
+            Keyboard.FocusedElement is DependencyObject focused && ReferenceEquals(Window.GetWindow(focused), window);
 
         private static void NotifyPortableInputProvidersDeactivated(Window window)
         {

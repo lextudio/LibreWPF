@@ -7,6 +7,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CoreAnimation;
 using CoreGraphics;
 using Foundation;
@@ -337,6 +338,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
     public override void ViewDidAppear(bool animated)
     {
         base.ViewDidAppear(animated);
+        TakeKeys();
         if (_host != null || _rejected) return;
         // A scene the app did not ask for: App Exposé's new window, or one restored from an earlier run. The app may give it a
         // window (PlatformWindows.NewWindowRequested); otherwise it goes again.
@@ -475,6 +477,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         _host.Resize(pw, ph, scale);
         LibreWpfSurfaceHost.PumpDispatcher();
         // A TextBox or PasswordBox gained or lost keyboard focus: show, reconfigure or hide the keyboard.
+        UpdateKeys();
         if (_host.UpdateTextInput()) _view.SetTextInput(_host.TextInput);
         else _view.SyncTextDocument();
         // A long press, a handle drag or Select All opened, moved or closed the edit menu.
@@ -691,15 +694,259 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         return new CGRect(r.X / scale, r.Y / scale, Math.Max(1, r.Width / scale), r.Height / scale);
     }
 
+    // ---- Hardware keyboard. Keys go to the first responder: the view while text is edited or a menu is open, else this controller,
+    // which asks for no on-screen keyboard.
+    public override bool CanBecomeFirstResponder => true;
+
+    internal void TakeKeys()
+    {
+        if (_view is { IsFirstResponder: false } && !IsFirstResponder) BecomeFirstResponder();
+    }
+
+    // UIKit does not repeat a key that is held, except one that types text.
+    private const double RepeatDelay = 0.4, RepeatInterval = 0.05;
+    private string? _repeatKey, _repeatText;
+    private HardwareModifiers _repeatModifiers;
+    private double _repeatAt;
+
+    // What a key types comes back from UIKit some time after the key, so the keys that follow it wait for that: a Back must not
+    // overtake the character it deletes. _typed counts the keys given to UIKit, _arrived the texts that came back.
+    private readonly Queue<(int After, bool Down, string Name, HardwareModifiers Modifiers, string? Text)> _keys = new();
+    private int _typed, _arrived;
+    private double _typedAt;
+    // For a key that types nothing (a dead key).
+    private const double TypingTimeout = 1;
+
+    private void SendKey(bool down, string name, HardwareModifiers modifiers, string? text = null)
+    {
+        _keys.Enqueue((_typed, down, name, modifiers, text));
+        SendKeys();
+    }
+
+    private void SendKeys()
+    {
+        while (_host != null && _keys.TryPeek(out var key) && key.After <= _arrived)
+        {
+            _keys.Dequeue();
+            if (key.Down) _host.KeyDown(key.Name, key.Modifiers, key.Text);
+            else _host.KeyUp(key.Name, key.Modifiers);
+        }
+    }
+
+    internal void TextArrived()
+    {
+        if (_arrived < _typed) _arrived++;
+        SendKeys();
+    }
+
+    private void UpdateKeys()
+    {
+        if (_arrived < _typed && CAAnimation.CurrentMediaTime() > _typedAt + TypingTimeout)
+        {
+            _arrived = _typed;
+            SendKeys();
+        }
+        if (_repeatKey == null || _keys.Count > 0 || CAAnimation.CurrentMediaTime() < _repeatAt) return;
+        _repeatAt = CAAnimation.CurrentMediaTime() + RepeatInterval;
+        _host?.KeyDown(_repeatKey, _repeatModifiers, _repeatText);
+    }
+
+    public override void PressesBegan(NSSet<UIPress> presses, UIPressesEvent evt)
+    {
+        UIPress[] rest = presses.ToArray().Where(press => !KeyPressed(press)).ToArray();
+        if (rest.Length > 0) base.PressesBegan(new NSSet<UIPress>(rest), evt);
+    }
+
+    public override void PressesEnded(NSSet<UIPress> presses, UIPressesEvent evt)
+    {
+        KeysReleased(presses);
+        base.PressesEnded(presses, evt);
+    }
+
+    public override void PressesCancelled(NSSet<UIPress> presses, UIPressesEvent evt)
+    {
+        KeysReleased(presses);
+        base.PressesCancelled(presses, evt);
+    }
+
+    // True when WPF took the key. One that types goes on to UIKit while text is edited: autocorrection and input methods work
+    // there, and UIKit then calls the view's InsertText.
+    private bool KeyPressed(UIPress press)
+    {
+        if (_host == null || press.Key is not { } key || GetKeyName((int)key.KeyCode) is not { } name) return false;
+        _repeatKey = null;
+        // An input method composes, or may be about to: it gets every key.
+        if (_view!.IsComposing || (_arrived < _typed && _view.UsesInputMethod)) return false;
+        LibreWpfWindowRouter.SetKeyHost(_host);
+        HardwareModifiers modifiers = GetModifiers(key.ModifierFlags);
+        bool command = (modifiers & HardwareModifiers.Control) != 0;
+        bool types = (int)key.KeyCode is >= 4 and <= 39 or >= 44 and <= 56 or >= 84 and <= 87 or >= 89 and <= 99;
+        if ((int)key.KeyCode >= 224)
+        {
+            SendKey(true, name, modifiers);
+            return false;
+        }
+        if (types && !command && _view.EditsText)
+        {
+            // A TextBox inserts a space when the key goes down, which would pass by autocorrection.
+            if (name != "Space" && _host.KeyDown(name, modifiers, (modifiers & HardwareModifiers.Alt) != 0 ? key.CharactersIgnoringModifiers : null))
+                return true;
+            _typed++;
+            _typedAt = CAAnimation.CurrentMediaTime();
+            return false;
+        }
+        string? text = !types || command ? null
+            : (modifiers & HardwareModifiers.Alt) != 0 ? key.CharactersIgnoringModifiers : key.Characters;
+        _repeatKey = name;
+        _repeatText = text;
+        _repeatModifiers = modifiers;
+        _repeatAt = CAAnimation.CurrentMediaTime() + RepeatDelay;
+        SendKey(true, name, modifiers, text);
+        return true;
+    }
+
+    private void KeysReleased(NSSet<UIPress> presses)
+    {
+        foreach (UIPress press in presses.ToArray())
+        {
+            if (press.Key is not { } key || GetKeyName((int)key.KeyCode) is not { } name) continue;
+            if (name == _repeatKey || (int)key.KeyCode >= 224) _repeatKey = null;
+            SendKey(false, name, GetModifiers(key.ModifierFlags));
+        }
+    }
+
+    // Command is Control, as in LibreWPF on macOS: Command+C copies.
+    private static HardwareModifiers GetModifiers(UIKeyModifierFlags flags)
+    {
+        HardwareModifiers modifiers = HardwareModifiers.None;
+        if ((flags & UIKeyModifierFlags.Shift) != 0) modifiers |= HardwareModifiers.Shift;
+        if ((flags & (UIKeyModifierFlags.Control | UIKeyModifierFlags.Command)) != 0) modifiers |= HardwareModifiers.Control;
+        if ((flags & UIKeyModifierFlags.Alternate) != 0) modifiers |= HardwareModifiers.Alt;
+        return modifiers;
+    }
+
+    // The WPF key for a usage of the USB keyboard page, which UIKeyboardHidUsage is.
+    private static string? GetKeyName(int usage) => usage switch
+    {
+        >= 4 and <= 29 => ((char)('A' + usage - 4)).ToString(),
+        >= 30 and <= 38 => "D" + (usage - 29),
+        39 => "D0",
+        40 or 88 => "Enter",
+        41 => "Escape",
+        42 => "Back",
+        43 => "Tab",
+        44 => "Space",
+        45 => "OemMinus",
+        46 => "OemPlus",
+        47 => "OemOpenBrackets",
+        48 => "OemCloseBrackets",
+        49 => "OemPipe",
+        51 => "OemSemicolon",
+        52 => "OemQuotes",
+        53 => "OemTilde",
+        54 => "OemComma",
+        55 => "OemPeriod",
+        56 => "OemQuestion",
+        >= 58 and <= 69 => "F" + (usage - 57),
+        73 => "Insert",
+        74 => "Home",
+        75 => "PageUp",
+        76 => "Delete",
+        77 => "End",
+        78 => "PageDown",
+        79 => "Right",
+        80 => "Left",
+        81 => "Down",
+        82 => "Up",
+        84 => "Divide",
+        85 => "Multiply",
+        86 => "Subtract",
+        87 => "Add",
+        >= 89 and <= 97 => "NumPad" + (usage - 88),
+        98 => "NumPad0",
+        99 => "Decimal",
+        101 => "Apps",
+        224 or 227 => "LeftCtrl",
+        225 => "LeftShift",
+        226 => "LeftAlt",
+        228 or 231 => "RightCtrl",
+        229 => "RightShift",
+        230 => "RightAlt",
+        _ => null,
+    };
+
+    // ---- Mouse and trackpad: a press comes as a touch of its own type, moves without a press and the wheel through gestures.
+    private int _mouseButton;
+
+    private void OnMouse(UITouch touch, UITouchPhase phase, UIEvent? evt)
+    {
+        (double x, double y) = ToPixels(touch.LocationInView(_view));
+        HardwareModifiers modifiers = GetModifiers(evt?.ModifierFlags ?? 0);
+        switch (phase)
+        {
+            case UITouchPhase.Began:
+                _mouseButton = ((evt?.ButtonMask ?? 0) & UIEventButtonMask.Secondary) != 0 ? 2 : 1;
+                _host!.MouseButton(x, y, _mouseButton, true, modifiers);
+                break;
+            case UITouchPhase.Moved:
+                _host!.MouseMove(x, y, modifiers);
+                break;
+            case UITouchPhase.Ended or UITouchPhase.Cancelled when _mouseButton != 0:
+                int button = _mouseButton;
+                _mouseButton = 0;
+                _host!.MouseButton(x, y, button, false, modifiers);
+                break;
+        }
+    }
+
+    internal void OnHover(UIHoverGestureRecognizer hover)
+    {
+        if (_host == null || _mouseButton != 0) return;
+        if (hover.State is UIGestureRecognizerState.Began or UIGestureRecognizerState.Changed)
+        {
+            (double x, double y) = ToPixels(hover.LocationInView(_view));
+            _host.MouseMove(x, y, GetModifiers(hover.ModifierFlags));
+        }
+        else if (hover.State is UIGestureRecognizerState.Ended or UIGestureRecognizerState.Cancelled)
+        {
+            _host.MouseLeave();
+        }
+    }
+
+    internal void OnWheel(UIPanGestureRecognizer pan)
+    {
+        if (_host == null || pan.State is not (UIGestureRecognizerState.Began or UIGestureRecognizerState.Changed)) return;
+        (double x, double y) = ToPixels(pan.LocationInView(_view));
+        double distance = pan.TranslationInView(_view).Y;
+        pan.SetTranslation(CGPoint.Empty, _view);
+        _host.MouseWheel(x, y, distance / LibreWpfSurfaceHost.WheelNotch, GetModifiers(pan.ModifierFlags));
+    }
+
+    private (double X, double Y) ToPixels(CGPoint point)
+    {
+        double scale = _view!.ContentScaleFactor;
+        return (point.X * scale, point.Y * scale);
+    }
+
     // The touch that drives the mouse: the first finger down while no other is.
     private nint _primaryTouch;
 
     // Touches arrive in points; the WPF source is sized in pixels. Every finger is a WPF touch device; the first one is also
     // the mouse.
-    internal void OnTouch(UITouch touch, UITouchPhase phase)
+    internal void OnTouch(UITouch touch, UITouchPhase phase, UIEvent? evt)
     {
         if (_host == null) return;
-        if (phase == UITouchPhase.Began) LibreWpfWindowRouter.SetKeyHost(_host);
+        if (phase == UITouchPhase.Began)
+        {
+            LibreWpfWindowRouter.SetKeyHost(_host);
+            // Keys go to WPF again after a web page had them.
+            TakeKeys();
+        }
+        if (touch.Type == UITouchType.IndirectPointer)
+        {
+            OnMouse(touch, phase, evt);
+            return;
+        }
         CGPoint p = touch.LocationInView(_view);
         double scale = _view!.ContentScaleFactor;
         double x = p.X * scale, y = p.Y * scale;
@@ -740,6 +987,16 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
     // True while SyncTextDocument announces a change WPF already made (see there).
     private bool _announcing;
 
+    internal bool EditsText => _textInput != null;
+
+    // An input method composes text: every key is its own.
+    internal bool IsComposing => _textInput != null && HasMarked;
+
+    // Chinese, Japanese and Korean keyboards compose.
+    internal bool UsesInputMethod => TextInputMode?.PrimaryLanguage is { } language &&
+        (language.StartsWith("zh", StringComparison.Ordinal) || language.StartsWith("ja", StringComparison.Ordinal) ||
+         language.StartsWith("ko", StringComparison.Ordinal));
+
     internal void SetTextInput(TextInputOptions? options)
     {
         _textInput = options;
@@ -749,6 +1006,7 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
         if (options == null)
         {
             ResignFirstResponder();
+            _owner.TakeKeys();
             return;
         }
         // The traits are read when the keyboard attaches: reload them when the responder is already up.
@@ -894,6 +1152,12 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
     [Export("insertText:")]
     public void InsertText(string text)
     {
+        Insert(text);
+        _owner.TextArrived();
+    }
+
+    private void Insert(string text)
+    {
         if (HasMarked)
         {
             if (_owner.TextDocument() == null) Replace(0, _virtual.Length, text);
@@ -925,6 +1189,12 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
 
     [Export("setMarkedText:selectedRange:")]
     public void SetMarkedText(string? markedText, NSRange selectedRange)
+    {
+        Mark(markedText, selectedRange);
+        _owner.TextArrived();
+    }
+
+    private void Mark(string? markedText, NSRange selectedRange)
     {
         markedText ??= "";
         _markSelection = selectedRange;
@@ -1148,6 +1418,9 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
         BackgroundColor = UIColor.SystemBackground;
         Layer.AddSublayer(_layer);
         MultipleTouchEnabled = true;
+        AddGestureRecognizer(new UIHoverGestureRecognizer(owner.OnHover));
+        // For the wheel only: it takes no touches.
+        AddGestureRecognizer(new UIPanGestureRecognizer(owner.OnWheel) { AllowedScrollTypesMask = UIScrollTypeMask.All, AllowedTouchTypes = [] });
     }
 
     public nint MetalLayerHandle => _layer.Handle;
@@ -1174,13 +1447,13 @@ internal sealed class LibreWpfMetalView : UIView, IUITextInput
         return ((uint)Math.Max(1, Math.Ceiling(Bounds.Width * scale)), (uint)Math.Max(1, Math.Ceiling(Bounds.Height * scale)), scale);
     }
 
-    public override void TouchesBegan(NSSet touches, UIEvent? evt) => Dispatch(touches, UITouchPhase.Began);
-    public override void TouchesMoved(NSSet touches, UIEvent? evt) => Dispatch(touches, UITouchPhase.Moved);
-    public override void TouchesEnded(NSSet touches, UIEvent? evt) => Dispatch(touches, UITouchPhase.Ended);
-    public override void TouchesCancelled(NSSet touches, UIEvent? evt) => Dispatch(touches, UITouchPhase.Cancelled);
+    public override void TouchesBegan(NSSet touches, UIEvent? evt) => Dispatch(touches, UITouchPhase.Began, evt);
+    public override void TouchesMoved(NSSet touches, UIEvent? evt) => Dispatch(touches, UITouchPhase.Moved, evt);
+    public override void TouchesEnded(NSSet touches, UIEvent? evt) => Dispatch(touches, UITouchPhase.Ended, evt);
+    public override void TouchesCancelled(NSSet touches, UIEvent? evt) => Dispatch(touches, UITouchPhase.Cancelled, evt);
 
-    private void Dispatch(NSSet touches, UITouchPhase phase)
+    private void Dispatch(NSSet touches, UITouchPhase phase, UIEvent? evt)
     {
-        foreach (UITouch touch in touches.ToArray<UITouch>()) _owner.OnTouch(touch, phase);
+        foreach (UITouch touch in touches.ToArray<UITouch>()) _owner.OnTouch(touch, phase, evt);
     }
 }

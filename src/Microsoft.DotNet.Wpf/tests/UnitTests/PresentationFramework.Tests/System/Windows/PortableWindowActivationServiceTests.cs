@@ -46,6 +46,59 @@ public partial class PortableWindowActivationServiceTests
     }
 
     [PortableInputFact]
+    public void ActivationGivesTheKeyboardFocusToTheWindowOrItsFocusedElement()
+    {
+        RunInUiApartment(() =>
+        {
+            using IPortablePresentationSourceHost firstHost = PortablePresentationSourceHost.Create();
+            using IPortablePresentationSourceHost secondHost = PortablePresentationSourceHost.Create();
+            var box = new System.Windows.Controls.TextBox();
+            // No theme here: without a template the box would not be in the visual tree.
+            var template = new System.Windows.Controls.ControlTemplate(typeof(Window))
+            {
+                VisualTree = new FrameworkElementFactory(typeof(System.Windows.Controls.ContentPresenter))
+            };
+            var first = new Window { Width = 200, Height = 100, Content = box, Template = template };
+            var second = new Window { Width = 200, Height = 100 };
+            PortableWindowActivationService.Register(activate: value => value,
+                getHandle: value => ReferenceEquals(value, first) ? firstHost.Handle : secondHost.Handle);
+            try
+            {
+                first.Show(); second.Show();
+                firstHost.RootVisual = first; secondHost.RootVisual = second;
+                firstHost.SetClientSize(200, 100); secondHost.SetClientSize(200, 100);
+                first.UpdateLayout();
+                Keyboard.ClearFocus();
+
+                PortableWindowActivationService.SetActivationState(first, true);
+                Keyboard.FocusedElement.Should().BeSameAs(first);
+                Keyboard.Focus(box).Should().BeSameAs(box);
+
+                // Keys do not stay with the window that was active before.
+                PortableWindowActivationService.SetActivationState(first, false);
+                PortableWindowActivationService.SetActivationState(second, true);
+                Keyboard.FocusedElement.Should().BeSameAs(second);
+
+                PortableWindowActivationService.SetActivationState(second, false);
+                PortableWindowActivationService.SetActivationState(first, true);
+                Keyboard.FocusedElement.Should().BeSameAs(box);
+
+                // A second report of the same state changes nothing.
+                Keyboard.ClearFocus();
+                PortableWindowActivationService.SetActivationState(first, true);
+                Keyboard.FocusedElement.Should().BeNull();
+            }
+            finally
+            {
+                Keyboard.ClearFocus();
+                firstHost.RootVisual = null; secondHost.RootVisual = null;
+                if (!first.IsDisposed) first.Close();
+                if (!second.IsDisposed) second.Close();
+            }
+        });
+    }
+
+    [PortableInputFact]
     public void MenuEntryWithoutFocusUsesActiveVisibleUnblockedPortableWindow()
     {
         RunInUiApartment(() =>

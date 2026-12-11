@@ -47,7 +47,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
 {
     // WpfInputEventKind / WpfMouseButton values, as PortableWindowInputEvent carries them.
     private const int KindKeyDown = 0, KindKeyUp = 1, KindTextInput = 2;
-    private const int KindMouseMove = 3, KindMouseDown = 4, KindMouseUp = 5, KindMouseLeave = 7;
+    private const int KindMouseMove = 3, KindMouseDown = 4, KindMouseUp = 5, KindMouseWheel = 6, KindMouseLeave = 7;
     private const int ButtonLeft = 1, ButtonRight = 2;
 
     private readonly IPortablePresentationSourceHost _source;
@@ -905,16 +905,16 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
 
     // A pointer event goes to the topmost popup under it, in that popup's own units, else to the surface's source; WPF's
     // mouse device keeps a capture across the sources (a drop-down that captured the mouse sees the tap outside it).
-    private bool Send(int kind, double x, double y, int button)
+    private bool Send(int kind, double x, double y, int button, HardwareModifiers modifiers = HardwareModifiers.None, double wheel = 0)
     {
         _needsRender = true;
         UpdateLayoutForInput();
         if (kind != KindMouseLeave && PopupAt(x, y) is { } popup)
         {
             Point local = popup.ToLocal(x, y);
-            return SendTo(popup.Source, kind, local.X, local.Y, button);
+            return SendTo(popup.Source, kind, local.X, local.Y, button, modifiers, wheel);
         }
-        return SendTo(_source, kind, x, y, button);
+        return SendTo(_source, kind, x, y, button, modifiers, wheel);
     }
 
     private object? _pointerSource;
@@ -922,11 +922,12 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     // A touch lands where it lands: the pointer jumps into another source (a popup, or back out of it) with no motion before
     // it. WPF takes the activating event's point as the pointer's last position and hit-tests again only when it moves, so the
     // element under the pointer would stay the one in the source it left; synchronizing the mouse hit-tests where it is now.
-    private bool SendTo(object source, int kind, double x, double y, int button)
+    private bool SendTo(object source, int kind, double x, double y, int button, HardwareModifiers modifiers, double wheel)
     {
         bool entered = kind != KindMouseLeave && !ReferenceEquals(source, _pointerSource);
         _pointerSource = kind == KindMouseLeave ? null : source;
-        bool handled = _input.TryProcessPresentationSourceInputEvent(source, new PortableWindowInputEvent(kind, x: x, y: y, button: button));
+        bool handled = _input.TryProcessPresentationSourceInputEvent(source,
+            new PortableWindowInputEvent(kind, x: x, y: y, deltaY: wheel, button: button, modifiers: (int)modifiers));
         if (entered && kind == KindMouseMove)
         {
             UpdateLayoutForInput();
@@ -1974,6 +1975,75 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         else
             _promotion = MousePromotion.None;
     }
+}
+
+/// <summary>The modifier keys held during an event of a hardware keyboard or mouse, as WPF's portable input counts them.</summary>
+[Flags]
+internal enum HardwareModifiers { None = 0, Shift = 1, Control = 2, Alt = 4, Windows = 8 }
+
+// ---- Hardware keyboard and mouse ---------------------------------------------------------------------------------------
+// A keyboard, mouse or trackpad connected to a phone or tablet works as on the desktop: keys go down and up with their
+// modifiers, and the pointer hovers, has several buttons and a wheel. It is no touch: no pan, no long press.
+internal sealed unsafe partial class LibreWpfSurfaceHost
+{
+    // What a ScrollViewer moves for one notch of a wheel, in device-independent units. WPF scrolls by whole notches whatever the
+    // delta is, so the small steps of a trackpad add up to one first.
+    internal const double WheelNotch = 48;
+
+    private double _wheel;
+
+    /// <summary>
+    /// Presses a key by its WPF name. If nothing handles it, <paramref name="text"/> is what the key types (with Alt, an access
+    /// key). True when WPF handled any of it: the platform must not type it then.
+    /// </summary>
+    public bool KeyDown(string key, HardwareModifiers modifiers, string? text = null)
+    {
+        HideEditMenu();
+        // Send tells whether WPF took the event in, the event whether something handled it.
+        var down = new PortableWindowInputEvent(KindKeyDown, key: key, modifiers: (int)modifiers);
+        Send(down);
+        bool handled = down.Handled;
+        if (!handled)
+        {
+            foreach (char c in text ?? "")
+            {
+                var typed = new PortableWindowInputEvent(KindTextInput, character: c, modifiers: (int)modifiers);
+                Send(typed);
+                handled |= typed.Handled;
+            }
+        }
+        return handled;
+    }
+
+    public void KeyUp(string key, HardwareModifiers modifiers) =>
+        Send(new PortableWindowInputEvent(KindKeyUp, key: key, modifiers: (int)modifiers));
+
+    public void MouseMove(double x, double y, HardwareModifiers modifiers) => Send(KindMouseMove, x, y, 0, modifiers);
+
+    /// <summary><paramref name="button"/>: 1 left, 2 right, 3 middle, 4 and 5 the extra ones.</summary>
+    public void MouseButton(double x, double y, int button, bool down, HardwareModifiers modifiers)
+    {
+        if (down) HideEditMenu();
+        Send(KindMouseMove, x, y, 0, modifiers);
+        Send(down ? KindMouseDown : KindMouseUp, x, y, button, modifiers);
+    }
+
+    /// <summary>Turns the wheel by <paramref name="notches"/>, positive away from the user (the content moves down).</summary>
+    public void MouseWheel(double x, double y, double notches, HardwareModifiers modifiers)
+    {
+        if (notches * _wheel < 0) _wheel = 0;
+        _wheel += notches;
+        // A little less than a notch counts: thirds of one do not add up to exactly 1.
+        double whole = Math.Truncate(_wheel + Math.Sign(_wheel) * 0.001);
+        if (whole == 0) return;
+        _wheel -= whole;
+        HideEditMenu();
+        // One event for each notch: WPF scrolls the same for any delta.
+        for (int i = 0; i < Math.Min(Math.Abs(whole), 20); i++)
+            Send(KindMouseWheel, x, y, 0, modifiers, Math.Sign(whole));
+    }
+
+    public void MouseLeave() => Send(KindMouseLeave, 0, 0, 0);
 }
 
 // ---- Touch text selection ----------------------------------------------------------------------------------------------

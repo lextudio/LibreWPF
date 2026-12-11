@@ -6284,6 +6284,15 @@ namespace System.Windows
             }
         }
 
+        // The portable host keeps the native window within these, as WM_GETMINMAXINFO does on Windows.
+        private void PushPortableSizeLimits()
+        {
+            if (_portableWindowActivation != null)
+            {
+                PortableWindowActivationService.SetSizeLimits(_portableWindowActivation, MinWidth, MinHeight, MaxWidth, MaxHeight);
+            }
+        }
+
         private static void _OnMinHeightChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             Window w = d as Window;
@@ -6298,6 +6307,7 @@ namespace System.Windows
             VerifyApiSupported();
 
             ValidateLengthForHeightWidth(minHeight);
+            PushPortableSizeLimits();
             // Only trigger immediate size update when hwnd has been created and MinHeight is not Auto and MinHeight is
             // greater then current HWND height.
             // If hwnd hasn't been created, size will be controlled when it is created.
@@ -6337,6 +6347,7 @@ namespace System.Windows
             VerifyApiSupported();
 
             ValidateLengthForHeightWidth(MaxHeight);
+            PushPortableSizeLimits();
 
             // Only trigger immediate size update when hwnd has been created and MaxHeight is not Auto and
             // the HWND's height > MaxHeight
@@ -6403,6 +6414,7 @@ namespace System.Windows
             // Move ValidateLengthForHeightWidth calls from property
             // invalidation callback to PropertyMetadata
             ValidateLengthForHeightWidth(minWidth);
+            PushPortableSizeLimits();
             // Only trigger immediate size update when hwnd has been created and MinWidth is not Auto and MinWidth is
             // greater then current ActualWidth.
             // If hwnd hasn't been created, size will be controlled when it is created.
@@ -6442,6 +6454,7 @@ namespace System.Windows
             VerifyApiSupported();
 
             ValidateLengthForHeightWidth(maxWidth);
+            PushPortableSizeLimits();
             // Only trigger immediate size update when hwnd has been created and MaxWidth is not Auto and
             // ActualWidth > MaxWidth
             //
@@ -7934,6 +7947,7 @@ namespace System.Windows
             }
 
             _portableWindowActivation = activation;
+            PushPortableSizeLimits();
             try
             {
                 _portableAccessibilityRegistration =

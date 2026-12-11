@@ -558,6 +558,9 @@ public sealed class PortableWindowActivationCallbacks
     /// </summary>
     public Func<object, IPortableAccessibilitySource, IDisposable?>? AttachAccessibility { get; init; }
 
+    /// <summary>MinWidth, MinHeight, MaxWidth and MaxHeight of the window's client area, in device-independent units.</summary>
+    public Action<object, double, double, double, double>? SetSizeLimits { get; init; }
+
     /// <summary>
     /// Displays the existing activation's system menu at absolute native desktop
     /// coordinates. Source handles are opaque; only the host resolves native

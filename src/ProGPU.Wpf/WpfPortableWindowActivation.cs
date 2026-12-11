@@ -206,7 +206,9 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             GetPointerClickCount = activation => WpfMacWindowIntegration.GetCurrentClickCount(),
             InstallMenuBar = WpfMacMenuHost.Install,
             AttachAccessibility = (activation, source) =>
-                TryAttachAccessibility((WpfPortableWindowActivation)activation, source)
+                TryAttachAccessibility((WpfPortableWindowActivation)activation, source),
+            SetSizeLimits = (activation, minWidth, minHeight, maxWidth, maxHeight) =>
+                ((WpfPortableWindowActivation)activation).Host.SetSizeLimits(minWidth, minHeight, maxWidth, maxHeight)
         };
     }
 

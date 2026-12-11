@@ -1743,6 +1743,32 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         RequestRenderAndWakeNativeLoop();
     }
 
+    /// <summary>
+    /// The client area's MinWidth, MinHeight, MaxWidth and MaxHeight in device-independent units; 0 and infinity
+    /// mean no limit. Native Wayland windows tell the compositor, which then keeps a user's resize within them.
+    /// </summary>
+    public void SetSizeLimits(double minWidth, double minHeight, double maxWidth, double maxHeight)
+    {
+        ThrowIfDisposed();
+        _sizeLimits = (ToLimit(minWidth), ToLimit(minHeight), ToLimit(maxWidth), ToLimit(maxHeight));
+        ApplySizeLimits();
+        RequestRenderAndWakeNativeLoop();
+
+        static int ToLimit(double value) =>
+            double.IsFinite(value) && value > 0 ? (int)Math.Min(Math.Ceiling(value), int.MaxValue / 2) : 0;
+    }
+
+    private (int MinWidth, int MinHeight, int MaxWidth, int MaxHeight) _sizeLimits;
+
+    private void ApplySizeLimits()
+    {
+        if (_window is WaylandWindow window)
+        {
+            window.SetContentSizeLimits(
+                new(_sizeLimits.MinWidth, _sizeLimits.MinHeight), new(_sizeLimits.MaxWidth, _sizeLimits.MaxHeight));
+        }
+    }
+
     public void SetTopmost(bool topmost)
     {
         ThrowIfDisposed();
@@ -2710,6 +2736,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         if (waylandWindow != null)
         {
             waylandWindow.TextInputSource = _textInputSource;
+            waylandWindow.SetContentSizeLimits(
+                new(_sizeLimits.MinWidth, _sizeLimits.MinHeight), new(_sizeLimits.MaxWidth, _sizeLimits.MaxHeight));
             waylandWindow.IsNonActivating = !_options.IsPopupSurface && !_options.ShowActivated;
         }
 

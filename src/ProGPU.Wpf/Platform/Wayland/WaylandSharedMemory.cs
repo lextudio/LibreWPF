@@ -12,7 +12,12 @@ internal static unsafe class WaylandSharedMemory
     private const int Shared = 1;
 
     /// <summary>A buffer with the picture in it. It frees itself when the compositor has finished with it.</summary>
-    internal static WlBuffer CreateBuffer(WlShm shm, WaylandPicture picture)
+    internal static WlBuffer CreateBuffer(WlShm shm, WaylandPicture picture) => CreateBuffer(shm, picture, new BufferListener());
+
+    /// <summary>A buffer with the picture in it that lives until its owner destroys it.</summary>
+    internal static WlBuffer CreateKeptBuffer(WlShm shm, WaylandPicture picture) => CreateBuffer(shm, picture, new KeptBufferListener());
+
+    private static WlBuffer CreateBuffer(WlShm shm, WaylandPicture picture, WlBuffer.Listener listener)
     {
         int size = checked(picture.Pixels.Length * sizeof(uint));
         int fd = memfd_create("librewpf-frame", CloseOnExec);
@@ -33,7 +38,7 @@ internal static unsafe class WaylandSharedMemory
             munmap(memory, (nuint)size);
             WlShmPool pool = shm.CreatePool(fd, size);
             WlBuffer buffer = pool.CreateBuffer(
-                0, picture.Width, picture.Height, picture.Width * sizeof(uint), WlShm.FormatEnum.Argb8888, new BufferListener());
+                0, picture.Width, picture.Height, picture.Width * sizeof(uint), WlShm.FormatEnum.Argb8888, listener);
             // The buffer keeps the memory; neither the pool nor the descriptor is needed for it.
             pool.Destroy();
             return buffer;
@@ -47,6 +52,13 @@ internal static unsafe class WaylandSharedMemory
     private sealed class BufferListener : WlBuffer.Listener
     {
         protected override void Release(WlBuffer eventSender) => eventSender.Destroy();
+    }
+
+    private sealed class KeptBufferListener : WlBuffer.Listener
+    {
+        protected override void Release(WlBuffer eventSender)
+        {
+        }
     }
 
     [DllImport("libc", CharSet = CharSet.Ansi, SetLastError = true)]

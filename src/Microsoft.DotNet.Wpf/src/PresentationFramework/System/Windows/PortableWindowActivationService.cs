@@ -45,6 +45,7 @@ namespace System.Windows
         private static Func<object, int> _getPointerClickCount;
         private static Func<PortableApplicationMenu, PortableMenuItem[], PortableMenuCallbacks, bool> _installMenuBar;
         private static Func<object, IPortableAccessibilitySource, IDisposable> _attachAccessibility;
+        private static Action<object, double, double, double, double> _setSizeLimits;
 
         internal static bool IsEnabled
         {
@@ -119,7 +120,8 @@ namespace System.Windows
             Func<object, PortableMacWindowRequest, PortableMacWindowResult?> applyMacWindow = null,
             Func<object, int> getPointerClickCount = null,
             Func<PortableApplicationMenu, PortableMenuItem[], PortableMenuCallbacks, bool> installMenuBar = null,
-            Func<object, IPortableAccessibilitySource, IDisposable> attachAccessibility = null)
+            Func<object, IPortableAccessibilitySource, IDisposable> attachAccessibility = null,
+            Action<object, double, double, double, double> setSizeLimits = null)
         {
             ArgumentNullException.ThrowIfNull(activate);
 
@@ -149,6 +151,7 @@ namespace System.Windows
             Volatile.Write(ref _getPointerClickCount, getPointerClickCount);
             Volatile.Write(ref _installMenuBar, installMenuBar);
             Volatile.Write(ref _attachAccessibility, attachAccessibility);
+            Volatile.Write(ref _setSizeLimits, setSizeLimits);
             Volatile.Write(ref _activate, activate);
         }
 
@@ -162,6 +165,7 @@ namespace System.Windows
             Volatile.Write(ref _getPointerClickCount, null);
             Volatile.Write(ref _installMenuBar, null);
             Volatile.Write(ref _attachAccessibility, null);
+            Volatile.Write(ref _setSizeLimits, null);
             Volatile.Write(ref _show, null);
             Volatile.Write(ref _hide, null);
             Volatile.Write(ref _setWindowState, null);
@@ -319,6 +323,12 @@ namespace System.Windows
         internal static void SetPosition(object activation, double left, double top)
         {
             Volatile.Read(ref _setPosition)?.Invoke(activation, left, top);
+        }
+
+        /// <summary>The window's MinWidth, MinHeight, MaxWidth and MaxHeight, in device-independent units of the client area.</summary>
+        internal static void SetSizeLimits(object activation, double minWidth, double minHeight, double maxWidth, double maxHeight)
+        {
+            Volatile.Read(ref _setSizeLimits)?.Invoke(activation, minWidth, minHeight, maxWidth, maxHeight);
         }
 
         internal static void SetTopmost(object activation, bool topmost)
@@ -1480,7 +1490,8 @@ namespace System.Windows
                     callbacks.ApplyMacWindow,
                     callbacks.GetPointerClickCount,
                     callbacks.InstallMenuBar,
-                    callbacks.AttachAccessibility);
+                    callbacks.AttachAccessibility,
+                    callbacks.SetSizeLimits);
             }
 
             public bool TryRegisterMediaContextRenderService(

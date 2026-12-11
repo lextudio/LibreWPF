@@ -21,6 +21,11 @@ internal sealed class WaylandSeatInput
     private WaylandInputState _delivered = WaylandInputState.Empty;
     private WlPointer? _pointer;
     private WlKeyboard? _keyboard;
+    private WlTouch? _touch;
+    // The finger that acts as the mouse, as X11 makes a touch screen's first finger act as the pointer.
+    private int? _touchId;
+    // Where the real pointer was when the finger came down: its motion is relative to that surface.
+    private (WaylandWindow? Window, WaylandWindowFrame? Frame, WlSurface? FrameSurface) _pointerBeforeTouch;
     private WpCursorShapeDeviceV1? _cursorDevice;
     private XkbKeyboard? _xkb;
     private WaylandWindow? _pointerWindow;
@@ -330,6 +335,101 @@ internal sealed class WaylandSeatInput
         ForgetPress();
     }
 
+    private void PointerEntered(WlSurface surface, WlFixed x, WlFixed y, bool showCursor)
+    {
+        _pointerFrameSurface = null;
+        _pointerWindow = _connection.FindWindow(surface);
+        if (_pointerWindow != null)
+        {
+            if (showCursor)
+            {
+                ApplyCursor(_pointerWindow);
+            }
+
+            MovePointer(x, y);
+        }
+        else if (_connection.FindFrame(surface) is { } frame)
+        {
+            _pointerFrame = frame;
+            _pointerFrameSurface = surface;
+            _frameShape = null;
+            FrameMoved(x, y);
+        }
+    }
+
+    private void PointerMoved(WlFixed x, WlFixed y)
+    {
+        if (_pointerFrame != null)
+        {
+            FrameMoved(x, y);
+        }
+        else
+        {
+            MovePointer(x, y);
+        }
+    }
+
+    // ---- Touch: the compositor does not make a finger act as the pointer, as an X server does ----
+
+    private const uint LeftButtonCode = 0x110;
+
+    private void TouchDown(uint serial, WlSurface surface, int id, WlFixed x, WlFixed y)
+    {
+        // A second finger, or a finger while a mouse button is down, is not the mouse.
+        if (_touchId != null || !_state.Buttons.IsEmpty || _isWindowDragged)
+        {
+            return;
+        }
+
+        _touchId = id;
+        _pointerBeforeTouch = (_pointerWindow, _pointerFrame, _pointerFrameSurface);
+        _pointerFrame = null;
+        PointerEntered(surface, x, y, showCursor: false);
+        PointerButton(serial, LeftButtonCode, pressed: true);
+    }
+
+    private void TouchMoved(int id, WlFixed x, WlFixed y)
+    {
+        if (id == _touchId)
+        {
+            PointerMoved(x, y);
+        }
+    }
+
+    private void TouchUp(uint serial, int id)
+    {
+        if (id == _touchId)
+        {
+            _touchId = null;
+            PointerButton(serial, LeftButtonCode, pressed: false);
+            RestorePointerAfterTouch();
+        }
+    }
+
+    private void RestorePointerAfterTouch()
+    {
+        // Unless a drag of the window by the finger is still under way, which reports its own end.
+        if (!_isWindowDragged)
+        {
+            _pointerFrame?.PointerLeft();
+            (_pointerWindow, _pointerFrame, _pointerFrameSurface) = _pointerBeforeTouch;
+        }
+
+        _pointerBeforeTouch = default;
+    }
+
+    private void TouchCancelled()
+    {
+        if (_touchId != null)
+        {
+            // The compositor took the touch, as for a gesture of its own: no click.
+            _touchId = null;
+            ReleaseButtons(_pointerWindow);
+            ForgetPress();
+            RestorePointerAfterTouch();
+        }
+    }
+
     private void PointerButton(uint serial, uint code, bool pressed)
     {
         MouseButton button = TranslateButton(code);
@@ -524,6 +624,18 @@ internal sealed class WaylandSeatInput
                 input._pointer = null;
             }
 
+            bool hasTouch = (capabilities & WlSeat.CapabilityEnum.Touch) != 0;
+            if (hasTouch && input._touch == null)
+            {
+                input._touch = eventSender.GetTouch(new TouchListener(input));
+            }
+            else if (!hasTouch && input._touch != null)
+            {
+                input.TouchCancelled();
+                input._touch.Release();
+                input._touch = null;
+            }
+
             bool hasKeyboard = (capabilities & WlSeat.CapabilityEnum.Keyboard) != 0;
             if (hasKeyboard && input._keyboard == null)
             {
@@ -538,39 +650,30 @@ internal sealed class WaylandSeatInput
         }
     }
 
+    private sealed class TouchListener(WaylandSeatInput input) : WlTouch.Listener
+    {
+        protected override void Down(WlTouch eventSender, uint serial, uint time, WlSurface surface, int id, WlFixed x, WlFixed y) =>
+            input.TouchDown(serial, surface, id, x, y);
+
+        protected override void Up(WlTouch eventSender, uint serial, uint time, int id) => input.TouchUp(serial, id);
+
+        protected override void Motion(WlTouch eventSender, uint time, int id, WlFixed x, WlFixed y) => input.TouchMoved(id, x, y);
+
+        protected override void Cancel(WlTouch eventSender) => input.TouchCancelled();
+    }
+
     private sealed class PointerListener(WaylandSeatInput input) : WlPointer.Listener
     {
         protected override void Enter(WlPointer eventSender, uint serial, WlSurface surface, WlFixed surfaceX, WlFixed surfaceY)
         {
             input._enterSerial = serial;
-            input._pointerWindow = input._connection.FindWindow(surface);
-            if (input._pointerWindow != null)
-            {
-                input.ApplyCursor(input._pointerWindow);
-                input.MovePointer(surfaceX, surfaceY);
-            }
-            else if (input._connection.FindFrame(surface) is { } frame)
-            {
-                input._pointerFrame = frame;
-                input._pointerFrameSurface = surface;
-                input._frameShape = null;
-                input.FrameMoved(surfaceX, surfaceY);
-            }
+            input.PointerEntered(surface, surfaceX, surfaceY, showCursor: true);
         }
 
         protected override void Leave(WlPointer eventSender, uint serial, WlSurface surface) => input.PointerLeft();
 
-        protected override void Motion(WlPointer eventSender, uint time, WlFixed surfaceX, WlFixed surfaceY)
-        {
-            if (input._pointerFrame != null)
-            {
-                input.FrameMoved(surfaceX, surfaceY);
-            }
-            else
-            {
-                input.MovePointer(surfaceX, surfaceY);
-            }
-        }
+        protected override void Motion(WlPointer eventSender, uint time, WlFixed surfaceX, WlFixed surfaceY) =>
+            input.PointerMoved(surfaceX, surfaceY);
 
         protected override void Button(WlPointer eventSender, uint serial, uint time, uint button, WlPointer.ButtonStateEnum state) =>
             input.PointerButton(serial, button, state == WlPointer.ButtonStateEnum.Pressed);

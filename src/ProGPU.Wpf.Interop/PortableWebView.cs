@@ -65,7 +65,7 @@ public interface IPortableWebView : IDisposable
     void Hide();
 }
 
-/// <summary>A presentation source that can tell which native view (NSView, UIView) it is drawn into.</summary>
+/// <summary>A presentation source that can tell which native view (NSView, UIView, the JNI reference of an Android View) it is drawn into.</summary>
 public interface IPortableNativeViewHost
 {
     /// <summary>Set by the window host. Returns 0 while there is no view.</summary>

@@ -356,8 +356,10 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
 
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
         LibreWpfAndroidMediaService.EnsureRegistered();
+        LibreWpfAndroidWebViewService.EnsureRegistered();
         RegisterFonts();
-        s_host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
+        // The surface view of the activity that shows the host, also after Android has recreated it.
+        s_host = new LibreWpfSurfaceHost(context, context.SwapChainFormat) { NativeView = static () => s_application?._view?.Handle ?? 0 };
         UseClipboard();
         // Before Run, so an app that starts with ThemeMode.System gets the right colours on its first frame.
         UpdateTheme(Resources!.Configuration!);
@@ -381,7 +383,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         _windowDawn = DawnGpuContext.CreateNativePresentation(source);
         _windowDawn.AttachNativePresentation(source, _width, _height);
         WgpuContext context = _windowDawn.Context;
-        var host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
+        var host = new LibreWpfSurfaceHost(context, context.SwapChainFormat) { NativeView = () => _view?.Handle ?? 0 };
         _windowHost = host;
         // Its window closed (by the app, or as its owner went): the activity and its task go too.
         host.Emptied += (_, _) =>
@@ -679,6 +681,8 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
             case MotionEventActions.Down or MotionEventActions.PointerDown:
                 // Side by side, the window touched is the one the user works in.
                 LibreWpfWindowRouter.SetKeyHost(host);
+                // Keys go to WPF again after a web page had them.
+                if (_view is { IsFocused: false } view) view.RequestFocus();
                 host.TouchDown(id, x, y);
                 if (_primaryPointer < 0)
                 {

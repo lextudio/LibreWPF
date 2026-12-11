@@ -503,6 +503,34 @@ public partial class PortablePopupOwnershipTests
     }
 
     [Fact]
+    public void ACompositorPlacedPopupIsLimitedInSizeButNotInPosition()
+    {
+        RunInUiApartment(() =>
+        {
+            using var owner = PortablePresentationSourceHost.Create();
+            var target = new Border { Width = 100, Height = 80 };
+            owner.RootVisual = target;
+            var screen = new PortableRect(0, 0, 1920, 1080);
+            var service = new PopupService(owner)
+            {
+                PlacementBounds = new(PortablePopupPlacementBoundsKind.CompositorPlaced, screen, screen)
+            };
+            using var registration = PortableWpfServiceRegistry.RegisterPopupService(service);
+            var helper = new Popup.PopupSecurityHelper();
+            try
+            {
+                helper.BuildWindow(0, 0, target, true, null!, null!, null!);
+                // The host does not know where its window is, so a popup may extend above it.
+                helper.GetPortablePlacementBounds(new Rect(10, 5, 100, 30), new Point(10, 5), true)
+                    .Should().Be(new Rect(-1910, -1075, 3940, 2190));
+                helper.TryGetCompositorScreenSize(new Rect(10, 5, 100, 30), out Size size).Should().BeTrue();
+                size.Should().Be(new Size(1920, 1080));
+            }
+            finally { helper.DestroyWindow(null!, null!, null!); }
+        });
+    }
+
+    [Fact]
     public void OwnerSurfacePlacementUsesTheRealLaidOutOwner()
     {
         RunInUiApartment(() =>

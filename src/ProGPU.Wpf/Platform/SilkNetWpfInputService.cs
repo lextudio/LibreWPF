@@ -5,6 +5,7 @@ using System.Runtime.ExceptionServices;
 using ProGPU.Backend;
 using ProGPU.Wpf.Interop;
 using Silk.NET.Windowing;
+using System.Windows.Media.ProGPU.Platform.Wayland;
 using SilkInput = Silk.NET.Input;
 
 namespace System.Windows.Media.ProGPU.Platform;
@@ -28,7 +29,9 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             throw new ArgumentException("Silk.NET input services require a Silk.NET view instance.", nameof(window));
         }
 
-        var inputContext = NativeWindowInput.CreateInput(silkView);
+        var inputContext = silkView is WaylandWindow waylandWindow
+            ? waylandWindow.Connection.Input.CreateContext(waylandWindow)
+            : NativeWindowInput.CreateInput(silkView);
         try
         {
             IDisposable subscription = Attach(

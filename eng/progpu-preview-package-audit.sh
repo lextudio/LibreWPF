@@ -215,6 +215,7 @@ require_nuspec_contains LibreWPF.ProGPU "dependency id=\"LibreWPF.Interop\" vers
 require_nuspec_contains LibreWPF.ProGPU "dependency id=\"Silk.NET.Input\" version=\"2.23.0\""
 require_nuspec_contains LibreWPF.ProGPU "dependency id=\"Silk.NET.WebGPU\" version=\"2.23.0\""
 require_nuspec_contains LibreWPF.ProGPU "dependency id=\"Silk.NET.Windowing\" version=\"2.23.0\""
+require_nuspec_contains LibreWPF.ProGPU "dependency id=\"NWayland\" version=\"0.12.5\""
 
 require_entry ProGPU.Backend.Native "lib/net10.0/ProGPU.Backend.Native.dll"
 require_nuspec_contains ProGPU.Backend.Native "dependency id=\"ProGPU.Native.Sdk\" version=\"${progpu_package_version}\""

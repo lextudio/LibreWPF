@@ -41,6 +41,10 @@ internal interface IWpfPortableNativePopupHost : IDisposable
 
     void SetPosition(int x, int y);
 
+    // Tells a host whose compositor keeps popups on the screen what the popup belongs to, in the
+    // coordinates of the placement query. False when WPF has to keep the popup on the screen itself.
+    bool TrySetPlacementTarget(PortableRect target) => false;
+
     void SetSize(int width, int height);
 
     void Show();
@@ -63,6 +67,7 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
     private double _ownerTransportScaleY;
     private int _nativeLogicalX;
     private int _nativeLogicalY;
+    private PortableRect _placementTarget;
     private bool _isInitialized;
     private bool _isVisible;
     private bool _isPumping;
@@ -205,7 +210,8 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
             Environment.GetEnvironmentVariable("PROGPU_WPF_DISABLE_NATIVE_POPUPS"),
             "1",
             StringComparison.Ordinal);
-        bool isWayland = ownerHost.SilkWindow?.Native?.Wayland is not null;
+        bool isWayland = ownerHost.SilkWindow is not Platform.Wayland.WaylandWindow &&
+            ownerHost.SilkWindow?.Native?.Wayland is not null;
         if (!ShouldUseNativePopup(
                 OperatingSystem.IsWindows(),
                 OperatingSystem.IsMacOS(),
@@ -266,6 +272,18 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
         _popupHost.SetPosition(_nativeLogicalX, _nativeLogicalY);
     }
 
+    public bool TrySetPlacementTarget(PortableRect target)
+    {
+        if (_isDisposed || _ownerHost.SilkWindow is not Platform.Wayland.WaylandWindow)
+        {
+            return false;
+        }
+
+        _placementTarget = target;
+        (_popupHost.SilkWindow as Platform.Wayland.WaylandWindow)?.SetPlacementTarget(target);
+        return true;
+    }
+
     internal static int ToNativeLogicalScreenCoordinate(int deviceCoordinate, double deviceScale)
     {
         double normalizedScale = NormalizeDeviceScale(deviceScale);
@@ -313,6 +331,7 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
         // transient window is mapped. Reapply the settled WPF placement after the
         // owner/type hints exist and immediately before the nonactivating map.
         _popupHost.SetPosition(_nativeLogicalX, _nativeLogicalY);
+        (_popupHost.SilkWindow as Platform.Wayland.WaylandWindow)?.SetPlacementTarget(_placementTarget);
         _isVisible = true;
         try
         {

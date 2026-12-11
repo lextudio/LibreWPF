@@ -18,6 +18,7 @@ using Silk.NET.Windowing;
 using System.Windows.Media.ProGPU.Composition;
 using System.Windows.Media.ProGPU.Composition.Mil;
 using System.Windows.Media.ProGPU.Platform;
+using System.Windows.Media.ProGPU.Platform.Wayland;
 using ProGPU.Wpf.Interop;
 using MediaDrawingContext = System.Windows.Media.DrawingContext;
 using ProGpuPathGeometry = global::ProGPU.Vector.PathGeometry;
@@ -1260,6 +1261,13 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         if (owner != null && owner._window?.IsInitialized != true) return false;
         if (_window?.IsInitialized != true) InitializeHidden();
         if (owner != null && !owner.CanAcceptNativeOwnedWindow) return false;
+        if (_window is WaylandWindow window)
+        {
+            window.SetOwner(owner?._window as WaylandWindow);
+            _nativeSourceOwner = owner;
+            return true;
+        }
+
         if (_windowController?.TrySetOwner(owner?._windowController) != true) return false;
         if (owner != null && !owner.CanAcceptNativeOwnedWindow) return false;
         try
@@ -2798,11 +2806,13 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         bool createdOwnedCocoa = false;
         _nativeWindowThreadId = Environment.CurrentManagedThreadId;
         EnsureSilkPlatformsRegistered();
+        WaylandWindow? waylandWindow = WaylandWindow.TryCreate(
+            windowOptions, _options.IsPopupSurface ? popupOwner?._window : null);
         _window = WpfPopupWindowFactory.Create(_options.IsPopupSurface,
             PortablePresentationSource != null,
             popupOwner?.NativeWindowHandle ?? global::ProGPU.Backend.NativeWindowHandle.Empty,
             sourceService,
-            () => Window.Create(windowOptions),
+            waylandWindow != null ? () => waylandWindow : () => Window.Create(windowOptions),
             () =>
             {
                 createdOwnedCocoa = true;

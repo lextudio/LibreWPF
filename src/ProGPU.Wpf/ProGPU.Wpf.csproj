@@ -22,6 +22,8 @@
     <PackageReference Include="ProGPU.Scene" Version="$(ProGpuRuntimePackageVersion)" />
     <PackageReference Include="ProGPU.Scene.Native" Version="$(ProGpuRuntimePackageVersion)" />
     <PackageReference Include="LibreWPF.Interop" Version="$(ProGpuRuntimePackageVersion)" />
+    <!-- Managed Wayland protocol bindings (MIT) for Platform/Wayland; loads the system's libwayland-client on Linux only. -->
+    <PackageReference Include="NWayland" Version="0.12.5" />
     <PackageReference Include="Silk.NET.GLFW" Version="2.23.0" />
     <!-- Referenced by name in ProGpuWpfWindowHost (explicit NativeAOT platform registration); they used to arrive only through ProGPU.Backend. -->
     <PackageReference Include="Silk.NET.Input.Glfw" Version="2.23.0" />

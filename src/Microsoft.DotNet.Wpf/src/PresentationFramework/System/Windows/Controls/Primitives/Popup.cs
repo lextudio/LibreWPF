@@ -2906,6 +2906,10 @@ namespace System.Windows.Controls.Primitives
             Rect targetBounds, screenBounds;
             Size limitSize;
             GetPopupRootLimits(out targetBounds, out screenBounds, out limitSize);
+            if (_secHelper.IsPortable && _secHelper.TryGetCompositorScreenSize(targetBounds, out Size compositorScreen))
+            {
+                screenBounds = new Rect(compositorScreen);
+            }
 
             // Restrict in the same desktop units as the monitor/work-area bounds.
             // Portable desktop scale is independent of framebuffer DPI.
@@ -3536,6 +3540,14 @@ namespace System.Windows.Controls.Primitives
                     return owner;
                 }
 
+                if (bounds.Kind == PortablePopupPlacementBoundsKind.CompositorPlaced)
+                {
+                    // Nothing limits the position here: a screen's worth of room on every side of the target.
+                    Rect room = target;
+                    room.Inflate(bounds.Screen.Width, bounds.Screen.Height);
+                    return room;
+                }
+
                 if (bounds.Kind != PortablePopupPlacementBoundsKind.NativeScreen ||
                     !PortablePopupMonitorSelection.IsValidMonitorBounds(bounds.Screen, bounds.WorkArea))
                 {
@@ -3546,6 +3558,22 @@ namespace System.Windows.Controls.Primitives
                 PortableRect selected = preferWorkArea && anchor.X >= work.X && anchor.X <= work.X + work.Width &&
                     anchor.Y >= work.Y && anchor.Y <= work.Y + work.Height ? work : bounds.Screen;
                 return new Rect(selected.X, selected.Y, selected.Width, selected.Height);
+            }
+
+            // The size of the screen when the compositor, not WPF, keeps the popup on it.
+            internal bool TryGetCompositorScreenSize(Rect target, out Size size)
+            {
+                size = default;
+                if (_window == null || !TryGetPortablePopupService(out var service) ||
+                    !service.TryGetPopupPlacementBounds(_window,
+                        new PortableRect(target.X, target.Y, target.Width, target.Height), out var bounds) ||
+                    bounds.Kind != PortablePopupPlacementBoundsKind.CompositorPlaced)
+                {
+                    return false;
+                }
+
+                size = new Size(bounds.Screen.Width, bounds.Screen.Height);
+                return true;
             }
 
             private static Rect GetPresentationSourceRootRect(PresentationSource source)

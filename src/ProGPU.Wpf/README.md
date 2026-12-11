@@ -35,9 +35,31 @@ while continuing to provide:
 
 ## Linux windowing
 
-LibreWPF prefers GLFW's X11 backend when it starts inside a Wayland session that also exposes an XWayland `DISPLAY`. This preserves WPF desktop semantics that native Wayland intentionally does not provide, including absolute floating-window placement, `Window.DragMove()`, docking-window motion, and native transient positioning. Pure Wayland sessions continue to work, but menus, ComboBoxes, ContextMenus, and tooltips stay in the owner compositor surface because GLFW cannot position Wayland toplevels.
+`PROGPU_WPF_LINUX_WINDOWING`, set before the first window, selects how LibreWPF talks to the desktop:
 
-Set `PROGPU_WPF_LINUX_WINDOWING=wayland` before the first LibreWPF window to opt into native Wayland explicitly, or set it to `x11` to force X11. The selection is process-wide because GLFW chooses its platform during initialization.
+| Value | Windows |
+| --- | --- |
+| not set | X11 when `DISPLAY` is set, also through XWayland; otherwise GLFW's Wayland windows |
+| `x11` | X11 |
+| `wayland` | LibreWPF's own Wayland windows (`Platform/Wayland`); GLFW's when the compositor lacks a protocol they need |
+| `wayland-glfw` | GLFW's Wayland windows |
+
+LibreWPF's own Wayland windows exist because GLFW does not hand out its `xdg_surface` and `xdg_toplevel`, without which a popup cannot leave its owner's window. They have:
+
+- menus, drop-downs and tooltips as `xdg_popup`, which the compositor keeps on the screen;
+- dialogs that name their owner (`set_parent`), and `Window.DragMove()` through the compositor;
+- fractional scale, cursor shapes, text with dead keys and Compose, key repeat and sticky keys.
+
+They need `xdg_wm_base`, `wl_seat`, server-side title bars (`zxdg_decoration_manager_v1`) and `wp_cursor_shape_manager_v1`. GNOME offers no server-side title bars, so GLFW's windows are used there. Tested on sway only.
+
+What Wayland does not tell a client, or this backend does not do yet:
+
+- `Window.Left` and `Top` keep the values they were given; only the compositor knows where a window is.
+- No input methods (text-input), no dropping of files, no window icon (it comes from the `.desktop` file that the application ID names), no limits for the size a user can give a window.
+
+`PROGPU_WPF_APP_ID` sets the application ID; the default is the name of the entry assembly.
+
+With GLFW's Wayland windows, menus, ComboBoxes, ContextMenus and tooltips stay inside the owner's window.
 
 The long-term migration path is to move managed WPF visual/resource code onto these contracts, update the WPF render-data generator so generated draw methods can target the sink path, then retire MIL command serialization behind a ProGPU command sink.
 

@@ -58,6 +58,16 @@ internal static class SilkNetGlfwPlatformSelector
         }
     }
 
+    /// <summary>
+    /// Whether LibreWPF's own Wayland windows were asked for ("wayland"). "wayland-glfw" selects GLFW's, which
+    /// also take over when the compositor lacks something the own ones need.
+    /// </summary>
+    internal static bool UsesNativeWayland() =>
+        OperatingSystem.IsLinux() && string.Equals(
+            Environment.GetEnvironmentVariable(LinuxWindowingEnvironmentVariable),
+            "wayland",
+            StringComparison.OrdinalIgnoreCase);
+
     internal static bool RequiresClientApiForTransparentFramebuffer(
         bool transparentFramebuffer)
     {
@@ -109,7 +119,8 @@ internal static class SilkNetGlfwPlatformSelector
             return LinuxGlfwPlatformPreference.X11;
         }
 
-        if (string.Equals(configuredPreference, "wayland", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(configuredPreference, "wayland", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(configuredPreference, "wayland-glfw", StringComparison.OrdinalIgnoreCase))
         {
             return LinuxGlfwPlatformPreference.Wayland;
         }

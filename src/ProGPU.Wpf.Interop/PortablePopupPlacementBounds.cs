@@ -3,13 +3,16 @@ namespace ProGPU.Wpf.Interop;
 public enum PortablePopupPlacementBoundsKind
 {
     OwnerSurface = 1,
-    NativeScreen = 2
+    NativeScreen = 2,
+    CompositorPlaced = 3
 }
 
 /// <summary>
 /// Placement limits in the same desktop coordinate space as the query rectangle.
 /// OwnerSurface requests source-built WPF's owner-client bounds, not a monitor.
-/// NativeScreen supplies the selected monitor and its work area. This contract
+/// NativeScreen supplies the selected monitor and its work area. CompositorPlaced
+/// supplies a monitor for its size only: the host does not know where its window is
+/// on it, and the compositor keeps the popup on the screen. This contract
 /// does not imply framebuffer pixels or apply any DPI transform.
 /// </summary>
 public readonly record struct PortablePopupPlacementBounds(

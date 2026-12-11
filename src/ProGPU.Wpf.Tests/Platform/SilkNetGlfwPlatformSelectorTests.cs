@@ -44,6 +44,7 @@ public sealed class SilkNetGlfwPlatformSelectorTests
     [InlineData("wayland", "wayland-0", ":0", "wayland", (int)LinuxGlfwPlatformPreference.Wayland)]
     [InlineData("wayland", "wayland-0", null, "x11", (int)LinuxGlfwPlatformPreference.X11)]
     [InlineData("x11", null, ":0", "WAYLAND", (int)LinuxGlfwPlatformPreference.Wayland)]
+    [InlineData("wayland", "wayland-0", ":0", "wayland-glfw", (int)LinuxGlfwPlatformPreference.Wayland)]
     public void ResolvePreferencePreservesDesktopWindowSemanticsWhenXWaylandIsAvailable(
         string? sessionType,
         string? waylandDisplay,

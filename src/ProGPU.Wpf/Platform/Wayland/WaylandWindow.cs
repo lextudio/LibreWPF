@@ -1,0 +1,982 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using NWayland.Protocols.FractionalScaleV1;
+using NWayland.Protocols.Viewporter;
+using NWayland.Protocols.Wayland;
+using NWayland.Protocols.XdgActivationV1;
+using NWayland.Protocols.XdgDecorationUnstableV1;
+using NWayland.Protocols.XdgShell;
+using ProGPU.Wpf.Interop;
+using Silk.NET.Core;
+using Silk.NET.Core.Contexts;
+using Silk.NET.Maths;
+using Silk.NET.Windowing;
+
+namespace System.Windows.Media.ProGPU.Platform.Wayland;
+
+/// <summary>
+/// A window on a Wayland compositor without GLFW in between: an <c>xdg_toplevel</c>, or an <c>xdg_popup</c> when
+/// it was created with an owner.
+/// </summary>
+/// <remarks>
+/// <para>GLFW does not hand out its <c>xdg_surface</c> and <c>xdg_toplevel</c>. Without them a popup cannot leave
+/// its owner's window, a window cannot be dragged by its content, and a dialog cannot name its parent.</para>
+/// <para>A toplevel does not know where it is on the screen. It reports the position it was given, which the
+/// compositor never sees; it is the origin that popup positions and screen coordinates of this window count from.
+/// </para>
+/// </remarks>
+internal sealed class WaylandWindow : IWindow
+{
+    private static readonly TimeSpan ConfigureLimit = TimeSpan.FromSeconds(5);
+
+    private readonly WaylandConnection _connection;
+    private readonly WaylandWindow? _popupParent;
+    private readonly List<WaylandWindow> _popups = new();
+    private readonly HashSet<nint> _outputs = new();
+    private readonly NativeView _native;
+    private readonly long _start = Stopwatch.GetTimestamp();
+
+    private WlSurface? _surface;
+    private WpViewport? _viewport;
+    private WpFractionalScaleV1? _fractionalScale;
+    private XdgSurface? _xdgSurface;
+    private XdgToplevel? _toplevel;
+    private XdgPopup? _popup;
+    private ZxdgToplevelDecorationV1? _decoration;
+    private WaylandWindow? _owner;
+
+    private Vector2D<int> _position;
+    private Vector2D<int> _size;
+    private Vector2D<int> _restoredSize;
+    private Vector2D<int> _reportedSize;
+    private Vector2D<int> _reportedFramebufferSize;
+    private (int Width, int Height, bool Maximized, bool Fullscreen, bool Activated) _pending;
+    private (int X, int Y) _pendingPopupPosition;
+    private Vector2D<int> _targetStart;
+    private Vector2D<int> _targetEnd;
+    private double _scale = 1;
+    private double _reportedScale = 1;
+    private string _title;
+    private WindowState _state;
+    private WindowBorder _border;
+    private bool _visible;
+    private bool _configured;
+    private bool _initialized;
+    private bool _closing;
+    private bool _disposed;
+    private bool _resizeQueued;
+    private bool _renderMissed;
+    private uint _repositionToken;
+    private double _lastUpdate;
+    private double _lastRender;
+
+    internal WaylandWindow(WaylandConnection connection, WindowOptions options, WaylandWindow? popupParent)
+    {
+        _connection = connection;
+        _popupParent = popupParent;
+        _title = options.Title ?? string.Empty;
+        _size = _restoredSize = new(Math.Max(1, options.Size.X), Math.Max(1, options.Size.Y));
+        _position = options.Position;
+        _state = options.WindowState;
+        _border = options.WindowBorder;
+        _visible = options.IsVisible;
+        TransparentFramebuffer = options.TransparentFramebuffer;
+        TopMost = options.TopMost;
+        VSync = options.VSync;
+        IsEventDriven = options.IsEventDriven;
+        _native = new NativeView(this);
+    }
+
+    internal bool IsPopup => _popupParent != null;
+    internal WaylandConnection Connection => _connection;
+    internal nint SurfaceHandle => _surface?.Handle ?? 0;
+
+    /// <summary>Pixels for each logical unit, as the compositor wants them for this window.</summary>
+    internal double Scale => _scale;
+
+    internal event Action<double>? ScaleChanged;
+
+    /// <summary>
+    /// Creates a window when the process asked for this backend and the compositor has what it needs, else null.
+    /// </summary>
+    internal static WaylandWindow? TryCreate(WindowOptions options, IWindow? popupOwner)
+    {
+        if (!SilkNetGlfwPlatformSelector.UsesNativeWayland())
+        {
+            return null;
+        }
+
+        if (popupOwner is WaylandWindow owner)
+        {
+            return new WaylandWindow(owner._connection, options, owner);
+        }
+
+        return popupOwner == null && WaylandConnection.TryGetForCurrentThread() is { } connection
+            ? new WaylandWindow(connection, options, popupParent: null)
+            : null;
+    }
+
+    public void Initialize()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_initialized)
+        {
+            return;
+        }
+
+        _surface = _connection.Compositor!.CreateSurface(new SurfaceListener(this));
+        _connection.Register(this);
+        if (_connection.Viewporter != null && _connection.FractionalScale != null)
+        {
+            _viewport = _connection.Viewporter.GetViewport(_surface);
+            _fractionalScale = _connection.FractionalScale.GetFractionalScale(_surface, new FractionalScaleListener(this));
+        }
+
+        // Until the compositor names a scale: the owner's for a popup, else that of the (usually only) output.
+        _scale = _popupParent?._scale ?? _connection.GetOutputScale(_outputs);
+        ApplySurfaceScale();
+        _reportedScale = _scale;
+        _reportedSize = _size;
+        _reportedFramebufferSize = FramebufferSize;
+        _initialized = true;
+        _lastUpdate = _lastRender = Time;
+        if (_visible)
+        {
+            Map();
+        }
+
+        Load?.Invoke();
+    }
+
+    // ---- Showing and hiding ----
+
+    /// <summary>
+    /// Gives the surface its role and waits for the compositor's first configure: drawing into it earlier is a
+    /// protocol error.
+    /// </summary>
+    private void Map()
+    {
+        // A surface must have no content when it gets its role; a renderer may have drawn while it was hidden.
+        _surface!.Attach(null!, 0, 0);
+        _surface.Commit();
+        _configured = false;
+        _xdgSurface = _connection.WmBase!.GetXdgSurface(_surface, new XdgSurfaceListener(this));
+        if (_popupParent != null)
+        {
+            if (_popupParent._xdgSurface == null)
+            {
+                _xdgSurface.Destroy();
+                _xdgSurface = null;
+                throw new InvalidOperationException("A Wayland popup needs a visible owner.");
+            }
+
+            XdgPositioner positioner = CreatePositioner();
+            _popup = _xdgSurface.GetPopup(_popupParent._xdgSurface, positioner, new PopupListener(this));
+            positioner.Destroy();
+            _popupParent._popups.Add(this);
+        }
+        else
+        {
+            _toplevel = _xdgSurface.GetToplevel(new ToplevelListener(this));
+            _toplevel.SetTitle(_title);
+            _toplevel.SetAppId(ResolveAppId());
+            _decoration = _connection.Decorations!.GetToplevelDecoration(_toplevel);
+            ApplyDecoration();
+            ApplySizeLimits();
+            ApplyParent();
+            if (_state == WindowState.Maximized)
+            {
+                _toplevel.SetMaximized();
+            }
+            else if (_state == WindowState.Fullscreen)
+            {
+                _toplevel.SetFullscreen(null!);
+            }
+        }
+
+        _surface.Commit();
+        if (!_connection.WaitFor(() => _configured, ConfigureLimit))
+        {
+            throw new InvalidOperationException("The Wayland compositor did not configure the window.");
+        }
+
+        if (_toplevel != null && _state == WindowState.Minimized)
+        {
+            _toplevel.SetMinimized();
+        }
+
+        if (_renderMissed)
+        {
+            // The compositor shows a window when it has content, and whoever asked to draw may not ask again.
+            _renderMissed = false;
+            _connection.Post(DoRender);
+        }
+    }
+
+    private void Unmap()
+    {
+        // The compositor requires a popup to go before the window it belongs to.
+        while (_popups.Count > 0)
+        {
+            WaylandWindow popup = _popups[^1];
+            popup._visible = false;
+            popup.Unmap();
+        }
+
+        if (_xdgSurface == null)
+        {
+            return;
+        }
+
+        _configured = false;
+        _popupParent?._popups.Remove(this);
+        _connection.Input.ForgetWindow(this);
+        _decoration?.Destroy();
+        _decoration = null;
+        _popup?.Destroy();
+        _popup = null;
+        _toplevel?.Destroy();
+        _toplevel = null;
+        _xdgSurface.Destroy();
+        _xdgSurface = null;
+        _surface!.Attach(null!, 0, 0);
+        _surface.Commit();
+        _connection.Flush();
+    }
+
+    private static string ResolveAppId()
+    {
+        // What a .desktop file names its application by; the process name is what X11 windows report as well.
+        string? name = Environment.GetEnvironmentVariable("PROGPU_WPF_APP_ID");
+        return !string.IsNullOrWhiteSpace(name)
+            ? name
+            : System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name ?? "LibreWPF";
+    }
+
+    // ---- What an ordinary window tells the compositor ----
+
+    /// <summary>The window this one belongs to: the compositor keeps it above its owner.</summary>
+    internal void SetOwner(WaylandWindow? owner)
+    {
+        if (IsPopup || ReferenceEquals(owner, this))
+        {
+            return;
+        }
+
+        _owner = owner;
+        ApplyParent();
+    }
+
+    private void ApplyParent()
+    {
+        if (_toplevel != null)
+        {
+            // An owner that is not shown has no toplevel and cannot be named; null clears the relation.
+            _toplevel.SetParent(_owner?._toplevel!);
+        }
+    }
+
+    private void ApplySizeLimits()
+    {
+        if (_toplevel == null)
+        {
+            return;
+        }
+
+        bool fixedSize = _border == WindowBorder.Fixed && _state == WindowState.Normal;
+        // Equal limits are how a window says that it cannot be resized; zero means no limit.
+        Vector2D<int> limit = fixedSize ? _size : default;
+        _toplevel.SetMinSize(limit.X, limit.Y);
+        _toplevel.SetMaxSize(limit.X, limit.Y);
+    }
+
+    private void ApplyDecoration() =>
+        _decoration?.SetMode(_border == WindowBorder.Hidden
+            ? ZxdgToplevelDecorationV1.ModeEnum.ClientSide
+            : ZxdgToplevelDecorationV1.ModeEnum.ServerSide);
+
+    /// <summary>Lets the compositor move the window with the pointer, whose left button must be down.</summary>
+    internal bool TryBeginMove()
+    {
+        if (_toplevel == null || !_connection.Input.TryGetPressSerial(out uint serial))
+        {
+            return false;
+        }
+
+        _toplevel.Move(_connection.Seat!, serial);
+        _connection.Flush();
+        return true;
+    }
+
+    /// <summary>Asks the compositor to give the window the keyboard. It may refuse.</summary>
+    public void Focus()
+    {
+        if (_toplevel == null || _pending.Activated || _connection.Activation == null)
+        {
+            return;
+        }
+
+        XdgActivationTokenV1 token = _connection.Activation.GetActivationToken(new ActivationListener(this));
+        if (_connection.Input.TryGetLastSerial(out uint serial))
+        {
+            token.SetSerial(serial, _connection.Seat!);
+        }
+
+        if (_connection.Input.KeyboardWindow?._surface is { } focused)
+        {
+            token.SetSurface(focused);
+        }
+
+        token.Commit();
+        _connection.Flush();
+    }
+
+    // ---- Popup placement ----
+
+    private XdgPositioner CreatePositioner()
+    {
+        WaylandWindow parent = _popupParent!;
+        int x = _position.X - parent._position.X;
+        int y = _position.Y - parent._position.Y;
+        var horizontal = WaylandPopupAxis.Place(
+            x, _size.X, _targetStart.X - parent._position.X, _targetEnd.X - parent._position.X, parent._size.X);
+        var vertical = WaylandPopupAxis.Place(
+            y, _size.Y, _targetStart.Y - parent._position.Y, _targetEnd.Y - parent._position.Y, parent._size.Y);
+
+        XdgPositioner positioner = _connection.WmBase!.CreatePositioner();
+        positioner.SetSize(_size.X, _size.Y);
+        positioner.SetAnchorRect(horizontal.AnchorStart, vertical.AnchorStart, horizontal.AnchorLength, vertical.AnchorLength);
+        positioner.SetAnchor((horizontal.After, vertical.After) switch
+        {
+            (true, true) => XdgPositioner.AnchorEnum.BottomRight,
+            (true, false) => XdgPositioner.AnchorEnum.TopRight,
+            (false, true) => XdgPositioner.AnchorEnum.BottomLeft,
+            _ => XdgPositioner.AnchorEnum.TopLeft,
+        });
+        positioner.SetGravity((horizontal.GrowsForward, vertical.GrowsForward) switch
+        {
+            (true, true) => XdgPositioner.GravityEnum.BottomRight,
+            (true, false) => XdgPositioner.GravityEnum.TopRight,
+            (false, true) => XdgPositioner.GravityEnum.BottomLeft,
+            _ => XdgPositioner.GravityEnum.TopLeft,
+        });
+        positioner.SetOffset(horizontal.Offset, vertical.Offset);
+        // WPF chose the place without knowing where its window is on the screen. The compositor does know: it puts
+        // a popup that would leave the screen on the other side of its target, or moves it.
+        var adjustment = XdgPositioner.ConstraintAdjustmentEnum.SlideX | XdgPositioner.ConstraintAdjustmentEnum.SlideY;
+        if (horizontal.CanFlip)
+        {
+            adjustment |= XdgPositioner.ConstraintAdjustmentEnum.FlipX;
+        }
+
+        if (vertical.CanFlip)
+        {
+            adjustment |= XdgPositioner.ConstraintAdjustmentEnum.FlipY;
+        }
+
+        positioner.SetConstraintAdjustment(adjustment);
+        return positioner;
+    }
+
+    /// <summary>What the popup belongs to, in the coordinates of <see cref="Position"/>.</summary>
+    internal void SetPlacementTarget(PortableRect target)
+    {
+        _targetStart = new((int)Math.Floor(target.X), (int)Math.Floor(target.Y));
+        _targetEnd = new((int)Math.Ceiling(target.X + target.Width), (int)Math.Ceiling(target.Y + target.Height));
+    }
+
+    private void Reposition()
+    {
+        if (_popup == null)
+        {
+            return;
+        }
+
+        if (_popup.IsRepositionAvailable)
+        {
+            XdgPositioner positioner = CreatePositioner();
+            _popup.Reposition(positioner, ++_repositionToken);
+            positioner.Destroy();
+            _connection.Flush();
+            return;
+        }
+
+        Unmap();
+        Map();
+    }
+
+    // ---- Size and scale ----
+
+    private void ApplySurfaceScale()
+    {
+        if (_viewport != null)
+        {
+            _viewport.SetDestination(_size.X, _size.Y);
+        }
+        else
+        {
+            _surface!.SetBufferScale((int)_scale);
+        }
+    }
+
+    private void SetScale(double scale)
+    {
+        if (!(scale > 0) || scale == _scale)
+        {
+            return;
+        }
+
+        _scale = scale;
+        ApplySurfaceScale();
+        QueueGeometryEvents();
+    }
+
+    internal void OnOutputsChanged()
+    {
+        if (_fractionalScale == null && _surface is { Version: < 6 })
+        {
+            SetScale(_connection.GetOutputScale(_outputs));
+        }
+    }
+
+    private void SetSize(Vector2D<int> size)
+    {
+        size = new(Math.Max(1, size.X), Math.Max(1, size.Y));
+        if (size == _size)
+        {
+            return;
+        }
+
+        _size = size;
+        if (_surface != null)
+        {
+            ApplySurfaceScale();
+        }
+
+        QueueGeometryEvents();
+    }
+
+    private void QueueGeometryEvents()
+    {
+        if (!_initialized || _resizeQueued)
+        {
+            return;
+        }
+
+        _resizeQueued = true;
+        _connection.Post(RaiseGeometryEvents);
+    }
+
+    private void RaiseGeometryEvents()
+    {
+        _resizeQueued = false;
+        if (_disposed || _closing)
+        {
+            return;
+        }
+
+        if (_reportedScale != _scale)
+        {
+            _reportedScale = _scale;
+            ScaleChanged?.Invoke(_scale);
+        }
+
+        if (!_disposed && _reportedSize != _size)
+        {
+            _reportedSize = _size;
+            Resize?.Invoke(_size);
+        }
+
+        Vector2D<int> framebuffer = FramebufferSize;
+        if (!_disposed && _reportedFramebufferSize != framebuffer)
+        {
+            _reportedFramebufferSize = framebuffer;
+            FramebufferResize?.Invoke(framebuffer);
+        }
+    }
+
+    private void OnConfigure(XdgSurface surface, uint serial)
+    {
+        surface.AckConfigure(serial);
+        bool first = !_configured;
+        _configured = true;
+        Vector2D<int> before = _size;
+        if (_popup != null)
+        {
+            OnPopupConfigured();
+        }
+        else if (_toplevel != null)
+        {
+            OnToplevelConfigured(first);
+        }
+
+        if (!first && before == _size)
+        {
+            // Nothing will be drawn for this configure, so the acknowledgement needs its own commit.
+            _surface!.Commit();
+        }
+    }
+
+    private void OnPopupConfigured()
+    {
+        // The compositor may have moved the popup to keep it on the screen.
+        Vector2D<int> position = _popupParent!._position +
+            new Vector2D<int>(_pendingPopupPosition.X, _pendingPopupPosition.Y);
+        if (position != _position)
+        {
+            _position = position;
+            _connection.Post(() => { if (!_disposed) Move?.Invoke(_position); });
+        }
+    }
+
+    private void OnToplevelConfigured(bool first)
+    {
+        WindowState state = _pending.Fullscreen ? WindowState.Fullscreen
+            : _pending.Maximized ? WindowState.Maximized
+            : WindowState.Normal;
+        bool minimized = first && _state == WindowState.Minimized;
+        if (state != _state && !minimized)
+        {
+            _state = state;
+            ApplySizeLimits();
+            _connection.Post(() => { if (!_disposed) StateChanged?.Invoke(_state); });
+        }
+
+        if (_pending.Width > 0 && _pending.Height > 0)
+        {
+            SetSize(new(_pending.Width, _pending.Height));
+        }
+        else if (!first && state == WindowState.Normal && _restoredSize != _size)
+        {
+            SetSize(_restoredSize);
+        }
+
+        if (state == WindowState.Normal)
+        {
+            _restoredSize = _size;
+        }
+    }
+
+    internal void RaiseFocusChanged(bool focused)
+    {
+        if (!_disposed)
+        {
+            FocusChanged?.Invoke(focused);
+        }
+    }
+
+    private void RequestClose()
+    {
+        if (_disposed || _closing)
+        {
+            return;
+        }
+
+        Close();
+    }
+
+    // ---- IWindow ----
+
+    public bool IsVisible
+    {
+        get => _visible;
+        set
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_visible == value)
+            {
+                return;
+            }
+
+            _visible = value;
+            if (!_initialized)
+            {
+                return;
+            }
+
+            if (!value)
+            {
+                Unmap();
+                return;
+            }
+
+            try
+            {
+                Map();
+            }
+            catch
+            {
+                _visible = false;
+                Unmap();
+                throw;
+            }
+        }
+    }
+
+    public Vector2D<int> Position
+    {
+        get => _position;
+        set
+        {
+            if (_position == value)
+            {
+                return;
+            }
+
+            _position = value;
+            // Only the compositor places a toplevel; the value is no more than an origin there.
+            Reposition();
+        }
+    }
+
+    public Vector2D<int> Size
+    {
+        get => _size;
+        set
+        {
+            if (_state is WindowState.Maximized or WindowState.Fullscreen && _toplevel != null)
+            {
+                // The compositor decides now; this is the size to return to.
+                _restoredSize = value;
+                return;
+            }
+
+            Vector2D<int> before = _size;
+            SetSize(value);
+            _restoredSize = _size;
+            if (before != _size)
+            {
+                ApplySizeLimits();
+                Reposition();
+            }
+        }
+    }
+
+    public Vector2D<int> FramebufferSize => new(ToPixels(_size.X, _scale), ToPixels(_size.Y, _scale));
+
+    // The rounding wp_fractional_scale_v1 prescribes: half away from zero.
+    internal static int ToPixels(int logical, double scale) =>
+        Math.Max(1, (int)Math.Round(logical * scale, MidpointRounding.AwayFromZero));
+
+    public string Title
+    {
+        get => _title;
+        set
+        {
+            _title = value ?? string.Empty;
+            _toplevel?.SetTitle(_title);
+        }
+    }
+
+    public WindowState WindowState
+    {
+        get => _state;
+        set
+        {
+            if (IsPopup || _state == value && value != WindowState.Minimized)
+            {
+                return;
+            }
+
+            if (_toplevel == null)
+            {
+                _state = value;
+                return;
+            }
+
+            // The state changes when the compositor says so; it never reports that a window is minimized.
+            switch (value)
+            {
+                case WindowState.Minimized:
+                    _toplevel.SetMinimized();
+                    break;
+                case WindowState.Maximized:
+                    _toplevel.UnsetFullscreen();
+                    _toplevel.SetMaximized();
+                    break;
+                case WindowState.Fullscreen:
+                    _toplevel.SetFullscreen(null!);
+                    break;
+                default:
+                    _toplevel.UnsetFullscreen();
+                    _toplevel.UnsetMaximized();
+                    break;
+            }
+
+            _connection.Flush();
+        }
+    }
+
+    public WindowBorder WindowBorder
+    {
+        get => _border;
+        set
+        {
+            _border = value;
+            ApplyDecoration();
+            ApplySizeLimits();
+        }
+    }
+
+    public bool IsClosing
+    {
+        get => _closing;
+        set => _closing = value;
+    }
+
+    public INativeWindow? Native => _surface != null && !_disposed ? _native : null;
+
+    // ProGPU renders only into a window with a handle.
+    public nint Handle => SurfaceHandle;
+
+    public IWindowHost Parent => null!;
+    public bool IsInitialized => _initialized && !_disposed;
+    public Rectangle<int> BorderSize => default;
+    public double Time => Stopwatch.GetElapsedTime(_start).TotalSeconds;
+    public GraphicsAPI API => GraphicsAPI.None;
+    public bool TransparentFramebuffer { get; }
+    public bool TopMost { get; set; }
+    public string? WindowClass => null;
+    public IGLContext? GLContext => null;
+    public IGLContext? SharedContext => null;
+    public IVkSurface? VkSurface => null;
+    public Vector4D<int>? PreferredBitDepth => null;
+    public int? PreferredDepthBufferBits => null;
+    public int? PreferredStencilBufferBits => null;
+    public int? Samples => null;
+    public VideoMode VideoMode => default;
+    public IMonitor? Monitor { get => null; set { } }
+    public bool IsContextControlDisabled { get => true; set { } }
+    public bool ShouldSwapAutomatically { get => false; set { } }
+    public bool VSync { get; set; }
+    public bool IsEventDriven { get; set; }
+    public double FramesPerSecond { get; set; }
+    public double UpdatesPerSecond { get; set; }
+
+    public event Action? Load;
+    public event Action? Closing;
+    public event Action<double>? Update;
+    public event Action<double>? Render;
+    public event Action<Vector2D<int>>? Move;
+    public event Action<Vector2D<int>>? Resize;
+    public event Action<Vector2D<int>>? FramebufferResize;
+    public event Action<bool>? FocusChanged;
+    public event Action<WindowState>? StateChanged;
+    // Dropping files needs wl_data_device, which this backend does not use yet.
+    public event Action<string[]>? FileDrop { add { } remove { } }
+
+    public void DoEvents()
+    {
+        if (!_disposed)
+        {
+            _connection.Pump(IsEventDriven);
+        }
+    }
+
+    public void DoUpdate()
+    {
+        if (_disposed || _closing)
+        {
+            return;
+        }
+
+        double now = Time;
+        double elapsed = now - _lastUpdate;
+        _lastUpdate = now;
+        Update?.Invoke(elapsed);
+    }
+
+    public void DoRender()
+    {
+        if (_disposed || _closing)
+        {
+            return;
+        }
+
+        if (!_configured)
+        {
+            _renderMissed = true;
+            return;
+        }
+
+        double now = Time;
+        double elapsed = now - _lastRender;
+        _lastRender = now;
+        Render?.Invoke(elapsed);
+        _connection.Flush();
+    }
+
+    public void ContinueEvents() => _connection.Wake();
+
+    public void Close()
+    {
+        if (_closing || _disposed)
+        {
+            return;
+        }
+
+        _closing = true;
+        Closing?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _visible = false;
+        Unmap();
+        _disposed = true;
+        if (_surface == null)
+        {
+            return;
+        }
+
+        _connection.Unregister(this);
+        _fractionalScale?.Destroy();
+        _viewport?.Destroy();
+        _surface.Destroy();
+        _surface = null;
+        _connection.Flush();
+    }
+
+    public void Reset() => throw new NotSupportedException("Create a new window instead.");
+
+    public void Run(Action onFrame)
+    {
+        while (!_closing && !_disposed)
+        {
+            onFrame();
+        }
+    }
+
+    public object Invoke(Delegate d, params object[] args) => d.DynamicInvoke(args)!;
+
+    public IWindow CreateWindow(WindowOptions opts) => new WaylandWindow(_connection, opts, popupParent: null);
+
+    // The icon of a Wayland window comes from the .desktop file that its application ID names.
+    public void SetWindowIcon(ReadOnlySpan<RawImage> icons)
+    {
+    }
+
+    public Vector2D<int> PointToClient(Vector2D<int> point) => point - _position;
+    public Vector2D<int> PointToScreen(Vector2D<int> point) => point + _position;
+    public Vector2D<int> PointToFramebuffer(Vector2D<int> point) =>
+        new((int)Math.Round(point.X * _scale), (int)Math.Round(point.Y * _scale));
+
+    // ---- Protocol listeners ----
+
+    private sealed class SurfaceListener(WaylandWindow window) : WlSurface.Listener
+    {
+        protected override void Enter(WlSurface eventSender, WlOutput output)
+        {
+            if (output != null)
+            {
+                window._outputs.Add(output.Handle);
+                window.OnOutputsChanged();
+            }
+        }
+
+        protected override void Leave(WlSurface eventSender, WlOutput output)
+        {
+            if (output != null)
+            {
+                window._outputs.Remove(output.Handle);
+                window.OnOutputsChanged();
+            }
+        }
+
+        protected override void PreferredBufferScale(WlSurface eventSender, int factor)
+        {
+            if (window._fractionalScale == null)
+            {
+                window.SetScale(factor);
+            }
+        }
+    }
+
+    private sealed class FractionalScaleListener(WaylandWindow window) : WpFractionalScaleV1.Listener
+    {
+        protected override void PreferredScale(WpFractionalScaleV1 eventSender, uint scale) =>
+            window.SetScale(scale / 120.0);
+    }
+
+    private sealed class XdgSurfaceListener(WaylandWindow window) : XdgSurface.Listener
+    {
+        protected override void Configure(XdgSurface eventSender, uint serial)
+        {
+            if (ReferenceEquals(eventSender, window._xdgSurface))
+            {
+                window.OnConfigure(eventSender, serial);
+            }
+        }
+    }
+
+    private sealed class ToplevelListener(WaylandWindow window) : XdgToplevel.Listener
+    {
+        protected override void Configure(XdgToplevel eventSender, int width, int height, ReadOnlySpan<byte> states)
+        {
+            bool maximized = false, fullscreen = false, activated = false;
+            foreach (uint state in MemoryMarshal.Cast<byte, uint>(states))
+            {
+                maximized |= state == (uint)XdgToplevel.StateEnum.Maximized;
+                fullscreen |= state == (uint)XdgToplevel.StateEnum.Fullscreen;
+                activated |= state == (uint)XdgToplevel.StateEnum.Activated;
+            }
+
+            window._pending = (width, height, maximized, fullscreen, activated);
+        }
+
+        protected override void Close(XdgToplevel eventSender) => window._connection.Post(window.RequestClose);
+    }
+
+    private sealed class PopupListener(WaylandWindow window) : XdgPopup.Listener
+    {
+        protected override void Configure(XdgPopup eventSender, int x, int y, int width, int height) =>
+            window._pendingPopupPosition = (x, y);
+
+        protected override void PopupDone(XdgPopup eventSender) =>
+            window._connection.Post(() =>
+            {
+                if (ReferenceEquals(eventSender, window._popup))
+                {
+                    window._visible = false;
+                    window.Unmap();
+                }
+            });
+    }
+
+    private sealed class ActivationListener(WaylandWindow window) : XdgActivationTokenV1.Listener
+    {
+        protected override void Done(XdgActivationTokenV1 eventSender, string token)
+        {
+            eventSender.Destroy();
+            if (window._surface != null && !window._disposed)
+            {
+                window._connection.Activation!.Activate(token, window._surface);
+            }
+        }
+    }
+
+    private sealed class NativeView(WaylandWindow window) : INativeWindow
+    {
+        public NativeWindowFlags Kind => NativeWindowFlags.Wayland;
+        public (nint Display, nint Surface)? Wayland => (window._connection.Display.Handle, window.SurfaceHandle);
+        // Zero, not null: ProGPU takes the window's own handle for a GLFW window when there is no value at all.
+        public nint? Glfw => 0;
+        public nint? Cocoa => null;
+        public nint? Sdl => null;
+        public nint? DXHandle => null;
+        public nint? WinRT => null;
+        public (nint Window, nint Surface)? Android => null;
+        public (nint? Display, nint? Surface)? EGL => null;
+        public (nint Window, uint Framebuffer, uint Colorbuffer, uint ResolveFramebuffer)? UIKit => null;
+        public (nint Display, nint Window)? Vivante => null;
+        public (nint Hwnd, nint HDC, nint HInstance)? Win32 => null;
+        public (nint Display, nuint Window)? X11 => null;
+    }
+}

@@ -123,6 +123,11 @@ internal sealed class WpfPortablePopupBridge : IDisposable
         if (TrySelectMonitor(targetBounds, monitors, out bounds))
         {
             RememberMonitors(monitors);
+            if (_nativeHost.TrySetPlacementTarget(targetBounds))
+            {
+                bounds = new(PortablePopupPlacementBoundsKind.CompositorPlaced, bounds.Screen, bounds.WorkArea);
+            }
+
             return true;
         }
 

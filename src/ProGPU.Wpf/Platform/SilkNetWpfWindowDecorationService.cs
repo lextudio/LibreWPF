@@ -5,6 +5,7 @@ using Silk.NET.Core.Contexts;
 using Silk.NET.GLFW;
 using Silk.NET.Maths;
 using Silk.NET.Windowing;
+using System.Windows.Media.ProGPU.Platform.Wayland;
 using ProGPU.Backend;
 
 namespace System.Windows.Media.ProGPU.Platform;
@@ -41,6 +42,11 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
 
     public bool TryBeginDragMove(object window)
     {
+        if (window is WaylandWindow waylandWindow)
+        {
+            return waylandWindow.TryBeginMove();
+        }
+
         if (window is not IView view || view.Handle == IntPtr.Zero)
         {
             return false;
@@ -139,6 +145,13 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
             return false;
         }
 
+        if (view is WaylandWindow waylandWindow)
+        {
+            // The compositor gives a popup no keyboard; whether a new window gets it is its decision too.
+            waylandWindow.IsVisible = true;
+            return true;
+        }
+
         // A rejected provider or native failure must propagate, not request the
         // host's ordinary activating visibility fallback.
         NativePopupWindow.ShowWithoutActivation(view);
@@ -150,6 +163,12 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
         if (window is not IWindow view)
         {
             return false;
+        }
+
+        if (view is WaylandWindow waylandWindow)
+        {
+            waylandWindow.Focus();
+            return true;
         }
 
         if (OperatingSystem.IsMacOS())
@@ -206,6 +225,8 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
     public bool TryPreparePopupOwner(object ownerWindow, object popupWindow)
     {
         if (ownerWindow is not IView owner || popupWindow is not IWindow popup) return false;
+        // A Wayland popup was created for its owner.
+        if (popup is WaylandWindow { IsPopup: true }) return true;
         NativeWindowHandle nativeOwner = ResolvePopupOwner(owner);
         return nativeOwner.IsValid && NativePopupWindow.TryPrepareOwner(nativeOwner, popup);
     }
@@ -214,6 +235,12 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
     {
         ArgumentNullException.ThrowIfNull(showWithoutActivation);
         if (ownerWindow is not IView owner || popupWindow is not IWindow popup) return false;
+        if (popup is WaylandWindow { IsPopup: true })
+        {
+            showWithoutActivation();
+            return true;
+        }
+
         NativeWindowHandle nativeOwner = ResolvePopupOwner(owner);
         return nativeOwner.IsValid && NativePopupWindow.TryShowOwned(nativeOwner, popup, showWithoutActivation);
     }

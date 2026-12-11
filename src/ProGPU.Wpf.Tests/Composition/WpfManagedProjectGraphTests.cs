@@ -669,6 +669,10 @@ public sealed class WpfManagedProjectGraphTests
         string formsInitializer = File.ReadAllText(FindRepoPath(
             "external", "LibreWinForms", "src", "System.Windows.Forms", "System", "Windows", "Forms", "PortableModuleInitializer.cs"));
         Assert.Contains(".GetType(\"ProGPU.Wpf.Sdk.ProGpuWpfSdkPortableBootstrapVisualBasic\"", formsInitializer, StringComparison.Ordinal);
+        // F# has no module initializer either: its bootstrap ends with the same type, which starts the platform through ensure ().
+        Assert.Contains("namespace ProGPU.Wpf.Sdk", fsharp, StringComparison.Ordinal);
+        Assert.Contains("type ProGpuWpfSdkPortableBootstrapVisualBasic private () =", fsharp, StringComparison.Ordinal);
+        Assert.Contains("static member Initialize() : unit = ProGpu.Wpf.Sdk.PortableBootstrap.ensure ()", fsharp, StringComparison.Ordinal);
         // A program with both assemblies gets two calls, and a backend can be registered only once.
         AssertGuardBefore(visualBasic, "If Global.System.Threading.Interlocked.Exchange(s_initialized, 1) <> 0 Then Return", "#If PROGPU_WPF_BOOTSTRAP_WPF Then");
         Assert.Contains("InitializeWindowsForms(Global.LibreWinForms.ProGPU.ProGpuStartupOptions.FromCommandLine().EnableNativeModalSessions)", visualBasic, StringComparison.Ordinal);

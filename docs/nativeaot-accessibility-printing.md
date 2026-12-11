@@ -122,8 +122,8 @@ On macOS and Linux there is no print service of that kind, and `PrintDialog` use
 - As on Windows the application applies the page range itself.
 - A landscape page is sent as a wide page with `orientation-requested` 4, and the filters of CUPS turn it.
 
-Checked on macOS with a test print server that keeps the PDFs. Not checked: a job on a real printer, and the dialog on
-Linux.
+Checked on macOS with a test print server that keeps the PDFs, and on Ubuntu 24.04 (X11) with CUPS and its PDF printer.
+Not checked: a job on a real printer.
 
 The [existing printing plan](../reports/progpu-wpf-progpu-branch-plan.md) keeps
 the WPF API and moves printer discovery, settings/dialog UI, document delivery,

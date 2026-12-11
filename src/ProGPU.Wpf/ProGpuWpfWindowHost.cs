@@ -138,6 +138,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     private bool _isForwardingPlatformInput;
     private bool _isProcessingRenderSchedulerWakeup;
     private bool _isProcessingDispatcherWorkWakeup;
+    private X11WindowShape? _x11WindowShape;
     private bool _forceFullWpfReplay;
     private readonly ManualResetEventSlim _nativeLoopSignal = new(false);
     private bool _isHostVisible;
@@ -3487,6 +3488,15 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             return false;
         }
 
+        if (OperatingSystem.IsLinux() && _options.TransparentFramebuffer)
+        {
+            CutWindowToContent(logicalWidth, logicalHeight, pixelWidth, pixelHeight, new ProGpuRenderTargetViewport(
+                viewportX,
+                viewportY,
+                ResolveGeometryViewportDimension(viewportWidth, pixelWidth),
+                ResolveGeometryViewportDimension(viewportHeight, pixelHeight)), (float)dpiScale);
+        }
+
         var surfaceTexture = new SurfaceTexture();
         _target.Context.Wgpu.SurfaceGetCurrentTexture(_target.Context.Surface, &surfaceTexture);
 
@@ -3551,6 +3561,45 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 _target.Context.Wgpu.TextureRelease(surfaceTexture.Texture);
             }
         }
+    }
+
+    private void CutWindowToContent(
+        uint logicalWidth,
+        uint logicalHeight,
+        uint pixelWidth,
+        uint pixelHeight,
+        ProGpuRenderTargetViewport viewport,
+        float dpiScale)
+    {
+        NativeWindowHandle handle = NativeWindowHandle;
+        if (handle.Kind != NativeWindowKind.X11 ||
+            !(_x11WindowShape ??= new X11WindowShape()).IsNeeded(handle.Display, handle.Handle))
+        {
+            return;
+        }
+
+        // The window's own texture cannot be read on every device, so the frame is drawn once more to see where it is opaque.
+        using var texture = new GpuTexture(
+            _target!.Context,
+            pixelWidth,
+            pixelHeight,
+            _target.Context.SwapChainFormat,
+            TextureUsage.RenderAttachment | TextureUsage.CopySrc,
+            "X11 window shape",
+            alphaMode: GpuTextureAlphaMode.Premultiplied);
+        _target.Render(logicalWidth, logicalHeight, pixelWidth, pixelHeight, viewport, dpiScale, texture.ViewPtr);
+        using var readback = new GpuTextureReadbackBuffer(_target.Context);
+        readback.EnsureCapacity(pixelWidth, pixelHeight, bytesPerPixel: 4);
+        var pixels = new byte[checked((int)(pixelWidth * pixelHeight * 4))];
+        fixed (byte* destination = pixels)
+        {
+            if (!readback.TryReadTextureRows(texture, pixelWidth, pixelHeight, destination, destinationBytesPerRow: pixelWidth * 4, bytesPerPixel: 4))
+            {
+                return;
+            }
+        }
+
+        _x11WindowShape.Apply(handle.Display, handle.Handle, pixels, (int)pixelWidth, (int)pixelHeight);
     }
 
     private bool RenderNativeMilFrame(

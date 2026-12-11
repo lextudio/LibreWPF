@@ -19,9 +19,8 @@ internal static class ModuleInitializer
         StartVisualBasicApplication();
     }
 
-    // Visual Basic has no module initializer, so LibreWPF.Sdk compiles its desktop start-up into a Visual Basic program as this type and it is called from
-    // here: before the program's first PresentationFramework object, whoever wrote its entry point. C# and F# programs start themselves and have no such
-    // type. The delegate, unlike MethodInfo.Invoke, lets the original exception out.
+    // Visual Basic and F# have no module initializer, so LibreWPF.Sdk compiles its desktop start-up into such a program as this type and it is called from
+    // here: before the program's first PresentationFramework object, whoever wrote its entry point. C# programs start themselves and have no such type. The delegate, unlike MethodInfo.Invoke, lets the original exception out.
     private static void StartVisualBasicApplication()
     {
         Assembly.GetEntryAssembly()?

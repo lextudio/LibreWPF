@@ -216,8 +216,9 @@
              Visible="false" />
   </ItemGroup>
   <!-- F#: the same work in ProGPU.Wpf.Sdk.PortableBootstrap.fs, as ensure (): F# has no module initializer attribute and does not run a library's file initializers when it
-       starts. The file is first in the compile order so that generated classes (which call ensure () before they build their tree) can see it; a program that
-       creates windows in code calls ProGpu.Wpf.Sdk.PortableBootstrap.ensure () first in main. -->
+       starts. The file is first in the compile order so that generated classes (which call ensure () before they build their tree) can see it. A program
+       that creates windows in code needs no call: the module initializers of PresentationFramework and System.Windows.Forms call ensure () through the type
+       at the end of the file, as they do for Visual Basic. -->
   <Target Name="_ProGpuWpfSdkFSharpBootstrap" BeforeTargets="CoreCompile"
           Condition="'$(_ProGpuWpfSdkBootstrap)' == 'true' And '$(MSBuildProjectExtension)' == '.fsproj'">
     <ItemGroup>

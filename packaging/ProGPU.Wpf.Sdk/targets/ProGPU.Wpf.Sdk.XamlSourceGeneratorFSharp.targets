@@ -18,8 +18,8 @@
     Not available in F# output: C# expressions in XAML and hot reload.
 
     An executable also gets the SDK's bootstrap (ProGPU.Wpf.Sdk.PortableBootstrap.fs, the F# form of the C# module initializer; ProGpuWpfEnablePortableBootstrap=
-    false switches it off). F# starts nothing by itself: the generated classes call ProGpu.Wpf.Sdk.PortableBootstrap.ensure() before they build their tree,
-    and a program that creates windows in code calls it first in main.
+    false switches it off). F# has no module initializer: the generated classes call ProGpu.Wpf.Sdk.PortableBootstrap.ensure() before they build their tree,
+    and the module initializers of PresentationFramework and System.Windows.Forms call it through the type at the end of that file.
   -->
 
   <PropertyGroup Condition="'$(UseLibreWpfXamlSourceGenerator)' == 'true' And '$(MSBuildProjectExtension)' == '.fsproj'">

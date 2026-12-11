@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Runtime.ExceptionServices;
 using ProGPU.Backend;
@@ -114,11 +115,30 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             Vector2 lastPosition = default;
             bool hasLastPosition = false;
             var pressedButtons = new HashSet<SilkInput.MouseButton>();
+            // Releases that GLFW reported while the X server still held the button; told when it lets go.
+            var heldButtons = new HashSet<SilkInput.MouseButton>();
+            void ReleaseLetGoButtons(Vector2 position)
+            {
+                foreach (var button in heldButtons.ToArray())
+                {
+                    if (!X11PointerButtons.IsHeld(eventSource, button))
+                    {
+                        heldButtons.Remove(button);
+                        OnInputReceived(eventSource, CreateMouseButtonEvent(WpfInputEventKind.MouseUp, button, position, ReadModifiers(inputContext)));
+                    }
+                }
+            }
+
             Action<SilkInput.IMouse, Vector2> mouseMove = (_, position) =>
             {
                 lastPosition = position;
                 hasLastPosition = IsFinite(position);
                 OnInputReceived(eventSource, CreateMouseMoveEvent(position, ReadModifiers(inputContext)));
+                X11WindowFollower.OnPointerMoved(eventSource, position);
+                if (heldButtons.Count > 0)
+                {
+                    ReleaseLetGoButtons(position);
+                }
             };
             Action<SilkInput.IMouse, SilkInput.MouseButton> mouseDown = (_, button) =>
             {
@@ -129,7 +149,23 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
                     hasLastPosition = true;
                 }
 
+                if (heldButtons.Count > 0)
+                {
+                    ReleaseLetGoButtons(position);
+                }
+
+                if (heldButtons.Remove(button))
+                {
+                    // Pressed again before the X server was seen to let go: WPF still has to hear of the release.
+                    OnInputReceived(eventSource, CreateMouseButtonEvent(WpfInputEventKind.MouseUp, button, position, ReadModifiers(inputContext)));
+                }
+
                 pressedButtons.Add(button);
+                if (button == SilkInput.MouseButton.Left)
+                {
+                    X11WindowFollower.NotePress(eventSource);
+                }
+
                 OnInputReceived(eventSource, CreateMouseButtonEvent(WpfInputEventKind.MouseDown, button, position, ReadModifiers(inputContext)));
             };
             Action<SilkInput.IMouse, SilkInput.MouseButton> mouseUp = (_, button) =>
@@ -142,6 +178,19 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
                 // lifetime, which corrupts every later drag. Forward it unconditionally; WPF keeps
                 // its own button-state bookkeeping.
                 pressedButtons.Remove(button);
+                if (X11PointerButtons.IsHeld(eventSource, button))
+                {
+                    // Not a release: the window lost the focus while the button stays down.
+                    heldButtons.Add(button);
+                    return;
+                }
+
+                heldButtons.Remove(button);
+                if (button == SilkInput.MouseButton.Left)
+                {
+                    X11WindowFollower.OnReleased(eventSource);
+                }
+
                 var position = ResolveMousePosition(mouse.Position, lastPosition, hasLastPosition);
                 if (IsFinite(position))
                 {

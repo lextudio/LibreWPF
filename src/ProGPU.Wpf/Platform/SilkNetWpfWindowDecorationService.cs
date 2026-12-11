@@ -57,6 +57,11 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
             return TryBeginWin32DragMove(GetWin32Hwnd(view));
         }
 
+        if (OperatingSystem.IsLinux() && X11WindowFollower.TryFollow(view))
+        {
+            return true;
+        }
+
         if (OperatingSystem.IsMacOS())
         {
             return TryBeginCocoaDragMove(GetCocoaWindow(view));

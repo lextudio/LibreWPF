@@ -14,7 +14,7 @@ Implementation and application qualification remain tracked in
 | --- | --- |
 | ProGPU native renderer | ProGPU's Build/release workflows publish and execute explicit NativeAOT package consumers. Those consumers exercise their recorded renderer/interop scenarios, not the complete WPF application stack. |
 | LibreWPF application | Full XAML, binding, resources, controls, platform services and third-party application NativeAOT compatibility remain unqualified. Switching to `LibreWPF.Sdk` does not make these paths AOT-compatible automatically. |
-| Accessibility | macOS: the portable Cocoa host publishes the WPF automation peer tree through AppKit (`NSAccessibility`): roles, actions, values, focus, selection, expansion, tables/outlines, tabs, popups, menus, ToolTips and change notifications. An out-of-process `AXUIElement` audit covers it (see below). Windows: a `WM_GETOBJECT` route reaches the source-built UIA providers, with a UIA audit lane in CI whose results are advisory until hosted evidence exists. Neither is qualified with a real screen reader (VoiceOver, Narrator); text/IME ranges, virtualized lists, `AXColumns`/`AXHeader`, and Linux are not covered. |
+| Accessibility | macOS: the portable Cocoa host publishes the WPF automation peer tree through AppKit (`NSAccessibility`): roles, actions, values, focus, selection, expansion, tables/outlines, tabs, popups, menus, ToolTips and change notifications. An out-of-process `AXUIElement` audit covers it (see below). Windows: a `WM_GETOBJECT` route reaches the source-built UIA providers, with a UIA audit lane in CI whose results are advisory until hosted evidence exists. iOS and Android: the single-project heads publish the same peer tree to VoiceOver and TalkBack (see "Phones" below). None of them is qualified with a real screen reader (VoiceOver, Narrator, TalkBack); text/IME ranges, virtualized lists, `AXColumns`/`AXHeader`, and Linux are not covered. |
 | Printing | Public printing signatures remain available, with an incomplete portable runtime surface. Non-Windows `PrintDialog.ShowDialog()` returns `false`; `PrintVisual` and `PrintDocument` reject unsupported execution. |
 
 ## COM migration
@@ -50,6 +50,22 @@ provider code. Portable host and popup paths need their own native accessibility
 integration; peer properties tested inside a managed process are only one part
 of that contract. Current rendering/input or Showcase tests do not establish
 Narrator, VoiceOver or Linux screen-reader compatibility.
+
+### Phones
+
+`LibreWPF.Sdk.Accessibility.cs` and its iOS and Android parts are compiled into an app with the generated entry point. They
+read the window on top and its popups, only after a client has asked for the first time.
+
+- A phone's screen reader moves through one flat list, so containers are no stops, and the text in a button or list item is
+  its label. An element that is scrolled out of sight can still be reached and is then scrolled into view.
+- iOS: `UIAccessibilityElement` objects with press, adjust, scroll and focus actions. Changed live regions are announced.
+- Android: an `AccessibilityNodeProvider` with virtual views, which also serves touch exploration, text and range actions.
+- A live region is announced when its value or text changes. `RaiseAutomationEvent(LiveRegionChanged)` alone reaches
+  Windows UI Automation clients only.
+
+Checked in simulators: TalkBack itself with real gestures on Android 15, and on iOS 26.5 the tree as a UI test sees it and the
+actions through their Objective-C selectors. Not checked: VoiceOver itself, real devices, NativeAOT builds, text
+navigation by character or word, and DataGrid.
 
 ### What is verified today
 

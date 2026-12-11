@@ -595,6 +595,11 @@ namespace System.Windows
             return (int)result;
         }
 
+        // A key whose KeyDown was handled types nothing: Windows makes no WM_CHAR of it. Hosts send the text of a key
+        // right after its KeyDown either way. Text without a key, as from an on-screen keyboard, is not affected.
+        [ThreadStatic]
+        private static bool s_keyDownWasHandled;
+
         private static bool ProcessInput(PresentationSource source, UIElement rootHitTestElement, PortableInputEventArgs input)
         {
             if (source.IsDisposed || !IsModalInputAllowed(rootHitTestElement))
@@ -639,11 +644,13 @@ namespace System.Windows
             switch (input.Kind)
             {
                 case PortableInputEventKind.KeyDown:
-                    return ProcessKeyboardInput(inputManager, source, input, timestamp, isDown: true);
+                    // Set only now: a handler may run a nested loop with keys of its own.
+                    return s_keyDownWasHandled = ProcessKeyboardInput(inputManager, source, input, timestamp, isDown: true);
                 case PortableInputEventKind.KeyUp:
+                    s_keyDownWasHandled = false;
                     return ProcessKeyboardInput(inputManager, source, input, timestamp, isDown: false);
                 case PortableInputEventKind.TextInput:
-                    return ProcessTextInput(inputManager, source, input, timestamp);
+                    return s_keyDownWasHandled || ProcessTextInput(inputManager, source, input, timestamp);
                 case PortableInputEventKind.MouseMove:
                     return ProcessMouseInput(inputManager, mouseInputSource, source, mouseRootHitTestElement, mouseRootPoint, input, timestamp, mouseActivation | RawMouseActions.AbsoluteMove);
                 case PortableInputEventKind.MouseDown:

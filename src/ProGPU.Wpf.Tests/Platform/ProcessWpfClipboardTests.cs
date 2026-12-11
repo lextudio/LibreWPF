@@ -103,6 +103,30 @@ public sealed class ProcessWpfClipboardTests
     }
 
     [Fact]
+    public async Task ACommandThatLeavesAProcessBehindDoesNotBlock()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // What wl-copy does: the child that serves the clipboard inherits the standard error and stays.
+        var startInfo = new ProcessStartInfo("/bin/sh")
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardError = true
+        };
+        startInfo.ArgumentList.Add("-c");
+        startInfo.ArgumentList.Add("cat > /dev/null; sleep 20 > /dev/null < /dev/null & exit 0");
+
+        var result = await ProcessWpfClipboard.RunProcessAsync(startInfo, "text", CancellationToken.None)
+            .AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(0, result.ExitCode);
+    }
+
+    [Fact]
     public async Task UnsupportedPlatformThrowsPlatformNotSupported()
     {
         var clipboard = new ProcessWpfClipboard(

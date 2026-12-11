@@ -1096,6 +1096,36 @@ public sealed partial class ProGpuWpfWindowHostTests
     }
 
     [Fact]
+    public void TheWindowThatRunsTheLoopAlsoDrivesThePopupsOfOtherWindows()
+    {
+        FieldInfo window = typeof(ProGpuWpfWindowHost).GetField("_window", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        MethodInfo update = typeof(ProGpuWpfWindowHost).GetMethod("OnUpdate", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        using var main = new ProGpuWpfWindowHost();
+        using var other = new ProGpuWpfWindowHost();
+        int mainTicks = 0, otherTicks = 0, otherUpdates = 0;
+        main.OwnedPopupTick += (_, _) => mainTicks++;
+        other.OwnedPopupTick += (_, _) => otherTicks++;
+        other.UpdateTick += (_, _) => otherUpdates++;
+        main.RegisterThreadWindow();
+        other.RegisterThreadWindow();
+        other.RegisterThreadWindow();
+        window.SetValue(other, DispatchProxy.Create<Silk.NET.Windowing.IWindow, OwnedModalWindowProbe>());
+        try
+        {
+            update.Invoke(main, [0.0]);
+            Assert.Equal((1, 1, 0), (mainTicks, otherTicks, otherUpdates));
+        }
+        finally
+        {
+            window.SetValue(other, null);
+        }
+
+        // A window without its native window has left.
+        update.Invoke(main, [0.0]);
+        Assert.Equal((2, 1, 0), (mainTicks, otherTicks, otherUpdates));
+    }
+
+    [Fact]
     public void ReplacingRenderSchedulerDisconnectsPreviousWakeupSource()
     {
         var firstScheduler = new TestRenderScheduler();

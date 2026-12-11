@@ -672,6 +672,42 @@ public partial class PortableWindowActivationServiceTests
     }
 
     [PortableInputFact]
+    public void AKeyWhoseKeyDownWasHandledTypesNoText()
+    {
+        RunInUiApartment(() =>
+        {
+            using IPortablePresentationSourceHost host = PortablePresentationSourceHost.Create();
+            var source = (PresentationSource)host;
+            var root = new HitTestElement { Focusable = true };
+            host.RootVisual = root; host.SetClientSize(200, 100);
+            Keyboard.Focus(root).Should().BeSameAs(root);
+            string typed = string.Empty;
+            root.KeyDown += (_, e) => e.Handled = e.Key == Key.Space;
+            root.TextInput += (_, e) => typed += e.Text;
+            void Send(PortableInputEventKind kind, string key = null, char? character = null) =>
+                PortableWindowActivationService.ProcessInput(source, new PortableInputEventArgs(kind, key: key, character: character));
+            try
+            {
+                Send(PortableInputEventKind.KeyDown, key: "Space");
+                Send(PortableInputEventKind.TextInput, character: ' ');
+                typed.Should().BeEmpty();
+
+                // The next key types again, also while the first is still held.
+                Send(PortableInputEventKind.KeyDown, key: "A");
+                Send(PortableInputEventKind.TextInput, character: 'a');
+                typed.Should().Be("a");
+
+                // Text that follows a released key does not come from it.
+                Send(PortableInputEventKind.KeyDown, key: "Space");
+                Send(PortableInputEventKind.KeyUp, key: "Space");
+                Send(PortableInputEventKind.TextInput, character: 'b');
+                typed.Should().Be("ab");
+            }
+            finally { Keyboard.ClearFocus(); }
+        });
+    }
+
+    [PortableInputFact]
     public void PointerSourceDisposalReleasesOnlyOwnedButtonsAndCaptureWithoutMouseUp()
     {
         RunInUiApartment(() =>

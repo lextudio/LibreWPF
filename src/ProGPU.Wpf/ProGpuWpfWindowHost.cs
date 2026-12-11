@@ -254,6 +254,16 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
 
     internal event EventHandler? UpdateTick;
 
+    /// <summary>
+    /// Raised for native popups, which have no loop of their own: with every update of this window, and with every
+    /// update of the window that runs the loop on this thread when that is another one.
+    /// </summary>
+    internal event EventHandler? OwnedPopupTick;
+
+    // The windows created on this thread, popups not among them. Closed ones leave at the next update.
+    [ThreadStatic]
+    private static List<ProGpuWpfWindowHost>? s_threadWindows;
+
     public event EventHandler<WpfInputEventArgs>? InputReceived;
 
     public event EventHandler<WpfDragDropEventArgs>? DragDropReceived;
@@ -2683,6 +2693,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         _windowController.SetIsPopup(_options.IsPopupSurface);
         ApplyWindowBorderToController();
         _hasNativeWindowCloseStarted = false;
+        RegisterThreadWindow();
         _window.Load += OnLoad;
         _window.Update += OnUpdate;
         _window.Render += OnRender;
@@ -3144,7 +3155,47 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         ProcessPendingNativeDpiChange();
         TryProcessDispatcherWorkWakeup();
         UpdateTick?.Invoke(this, EventArgs.Empty);
+        OwnedPopupTick?.Invoke(this, EventArgs.Empty);
+        UpdateOtherThreadWindows();
         DisposeDeferredNativeWindowIfNeeded();
+    }
+
+    internal void RegisterThreadWindow()
+    {
+        List<ProGpuWpfWindowHost> windows = s_threadWindows ??= new();
+        if (!_options.IsPopupSurface && !windows.Contains(this))
+        {
+            windows.Add(this);
+        }
+    }
+
+    // One window runs the loop of its thread: the main window, or a modal dialog. The others render when they are
+    // asked to, but nothing else calls what a window does between frames.
+    private void UpdateOtherThreadWindows()
+    {
+        if (_usesExternalNativeLoopPump || s_threadWindows is not { } windows)
+        {
+            return;
+        }
+
+        // A popup's handler may close windows, or open a dialog whose own loop comes through here.
+        for (int i = 0; i < windows.Count; i++)
+        {
+            ProGpuWpfWindowHost other = windows[i];
+            if (other._isDisposed || other._window == null)
+            {
+                windows.RemoveAt(i--);
+            }
+            else if (!ReferenceEquals(other, this) && !other._hasNativeWindowCloseStarted)
+            {
+                if (!other._isRendering)
+                {
+                    other.ProcessPendingNativeDpiChange();
+                }
+
+                other.OwnedPopupTick?.Invoke(other, EventArgs.Empty);
+            }
+        }
     }
 
     private void OnRender(double deltaSeconds)

@@ -202,7 +202,7 @@ namespace Microsoft.Win32
             // set.  If so, display the appropriate message box and act
             // on the user's choice.
             // Note that File.Exists requires a full path as a parameter.
-            if (OverwritePrompt && fExist)
+            if (OverwritePrompt && fExist && !IsPortableSelection(fileName))
             {
                 if (!PromptFileOverwrite(fileName))
                 {

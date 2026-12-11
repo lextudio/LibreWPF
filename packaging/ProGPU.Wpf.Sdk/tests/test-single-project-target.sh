@@ -62,6 +62,9 @@ has "$(run e.csproj net10.0-ios)" 'LibreWPF.Sdk.Entry.iOS.cs' "an iOS app gets t
 has "$(run e.csproj net10.0-android)" 'LibreWPF.Sdk.Entry.Android.cs' "an Android app gets the generated entry point"
 has "$(run e.csproj net10.0-android)" 'LibreWPF.Sdk.Media.Android.cs' "an Android app plays sounds and videos"
 has "$(run e.csproj net10.0-android)" 'LibreWPF.Sdk.WebView.Android.cs' "an Android app shows web pages"
+has "$(run e.csproj net10.0-android)" 'LibreWPF.Sdk.FileDialogs.Android.cs' "an Android app has file dialogs"
+has "$(run e.csproj net10.0-ios)" 'LibreWPF.Sdk.FileDialogs.iOS.cs' "an iOS app has file dialogs"
+hasnt "$(run e.csproj net10.0-desktop)" 'LibreWPF.Sdk.FileDialogs' "the desktop keeps its own file dialogs"
 hasnt "$(run e.csproj net10.0-ios)" 'LibreWPF.Sdk.Media' "iOS has its player in ProGPU.Wpf"
 hasnt "$(run e.csproj net10.0-desktop)" 'LibreWPF.Sdk.Entry' "the desktop keeps its own entry point"
 project aa.csproj 'net10.0-android' '<OutputType>Library</OutputType><AndroidApplication>true</AndroidApplication>'

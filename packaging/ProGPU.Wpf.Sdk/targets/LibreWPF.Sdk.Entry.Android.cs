@@ -190,6 +190,13 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
     }
 #endif
 
+    // The document picker of a file dialog has closed.
+    protected override void OnActivityResult(int requestCode, Result resultCode, Android.Content.Intent? data)
+    {
+        if (requestCode == LibreWpfFileDialogs.RequestCode) LibreWpfFileDialogs.OnResult(resultCode, data);
+        else base.OnActivityResult(requestCode, resultCode, data);
+    }
+
     protected override void OnDestroy()
     {
         // A window activity takes its window with it (it cannot hand it to a recreated activity).
@@ -211,6 +218,8 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
             catch (Exception e) { Android.Util.Log.Error(Tag, "close failed: " + e); }
             // The process ends below: take the window activities' tasks out of Recents with it.
             foreach (LibreWpfSurfaceActivity window in s_windowActivities.ToArray()) window.FinishAndRemoveTask();
+            // A file the app saved as it closed.
+            LibreWpfFileDialogs.Flush();
             base.OnDestroy();
             // The WPF application has ended and cannot run again in this process: end the process, so the next launch
             // starts WPF afresh (Android would otherwise keep the process cached and start only a new activity).
@@ -404,6 +413,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         LibreWpfSurfaceHost.NestedLoop ??= RunNestedLoop;
         // The surface view of the activity that shows the host, also after Android has recreated it.
         s_host = new LibreWpfSurfaceHost(context, context.SwapChainFormat) { NativeView = static () => s_application?._view?.Handle ?? 0 };
+        LibreWpfFileDialogs.EnsureRegistered();
         UseClipboard();
         // Before Run, so an app that starts with ThemeMode.System gets the right colours on its first frame.
         UpdateTheme(Resources!.Configuration!);
@@ -478,6 +488,8 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
     // The window activities alive, and the activity the user works in (the top resumed one).
     private static readonly System.Collections.Generic.List<LibreWpfSurfaceActivity> s_windowActivities = new();
     private static LibreWpfSurfaceActivity? s_front;
+
+    internal static LibreWpfSurfaceActivity? Front => s_front ?? s_application;
 
     // PlatformWindows.OpensNewScene: start a window activity as a task of its own, next to the one in front (or as another
     // freeform window when the one in front is freeform), where Android

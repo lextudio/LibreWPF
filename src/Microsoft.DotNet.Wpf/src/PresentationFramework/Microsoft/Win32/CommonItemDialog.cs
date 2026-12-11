@@ -292,9 +292,26 @@ namespace Microsoft.Win32
                 return false;
             }
 
-            result = selectedPaths != null && HandlePortableItemOk(selectedPaths);
+            _portableSelectedPaths = (string[])selectedPaths?.Clone();
+            try
+            {
+                result = selectedPaths != null && HandlePortableItemOk(selectedPaths);
+            }
+            finally
+            {
+                _portableSelectedPaths = null;
+            }
+
             return true;
         }
+
+        // True for a path that the user has chosen in a dialog of another system. Those ask by themselves before they replace a file.
+        private protected bool IsPortableSelection(string path)
+        {
+            return _portableSelectedPaths != null && Array.IndexOf(_portableSelectedPaths, path) >= 0;
+        }
+
+        private string[] _portableSelectedPaths;
 
         #endregion Protected Methods
 
@@ -354,7 +371,8 @@ namespace Microsoft.Win32
             bool ret = false;
 
             // Get the window that currently has focus and temporarily cache a handle to it
-            IntPtr focusHandle = UnsafeNativeMethods.GetFocus();
+            // (only Windows has one; elsewhere the message box is a WPF window, which restores the focus).
+            IntPtr focusHandle = PortableFileDialogService.IsEnabled ? IntPtr.Zero : UnsafeNativeMethods.GetFocus();
 
             try
             {
@@ -368,7 +386,10 @@ namespace Microsoft.Win32
             {
                 // Return focus to the window that had focus before we showed the messagebox.
                 // SetFocus can handle improper hwnd values, including null.
-                UnsafeNativeMethods.SetFocus(new HandleRef(this, focusHandle));
+                if (!PortableFileDialogService.IsEnabled)
+                {
+                    UnsafeNativeMethods.SetFocus(new HandleRef(this, focusHandle));
+                }
             }
             return ret;
         }

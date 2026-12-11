@@ -109,6 +109,9 @@ internal static class LibreWpfScenes
 
     internal static void Forget(LibreWpfViewController controller) => s_recent.Remove(controller);
 
+    // Higher for a scene that was active later.
+    internal static int GetOrder(LibreWpfViewController controller) => s_recent.IndexOf(controller);
+
     // A scene in front is going away: bring the app's previous scene forward, as closing a window shows the one below it
     // (destroying the scene alone would leave the home screen).
     internal static void ReturnFrom(LibreWpfViewController closing)
@@ -369,6 +372,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
         _host = new LibreWpfSurfaceHost(context, context.SwapChainFormat) { NativeView = () => (nint)_view.Handle };
+        LibreWpfFileDialogs.EnsureRegistered();
         _ownsApplication = _sceneWindow == null;
         if (_ownsApplication)
         {

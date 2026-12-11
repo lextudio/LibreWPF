@@ -3035,6 +3035,13 @@ namespace System.Windows.Controls.Primitives
             // If there is no mouse cursor, these should be 0
             width = height = hotX = hotY = 0;
 
+            if (!OperatingSystem.IsWindows())
+            {
+                // The other systems do not tell: the guess below.
+                width = height = 16;
+                return;
+            }
+
             // First, retrieve the mouse cursor
             IntPtr hCursor = SafeNativeMethods.GetCursor();
             if (hCursor != IntPtr.Zero)

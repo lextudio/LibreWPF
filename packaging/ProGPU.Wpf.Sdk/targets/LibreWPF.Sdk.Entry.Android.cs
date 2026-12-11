@@ -777,7 +777,8 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         {
             if (input is MotionEvent touch)
             {
-                HandleTouch(touch);
+                if (touch.GetToolType(0) == MotionEventToolType.Mouse) HandleMouse(touch);
+                else if (touch.ActionMasked <= MotionEventActions.PointerUp) HandleTouch(touch);
                 touch.Recycle();
             }
             else if (input is KeyEvent key && Host is { } host)
@@ -788,6 +789,56 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
     }
 
     internal void PostKey(KeyEvent e) => _input.Enqueue(e);
+
+    internal void PostMotion(MotionEvent e) => _input.Enqueue(MotionEvent.Obtain(e)!);
+
+    // A mouse or trackpad. A press comes as a touch, the rest as generic motion; the buttons held are in each event.
+    private MotionEventButtonState _mouseButtons;
+
+    private static readonly (MotionEventButtonState Android, int Wpf)[] s_mouseButtons =
+    [
+        (MotionEventButtonState.Primary, 1), (MotionEventButtonState.Secondary, 2), (MotionEventButtonState.Tertiary, 3),
+        (MotionEventButtonState.Back, 4), (MotionEventButtonState.Forward, 5),
+    ];
+
+    private void HandleMouse(MotionEvent e)
+    {
+        if (Host is not { } host) return;
+        double x = e.GetX(), y = e.GetY();
+        HardwareModifiers modifiers = LibreWpfInputConnection.GetModifiers(e.MetaState);
+        MotionEventButtonState buttons = e.ActionMasked switch
+        {
+            // Not every source names the button of a press.
+            MotionEventActions.Down when e.ButtonState == 0 => MotionEventButtonState.Primary,
+            MotionEventActions.Up or MotionEventActions.Cancel => 0,
+            MotionEventActions.Move when e.ButtonState == 0 => _mouseButtons,
+            _ => e.ButtonState,
+        };
+        MotionEventButtonState changed = buttons ^ _mouseButtons;
+        _mouseButtons = buttons;
+        if (e.ActionMasked == MotionEventActions.Down)
+        {
+            LibreWpfWindowRouter.SetKeyHost(host);
+            if (_view is { IsFocused: false } view) view.RequestFocus();
+        }
+        foreach ((MotionEventButtonState android, int wpf) in s_mouseButtons)
+        {
+            if ((changed & android) != 0) host.MouseButton(x, y, wpf, (buttons & android) != 0, modifiers);
+        }
+        switch (e.ActionMasked)
+        {
+            case MotionEventActions.Move or MotionEventActions.HoverEnter or MotionEventActions.HoverMove when changed == 0:
+                host.MouseMove(x, y, modifiers);
+                break;
+            case MotionEventActions.Scroll:
+                host.MouseWheel(x, y, e.GetAxisValue(Axis.Vscroll), modifiers);
+                break;
+            // The pointer also stops hovering when a button goes down, which follows at once.
+            case MotionEventActions.HoverExit when buttons == 0 && (_view == null || x < 0 || y < 0 || x >= _view.Width || y >= _view.Height):
+                host.MouseLeave();
+                break;
+        }
+    }
 
     public bool OnTouch(View? v, MotionEvent? e)
     {
@@ -1034,12 +1085,30 @@ internal sealed class LibreWpfSurfaceView : SurfaceView
     // Hardware keyboards (and adb shell input text) arrive as key events rather than through the InputConnection.
     public override bool OnKeyDown(Keycode keyCode, KeyEvent? e)
     {
-        if (_textInput != null && _owner.Host != null && e != null && LibreWpfInputConnection.CanSendKey(e))
+        if (_owner.Host != null && e != null && LibreWpfInputConnection.CanSendKey(e))
         {
             _owner.PostKey(e);
             return true;
         }
         return base.OnKeyDown(keyCode, e);
+    }
+
+    public override bool OnKeyUp(Keycode keyCode, KeyEvent? e)
+    {
+        if (_owner.Host != null && e != null && LibreWpfInputConnection.CanSendKey(e))
+        {
+            _owner.PostKey(e);
+            return true;
+        }
+        return base.OnKeyUp(keyCode, e);
+    }
+
+    // A mouse that hovers, its wheel and its other buttons.
+    public override bool OnGenericMotionEvent(MotionEvent? e)
+    {
+        if (_owner.Host == null || e == null || e.GetToolType(0) != MotionEventToolType.Mouse) return base.OnGenericMotionEvent(e);
+        _owner.PostMotion(e);
+        return true;
     }
 }
 
@@ -1243,36 +1312,96 @@ internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost sur
     {
         if (e != null && e.Action == KeyEventActions.Down)
         {
-            _composing = "";
-            _composeStart = -1;
+            // A modifier alone leaves the text being composed.
+            if (!KeyEvent.IsModifierKey(e.KeyCode))
+            {
+                _composing = "";
+                _composeStart = -1;
+            }
             TrySendKey(Host, e);
+            // An input method's key is a whole stroke; its lift is not sent.
+            if (GetKeyName(e.KeyCode) is { } name) Host.KeyUp(name, GetModifiers((MetaKeyStates)e.MetaState));
             Report();
         }
         return true;
     }
 
-    internal static bool CanSendKey(KeyEvent e) =>
-        e.KeyCode is Keycode.Del or Keycode.ForwardDel or Keycode.Enter or Keycode.NumpadEnter or Keycode.DpadLeft or Keycode.DpadRight or
-            Keycode.DpadUp or Keycode.DpadDown or Keycode.MoveHome or Keycode.MoveEnd or Keycode.Tab || e.UnicodeChar > 0;
+    // Keys with the Meta key are the system's, as are Back and the volume keys.
+    internal static bool CanSendKey(KeyEvent e) => !e.IsMetaPressed && (GetKeyName(e.KeyCode) != null || e.UnicodeChar > 0);
 
-    internal static bool TrySendKey(LibreWpfSurfaceHost host, KeyEvent e)
+    // Android repeats a key that is held.
+    internal static void TrySendKey(LibreWpfSurfaceHost host, KeyEvent e)
     {
-        switch (e.KeyCode)
+        string? name = GetKeyName(e.KeyCode);
+        HardwareModifiers modifiers = GetModifiers(e.MetaState);
+        if (e.Action == KeyEventActions.Up)
         {
-            case Keycode.Del: host.DeleteBackward(); return true;
-            case Keycode.ForwardDel: host.SendKey("Delete"); return true;
-            case Keycode.Enter or Keycode.NumpadEnter: host.SendKey("Enter"); return true;
-            case Keycode.DpadLeft: host.SendKey("Left"); return true;
-            case Keycode.DpadRight: host.SendKey("Right"); return true;
-            case Keycode.DpadUp: host.SendKey("Up"); return true;
-            case Keycode.DpadDown: host.SendKey("Down"); return true;
-            case Keycode.MoveHome: host.SendKey("Home"); return true;
-            case Keycode.MoveEnd: host.SendKey("End"); return true;
-            case Keycode.Tab: host.SendKey("Tab"); return true;
+            if (name != null) host.KeyUp(name, modifiers);
+            return;
         }
-        int unicode = e.UnicodeChar;
-        if (unicode <= 0) return false;
-        host.InsertText(char.ConvertFromUtf32(unicode));
-        return true;
+        bool alt = (modifiers & HardwareModifiers.Alt) != 0;
+        // With Alt a key is an access key, unless it types something else there (some keyboards).
+        int plain = e.GetUnicodeChar(MetaKeyStates.None), unicode = e.UnicodeChar;
+        bool accessKey = alt && (unicode <= 0 || unicode == plain);
+        if (accessKey) unicode = plain;
+        else if (alt && unicode > 0) modifiers &= ~HardwareModifiers.Alt;
+        string? text = unicode < ' ' || (modifiers & HardwareModifiers.Control) != 0 ? null : char.ConvertFromUtf32(unicode);
+        if (name != null) host.KeyDown(name, modifiers, text);
+        else if (text != null) host.InsertText(text);
     }
+
+    internal static HardwareModifiers GetModifiers(MetaKeyStates states)
+    {
+        HardwareModifiers modifiers = HardwareModifiers.None;
+        if ((states & MetaKeyStates.ShiftOn) != 0) modifiers |= HardwareModifiers.Shift;
+        if ((states & MetaKeyStates.CtrlOn) != 0) modifiers |= HardwareModifiers.Control;
+        if ((states & MetaKeyStates.AltOn) != 0) modifiers |= HardwareModifiers.Alt;
+        return modifiers;
+    }
+
+    private static string? GetKeyName(Keycode code) => code switch
+    {
+        >= Keycode.A and <= Keycode.Z => ((char)('A' + (code - Keycode.A))).ToString(),
+        >= Keycode.Num0 and <= Keycode.Num9 => "D" + (code - Keycode.Num0),
+        >= Keycode.Numpad0 and <= Keycode.Numpad9 => "NumPad" + (code - Keycode.Numpad0),
+        >= Keycode.F1 and <= Keycode.F12 => "F" + (code - Keycode.F1 + 1),
+        Keycode.Del => "Back",
+        Keycode.ForwardDel => "Delete",
+        Keycode.Enter or Keycode.NumpadEnter => "Enter",
+        Keycode.Escape => "Escape",
+        Keycode.Tab => "Tab",
+        Keycode.Space => "Space",
+        Keycode.DpadLeft => "Left",
+        Keycode.DpadRight => "Right",
+        Keycode.DpadUp => "Up",
+        Keycode.DpadDown => "Down",
+        Keycode.MoveHome => "Home",
+        Keycode.MoveEnd => "End",
+        Keycode.PageUp => "PageUp",
+        Keycode.PageDown => "PageDown",
+        Keycode.Insert => "Insert",
+        Keycode.Minus => "OemMinus",
+        Keycode.Equals => "OemPlus",
+        Keycode.LeftBracket => "OemOpenBrackets",
+        Keycode.RightBracket => "OemCloseBrackets",
+        Keycode.Backslash => "OemPipe",
+        Keycode.Semicolon => "OemSemicolon",
+        Keycode.Apostrophe => "OemQuotes",
+        Keycode.Grave => "OemTilde",
+        Keycode.Comma => "OemComma",
+        Keycode.Period => "OemPeriod",
+        Keycode.Slash => "OemQuestion",
+        Keycode.NumpadDivide => "Divide",
+        Keycode.NumpadMultiply => "Multiply",
+        Keycode.NumpadSubtract => "Subtract",
+        Keycode.NumpadAdd => "Add",
+        Keycode.NumpadDot => "Decimal",
+        Keycode.CtrlLeft => "LeftCtrl",
+        Keycode.CtrlRight => "RightCtrl",
+        Keycode.ShiftLeft => "LeftShift",
+        Keycode.ShiftRight => "RightShift",
+        Keycode.AltLeft => "LeftAlt",
+        Keycode.AltRight => "RightAlt",
+        _ => null,
+    };
 }

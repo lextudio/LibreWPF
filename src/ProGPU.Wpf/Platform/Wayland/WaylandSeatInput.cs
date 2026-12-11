@@ -32,6 +32,13 @@ internal sealed class WaylandSeatInput
     private uint _enterSerial;
     private uint _pressSerial;
     private uint _lastSerial;
+    // Where the window with the pointer was taken to be when the left button went down. It stays there as long as
+    // the button is held, whatever place the program gives it meanwhile.
+    private Vector2? _pressOrigin;
+    private WaylandWindow? _pressedWindow;
+    private bool _isWindowDragged;
+    private (WaylandWindow Window, Vector2 Grip, Vector2 Pointer, Vector2 Origin)? _follower;
+    private bool _isFollowerChecked;
     private Vector2 _scroll;
     private Vector2 _wheelSteps;
     private bool _hasWheelSteps;
@@ -170,10 +177,138 @@ internal sealed class WaylandSeatInput
         });
     }
 
+    /// <summary>The place of the pointer by the positions WPF gave its windows, the only ones there are.</summary>
+    internal Vector2 PointerOnScreen { get; private set; }
+
+    private static Vector2 PositionOf(WaylandWindow window) => new(window.Position.X, window.Position.Y);
+
     private void MovePointer(WlFixed x, WlFixed y)
     {
-        var position = new Vector2((float)(double)x, (float)(double)y);
-        Deliver(_pointerWindow, context => context.RaiseMove(position));
+        if (_pointerWindow is { } window)
+        {
+            PointerOnScreen = (_pressOrigin ?? PositionOf(window)) + new Vector2((float)(double)x, (float)(double)y);
+            DeliverMove(window);
+        }
+    }
+
+    private void DeliverMove(WaylandWindow window)
+    {
+        Vector2 pointer = PointerOnScreen;
+        // By its position when WPF hears of it: the program may have moved the window since.
+        Deliver(window, context => context.RaiseMove(pointer - PositionOf(window)));
+    }
+
+    /// <summary>The program gave a window a place, which Wayland has no use for, perhaps to follow the pointer.</summary>
+    internal void OnPositionSet(WaylandWindow window, Vector2 before)
+    {
+        if (_pressedWindow is not { } pressed || !_state.Buttons.Contains(MouseButton.Left))
+        {
+            return;
+        }
+
+        if (ReferenceEquals(window, pressed))
+        {
+            // To WPF the window has moved away below the pointer.
+            DeliverMove(pressed);
+        }
+
+        if (_isWindowDragged || _isFollowerChecked)
+        {
+            return;
+        }
+
+        // Later, because Left and Top are set one after the other.
+        _isFollowerChecked = true;
+        _connection.Post(() =>
+        {
+            _isFollowerChecked = false;
+            CheckFollower(window, before);
+        });
+    }
+
+    private void CheckFollower(WaylandWindow window, Vector2 before)
+    {
+        if (_isWindowDragged || _pressedWindow is not { } pressed || window.Toplevel == null ||
+            !TryGetPressSerial(out uint serial))
+        {
+            return;
+        }
+
+        Vector2 grip = PointerOnScreen - PositionOf(window);
+        if (_follower is not { } follower || !ReferenceEquals(follower.Window, window) ||
+            Vector2.DistanceSquared(follower.Grip, grip) > 8)
+        {
+            _follower = (window, grip, PointerOnScreen, before);
+            return;
+        }
+
+        // It kept its distance while the pointer moved.
+        if (Vector2.DistanceSquared(follower.Pointer, PointerOnScreen) < 9)
+        {
+            return;
+        }
+
+        // Without the compositor's help a window that is torn off another one is no better off.
+        if (_connection.ToplevelDrags != null || ReferenceEquals(window, pressed))
+        {
+            StartWindowDrag(window, pressed, serial, follower.Origin, grip);
+        }
+    }
+
+    /// <summary>Win32's move by the caption, in a window that the button did not go down in.</summary>
+    /// <remarks>A window torn off another one is moved so, while the button is still held in the first.</remarks>
+    internal bool TryMoveOtherWindow(WaylandWindow window)
+    {
+        if (_isWindowDragged || _pressedWindow is not { } pressed || ReferenceEquals(window, pressed) ||
+            window.Toplevel == null || !TryGetPressSerial(out uint serial))
+        {
+            return false;
+        }
+
+        // Without the compositor's help the window stays where it is, but the program still hears where the pointer
+        // goes, over all of its windows, and can show where the window would go.
+        Vector2 origin = PositionOf(window);
+        return StartWindowDrag(window, pressed, serial, origin, PointerOnScreen - origin);
+    }
+
+    private bool StartWindowDrag(WaylandWindow window, WaylandWindow pressed, uint serial, Vector2 origin, Vector2 grip)
+    {
+        _isWindowDragged = _connection.Data?.TryStartWindowDrag(window, pressed, serial, origin, grip) == true;
+        return _isWindowDragged;
+    }
+
+    internal void MoveDuringWindowDrag(Vector2 pointer)
+    {
+        PointerOnScreen = pointer;
+        if (_pressedWindow != null)
+        {
+            DeliverMove(_pressedWindow);
+        }
+    }
+
+    internal void EndWindowDrag()
+    {
+        _isWindowDragged = false;
+        WaylandWindow? window = _pressedWindow;
+        ForgetPress();
+        ReleaseButtons(window);
+    }
+
+    private void ForgetPress()
+    {
+        _pressedWindow = null;
+        _pressOrigin = null;
+        _follower = null;
+        _pressSerial = 0;
+    }
+
+    private void ReleaseButtons(WaylandWindow? window)
+    {
+        foreach (MouseButton button in _state.Buttons)
+        {
+            _state = _state with { Buttons = _state.Buttons.Remove(button) };
+            Deliver(window, context => context.RaiseButton(button, pressed: false));
+        }
     }
 
     private void PointerLeft()
@@ -181,16 +316,18 @@ internal sealed class WaylandSeatInput
         _pointerFrame?.PointerLeft();
         _pointerFrame = null;
         _pointerFrameSurface = null;
-        // During a move or resize by the compositor the button comes up outside the window, and the window is
-        // never told. WPF must not believe that it is still down.
-        foreach (MouseButton button in _state.Buttons)
+        if (_isWindowDragged)
         {
-            _state = _state with { Buttons = _state.Buttons.Remove(button) };
-            Deliver(_pointerWindow, context => context.RaiseButton(button, pressed: false));
+            // The button is still down, and the drag reports its release.
+            _pointerWindow = null;
+            return;
         }
 
+        // During a move or resize by the compositor the button comes up outside the window, and the window is
+        // never told. WPF must not believe that it is still down.
+        ReleaseButtons(_pointerWindow);
         _pointerWindow = null;
-        _pressSerial = 0;
+        ForgetPress();
     }
 
     private void PointerButton(uint serial, uint code, bool pressed)
@@ -213,11 +350,17 @@ internal sealed class WaylandSeatInput
             if (button == MouseButton.Left)
             {
                 _pressSerial = serial;
+                _pressedWindow = _pointerWindow;
+                _pressOrigin = _pointerWindow != null ? PositionOf(_pointerWindow) : null;
             }
         }
         else if (_state.Buttons.Contains(button))
         {
             _state = _state with { Buttons = _state.Buttons.Remove(button) };
+            if (button == MouseButton.Left)
+            {
+                ForgetPress();
+            }
         }
         else
         {

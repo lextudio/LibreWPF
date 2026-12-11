@@ -151,6 +151,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             TryRegisterWinFormsCompatFileDialogService();
             TryRegisterWinFormsCompatColorDialogService();
             TryRegisterWinFormsCompatFontDialogService();
+            WpfWin32CompatMessages.Install();
             return true;
         }
 
@@ -831,6 +832,22 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
                 }
             }
         }
+    }
+
+    /// <summary>Lets the user move the window with the handle by the pointer, as its caption would.</summary>
+    internal static bool TryDragMove(IntPtr handle)
+    {
+        WpfPortableWindowActivation? activation;
+        lock (s_activeActivationsByHandleLock)
+        {
+            if (handle == IntPtr.Zero || !s_activeActivationsByHandle.TryGetValue(handle, out var weakActivation) ||
+                !weakActivation.TryGetTarget(out activation) || activation._isDisposed)
+            {
+                return false;
+            }
+        }
+
+        return activation.TryDragMove();
     }
 
     private static bool TrySetWindowRegion(IntPtr handle, PortableWindowRegion region)

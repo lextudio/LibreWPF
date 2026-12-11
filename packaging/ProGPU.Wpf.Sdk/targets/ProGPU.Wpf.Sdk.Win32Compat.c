@@ -1107,12 +1107,26 @@ PROGPU_EXPORT int32_t GetMonitorInfo(progpu_intptr monitor, int32_t* info)
     return 1;
 }
 
+/* The few messages a window can act on (such as WM_NCLBUTTONDOWN on the caption, the usual way to let the user move
+   a window) go to the managed window host, which registers here. Everything else stays without effect. */
+typedef int32_t (*progpu_message_handler)(progpu_intptr window, int32_t message, progpu_intptr w_param,
+    progpu_intptr l_param, progpu_intptr* result);
+static progpu_message_handler progpu_send_message_handler;
+
+PROGPU_EXPORT void ProGpuWin32CompatSetMessageHandler(progpu_message_handler handler)
+{
+    progpu_send_message_handler = handler;
+}
+
 PROGPU_EXPORT int32_t SendMessage(progpu_intptr window, int32_t message, progpu_intptr w_param, progpu_intptr l_param)
 {
-    (void)window;
-    (void)message;
-    (void)w_param;
-    (void)l_param;
+    progpu_intptr result = 0;
+    progpu_message_handler handler = progpu_send_message_handler;
+    if (handler != 0 && handler(window, message, w_param, l_param, &result))
+    {
+        return (int32_t)result;
+    }
+
     return 0;
 }
 

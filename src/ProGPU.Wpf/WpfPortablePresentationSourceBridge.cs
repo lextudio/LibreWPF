@@ -54,8 +54,12 @@ public sealed class WpfPortablePresentationSourceBridge : IDisposable, IPortable
     bool IPortableDragSourceService.TryStart(PortableDragPayload payload, int allowedEffects, Action<int> completed)
     {
         ThrowIfDisposed();
-        return _host.SilkWindow is Platform.Wayland.WaylandWindow wayland &&
-            wayland.TryStartDrag(payload, allowedEffects, completed);
+        if (_host.SilkWindow is Platform.Wayland.WaylandWindow wayland)
+            return wayland.TryStartDrag(payload, allowedEffects, completed);
+        if (OperatingSystem.IsLinux() && _host.SilkWindow is Silk.NET.Windowing.IView { Native.X11: { } x11 } && x11.Display != IntPtr.Zero)
+            return Platform.X11DragSource.TryStart(payload, allowedEffects, completed);
+
+        return false;
     }
 
     public object Source => _source;

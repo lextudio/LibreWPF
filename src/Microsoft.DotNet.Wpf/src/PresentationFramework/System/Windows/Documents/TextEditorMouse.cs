@@ -184,6 +184,13 @@ namespace System.Windows.Documents
                 return;
             }
 
+            // On X11 and Wayland a middle click pastes the primary selection where it is clicked.
+            if (e.ChangedButton == MouseButton.Middle)
+            {
+                PastePrimarySelection(This, e);
+                return;
+            }
+
             // If this is a right-click, we're done after setting
             // the focus.  Caret is position is only updated when a
             // context menu opens.
@@ -293,6 +300,44 @@ namespace System.Windows.Documents
             }
         }
 
+        private static void PastePrimarySelection(TextEditor This, MouseButtonEventArgs e)
+        {
+            if (!ProGPU.Wpf.Interop.PortablePrimarySelection.IsAvailable ||
+                This.IsReadOnly ||
+                This.TextView == null ||
+                This.TextContainer is PasswordTextContainer)
+            {
+                return;
+            }
+
+            This.CompleteComposition();
+            if (!This.TextView.IsValid)
+            {
+                This.TextView.RenderScope.UpdateLayout();
+                if (This.TextView == null || !This.TextView.IsValid)
+                {
+                    return;
+                }
+            }
+
+            if (!IsPointWithinInteractiveArea(This, e.GetPosition(This.UiScope)))
+            {
+                return;
+            }
+
+            string text = ProGPU.Wpf.Interop.PortablePrimarySelection.GetText();
+            ITextPointer position = This.TextView.GetTextPositionFromPoint(e.GetPosition(This.TextView.RenderScope), /*snapToText:*/true);
+            if (string.IsNullOrEmpty(text) || position == null)
+            {
+                return;
+            }
+
+            // The pasted text goes where the click is, as in other X11 and Wayland applications; the selection it came
+            // from (possibly in this box) stays the primary selection, so it is not replaced.
+            This.Selection.SetCaretToPosition(position, LogicalDirection.Forward, /*allowStopAtLineEnd:*/true, /*allowStopNearSpace:*/false);
+            TextEditorCopyPaste.PasteDataObject(This, new DataObject(DataFormats.UnicodeText, text));
+        }
+
         // MouseUpEvent handler.
         internal static void OnMouseUp(object sender, MouseButtonEventArgs e)
         {
@@ -302,6 +347,8 @@ namespace System.Windows.Documents
             {
                 return;
             }
+
+            This?.OnLeftButtonReleasedForPrimarySelection();
 
             if (e.RightButton != MouseButtonState.Released)
             {

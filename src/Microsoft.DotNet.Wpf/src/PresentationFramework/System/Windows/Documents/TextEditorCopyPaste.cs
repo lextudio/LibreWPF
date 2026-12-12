@@ -385,30 +385,44 @@ namespace System.Windows.Documents
                 //  must re-throw ???
             }
 
-            bool forceLayoutUpdate = This.Selection.CoversEntireContent;
-
             if (dataObject != null)
             {
-                using (This.Selection.DeclareChangeBlock())
-                {
-                    // Forget previously suggested horizontal position
-                    TextEditorSelection._ClearSuggestedX(This);
-
-                    // _DoPaste raises a public event -- could raise recoverable exception.
-                    if (TextEditorCopyPaste._DoPaste(This, dataObject, /*isDragDrop:*/false))
-                    {
-                        // Collapse selection to the end
-                        // Use backward direction to stay oriented towards pasted content
-                        This.Selection.SetCaretToPosition(This.Selection.End, LogicalDirection.Backward, /*allowStopAtLineEnd:*/false, /*allowStopNearSpace:*/true);
-
-                        // Clear springload formatting
-                        if (This.Selection is TextSelection)
-                        {
-                            ((TextSelection)This.Selection).ClearSpringloadFormatting();
-                        }
-                    }
-                } // PUBLIC EVENT RAISED HERE AS CHANGEBLOCK CLOSES!
+                PasteDataObject(This, dataObject);
             }
+        }
+
+        // Pastes dataObject over the selection, as the Paste command does with the clipboard.
+        internal static void PasteDataObject(TextEditor This, IDataObject dataObject)
+        {
+            if (This.Selection.IsTableCellRange)
+            {
+                return;
+            }
+
+            TextEditorTyping._FlushPendingInputItems(This);
+            TextEditorTyping._BreakTypingSequence(This);
+
+            bool forceLayoutUpdate = This.Selection.CoversEntireContent;
+
+            using (This.Selection.DeclareChangeBlock())
+            {
+                // Forget previously suggested horizontal position
+                TextEditorSelection._ClearSuggestedX(This);
+
+                // _DoPaste raises a public event -- could raise recoverable exception.
+                if (TextEditorCopyPaste._DoPaste(This, dataObject, /*isDragDrop:*/false))
+                {
+                    // Collapse selection to the end
+                    // Use backward direction to stay oriented towards pasted content
+                    This.Selection.SetCaretToPosition(This.Selection.End, LogicalDirection.Backward, /*allowStopAtLineEnd:*/false, /*allowStopNearSpace:*/true);
+
+                    // Clear springload formatting
+                    if (This.Selection is TextSelection)
+                    {
+                        ((TextSelection)This.Selection).ClearSpringloadFormatting();
+                    }
+                }
+            } // PUBLIC EVENT RAISED HERE AS CHANGEBLOCK CLOSES!
 
             // If we replaced the entire document content, background layout will
             // kick in.  Force it to complete now.

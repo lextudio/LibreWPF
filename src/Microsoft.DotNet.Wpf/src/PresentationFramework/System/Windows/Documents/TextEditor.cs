@@ -65,6 +65,7 @@ namespace System.Windows.Documents
             // Create TextSelection and link it to text container
             _selection = new TextSelection(this);
             textContainer.TextSelection = _selection;
+            _selection.Changed += OnSelectionChangedForPrimarySelection;
 
             // Create DragDropProcess
             //  Consider creating this object by demand. Avoid allocating this memory per each textbox
@@ -935,6 +936,50 @@ namespace System.Windows.Documents
                 {
                     _uiScope.SetValue(TextBoxBase.AcceptsTabProperty, value);
                 }
+            }
+        }
+
+        // On X11 and Wayland, selecting text offers it as the primary selection, which a middle click pastes in any
+        // application. The offer is made once the selection settles, not for every step of a drag.
+        private void OnSelectionChangedForPrimarySelection(object sender, EventArgs e)
+        {
+            if (_isPrimarySelectionOfferPending ||
+                !ProGPU.Wpf.Interop.PortablePrimarySelection.IsAvailable ||
+                _textContainer is PasswordTextContainer)
+            {
+                return;
+            }
+
+            _isPrimarySelectionOfferPending = true;
+            _uiScope.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(OfferPrimarySelection));
+        }
+
+        private void OfferPrimarySelection()
+        {
+            _isPrimarySelectionOfferPending = false;
+            if (_selection == null || _selection.IsEmpty)
+            {
+                return;
+            }
+
+            // Still selecting with the mouse: the button's release offers the final selection.
+            if (Mouse.LeftButton == MouseButtonState.Pressed)
+            {
+                _isPrimarySelectionOfferedOnRelease = true;
+                return;
+            }
+
+            ProGPU.Wpf.Interop.PortablePrimarySelection.SetText(_selection.Text);
+        }
+
+        // Called by TextEditorMouse when the left button is released.
+        internal void OnLeftButtonReleasedForPrimarySelection()
+        {
+            if (_isPrimarySelectionOfferedOnRelease && !_isPrimarySelectionOfferPending)
+            {
+                _isPrimarySelectionOfferedOnRelease = false;
+                _isPrimarySelectionOfferPending = true;
+                _uiScope.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(OfferPrimarySelection));
             }
         }
 
@@ -1958,6 +2003,12 @@ namespace System.Windows.Documents
 
         // TextSelection maintained within this _uiScope
         private ITextSelection _selection;
+
+        // A primary selection offer is queued for when the selection settles.
+        private bool _isPrimarySelectionOfferPending;
+
+        // The selection changed while the left button was down; its release offers it.
+        private bool _isPrimarySelectionOfferedOnRelease;
 
         // Flag turned true to indicate overtype mode
         private bool _overtypeMode;

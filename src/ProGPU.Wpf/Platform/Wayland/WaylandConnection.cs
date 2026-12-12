@@ -12,6 +12,7 @@ using NWayland.Protocols.FractionalScaleV1;
 using NWayland.Protocols.TextInputUnstableV3;
 using NWayland.Protocols.Viewporter;
 using NWayland.Protocols.Wayland;
+using NWayland.Protocols.WpPrimarySelectionUnstableV1;
 using NWayland.Protocols.XdgActivationV1;
 using NWayland.Protocols.XdgDecorationUnstableV1;
 using NWayland.Protocols.XdgOutputUnstableV1;
@@ -78,6 +79,9 @@ internal sealed unsafe class WaylandConnection
         {
             Data = Bind<WlDataDeviceManager>(WlDataDeviceManager.ProxyType, 1, 3, null) is { } data
                 ? new WaylandDataDevice(this, data, Seat) : null;
+            PrimarySelection = Bind<ZwpPrimarySelectionDeviceManagerV1>(
+                ZwpPrimarySelectionDeviceManagerV1.ProxyType, 1, 1, null) is { } primary
+                ? new WaylandPrimarySelection(this, primary, Seat) : null;
             TextInput = Bind<ZwpTextInputManagerV3>(ZwpTextInputManagerV3.ProxyType, 1, 1, null) is { } textInput
                 ? new WaylandTextInput(this, textInput, Seat) : null;
         }
@@ -101,6 +105,9 @@ internal sealed unsafe class WaylandConnection
     internal WlSeat? Seat { get; }
     internal WaylandSeatInput Input { get; }
     internal WaylandDataDevice? Data { get; }
+
+    /// <summary>The primary selection, where the compositor offers it.</summary>
+    internal WaylandPrimarySelection? PrimarySelection { get; }
     internal WaylandTextInput? TextInput { get; }
 
     private readonly Dictionary<uint, (WlOutput Output, OutputListener State)> _outputs = new();

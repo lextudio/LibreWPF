@@ -22,9 +22,9 @@ internal sealed unsafe class WaylandDataDevice
     private const string UriList = "text/uri-list";
     // Says whose clipboard it is while WPF holds something there that has no text.
     private const string Owned = "application/x-librewpf-clipboard";
-    private static readonly string[] s_textTypes =
+    internal static readonly string[] s_textTypes =
         ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"];
-    private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(2);
+    internal static readonly TimeSpan s_patience = TimeSpan.FromSeconds(2);
 
     private readonly WaylandConnection _connection;
     private readonly WlDataDeviceManager _manager;

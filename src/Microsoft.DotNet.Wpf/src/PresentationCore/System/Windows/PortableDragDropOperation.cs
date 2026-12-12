@@ -1,10 +1,12 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Generic;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using System.Windows.Threading;
+using ProGPU.Wpf.Interop;
 
 namespace System.Windows
 {
@@ -47,6 +49,8 @@ namespace System.Windows
         private bool _dropped;
         private Point _lastRootPoint;
         private bool _hasLastRootPoint;
+        private bool _isExternal;
+        private bool _isRefusedBySystem;
 
         private PortableDragDropOperation(UIElement dragSource, PortablePresentationSource source, DataObject dataObject, DragDropEffects allowedEffects)
         {
@@ -64,6 +68,16 @@ namespace System.Windows
         /// </summary>
         [ThreadStatic]
         private static bool s_isRunning;
+
+        /// <summary>
+        /// The data of a drag that this thread handed to the system and that still runs. The windows of this
+        /// application learn of it as of a drag from another one; they get this object, as a drop between the
+        /// windows of one application gets on Windows, instead of what the system could carry of it.
+        /// </summary>
+        [ThreadStatic]
+        private static DataObject s_outboundDataObject;
+
+        internal static DataObject OutboundDataObject => s_outboundDataObject;
 
         internal static DragDropEffects Run(DependencyObject dragSource, DataObject dataObject, DragDropEffects allowedEffects)
         {
@@ -111,7 +125,7 @@ namespace System.Windows
             MouseButtonEventHandler onPreviewMouseButtonUp = (sender, e) => OnPointerUpdate(frame, e.GetPosition((IInputElement)_source.RootVisual));
             KeyEventHandler onPreviewKeyDown = (sender, e) =>
             {
-                if (e.Key != Key.Escape)
+                if (e.Key != Key.Escape || _isExternal)
                     return;
                 _action = DragAction.Cancel;
                 frame.Continue = false;
@@ -121,7 +135,7 @@ namespace System.Windows
             // Its timer queue is promoted on each turn, even when no routed input arrives.
             EventHandler onReleaseTick = (_, _) =>
             {
-                if (_action != DragAction.Continue || !_hasLastRootPoint)
+                if (_action != DragAction.Continue || !_hasLastRootPoint || _isExternal)
                     return;
                 if (Mouse.LeftButton == MouseButtonState.Released &&
                     Mouse.MiddleButton == MouseButtonState.Released &&
@@ -156,6 +170,9 @@ namespace System.Windows
                 if (ReferenceEquals(Mouse.Captured, _dragSource))
                     Mouse.Capture(null);
 
+                if (_isExternal)
+                    s_outboundDataObject = null;
+
                 if (_currentTarget != null && !_dropped)
                 {
                     DragDrop.ProcessPortableDragDrop(
@@ -169,7 +186,7 @@ namespace System.Windows
 
         private void OnPointerUpdate(DispatcherFrame frame, Point rootPoint)
         {
-            if (_action != DragAction.Continue)
+            if (_action != DragAction.Continue || _isExternal)
                 return;
 
             _lastRootPoint = rootPoint;
@@ -194,6 +211,9 @@ namespace System.Windows
             // same point mid-drag: InputHitTest said Canvas (the real AllowDrop target),
             // LocalHitTest said Border, so ResolveDropTarget walked Border -> Window, found nothing
             // AllowDrop, and every portable drag silently completed with no DragOver/Drop at all.
+            if (_action == DragAction.Continue && IsOutsideSource(rootPoint) && TryHandToSystem(frame))
+                return;
+
             var hit = (_source.RootVisual as UIElement)?.InputHitTest(rootPoint) as DependencyObject;
             var target = ResolveDropTarget(hit);
 
@@ -248,6 +268,87 @@ namespace System.Windows
                 _dropped = true;
                 frame.Continue = false;
             }
+        }
+
+        private bool IsOutsideSource(Point rootPoint)
+        {
+            if (_source.RootVisual is not UIElement root)
+                return false;
+            Size size = root.RenderSize;
+            return rootPoint.X < 0 || rootPoint.Y < 0 || rootPoint.X >= size.Width || rootPoint.Y >= size.Height;
+        }
+
+        /// <summary>
+        /// Past the edge of its window a drag is the system's: only it knows what lies there. Real WPF's OLE loop
+        /// does the same from the start; here the drag stays in WPF's hands for as long as it is over its own window,
+        /// so drop targets there see every move with the source's own key states.
+        /// </summary>
+        private bool TryHandToSystem(DispatcherFrame frame)
+        {
+            if (_isRefusedBySystem || _source.DragSourceService is not { } service || Mouse.LeftButton != MouseButtonState.Pressed)
+                return false;
+
+            PortableDragPayload payload = CreatePayload(_dataObject);
+            s_outboundDataObject = _dataObject;
+            bool started;
+            try
+            {
+                started = service.TryStart(payload, (int)_allowedEffects, effects =>
+                {
+                    _lastEffects = (DragDropEffects)effects & _allowedEffects;
+                    _dropped = _lastEffects != DragDropEffects.None;
+                    frame.Continue = false;
+                });
+            }
+            catch
+            {
+                s_outboundDataObject = null;
+                throw;
+            }
+
+            if (!started)
+            {
+                // Asked once per drag: a system that cannot take it now will not on the next move either.
+                _isRefusedBySystem = true;
+                s_outboundDataObject = null;
+                return false;
+            }
+
+            _isExternal = true;
+            if (_currentTarget != null)
+            {
+                DragDrop.ProcessPortableDragDrop(
+                    _currentTarget, DragDrop.DragLeaveEvent, _dataObject,
+                    GetCurrentKeyStates(), _allowedEffects, DragDropEffects.None, default);
+                _currentTarget = null;
+            }
+
+            _lastEffects = DragDropEffects.None;
+            if (ReferenceEquals(Mouse.Captured, _dragSource))
+                Mouse.Capture(null);
+            return true;
+        }
+
+        /// <summary>The forms of <paramref name="dataObject"/> that another application can take.</summary>
+        internal static PortableDragPayload CreatePayload(IDataObject dataObject)
+        {
+            string text = null;
+            List<string> files = null;
+            try
+            {
+                if (dataObject.GetDataPresent(DataFormats.FileDrop, autoConvert: true) &&
+                    dataObject.GetData(DataFormats.FileDrop, autoConvert: true) is string[] paths)
+                    // Other applications are told of files by URI, which a relative path has none of.
+                    files = new List<string>(Array.FindAll(paths, path => path != null && IO.Path.IsPathFullyQualified(path)));
+                if (dataObject.GetDataPresent(DataFormats.UnicodeText, autoConvert: true))
+                    text = dataObject.GetData(DataFormats.UnicodeText, autoConvert: true) as string;
+            }
+            catch (Exception e) when (e is System.Runtime.InteropServices.COMException or NotSupportedException or InvalidOperationException)
+            {
+                // A format the data says it has but cannot give is not offered.
+            }
+
+            return new PortableDragPayload(files, text);
         }
 
         // Mirrors DragDrop.GetCurrentTarget's single-hit check (no ancestor walk) so a portable

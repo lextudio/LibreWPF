@@ -59,6 +59,9 @@ internal sealed class WaylandSeatInput
 
     internal WaylandWindow? KeyboardWindow { get; private set; }
 
+    /// <summary>The window that the left button was pressed in, while it is down.</summary>
+    internal WaylandWindow? PressedWindow => _pressedWindow;
+
     internal IWlEventsListener CreateSeatListener() => new SeatListener(this);
 
     internal WaylandInputContext CreateContext(WaylandWindow window)

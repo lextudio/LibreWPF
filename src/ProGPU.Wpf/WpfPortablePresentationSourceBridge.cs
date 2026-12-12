@@ -56,6 +56,17 @@ public sealed class WpfPortablePresentationSourceBridge : IDisposable, IPortable
         ThrowIfDisposed();
         if (_host.SilkWindow is Platform.Wayland.WaylandWindow wayland)
             return wayland.TryStartDrag(payload, allowedEffects, completed);
+        if (OperatingSystem.IsMacOS() && TryGetNativeHandle(out nint window))
+        {
+            ProGpuWpfWindowHost host = _host;
+            return Platform.MacDragSource.TryStart(window, payload, allowedEffects, effect =>
+            {
+                // AppKit kept the release that ended the session.
+                host.ReleaseLeftButtonAfterSystemDrag();
+                completed(effect);
+            });
+        }
+
         if (OperatingSystem.IsLinux() && _host.SilkWindow is Silk.NET.Windowing.IView { Native.X11: { } x11 } && x11.Display != IntPtr.Zero)
             return Platform.X11DragSource.TryStart(payload, allowedEffects, completed);
 

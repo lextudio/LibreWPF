@@ -5808,6 +5808,15 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         RequestRenderAndWakeNativeLoop();
     }
 
+    /// <summary>A system drag and drop kept the release of the button that started it: WPF is told here.</summary>
+    internal void ReleaseLeftButtonAfterSystemDrag()
+    {
+        if (_window != null)
+        {
+            OnPlatformInputReceived(_window, new WpfInputEventArgs(WpfInputEventKind.MouseUp, x: -1, y: -1, button: WpfMouseButton.Left));
+        }
+    }
+
     private bool IsPlatformEventForCurrentWindow(object? sender)
     {
         return sender is not IView || ReferenceEquals(sender, _window);

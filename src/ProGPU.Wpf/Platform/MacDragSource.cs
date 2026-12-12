@@ -8,8 +8,7 @@ namespace System.Windows.Media.ProGPU.Platform;
 /// <summary>A WPF drag that left its window on macOS: an AppKit dragging session carries it on.</summary>
 /// <remarks>
 /// Files go as file URLs and text as a string, the forms Finder, editors and browsers take. AppKit keeps the mouse
-/// button release that ends the session, so the caller tells WPF of it. The other windows of this application take
-/// only files: GLFW registers its views for nothing else.
+/// button release that ends the session, so the caller tells WPF of it.
 /// </remarks>
 internal static unsafe partial class MacDragSource
 {
@@ -21,19 +20,19 @@ internal static unsafe partial class MacDragSource
     private const ulong EventTypeLeftMouseDown = 1;
     private const ulong EventTypeLeftMouseDragged = 6;
 
-    private static readonly nint s_send = NativeLibrary.GetExport(NativeLibrary.Load(ObjectiveCLibrary), "objc_msgSend");
+    internal static readonly nint s_send = NativeLibrary.GetExport(NativeLibrary.Load(ObjectiveCLibrary), "objc_msgSend");
     private static readonly Dictionary<nint, Session> s_sessions = new();
     private static nint s_sourceClass;
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct NSPoint
+    internal struct NSPoint
     {
         public double X;
         public double Y;
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct NSRect
+    internal struct NSRect
     {
         public double X;
         public double Y;
@@ -218,9 +217,9 @@ internal static unsafe partial class MacDragSource
         }
     }
 
-    private static long Count(nint array) => ((delegate* unmanaged<nint, nint, long>)s_send)(array, Sel("count"));
+    internal static long Count(nint array) => ((delegate* unmanaged<nint, nint, long>)s_send)(array, Sel("count"));
 
-    private static nint String(string value)
+    internal static nint String(string value)
     {
         nint utf8 = Marshal.StringToCoTaskMemUTF8(value);
         try
@@ -233,15 +232,15 @@ internal static unsafe partial class MacDragSource
         }
     }
 
-    private static nint Send(nint receiver, nint selector) =>
+    internal static nint Send(nint receiver, nint selector) =>
         ((delegate* unmanaged<nint, nint, nint>)s_send)(receiver, selector);
 
-    private static nint Send(nint receiver, nint selector, nint argument) =>
+    internal static nint Send(nint receiver, nint selector, nint argument) =>
         ((delegate* unmanaged<nint, nint, nint, nint>)s_send)(receiver, selector, argument);
 
-    private static nint Sel(string name) => RegisterName(name);
+    internal static nint Sel(string name) => RegisterName(name);
 
-    private static nint Class(string name) => GetClass(name);
+    internal static nint Class(string name) => GetClass(name);
 
     [LibraryImport(ObjectiveCLibrary, EntryPoint = "sel_registerName", StringMarshalling = StringMarshalling.Utf8)]
     private static partial nint RegisterName(string name);

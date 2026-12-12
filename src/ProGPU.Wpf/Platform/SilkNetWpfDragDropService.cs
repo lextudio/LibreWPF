@@ -28,6 +28,13 @@ public sealed class SilkNetWpfDragDropService : IWpfDragDropService
             return new WaylandSubscription(this, waylandWindow);
         }
 
+        // On macOS the window's view takes every step of a drag, and text as well as files.
+        if (OperatingSystem.IsMacOS() && window.Native?.Cocoa is { } cocoa && cocoa != 0 &&
+            MacDragDestination.TryAttach(cocoa, args => OnDragDropReceived(window, args)) is { } macSubscription)
+        {
+            return macSubscription;
+        }
+
         Action<string[]> fileDrop = files => OnDragDropReceived(window, CreateFileDropEvent(files));
         window.FileDrop += fileDrop;
 

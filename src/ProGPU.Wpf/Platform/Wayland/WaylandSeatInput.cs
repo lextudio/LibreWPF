@@ -24,6 +24,11 @@ internal sealed class WaylandSeatInput
     private WpCursorShapeDeviceV1? _cursorDevice;
     private XkbKeyboard? _xkb;
     private WaylandWindow? _pointerWindow;
+    private WaylandWindowFrame? _pointerFrame;
+    private WlSurface? _pointerFrameSurface;
+    private WaylandCursorTheme? _cursorTheme;
+    private bool _cursorThemeSearched;
+    private WpCursorShapeDeviceV1.ShapeEnum? _frameShape;
     private uint _enterSerial;
     private uint _pressSerial;
     private uint _lastSerial;
@@ -70,6 +75,15 @@ internal sealed class WaylandSeatInput
         }
     }
 
+    internal void ForgetFrame(WaylandWindowFrame frame)
+    {
+        if (ReferenceEquals(_pointerFrame, frame))
+        {
+            _pointerFrame = null;
+            _pointerFrameSurface = null;
+        }
+    }
+
     /// <summary>The press that justifies a move by the pointer, while the button is still down.</summary>
     internal bool TryGetPressSerial(out uint serial)
     {
@@ -91,21 +105,49 @@ internal sealed class WaylandSeatInput
 
     internal void ApplyCursor(WaylandWindow window)
     {
-        if (_cursorDevice == null || !ReferenceEquals(_pointerWindow, window))
+        if (_pointer == null || !ReferenceEquals(_pointerWindow, window))
         {
             return;
         }
 
         if (_contexts.TryGetValue(window, out var context) && context.Cursor.IsHidden)
         {
-            _pointer!.SetCursor(_enterSerial, null!, 0, 0);
+            _pointer.SetCursor(_enterSerial, null!, 0, 0);
         }
         else
         {
-            _cursorDevice.SetShape(_enterSerial, context?.Cursor.Shape ?? WpCursorShapeDeviceV1.ShapeEnum.Default);
+            ShowShape(context?.Cursor.Shape ?? WpCursorShapeDeviceV1.ShapeEnum.Default, window.Scale);
         }
 
         _connection.Flush();
+    }
+
+    private void ShowShape(WpCursorShapeDeviceV1.ShapeEnum shape, double scale)
+    {
+        if (_cursorDevice != null)
+        {
+            _cursorDevice.SetShape(_enterSerial, shape);
+            return;
+        }
+
+        if (!_cursorThemeSearched)
+        {
+            _cursorThemeSearched = true;
+            _cursorTheme = WaylandCursorTheme.TryCreate(_connection);
+        }
+
+        _cursorTheme?.Show(_pointer!, _enterSerial, shape, scale);
+    }
+
+    private void FrameMoved(WlFixed x, WlFixed y)
+    {
+        WpCursorShapeDeviceV1.ShapeEnum shape = _pointerFrame!.PointerMoved(
+            _pointerFrameSurface!, new Vector2((float)(double)x, (float)(double)y));
+        if (shape != _frameShape)
+        {
+            _frameShape = shape;
+            ShowShape(shape, _pointerFrame.Window.Scale);
+        }
     }
 
     // ---- Delivery: protocol callbacks record the state, the connection's queue tells WPF ----
@@ -136,6 +178,9 @@ internal sealed class WaylandSeatInput
 
     private void PointerLeft()
     {
+        _pointerFrame?.PointerLeft();
+        _pointerFrame = null;
+        _pointerFrameSurface = null;
         // During a move or resize by the compositor the button comes up outside the window, and the window is
         // never told. WPF must not believe that it is still down.
         foreach (MouseButton button in _state.Buttons)
@@ -154,6 +199,16 @@ internal sealed class WaylandSeatInput
         if (pressed)
         {
             _lastSerial = serial;
+        }
+
+        if (_pointerFrame != null)
+        {
+            _pointerFrame.PointerButton(serial, button, pressed);
+            return;
+        }
+
+        if (pressed)
+        {
             _state = _state with { Buttons = _state.Buttons.Add(button) };
             if (button == MouseButton.Left)
             {
@@ -262,6 +317,15 @@ internal sealed class WaylandSeatInput
         }
     }
 
+    /// <summary>Text without a key, from an input method.</summary>
+    internal void TypeText(string text) => Deliver(KeyboardWindow, context =>
+    {
+        foreach (char character in text)
+        {
+            context.RaiseCharacter(character);
+        }
+    });
+
     private void TypeKey(uint code, Key key, int scanCode)
     {
         // The text depends on the modifiers now, so it is read before the queue is delivered.
@@ -342,12 +406,28 @@ internal sealed class WaylandSeatInput
                 input.ApplyCursor(input._pointerWindow);
                 input.MovePointer(surfaceX, surfaceY);
             }
+            else if (input._connection.FindFrame(surface) is { } frame)
+            {
+                input._pointerFrame = frame;
+                input._pointerFrameSurface = surface;
+                input._frameShape = null;
+                input.FrameMoved(surfaceX, surfaceY);
+            }
         }
 
         protected override void Leave(WlPointer eventSender, uint serial, WlSurface surface) => input.PointerLeft();
 
-        protected override void Motion(WlPointer eventSender, uint time, WlFixed surfaceX, WlFixed surfaceY) =>
-            input.MovePointer(surfaceX, surfaceY);
+        protected override void Motion(WlPointer eventSender, uint time, WlFixed surfaceX, WlFixed surfaceY)
+        {
+            if (input._pointerFrame != null)
+            {
+                input.FrameMoved(surfaceX, surfaceY);
+            }
+            else
+            {
+                input.MovePointer(surfaceX, surfaceY);
+            }
+        }
 
         protected override void Button(WlPointer eventSender, uint serial, uint time, uint button, WlPointer.ButtonStateEnum state) =>
             input.PointerButton(serial, button, state == WlPointer.ButtonStateEnum.Pressed);

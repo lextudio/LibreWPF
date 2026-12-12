@@ -27,16 +27,6 @@ public sealed class WaylandDataTests
     }
 
     [Theory]
-    [InlineData("nihao", 5, 5)]
-    [InlineData("\u4f60\u597d", 3, 1)]
-    [InlineData("a\U0001F600b", 5, 3)]
-    [InlineData("ab", 0, 0)]
-    [InlineData("ab", 99, 2)]
-    [InlineData("ab", -1, -1)]
-    public void TheCaretOfComposedTextIsCountedInCharacters(string text, int bytes, int expected) =>
-        Assert.Equal(expected, WaylandTextInput.GetCaret(text, bytes));
-
-    [Theory]
     [InlineData(1280, 900, 1, 0, 0, 1280, 900, 1280, 1.0)] // No xdg-output and no scale.
     [InlineData(2560, 1800, 2, 0, 0, 0, 0, 1280, 2.0)] // No xdg-output.
     [InlineData(2560, 1440, 2, 0, 0, 1707, 960, 1707, 1.4997)] // A fraction, which wl_output.scale rounds up.

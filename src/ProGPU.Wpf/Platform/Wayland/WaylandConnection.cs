@@ -82,8 +82,6 @@ internal sealed unsafe class WaylandConnection
             PrimarySelection = Bind<ZwpPrimarySelectionDeviceManagerV1>(
                 ZwpPrimarySelectionDeviceManagerV1.ProxyType, 1, 1, null) is { } primary
                 ? new WaylandPrimarySelection(this, primary, Seat) : null;
-            TextInput = Bind<ZwpTextInputManagerV3>(ZwpTextInputManagerV3.ProxyType, 1, 1, null) is { } textInput
-                ? new WaylandTextInput(this, textInput, Seat) : null;
         }
 
         display.Roundtrip();
@@ -108,7 +106,6 @@ internal sealed unsafe class WaylandConnection
 
     /// <summary>The primary selection, where the compositor offers it.</summary>
     internal WaylandPrimarySelection? PrimarySelection { get; }
-    internal WaylandTextInput? TextInput { get; }
 
     private readonly Dictionary<uint, (WlOutput Output, OutputListener State)> _outputs = new();
     private readonly ZxdgOutputManagerV1? _outputManager;

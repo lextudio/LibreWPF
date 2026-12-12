@@ -611,15 +611,6 @@ internal sealed class WaylandSeatInput
         }
     }
 
-    /// <summary>Text without a key, from an input method.</summary>
-    internal void TypeText(string text) => Deliver(KeyboardWindow, context =>
-    {
-        foreach (char character in text)
-        {
-            context.RaiseCharacter(character);
-        }
-    });
-
     private void TypeKey(uint code, Key key, int scanCode)
     {
         // The text depends on the modifiers now, so it is read before the queue is delivered.

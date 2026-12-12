@@ -90,7 +90,12 @@ do
   fi
 done
 
-cp "${repo_root}/NuGet.config" "${smoke_config}"
+# The relative local source (eng/lextudio-feed) must still name this repository's synced feed from the copy.
+lextudio_feed="${repo_root}/eng/lextudio-feed"
+if command -v cygpath >/dev/null 2>&1; then
+  lextudio_feed="$(cygpath -m "${lextudio_feed}")"
+fi
+sed "s|value=\"eng/lextudio-feed\"|value=\"${lextudio_feed}\"|" "${repo_root}/NuGet.config" >"${smoke_config}"
 "${dotnet_command}" nuget add source "${canonical_package_source}" \
   --name LibreWinFormsCanonical \
   --configfile "${smoke_config}"

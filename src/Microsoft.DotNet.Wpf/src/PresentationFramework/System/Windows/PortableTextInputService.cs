@@ -21,6 +21,8 @@ namespace System.Windows
             input = default;
             if (!window.IsActive ||
                 Keyboard.FocusedElement is not FrameworkElement { IsVisible: true, IsEnabled: true } element ||
+                // The keyboard focus is one for the whole thread: another window's text is not this window's.
+                Window.GetWindow(element) is { } owner && owner != window ||
                 !InputMethod.GetIsInputMethodEnabled(element) ||
                 !TryGetCaret(element, out Rect caret, out TextEditor editor) ||
                 !TryTransformToWindow(element, window, ref caret))

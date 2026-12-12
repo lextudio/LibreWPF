@@ -27,6 +27,11 @@ internal static class SilkNetGlfwPlatformSelector
             return false;
         }
 
+        TextCoreTextInput.PrepareX11BeforeGlfw(
+            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) ||
+            string.Equals(Environment.GetEnvironmentVariable(LinuxWindowingEnvironmentVariable), "x11",
+                StringComparison.OrdinalIgnoreCase));
+
         // Before anything below can load GLFW: a RID-less build keeps it under runtimes/linux-<arch>/native,
         // which Silk.NET does not probe on Ubuntu.
         global::ProGPU.Backend.GlfwLibraryResolver.EnsureRegistered();

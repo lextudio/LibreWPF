@@ -278,14 +278,76 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         set
         {
             _textInputSource = value;
-            if (_window is WaylandWindow window)
+            t_textInputHosts ??= [];
+            t_textInputHosts.Remove(this);
+            if (value != null)
             {
-                window.TextInputSource = value;
+                t_textInputHosts.Add(this);
             }
+
+            UpdateTextCoreInput();
         }
     }
 
     private IPortableTextInputSource? _textInputSource;
+    private TextCoreTextInput? _textCoreInput;
+    private bool _textCoreInputTried;
+    // The input method took a key on X11: the text the window makes of it is not typed.
+    private bool _isKeyTakenByTextCore;
+    private bool _isDeliveringTextCoreText;
+
+    /// <summary>Gives the input method the window once it has one, and the text source with the keyboard focus.</summary>
+    private void UpdateTextCoreInput()
+    {
+        if (_textCoreInput == null && !_textCoreInputTried && _window != null && _textInputSource != null &&
+            !_isDisposed && _window.Native != null)
+        {
+            _textCoreInputTried = true;
+            _textCoreInput = TextCoreTextInput.TryCreate(_window, DeliverTextCoreText,
+                () => ResolveCurrentWindowContentScale().X);
+        }
+
+        _textCoreInput?.Update(_textInputSource);
+    }
+
+    /// <summary>For every window of the thread with text: one host's loop pumps them all.</summary>
+    private static void UpdateAllTextCoreInputs()
+    {
+        List<ProGpuWpfWindowHost>? hosts = t_textInputHosts;
+        if (hosts != null)
+        {
+            for (int i = hosts.Count - 1; i >= 0; i--)
+            {
+                hosts[i].UpdateTextCoreInput();
+            }
+        }
+
+        TextCoreTextInput.UpdateAll();
+    }
+
+    [ThreadStatic]
+    private static List<ProGpuWpfWindowHost>? t_textInputHosts;
+
+    private void DeliverTextCoreText(string text)
+    {
+        if (_window == null)
+        {
+            return;
+        }
+
+        _isDeliveringTextCoreText = true;
+        try
+        {
+            foreach (char character in text)
+            {
+                OnPlatformInputReceived(_window, SilkNetWpfInputService.CreateTextInputEvent(character, WpfInputModifiers.None));
+            }
+        }
+        finally
+        {
+            _isDeliveringTextCoreText = false;
+        }
+    }
 
     public event EventHandler<ProGpuWpfWindowClosingEventArgs>? Closing;
 
@@ -2157,8 +2219,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 return;
             }
 
-            // For every window of the thread: one host's loop pumps them all.
-            WaylandConnection.Current?.TextInput?.Update();
+            UpdateAllTextCoreInputs();
             window.DoUpdate();
             EnsureCompositionTargetLoaded();
             if (ShouldPumpNativeRender())
@@ -2446,6 +2507,10 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 return;
             }
 
+            _textCoreInput?.Dispose();
+            _textCoreInput = null;
+            _textCoreInputTried = false;
+            t_textInputHosts?.Remove(this);
             _window = null;
             _ownedPopupInputGate = null;
             _nativeWindowRetirement = null;
@@ -2753,8 +2818,23 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             _windowBorder == ProGpuWpfWindowBorder.HiddenResizable, _canMinimize, _canMaximize);
         if (waylandWindow != null)
         {
-            waylandWindow.TextInputSource = _textInputSource;
             waylandWindow.TouchReceived += OnWaylandTouch;
+            if (!_options.IsPopupSurface)
+            {
+                // A Wayland compositor tells an input method about the keyboard only when it moves, so the input
+                // method must be there before the window first gets the keyboard, which is when it is mapped.
+                waylandWindow.Load += () =>
+                {
+                    if (_textCoreInput == null && !_isDisposed)
+                    {
+                        _textCoreInputTried = true;
+                        _textCoreInput = TextCoreTextInput.TryCreate(waylandWindow, DeliverTextCoreText,
+                            () => ResolveCurrentWindowContentScale().X);
+                        _textCoreInput?.Attach();
+                    }
+                };
+            }
+
             waylandWindow.SetContentSizeLimits(
                 new(_sizeLimits.MinWidth, _sizeLimits.MinHeight), new(_sizeLimits.MaxWidth, _sizeLimits.MaxHeight));
             waylandWindow.IsNonActivating = !_options.IsPopupSurface && !_options.ShowActivated;
@@ -5444,6 +5524,27 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         }
 
         TraceInputEvent("native", e);
+        if (_textCoreInput is { ForwardsKeys: true } textCore && !_isDeliveringTextCoreText)
+        {
+            if (e.Kind == WpfInputEventKind.KeyDown)
+            {
+                _isKeyTakenByTextCore = textCore.ProcessKey(e.Key,
+                    (e.Modifiers & WpfInputModifiers.Shift) != 0, (e.Modifiers & WpfInputModifiers.Control) != 0);
+            }
+
+            if (_isKeyTakenByTextCore && e.Kind is WpfInputEventKind.KeyDown or WpfInputEventKind.TextInput)
+            {
+                TraceInputEvent("dropped (taken by the input method)", e);
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Kind == WpfInputEventKind.KeyUp)
+            {
+                _isKeyTakenByTextCore = false;
+            }
+        }
+
         if (_window != null)
         {
             PlatformServices.WindowDecorations.TrackDragMoveInput(_window, e);

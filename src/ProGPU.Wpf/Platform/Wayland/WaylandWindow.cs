@@ -775,9 +775,6 @@ internal sealed class WaylandWindow : IWindow
         }
     }
 
-    /// <summary>Where this window's text goes. A popup has none: it shows elements of the window below it.</summary>
-    internal global::ProGPU.Wpf.Interop.IPortableTextInputSource? TextInputSource { get; set; }
-
     internal WaylandWindow? PopupParent => _popupParent;
 
     internal void RaiseFocusChanged(bool focused)

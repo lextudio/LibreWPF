@@ -195,6 +195,8 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             ReleaseDialog = (activation, completed) => ((WpfPortableWindowActivation)activation).Host.ReleaseNativeDialog(completed),
             SetOwner = (activation, owner) => ((WpfPortableWindowActivation)activation).SetOwner(owner),
             GetFrameInsets = activation => ((WpfPortableWindowActivation)activation).Host.GetLogicalNativeFrameInsets(),
+            SetSizeLimits = (activation, minWidth, minHeight, maxWidth, maxHeight) =>
+                ((WpfPortableWindowActivation)activation).Host.SetSizeLimits(minWidth, minHeight, maxWidth, maxHeight),
             SetWin32TaskbarVisibility = OperatingSystem.IsWindows()
                 ? (activation, visible) => ((WpfPortableWindowActivation)activation).Host.SetWin32TaskbarVisibility(visible)
                 : null

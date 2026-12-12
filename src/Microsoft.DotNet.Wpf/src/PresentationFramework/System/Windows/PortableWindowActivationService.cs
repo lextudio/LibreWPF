@@ -26,6 +26,7 @@ namespace System.Windows
         private static Action<object, object> _setIcon;
         private static Action<object, double, double> _setClientSize;
         private static Action<object, double, double> _setPosition;
+        private static Action<object, double, double, double, double> _setSizeLimits;
         private static Action<object, bool> _setTopmost;
         private static Action<object, bool> _setWin32TaskbarVisibility;
         private static Action<object, object, object> _setWindowBorder;
@@ -112,7 +113,8 @@ namespace System.Windows
             Action<object, object> setOwner = null,
             Action<object, Action> releaseDialog = null,
             Func<object, PortableWindowFrameInsets?> getFrameInsets = null,
-            Action<object, bool> setWin32TaskbarVisibility = null)
+            Action<object, bool> setWin32TaskbarVisibility = null,
+            Action<object, double, double, double, double> setSizeLimits = null)
         {
             ArgumentNullException.ThrowIfNull(activate);
 
@@ -122,6 +124,7 @@ namespace System.Windows
             Volatile.Write(ref _setTitle, setTitle);
             Volatile.Write(ref _setClientSize, setClientSize);
             Volatile.Write(ref _setPosition, setPosition);
+            Volatile.Write(ref _setSizeLimits, setSizeLimits);
             Volatile.Write(ref _setTopmost, setTopmost);
             Volatile.Write(ref _setWin32TaskbarVisibility, setWin32TaskbarVisibility);
             Volatile.Write(ref _setWindowBorder, setWindowBorder);
@@ -154,6 +157,7 @@ namespace System.Windows
             Volatile.Write(ref _setTitle, null);
             Volatile.Write(ref _setClientSize, null);
             Volatile.Write(ref _setPosition, null);
+            Volatile.Write(ref _setSizeLimits, null);
             Volatile.Write(ref _setTopmost, null);
             Volatile.Write(ref _setWin32TaskbarVisibility, null);
             Volatile.Write(ref _setWindowBorder, null);
@@ -251,6 +255,12 @@ namespace System.Windows
 
             frame = reported;
             return true;
+        }
+
+        /// <summary>The window's MinWidth, MinHeight, MaxWidth and MaxHeight, in device-independent units of the client area.</summary>
+        internal static void SetSizeLimits(object activation, double minWidth, double minHeight, double maxWidth, double maxHeight)
+        {
+            Volatile.Read(ref _setSizeLimits)?.Invoke(activation, minWidth, minHeight, maxWidth, maxHeight);
         }
 
         internal static void SetPosition(object activation, double left, double top)
@@ -1377,7 +1387,8 @@ namespace System.Windows
                     callbacks.SetOwner,
                     callbacks.ReleaseDialog,
                     callbacks.GetFrameInsets,
-                    callbacks.SetWin32TaskbarVisibility);
+                    callbacks.SetWin32TaskbarVisibility,
+                    callbacks.SetSizeLimits);
             }
 
             public bool TryRegisterMediaContextRenderService(

@@ -575,6 +575,9 @@ public sealed class PortableWindowActivationCallbacks
 
     public Action<object, double, double>? SetPosition { get; }
 
+    /// <summary>MinWidth, MinHeight, MaxWidth and MaxHeight of the window's client area, in device-independent units.</summary>
+    public Action<object, double, double, double, double>? SetSizeLimits { get; init; }
+
     public Action<object, bool>? SetTopmost { get; }
 
     /// <summary>Optional source Win32 taskbar policy; other native providers retain their separate admission.</summary>

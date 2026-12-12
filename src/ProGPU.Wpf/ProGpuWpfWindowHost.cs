@@ -2649,6 +2649,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         {
             waylandWindow.SetContentSizeLimits(
                 new(_sizeLimits.MinWidth, _sizeLimits.MinHeight), new(_sizeLimits.MaxWidth, _sizeLimits.MaxHeight));
+            waylandWindow.IsNonActivating = !_options.IsPopupSurface && !_options.ShowActivated;
         }
 
         _window = WpfPopupWindowFactory.Create(_options.IsPopupSurface,

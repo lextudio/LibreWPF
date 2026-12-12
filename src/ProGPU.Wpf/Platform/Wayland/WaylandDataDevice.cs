@@ -33,6 +33,7 @@ internal sealed unsafe class WaylandDataDevice
     private WlDataOffer? _selection;
     private SourceListener? _source;
     private Drag? _drag;
+    private WaylandWindowDrag? _windowDrag;
 
     internal WaylandDataDevice(WaylandConnection connection, WlDataDeviceManager manager, WlSeat seat)
     {
@@ -123,11 +124,44 @@ internal sealed unsafe class WaylandDataDevice
 
     // ---- Dragging ----
 
+    internal bool IsWindowDragged => _windowDrag != null;
+
+    internal bool TryStartWindowDrag(
+        WaylandWindow window, WaylandWindow pressed, uint serial, System.Numerics.Vector2 windowOrigin, System.Numerics.Vector2 grip)
+    {
+        // Older ones do not tell the source how a drag ended.
+        if (_windowDrag != null || _manager.Version < 3)
+        {
+            return false;
+        }
+
+        _windowDrag = WaylandWindowDrag.Start(_connection, _manager, _device, window, pressed, serial, windowOrigin, grip);
+        return true;
+    }
+
+    internal void ForgetWindowDrag(WaylandWindowDrag drag)
+    {
+        if (ReferenceEquals(_windowDrag, drag))
+        {
+            _windowDrag = null;
+        }
+    }
+
     private void DragEntered(uint serial, WlSurface surface, double x, double y, WlDataOffer? offer)
     {
         EndDrag();
         if (offer == null || !_offers.TryGetValue(offer.Handle, out var listener))
         {
+            return;
+        }
+
+        if (_windowDrag != null && listener.Types.Contains(WaylandWindowDrag.DataType))
+        {
+            // Taken everywhere in this application: what is done with the window is for the program to say.
+            var own = new Drag(offer, listener, serial, _connection.FindWindow(surface), WaylandWindowDrag.DataType);
+            _drag = own;
+            Accept(own, WpfDragDropEffects.Move);
+            _windowDrag.Entered(own.Window, x, y);
             return;
         }
 
@@ -175,6 +209,12 @@ internal sealed unsafe class WaylandDataDevice
             return;
         }
 
+        if (drag.Type == WaylandWindowDrag.DataType)
+        {
+            _windowDrag?.Moved(x, y);
+            return;
+        }
+
         (drag.X, drag.Y) = (x, y);
         if (drag.Data != null && !drag.IsMoveQueued)
         {
@@ -200,6 +240,20 @@ internal sealed unsafe class WaylandDataDevice
         // A leave may still follow, and means nothing any more.
         _drag = null;
         drag.IsDropped = true;
+        if (drag.Type == WaylandWindowDrag.DataType)
+        {
+            _windowDrag?.Release();
+            // To finish what was not accepted is a protocol error.
+            if (drag.Listener.ChosenAction != WlDataDeviceManager.DndActionEnum.None)
+            {
+                drag.Offer.Finish();
+            }
+
+            Forget(drag);
+            _connection.Flush();
+            return;
+        }
+
         if (drag.Window == null || drag.Type == null)
         {
             Forget(drag);
@@ -241,7 +295,11 @@ internal sealed unsafe class WaylandDataDevice
         }
 
         _drag = null;
-        if (drag.Data != null)
+        if (drag.Type == WaylandWindowDrag.DataType)
+        {
+            _windowDrag?.Left();
+        }
+        else if (drag.Data != null)
         {
             _connection.Post(() => Raise(drag, WpfDragDropEventKind.DragLeave));
         }

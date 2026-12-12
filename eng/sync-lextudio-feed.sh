@@ -11,6 +11,12 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 feed="${root}/eng/lextudio-feed"
 
+# The nested LibreWinForms restores from its own synced source when this repository builds it.
+nested="${root}/external/LibreWinForms/eng/sync-lextudio-feed.sh"
+if [[ -x "${nested}" ]]; then
+  "${nested}"
+fi
+
 # id and the project whose PackageReference pins its version.
 packages=(
   "LeXtudio.UI.Text.Core|src/ProGPU.Wpf/ProGPU.Wpf.csproj"

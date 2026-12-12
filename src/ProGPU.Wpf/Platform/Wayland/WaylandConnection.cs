@@ -69,11 +69,18 @@ internal sealed unsafe class WaylandConnection
         // The compositor sends outputs' scales and the seat's capabilities after they are bound.
         BindOutputs();
         Seat = Bind<WlSeat>(WlSeat.ProxyType, 5, 8, Input.CreateSeatListener());
+        if (Seat != null)
+        {
+            Data = Bind<WlDataDeviceManager>(WlDataDeviceManager.ProxyType, 1, 3, null) is { } data
+                ? new WaylandDataDevice(this, data, Seat) : null;
+        }
+
         display.Roundtrip();
         display.Roundtrip();
     }
 
     internal WlDisplay Display { get; }
+    internal WaylandDataDevice? Data { get; }
     internal WlCompositor? Compositor { get; }
     internal XdgWmBase? WmBase { get; }
     internal WlSubcompositor? Subcompositor { get; }

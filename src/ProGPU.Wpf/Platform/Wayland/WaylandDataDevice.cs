@@ -34,6 +34,7 @@ internal sealed unsafe class WaylandDataDevice
     private SourceListener? _source;
     private Drag? _drag;
     private WaylandWindowDrag? _windowDrag;
+    private WaylandDragSource? _dragSource;
 
     internal WaylandDataDevice(WaylandConnection connection, WlDataDeviceManager manager, WlSeat seat)
     {
@@ -139,6 +140,29 @@ internal sealed unsafe class WaylandDataDevice
         return true;
     }
 
+    /// <summary>Hands a WPF drag to the compositor, while the button that started it is still down.</summary>
+    internal bool TryStartDrag(PortableDragPayload payload, int allowedEffects, Action<int> completed)
+    {
+        // Older ones do not tell the source how a drag ended.
+        if (_windowDrag != null || _dragSource != null || _manager.Version < 3 ||
+            _connection.Input.PressedWindow is not { Surface: not null } pressed ||
+            !_connection.Input.TryGetPressSerial(out uint serial))
+        {
+            return false;
+        }
+
+        _dragSource = WaylandDragSource.Start(_connection, _manager, _device, pressed, serial, payload, allowedEffects, completed);
+        return true;
+    }
+
+    internal void ForgetDragSource(WaylandDragSource drag)
+    {
+        if (ReferenceEquals(_dragSource, drag))
+        {
+            _dragSource = null;
+        }
+    }
+
     internal void ForgetWindowDrag(WaylandWindowDrag drag)
     {
         if (ReferenceEquals(_windowDrag, drag))
@@ -162,6 +186,33 @@ internal sealed unsafe class WaylandDataDevice
             _drag = own;
             Accept(own, WpfDragDropEffects.Move);
             _windowDrag.Entered(own.Window, x, y);
+            return;
+        }
+
+        if (_dragSource is { } source && listener.Types.Contains(WaylandDragSource.DataType))
+        {
+            // To ask for the data would be to wait for this application's own answer; WPF has it anyway.
+            var own = new Drag(offer, listener, serial, _connection.FindWindow(surface), WaylandDragSource.DataType)
+            {
+                X = x,
+                Y = y,
+                Data = source.Data,
+            };
+            _drag = own;
+            if (own.Window == null)
+            {
+                Accept(own, WpfDragDropEffects.None);
+                return;
+            }
+
+            Accept(own, listener.Allowed);
+            _connection.Post(() =>
+            {
+                if (!own.IsOver)
+                {
+                    Raise(own, WpfDragDropEventKind.DragEnter);
+                }
+            });
             return;
         }
 

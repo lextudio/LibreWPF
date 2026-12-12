@@ -593,7 +593,9 @@ namespace System.Windows
                 return (int)DragDropEffects.None;
             }
 
-            DataObject dataObject = CreatePortableDragDropDataObject(files, text);
+            // A drag that this application handed to the system comes back as one from outside: its windows get
+            // the data itself, all of its formats, as they do on Windows.
+            DataObject dataObject = PortableDragDropOperation.OutboundDataObject ?? CreatePortableDragDropDataObject(files, text);
             if (dataObject == null)
             {
                 return (int)DragDropEffects.None;

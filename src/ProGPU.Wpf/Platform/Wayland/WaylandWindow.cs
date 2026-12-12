@@ -763,6 +763,10 @@ internal sealed class WaylandWindow : IWindow
 
     internal event Action<WpfDragDropEventArgs>? DragDropReceived;
 
+    /// <summary>Carries a WPF drag beyond its window; see <see cref="WaylandDragSource"/>.</summary>
+    internal bool TryStartDrag(PortableDragPayload payload, int allowedEffects, Action<int> completed) =>
+        _connection.Data?.TryStartDrag(payload, allowedEffects, completed) == true;
+
     internal void RaiseDragDrop(WpfDragDropEventArgs args)
     {
         if (!_disposed)

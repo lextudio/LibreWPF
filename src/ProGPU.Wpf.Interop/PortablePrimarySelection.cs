@@ -2,16 +2,30 @@ namespace ProGPU.Wpf.Interop;
 
 /// <summary>
 /// The primary selection of X11 and Wayland: selecting text offers it, and a middle click pastes it. The platform
-/// layer registers it where the desktop has one; elsewhere (Windows, macOS, phones) nothing is registered and text
-/// editing behaves as in WPF.
+/// layer registers it on Linux only; elsewhere (Windows, macOS, phones) nothing is registered and text editing
+/// behaves as in WPF.
 /// </summary>
+/// <remarks>
+/// Off by default, because WPF has no such behaviour and a stray middle click would paste text. An application turns
+/// it on with the AppContext switch <see cref="EnableSwitchName"/>, for example in its project file:
+/// <code>
+/// &lt;ItemGroup&gt;
+///   &lt;RuntimeHostConfigurationOption Include="LibreWPF.EnablePrimarySelection" Value="true" /&gt;
+/// &lt;/ItemGroup&gt;
+/// </code>
+/// or with <c>AppContext.SetSwitch("LibreWPF.EnablePrimarySelection", true)</c> at startup.
+/// </remarks>
 public static class PortablePrimarySelection
 {
+    /// <summary>The AppContext switch that turns the primary selection on.</summary>
+    public const string EnableSwitchName = "LibreWPF.EnablePrimarySelection";
+
     private static Func<string?>? s_getText;
     private static Action<string>? s_setText;
 
-    /// <summary>True when a platform registered a primary selection.</summary>
-    public static bool IsAvailable => s_getText != null;
+    /// <summary>True when a platform registered a primary selection and the application turned it on.</summary>
+    public static bool IsAvailable =>
+        s_getText != null && AppContext.TryGetSwitch(EnableSwitchName, out bool enabled) && enabled;
 
     public static IDisposable Register(Func<string?> getText, Action<string> setText)
     {
@@ -27,7 +41,7 @@ public static class PortablePrimarySelection
     {
         try
         {
-            return s_getText?.Invoke();
+            return IsAvailable ? s_getText!.Invoke() : null;
         }
         catch (Exception)
         {
@@ -45,7 +59,10 @@ public static class PortablePrimarySelection
 
         try
         {
-            s_setText?.Invoke(text);
+            if (IsAvailable)
+            {
+                s_setText!.Invoke(text);
+            }
         }
         catch (Exception)
         {

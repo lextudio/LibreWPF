@@ -150,8 +150,11 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             Viewport3DTextureCache,
             _cacheRasterPolicySource.CaptureFrame);
         WpfInvalidationTracker.Invalidated += OnWpfSourceInvalidated;
+        _appliedTextRenderingVersion = ProGpuWpfTextRendering.Apply(Compositor);
         ResetSceneRoot();
     }
+
+    private int _appliedTextRenderingVersion;
 
     public static ProGpuWpfCompositionTarget CreateHeadless(TextureFormat renderFormat = TextureFormat.Rgba8Unorm)
     {
@@ -659,6 +662,11 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         RetainedWpfVisualRoot.Size = new Vector2(logicalWidth, logicalHeight);
         PopupRetainedWpfVisualRoot.Size = new Vector2(logicalWidth, logicalHeight);
         RootVisual.Size = new Vector2(logicalWidth, logicalHeight);
+
+        // A run-time policy change clears the glyph cache between frames; the
+        // atlas generation change makes the compositor rebuild retained text.
+        if (_appliedTextRenderingVersion != ProGpuWpfTextRendering.Version)
+            _appliedTextRenderingVersion = ProGpuWpfTextRendering.Apply(Compositor);
 
         Compositor.RenderScene(
             SceneRootVisual,

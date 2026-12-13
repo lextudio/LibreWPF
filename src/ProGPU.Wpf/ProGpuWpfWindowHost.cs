@@ -1181,10 +1181,11 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         if (_window is WaylandWindow window)
         {
             window.SetOwner(owner?._window as WaylandWindow);
+            _nativeSourceOwner = owner;
             return true;
         }
 
-                if (_windowController?.TrySetOwner(owner?._windowController) != true) return false;
+        if (_windowController?.TrySetOwner(owner?._windowController) != true) return false;
         try
         {
             // The controller retains the explicit source owner; the WPF policy

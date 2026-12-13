@@ -52,7 +52,8 @@ They have:
 - menus, drop-downs and tooltips as `xdg_popup`, which the compositor keeps on the screen;
 - dialogs that name their owner (`set_parent`), and `Window.DragMove()` through the compositor;
 - fractional scale, cursor shapes (from the cursor theme where there is no `wp_cursor_shape_manager_v1`), text with dead keys and Compose, key repeat and sticky keys;
-- input methods (`zwp_text_input_manager_v3`), with the text being composed shown at the caret;
+- touch screens (the first finger also acts as the mouse), and `Window.MinWidth`/`MaxWidth`/`MinHeight`/`MaxHeight` and `Window.Icon` (where the compositor offers `xdg_toplevel_icon_v1`);
+- dragging a floating window and docking it, and a WPF drag that leaves its window;
 - the clipboard for text, and dropping of files and text from other applications (`wl_data_device`);
 - `WindowState` as the user changes it.
 
@@ -62,12 +63,11 @@ What Wayland does not tell a client, or this backend does not do yet:
 
 - `Window.Left` and `Top` keep the values they were given; only the compositor knows where a window is. A docking library cannot find the window under a floating one; use `x11` for that.
 - What was copied is gone when the application ends, unless the desktop keeps it, as GNOME and KDE do. Pictures and other data without text stay within the application.
-- Dragging from a WPF window to another application.
-- No touch input, no dark title bar, no window icon (it comes from the `.desktop` file that the application ID names), no limits for the size a user can give a window.
+- No input methods yet, and no dark title bar.
 
 Tested on sway 1.9 and on GNOME's mutter 46, both without X11.
 
-`PROGPU_WPF_APP_ID` sets the application ID; the default is the name of the entry assembly.
+`PROGPU_WPF_APP_ID` sets the application ID; the default is the name of the process.
 
 With GLFW's Wayland windows, menus, ComboBoxes, ContextMenus and tooltips stay inside the owner's window.
 

@@ -15,24 +15,24 @@ public sealed class WaylandWindowFrameTests
         HasTitle: true, CanResize: true, CanMinimize: true, CanMaximize: true, IsMaximized: false, IsActive: true);
 
     [Theory]
-    [InlineData(100, -18, WaylandFramePart.Title)]
-    [InlineData(380, -18, WaylandFramePart.Close)]
+    [InlineData(100, -18, "Title")]
+    [InlineData(380, -18, "Close")]
     // The corner of the screen closes a maximized window, so the button reaches to the edge.
-    [InlineData(399, -18, WaylandFramePart.Close)]
-    [InlineData(345, -18, WaylandFramePart.Maximize)]
-    [InlineData(311, -18, WaylandFramePart.Minimize)]
-    [InlineData(200, -40, WaylandFramePart.North)]
-    [InlineData(200, -35, WaylandFramePart.North)]
-    [InlineData(5, -40, WaylandFramePart.NorthWest)]
-    [InlineData(-5, -30, WaylandFramePart.NorthWest)]
-    [InlineData(405, -30, WaylandFramePart.NorthEast)]
-    [InlineData(-5, 150, WaylandFramePart.West)]
-    [InlineData(405, 150, WaylandFramePart.East)]
-    [InlineData(200, 305, WaylandFramePart.South)]
-    [InlineData(5, 305, WaylandFramePart.SouthWest)]
-    [InlineData(405, 290, WaylandFramePart.SouthEast)]
-    internal void ThePointerFindsTheParts(float x, float y, WaylandFramePart expected) =>
-        Assert.Equal(expected, WaylandWindowFrame.HitTest(new Vector2(x, y), s_size, s_style));
+    [InlineData(399, -18, "Close")]
+    [InlineData(345, -18, "Maximize")]
+    [InlineData(311, -18, "Minimize")]
+    [InlineData(200, -40, "North")]
+    [InlineData(200, -35, "North")]
+    [InlineData(5, -40, "NorthWest")]
+    [InlineData(-5, -30, "NorthWest")]
+    [InlineData(405, -30, "NorthEast")]
+    [InlineData(-5, 150, "West")]
+    [InlineData(405, 150, "East")]
+    [InlineData(200, 305, "South")]
+    [InlineData(5, 305, "SouthWest")]
+    [InlineData(405, 290, "SouthEast")]
+    public void ThePointerFindsTheParts(float x, float y, string expected) =>
+        Assert.Equal(Enum.Parse<WaylandFramePart>(expected), WaylandWindowFrame.HitTest(new Vector2(x, y), s_size, s_style));
 
     [Fact]
     public void AWindowOffersOnlyWhatItAllows()

@@ -132,6 +132,7 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
         _popupHost = new ProGpuWpfWindowHost(new ProGpuWpfWindowOptions
         {
             RendererMode = ownerHost.RendererMode,
+            DeviceProvider = ownerHost.DeviceProvider,
             EnableNativeMilHitTesting = ownerHost.NativeMilHitTestingEnabled,
             Title = string.Empty,
             Width = 1,

@@ -43,6 +43,17 @@ public sealed class ProGpuWpfWindowOptions
     public WgpuNativeBackendOptions? NativeBackendOptions { get; set; }
 
     /// <summary>
+    /// Selects the native WebGPU implementation that owns each window's device.
+    /// The default comes from the <c>LibreWPF.RequestedDeviceProvider</c> runtime
+    /// option (the SDK's <c>ProGpuWpfDeviceProvider</c> property) and is
+    /// <see cref="ProGpuWpfDeviceProvider.WgpuNative"/> when that is unset. Dawn
+    /// gives every window its own device, presentation surface and external
+    /// texture importer; it does not combine with <see cref="NativeBackendOptions"/>.
+    /// </summary>
+    public ProGpuWpfDeviceProvider DeviceProvider { get; set; } =
+        ProGpuWpfDeviceProviderSelection.Requested;
+
+    /// <summary>
     /// Requires native MIL to emit a complete GPU input index and uses that
     /// index for host point/region callbacks. Startup-only, explicit admission
     /// while application coverage is being completed; unsupported content fails
@@ -85,6 +96,35 @@ public enum ProGpuWpfRendererMode
 {
     ManagedPortable,
     NativeMilWgpu
+}
+
+public enum ProGpuWpfDeviceProvider
+{
+    WgpuNative,
+    Dawn
+}
+
+internal static class ProGpuWpfDeviceProviderSelection
+{
+    internal const string RuntimeOptionName = "LibreWPF.RequestedDeviceProvider";
+
+    internal static ProGpuWpfDeviceProvider Requested { get; } =
+        Parse(AppContext.GetData(RuntimeOptionName) as string);
+
+    internal static ProGpuWpfDeviceProvider Parse(string? value)
+    {
+        if (string.IsNullOrEmpty(value) ||
+            string.Equals(value, nameof(ProGpuWpfDeviceProvider.WgpuNative), StringComparison.OrdinalIgnoreCase))
+        {
+            return ProGpuWpfDeviceProvider.WgpuNative;
+        }
+        if (string.Equals(value, nameof(ProGpuWpfDeviceProvider.Dawn), StringComparison.OrdinalIgnoreCase))
+        {
+            return ProGpuWpfDeviceProvider.Dawn;
+        }
+        throw new InvalidOperationException(
+            $"Unknown {RuntimeOptionName} value '{value}'. Use WgpuNative or Dawn.");
+    }
 }
 
 public enum ProGpuWpfWindowState

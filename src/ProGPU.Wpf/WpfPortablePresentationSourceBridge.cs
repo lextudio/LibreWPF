@@ -8,7 +8,7 @@ using ProGPU.Backend;
 
 namespace System.Windows.Media.ProGPU;
 
-public sealed class WpfPortablePresentationSourceBridge : IDisposable, IPortableNativeCaretService
+public sealed class WpfPortablePresentationSourceBridge : IDisposable, IPortableNativeCaretService, IPortableDragSourceService
 {
     private const string TraceHitTestEnvironmentVariable = "PROGPU_WPF_TRACE_HIT_TEST";
     private const int HitTestOwnerBufferCapacity = 64;
@@ -41,6 +41,17 @@ public sealed class WpfPortablePresentationSourceBridge : IDisposable, IPortable
             (caretHost.NativeCaretService == null ||
              caretHost.NativeCaretService is WpfPortablePresentationSourceBridge previous && ReferenceEquals(previous._host, host)))
             caretHost.NativeCaretService = this;
+        if (source is IPortableDragSourceHost dragHost &&
+            (dragHost.DragSourceService == null ||
+             dragHost.DragSourceService is WpfPortablePresentationSourceBridge previousDrag && ReferenceEquals(previousDrag._host, host)))
+            dragHost.DragSourceService = this;
+    }
+
+    bool IPortableDragSourceService.TryStart(PortableDragPayload payload, int allowedEffects, Action<int> completed)
+    {
+        ThrowIfDisposed();
+        return _host.SilkWindow is Platform.Wayland.WaylandWindow wayland &&
+            wayland.TryStartDrag(payload, allowedEffects, completed);
     }
 
     public object Source => _source;
@@ -203,6 +214,8 @@ public sealed class WpfPortablePresentationSourceBridge : IDisposable, IPortable
         ReleaseNativeCaret();
         if (_source is IPortableNativeCaretHost caretHost && ReferenceEquals(caretHost.NativeCaretService, this))
             caretHost.NativeCaretService = null;
+        if (_source is IPortableDragSourceHost dragHost && ReferenceEquals(dragHost.DragSourceService, this))
+            dragHost.DragSourceService = null;
 
         _source.RenderRequested -= OnSourceRenderRequested;
         _source.CursorRequested -= OnSourceCursorRequested;

@@ -16,7 +16,7 @@ namespace System.Windows
     /// <summary>
     /// Presentation source for non-HWND hosts.
     /// </summary>
-    internal sealed class PortablePresentationSource : PresentationSource, IPortablePresentationSourceHost, IPortableDesktopGeometryHost, IPortableNativeCaretHost, IWin32Window, IDisposable
+    internal sealed class PortablePresentationSource : PresentationSource, IPortablePresentationSourceHost, IPortableDesktopGeometryHost, IPortableNativeCaretHost, IPortableDragSourceHost, IWin32Window, IDisposable
     {
         private readonly PortableCompositionTarget _compositionTarget;
         private readonly PortableKeyboardInputProvider _keyboardInputProvider;
@@ -70,6 +70,8 @@ namespace System.Windows
         internal Cursor RequestedCursor { get; private set; }
 
         public IPortableNativeCaretService NativeCaretService { get; set; }
+
+        public IPortableDragSourceService DragSourceService { get; set; }
 
         internal HwndSource HwndSource
         {
@@ -410,6 +412,7 @@ namespace System.Windows
                 CursorRequested = null;
                 Disposed = null;
                 NativeCaretService = null;
+                DragSourceService = null;
                 _isDisposed = true;
                 GC.SuppressFinalize(this);
             }

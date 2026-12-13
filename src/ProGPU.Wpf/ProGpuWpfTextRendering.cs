@@ -12,10 +12,8 @@ namespace System.Windows.Media.ProGPU;
 /// <para>
 /// <see cref="UseNativeGlyphRasterization"/> selects the operating system's
 /// glyph rasterizer for small, axis-aligned grayscale text. On macOS that is
-/// CoreText with font smoothing, which matches AppKit's text weight. On every
-/// other OS the setting has no effect: Windows renders through Microsoft's WPF,
-/// and Linux has no native provider yet. Layout (glyph ids, advances,
-/// positions) is unchanged either way; only glyph pixels differ.
+/// CoreText with font smoothing. On 64-bit Linux it is FreeType when available.
+/// Only glyph pixels change. Layout, advances and positions stay with ProGPU.
 /// </para>
 /// <para>
 /// The default is off. Set the property, or the AppContext switch
@@ -39,11 +37,12 @@ public static class ProGpuWpfTextRendering
     private static readonly object Gate = new();
     private static bool? _useNativeGlyphRasterization;
     private static int _version;
-    private static IGlyphMaskProvider? _nativeProvider;
+    private static readonly Lazy<IGlyphMaskProvider?> NativeProvider = new(() =>
+        CoreTextGlyphMaskProvider.IsSupported ? new CoreTextGlyphMaskProvider() : FreeTypeGlyphMaskProvider.TryCreate());
 
     /// <summary>
     /// True to rasterize small grayscale text with the operating system's glyph
-    /// rasterizer where LibreWPF has one (CoreText on macOS). Defaults to the
+    /// rasterizer where LibreWPF has one (CoreText on macOS, FreeType on Linux). Defaults to the
     /// <see cref="NativeGlyphRasterizationSwitchName"/> AppContext switch, else false.
     /// </summary>
     public static bool UseNativeGlyphRasterization
@@ -72,8 +71,8 @@ public static class ProGpuWpfTextRendering
     /// </summary>
     public static bool IsNativeGlyphRasterizationActive =>
         UseNativeGlyphRasterization &&
-        CoreTextGlyphMaskProvider.IsSupported &&
-        !GlyphAtlas.ForceBuiltInRasterizer;
+        !GlyphAtlas.ForceBuiltInRasterizer &&
+        NativeProvider.Value != null;
 
     internal static int Version => Volatile.Read(ref _version);
 
@@ -84,18 +83,9 @@ public static class ProGpuWpfTextRendering
     internal static int Apply(ProGpuCompositor compositor)
     {
         int version = Version;
-        IGlyphMaskProvider? provider = IsNativeGlyphRasterizationActive ? GetNativeProvider() : null;
+        IGlyphMaskProvider? provider = IsNativeGlyphRasterizationActive ? NativeProvider.Value : null;
         compositor.Atlas.MaskProvider = provider;
         return version;
-    }
-
-    private static IGlyphMaskProvider GetNativeProvider()
-    {
-        lock (Gate)
-        {
-            // One provider serves every window; it serializes its own work.
-            return _nativeProvider ??= new CoreTextGlyphMaskProvider();
-        }
     }
 
     private static bool ReadSwitch() =>

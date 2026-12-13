@@ -210,6 +210,11 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         RendererMode = _options.RendererMode;
         if (RendererMode is not ProGpuWpfRendererMode.ManagedPortable and not ProGpuWpfRendererMode.NativeMilWgpu)
             throw new ArgumentException("The WPF renderer mode is unsupported.", nameof(options));
+        DeviceProvider = _options.DeviceProvider;
+        if (DeviceProvider is not ProGpuWpfDeviceProvider.WgpuNative and not ProGpuWpfDeviceProvider.Dawn)
+            throw new ArgumentException("The WPF device provider is unsupported.", nameof(options));
+        if (DeviceProvider == ProGpuWpfDeviceProvider.Dawn && _options.NativeBackendOptions != null)
+            throw new ArgumentException("NativeBackendOptions configures wgpu-native and does not apply to the Dawn device provider.", nameof(options));
         NativeMilHitTestingEnabled = _options.EnableNativeMilHitTesting;
         if (NativeMilHitTestingEnabled && RendererMode != ProGpuWpfRendererMode.NativeMilWgpu)
             throw new ArgumentException("Native MIL hit testing requires the native MIL renderer.", nameof(options));
@@ -773,6 +778,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     internal NativeGpuHitTestResult LastNativeMilHitTestSummary => _nativeMilHitTests.LastSummary;
 
     internal ProGpuWpfRendererMode RendererMode { get; }
+
+    internal ProGpuWpfDeviceProvider DeviceProvider { get; }
 
     internal ulong NativeMilPopupVersion => _nativeMilPopupVersion;
 
@@ -3136,9 +3143,13 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 }
                 if (RendererMode == ProGpuWpfRendererMode.NativeMilWgpu)
                 {
-                    nativeMilCompositor = new NativeCompositor(
-                        target.Context,
-                        target.Context.SwapChainFormat);
+                    nativeMilCompositor = target.DawnContext is { } dawnContext
+                        ? NativeDawnAdapter.CreateCompositor(
+                            dawnContext,
+                            target.Context.SwapChainFormat)
+                        : new NativeCompositor(
+                            target.Context,
+                            target.Context.SwapChainFormat);
                     NativeCompositor ownedCompositor = nativeMilCompositor;
                     nativeCacheRasterPolicySource = new WpfBitmapCacheRasterPolicySource(
                         target.Context, () => PlatformServices.Monitors, () =>
@@ -3147,7 +3158,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                             return (limits.MaximumTextureWidth, limits.MaximumTextureHeight);
                         });
                     nativeMilSession = new WpfNativeMilCompilationSession(
-                        NativeMilBackend.WgpuNative,
+                        target.DawnContext != null ? NativeMilBackend.Dawn : NativeMilBackend.WgpuNative,
                         new WpfNativeMilSceneCompiler(nativeCacheRasterPolicySource.CaptureFrame));
                 }
             }
@@ -3237,6 +3248,14 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     private ProGpuWpfCompositionTarget CreateCompositionTargetForWindow(
         IWindow window, WgpuContext? explicitDeviceOwner)
     {
+        if (DeviceProvider == ProGpuWpfDeviceProvider.Dawn)
+        {
+            // A Dawn context owns exactly one device and one presentation surface, so every
+            // window, popups included, creates its own device instead of borrowing one.
+            _usesSharedRenderDevice = false;
+            return ProGpuWpfCompositionTarget.CreateForWindowOnDawn(window, _options.CompositorOptions);
+        }
+
         // Popup hosts resolve their current owner immediately before target creation, including
         // after device recovery. Only independent top-level hosts use the process device.
         bool usesProcessRenderDevice =
@@ -3848,13 +3867,13 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         }
 
         var surfaceTexture = new SurfaceTexture();
-        _target.Context.Wgpu.SurfaceGetCurrentTexture(_target.Context.Surface, &surfaceTexture);
+        _target.Context.Api.SurfaceGetCurrentTexture(_target.Context.Surface, &surfaceTexture);
 
         if (surfaceTexture.Status != SurfaceGetCurrentTextureStatus.Success)
         {
             if (surfaceTexture.Texture != null)
             {
-                _target.Context.Wgpu.TextureRelease(surfaceTexture.Texture);
+                _target.Context.Api.TextureRelease(surfaceTexture.Texture);
             }
             HandleSurfaceAcquisitionFailure(_target.Context, surfaceTexture.Status);
             return false;
@@ -3877,7 +3896,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             Aspect = TextureAspect.All
         };
 
-        var targetView = _target.Context.Wgpu.TextureCreateView(surfaceTexture.Texture, &viewDescriptor);
+        var targetView = _target.Context.Api.TextureCreateView(surfaceTexture.Texture, &viewDescriptor);
         try
         {
             if (targetView == null)
@@ -3898,18 +3917,18 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 (float)dpiScale,
                 targetView);
             (_window as WaylandWindow)?.OnPresenting();
-            _target.Context.Wgpu.SurfacePresent(_target.Context.Surface);
+            _target.Context.Api.SurfacePresent(_target.Context.Surface);
             return true;
         }
         finally
         {
             if (targetView != null)
             {
-                _target.Context.Wgpu.TextureViewRelease(targetView);
+                _target.Context.Api.TextureViewRelease(targetView);
             }
             if (surfaceTexture.Texture != null)
             {
-                _target.Context.Wgpu.TextureRelease(surfaceTexture.Texture);
+                _target.Context.Api.TextureRelease(surfaceTexture.Texture);
             }
         }
     }
@@ -3975,6 +3994,9 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         object rootVisual = _wpfRootVisual ?? throw new InvalidOperationException(
             "The native MIL renderer requires a typed WPF root visual.");
         ValidateNativeMilManagedCallbacks();
+        // Retire what the previous frame released, as the managed compositor does at the start of
+        // each frame: imported external textures return their platform owners only from this drain.
+        frameTarget.Context.CleanupPendingResources();
         NativeScenePresentation presentation = ResolveNativeMilPresentation(
             viewportX,
             viewportY,
@@ -4242,7 +4264,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         var surfaceTexture = new SurfaceTexture();
         TraceNativeLoop("native MIL acquire entering: " + CreateNativeLoopTraceState());
         long acquireStarted = Stopwatch.GetTimestamp();
-        _target.Context.Wgpu.SurfaceGetCurrentTexture(
+        _target.Context.Api.SurfaceGetCurrentTexture(
             _target.Context.Surface,
             &surfaceTexture);
         double acquireMs = Stopwatch.GetElapsedTime(acquireStarted).TotalMilliseconds;
@@ -4253,7 +4275,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         {
             if (surfaceTexture.Texture != null)
             {
-                _target.Context.Wgpu.TextureRelease(surfaceTexture.Texture);
+                _target.Context.Api.TextureRelease(surfaceTexture.Texture);
             }
             HandleSurfaceAcquisitionFailure(_target.Context, surfaceTexture.Status);
             return false;
@@ -4275,12 +4297,12 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             ArrayLayerCount = 1,
             Aspect = TextureAspect.All
         };
-        var targetView = _target.Context.Wgpu.TextureCreateView(
+        var targetView = _target.Context.Api.TextureCreateView(
             surfaceTexture.Texture,
             &viewDescriptor);
         if (targetView == null)
         {
-            _target.Context.Wgpu.TextureRelease(surfaceTexture.Texture);
+            _target.Context.Api.TextureRelease(surfaceTexture.Texture);
             RequestPresentationRetryAndWakeNativeLoop();
             return false;
         }
@@ -4301,7 +4323,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             TraceNativeLoop("native MIL submission leaving: " + CreateNativeLoopTraceState());
             long presentStarted = Stopwatch.GetTimestamp();
             (_window as WaylandWindow)?.OnPresenting();
-            _target.Context.Wgpu.SurfacePresent(_target.Context.Surface);
+            _target.Context.Api.SurfacePresent(_target.Context.Surface);
             timings = (acquireMs, submissionMs,
                 Stopwatch.GetElapsedTime(presentStarted).TotalMilliseconds);
             TraceNativeLoop("native MIL present complete: " + CreateNativeLoopTraceState());
@@ -4318,8 +4340,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         }
         finally
         {
-            _target.Context.Wgpu.TextureViewRelease(targetView);
-            _target.Context.Wgpu.TextureRelease(surfaceTexture.Texture);
+            _target.Context.Api.TextureViewRelease(targetView);
+            _target.Context.Api.TextureRelease(surfaceTexture.Texture);
         }
     }
 

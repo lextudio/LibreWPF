@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using ProGPU.Wpf.Interop;
 using Silk.NET.WebGPU;
+using Silk.NET.Core.Contexts;
 using Silk.NET.Windowing;
 using System.Windows.Media.ProGPU.Composition;
 using System.Windows.Media.ProGPU.Composition.Mil;
@@ -16,6 +17,8 @@ using ProGpuHitTestIndex = global::ProGPU.Vector.GpuHitTestIndex;
 using ProGpuHitTestResult = global::ProGPU.Vector.GpuHitTestResult;
 using ProGpuRenderTargetViewport = global::ProGPU.Scene.RenderTargetViewport;
 using ProGpuWgpuContext = global::ProGPU.Backend.WgpuContext;
+using DawnGpuContext = global::ProGPU.Backend.Dawn.DawnGpuContext;
+using DawnNativeWindowSource = global::ProGPU.Backend.Dawn.DawnNativeWindowSource;
 
 namespace System.Windows.Media.ProGPU;
 
@@ -36,6 +39,12 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
     private bool _isDisposed;
 
     public ProGpuWgpuContext Context { get; }
+
+    /// <summary>
+    /// The Dawn device owner when this target was created by
+    /// <see cref="CreateForWindowOnDawn"/>; it owns <see cref="Context"/>.
+    /// </summary>
+    public DawnGpuContext? DawnContext { get; }
 
     public ProGpuCompositor Compositor { get; }
 
@@ -117,8 +126,19 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         ProGpuCompositor compositor,
         bool ownsContext = false,
         bool ownsCompositor = false)
+        : this(context, compositor, dawnContext: null, ownsContext, ownsCompositor)
+    {
+    }
+
+    private ProGpuWpfCompositionTarget(
+        ProGpuWgpuContext context,
+        ProGpuCompositor compositor,
+        DawnGpuContext? dawnContext,
+        bool ownsContext,
+        bool ownsCompositor)
     {
         Context = context ?? throw new ArgumentNullException(nameof(context));
+        DawnContext = dawnContext;
         Compositor = compositor ?? throw new ArgumentNullException(nameof(compositor));
         _ownsContext = ownsContext;
         _ownsCompositor = ownsCompositor;
@@ -185,6 +205,71 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             context.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Creates a window target on a new Dawn device that presents to the
+    /// window's own surface. The target owns the device.
+    /// </summary>
+    internal static ProGpuWpfCompositionTarget CreateForWindowOnDawn(
+        IWindow window,
+        global::ProGPU.Scene.CompositorOptions? compositorOptions)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        if (window is not INativeWindowSource { Native: { } native })
+        {
+            throw new NotSupportedException(
+                "Dawn presentation requires a window that exposes its native handle.");
+        }
+
+        DawnGpuContext? dawn = null;
+        ProGpuCompositor? compositor = null;
+        try
+        {
+            using (DawnNativeWindowSource source = CreateDawnWindowSource(native))
+            {
+                dawn = DawnGpuContext.CreateNativePresentation(source);
+                dawn.AttachNativePresentation(
+                    source,
+                    (uint)Math.Max(1, window.FramebufferSize.X),
+                    (uint)Math.Max(1, window.FramebufferSize.Y));
+            }
+
+            compositor = new ProGpuCompositor(
+                dawn.Context,
+                dawn.Context.SwapChainFormat,
+                compositorOptions ?? global::ProGPU.Scene.CompositorOptions.Default);
+            return new ProGpuWpfCompositionTarget(
+                dawn.Context, compositor, dawn, ownsContext: true, ownsCompositor: true);
+        }
+        catch
+        {
+            compositor?.Dispose();
+            dawn?.Dispose();
+            throw;
+        }
+    }
+
+    private static DawnNativeWindowSource CreateDawnWindowSource(INativeWindow native)
+    {
+        if (native.Kind.HasFlag(NativeWindowFlags.Cocoa) && native.Cocoa is { } nsWindow && nsWindow != 0)
+        {
+            return DawnNativeWindowSource.CreateCocoaWindow(nsWindow);
+        }
+        if (native.Kind.HasFlag(NativeWindowFlags.Win32) && native.Win32 is { } win32 && win32.Hwnd != 0)
+        {
+            return DawnNativeWindowSource.CreateWin32(win32.Hwnd);
+        }
+        if (native.Kind.HasFlag(NativeWindowFlags.Wayland) && native.Wayland is { } wayland && wayland.Surface != 0)
+        {
+            return DawnNativeWindowSource.CreateWayland(wayland.Display, wayland.Surface);
+        }
+        if (native.Kind.HasFlag(NativeWindowFlags.X11) && native.X11 is { } x11 && x11.Window != 0)
+        {
+            return DawnNativeWindowSource.CreateXlib(checked((nint)x11.Window));
+        }
+        throw new NotSupportedException(
+            $"Dawn presentation does not support native window kind {native.Kind}.");
     }
 
     internal static ProGpuWgpuContext CreateDeviceContext(
@@ -1200,7 +1285,11 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             Compositor.Dispose();
         }
 
-        if (_ownsContext)
+        if (DawnContext != null)
+        {
+            DawnContext.Dispose();
+        }
+        else if (_ownsContext)
         {
             Context.Dispose();
         }

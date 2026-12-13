@@ -1084,6 +1084,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             RendererMode = fallback.RendererMode,
             NativeBackendOptions = fallback.NativeBackendOptions,
             Dx12CompilerOptions = fallback.Dx12CompilerOptions,
+            DeviceProvider = fallback.DeviceProvider,
             EnableNativeMilHitTesting = fallback.EnableNativeMilHitTesting,
             EnableNativeModalSessions = fallback.EnableNativeModalSessions,
             WindowBorder = fallback.WindowBorder,

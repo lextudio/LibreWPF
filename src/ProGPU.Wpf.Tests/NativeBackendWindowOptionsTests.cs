@@ -74,4 +74,47 @@ public class NativeBackendWindowOptionsTests
         Assert.Same(requested, borrower.NativeBackendOptions);
         Assert.Equal(WgpuNativeBackend.Metal, owner.NativeBackendOptions.Preference);
     }
+
+    [Fact]
+    public void UnspecifiedDeviceProviderKeepsWgpuNative()
+        => Assert.Equal(ProGpuWpfDeviceProvider.WgpuNative, new ProGpuWpfWindowOptions().DeviceProvider);
+
+    [Theory]
+    [InlineData(null, ProGpuWpfDeviceProvider.WgpuNative)]
+    [InlineData("", ProGpuWpfDeviceProvider.WgpuNative)]
+    [InlineData("WgpuNative", ProGpuWpfDeviceProvider.WgpuNative)]
+    [InlineData("Dawn", ProGpuWpfDeviceProvider.Dawn)]
+    [InlineData("dawn", ProGpuWpfDeviceProvider.Dawn)]
+    public void RuntimeDeviceProviderOptionSelectsTheProvider(string? value, ProGpuWpfDeviceProvider expected)
+        => Assert.Equal(expected, ProGpuWpfDeviceProviderSelection.Parse(value));
+
+    [Fact]
+    public void UnknownRuntimeDeviceProviderIsRejected()
+        => Assert.Throws<InvalidOperationException>(() => ProGpuWpfDeviceProviderSelection.Parse("Vulkan"));
+
+    [Theory]
+    [InlineData(ProGpuWpfDeviceProvider.WgpuNative)]
+    [InlineData(ProGpuWpfDeviceProvider.Dawn)]
+    public void SourceWindowOptionsRetainTheDeviceProvider(ProGpuWpfDeviceProvider provider)
+    {
+        var fallback = new ProGpuWpfWindowOptions { DeviceProvider = provider };
+        var actual = WpfPortableWindowActivation.CreateHostOptions(new object(), fallback);
+        Assert.Equal(provider, actual.DeviceProvider);
+    }
+
+    [Fact]
+    public void DawnDeviceProviderRejectsWgpuNativeBackendOptions()
+    {
+        var options = new ProGpuWpfWindowOptions
+        {
+            DeviceProvider = ProGpuWpfDeviceProvider.Dawn,
+            NativeBackendOptions = new WgpuNativeBackendOptions(WgpuNativeBackend.Metal)
+        };
+        Assert.Throws<ArgumentException>(() => new ProGpuWpfWindowHost(options));
+    }
+
+    [Fact]
+    public void UndefinedDeviceProviderIsRejected()
+        => Assert.Throws<ArgumentException>(() => new ProGpuWpfWindowHost(
+            new ProGpuWpfWindowOptions { DeviceProvider = (ProGpuWpfDeviceProvider)99 }));
 }

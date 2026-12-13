@@ -233,6 +233,9 @@
     <RuntimeHostConfigurationOption Include="LibreWPF.RequestedRendererMode" Value="$(ProGpuWpfRendererMode)" />
     <RuntimeHostConfigurationOption Include="LibreWPF.RequestedDx12ShaderCompiler" Value="$(ProGpuWpfDx12ShaderCompiler)" />
   </ItemGroup>
+  <ItemGroup Condition="'$(ProGpuWpfDeviceProvider)' != ''">
+    <RuntimeHostConfigurationOption Include="LibreWPF.RequestedDeviceProvider" Value="$(ProGpuWpfDeviceProvider)" />
+  </ItemGroup>
 
   <PropertyGroup Condition="'$(ProGpuWpfRendererMode)' == 'NativeMilWgpu'">
     <DefineConstants>$(DefineConstants);PROGPU_WPF_NATIVE_MIL</DefineConstants>
@@ -268,6 +271,8 @@
            Text="ProGpuWpfNativeMilHitTesting requires NativeMilWgpu; managed input remains independent." />
     <Error Condition="'$(ProGpuWpfRendererMode)' != 'ManagedPortable' And '$(ProGpuWpfRendererMode)' != 'NativeMilWgpu'"
            Text="ProGpuWpfRendererMode must be ManagedPortable or NativeMilWgpu." />
+    <Error Condition="'$(ProGpuWpfDeviceProvider)' != '' And '$(ProGpuWpfDeviceProvider)' != 'WgpuNative' And '$(ProGpuWpfDeviceProvider)' != 'Dawn'"
+           Text="ProGpuWpfDeviceProvider must be WgpuNative or Dawn." />
     <Error Condition="'$(ProGpuWpfRendererMode)' == 'NativeMilWgpu' And ('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe') And '$(_ProGpuWpfSdkBootstrapWpf)' != 'true'"
            Text="NativeMilWgpu requires a WPF executable with portable framework references and the portable SDK bootstrap; it must not silently run another renderer." />
   </Target>

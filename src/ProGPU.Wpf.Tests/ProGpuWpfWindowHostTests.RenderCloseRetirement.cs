@@ -193,8 +193,8 @@ public sealed partial class ProGpuWpfWindowHostTests
         Assert.Contains("catch (Exception) when (renderFailure != null)", render);
         Assert.True(render.IndexOf("if (Present(", StringComparison.Ordinal) <
             render.IndexOf("try { DisposeAcceptedCloseTargetIfNeeded(); }", StringComparison.Ordinal));
-        Assert.Contains("_target.Context.Wgpu.TextureViewRelease(targetView);", source);
-        Assert.Contains("_target.Context.Wgpu.TextureRelease(surfaceTexture.Texture);", source);
+        Assert.Contains("_target.Context.Api.TextureViewRelease(targetView);", source);
+        Assert.Contains("_target.Context.Api.TextureRelease(surfaceTexture.Texture);", source);
     }
 
     private static T InvokeHostMethod<T>(ProGpuWpfWindowHost host, string name) where T : Delegate =>

@@ -66,8 +66,9 @@ Changing the property while the application runs is supported: each window
 clears its glyph cache and rebuilds its text on its next rendered frame, so a
 window that is not repainting keeps its old glyphs until it is invalidated.
 The setting applies to the default managed renderer (`ManagedPortable`), not to
-`NativeMilWgpu`. Variable-font instances, ClearType and aliased text, rotated or
-large text stay on ProGPU's rasterizer.
+`NativeMilWgpu`. Variable-font instances are drawn at their axis coordinates;
+ClearType and aliased text, color glyphs, and rotated or large text stay on
+ProGPU's rasterizer.
 
 ## Linux windowing
 

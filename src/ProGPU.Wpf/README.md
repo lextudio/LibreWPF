@@ -33,7 +33,7 @@ while continuing to provide:
 - Portable system events (global display configuration, installed fonts, palette, power, session, clock, and user preferences) require a platform service that can observe the corresponding OS signal to call the typed `PortableSystemEvents` publication seam. The Silk.NET window host does not synthesize global events from per-window DPI changes, monitor moves, or client-size changes.
 - A dependency on the ProGPU `PresentationCore` shim so early porting work can exercise `System.Windows.Media.DrawingContext`-style APIs on macOS/Linux/Windows.
 
-## Native glyph rasterization (macOS)
+## Native glyph rasterization (macOS and Linux)
 
 `ProGpuWpfTextRendering.UseNativeGlyphRasterization` (namespace
 `System.Windows.Media.ProGPU`) draws small, axis-aligned grayscale text with the
@@ -41,7 +41,11 @@ operating system's rasterizer: CoreText with font smoothing on macOS, which
 matches the text weight of AppKit applications. Glyph ids, advances and
 positions still come from LibreWPF, so layout does not change; only glyph pixels
 do. Light text on a dark background gets its own CoreText mask, as macOS draws
-light ink heavier. On Windows and Linux the setting does nothing.
+light ink heavier. On 64-bit Linux, FreeType uses
+the same font bytes and face index as ProGPU. It draws unhinted outlines with
+size-dependent stem darkening and grayscale coverage. The Linux provider needs
+the system FreeType 2 library (`libfreetype.so.6`). Missing libraries, unsupported
+faces and masks outside the atlas box fall back to ProGPU. Windows is unchanged.
 
 It is off by default. Set it before the first window is shown, either in code
 
@@ -66,7 +70,7 @@ Changing the property while the application runs is supported: each window
 clears its glyph cache and rebuilds its text on its next rendered frame, so a
 window that is not repainting keeps its old glyphs until it is invalidated.
 The setting applies to the default managed renderer (`ManagedPortable`), not to
-`NativeMilWgpu`. Variable-font instances are drawn at their axis coordinates;
+`NativeMilWgpu`. FreeType defers non-default variation settings to ProGPU.
 ClearType and aliased text, color glyphs, and rotated or large text stay on
 ProGPU's rasterizer.
 

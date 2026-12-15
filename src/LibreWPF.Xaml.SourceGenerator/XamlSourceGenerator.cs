@@ -856,6 +856,16 @@ namespace LibreWPF.Xaml.SourceGenerator
                     continue;
                 }
 
+                // Event bind: Click="{x:Bind Vm.Save}".
+                if (!attrLocal.Contains(".") && IsXBind(attr.Value, el) && (s_knownEvents.Contains(attrLocal) || IsClrEvent(typeName, attrLocal)))
+                {
+                    if (XBindEventLambda(attr.Value, el, typeName, attrLocal) is { } bound)
+                    {
+                        AppendEventLambda(sb, pad, varName, typeName, attrLocal, bound);
+                    }
+                    continue;
+                }
+
                 // Event wiring (idempotent: -= then +=).
                 if ((s_knownEvents.Contains(attrLocal) || IsClrEvent(typeName, attrLocal)) && !attr.Value.StartsWith("{", StringComparison.Ordinal))
                 {
@@ -1570,6 +1580,14 @@ namespace LibreWPF.Xaml.SourceGenerator
                 var value = attr.Value;
 
                 // Event handlers, attached properties and a project's own markup extensions on the root element, as on any other element.
+                if (!attrLocal.Contains(".") && IsXBind(value, el) && (s_knownEvents.Contains(attrLocal) || IsClrEvent(typeName ?? string.Empty, attrLocal)))
+                {
+                    if (XBindEventLambda(value, el, typeName ?? string.Empty, attrLocal) is { } rootBound)
+                    {
+                        AppendEventLambda(sb, pad, "this", typeName ?? string.Empty, attrLocal, rootBound);
+                    }
+                    continue;
+                }
                 if (!value.StartsWith("{", StringComparison.Ordinal) && !attrLocal.Contains(".") && (s_knownEvents.Contains(attrLocal) || IsClrEvent(typeName ?? string.Empty, attrLocal)))
                 {
                     sb.AppendLine($"{pad}this.{attrLocal} -= this.{value};");

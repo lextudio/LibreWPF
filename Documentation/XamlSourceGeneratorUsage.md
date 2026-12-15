@@ -120,9 +120,13 @@ error `LWXSG0010`. The BAML path rejects it as an unknown markup extension.
   receiver and the path arguments, with a generated method that makes the call, so the result follows any of them (`Mode=OneWay`; the
   default `OneTime` evaluates once). Arguments are paths or literals (`x:True`, numbers, quoted strings, `x:Null`); a nested call is not
   supported. The method must be one accessible, non-generic, non-overloaded (for that parameter count) member that returns a value; there
-  must be at least one path to re-evaluate on. A static method is called as `ns:Type.Method(...)`, never unqualified. `FallbackValue`, `TargetNullValue` and `StringFormat` apply; `Converter` does not. Event binds
-  are not generated yet. `ElementName`, `RelativeSource`, `Source`, `XPath` and `BindBack` are not accepted. `Mode`, `Converter`,
-  `ConverterParameter`, `FallbackValue`, `TargetNullValue`, `StringFormat` and `UpdateSourceTrigger` work as for `{Binding}`.
+  must be at least one path to re-evaluate on. A static method is called as `ns:Type.Method(...)`, never unqualified. `FallbackValue`, `TargetNullValue` and `StringFormat` apply; `Converter` does not.
+- **Event binds** (`Click="{x:Bind Save}"`, `Click="{x:Bind Vm.Save}"`, also on the root element) attach a lambda that calls the method of the root
+  object, through the properties before the last name (null-tolerant). The method takes no arguments, the event's last argument, or all of
+  its arguments, and must be unambiguous. An event bind inside a template is `LWXSG0011` for now.
+- **Binding properties.** `ElementName`, `RelativeSource`, `Source`, `XPath` and `BindBack` are not accepted. `Mode`, `Converter`,
+  `ConverterParameter`, `FallbackValue`, `TargetNullValue`, `StringFormat` and `UpdateSourceTrigger` work as for `{Binding}` (a function bind takes
+  only `Mode`, `FallbackValue`, `TargetNullValue` and `StringFormat`).
 - The design is in [XamlSourceGeneratorXBindPlan.md](XamlSourceGeneratorXBindPlan.md).
 
 ## Themes and other loose ResourceDictionaries

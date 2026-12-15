@@ -420,6 +420,110 @@ namespace LibreWPF.Xaml.SourceGenerator
             return FindDataTypeScope(owner, false) is { } scope ? ResolveDataType(scope.DataType, scope.Element, context.Compilation) : null;
         }
 
+        private static void ReportXBindEventInTemplate(XElement owner, string value)
+        {
+            if (s_context is { } context)
+            {
+                Report(context, s_xBindInvalid, owner, value.Trim(), "an x:Bind event inside a template is not generated yet (a template node takes a handler method of the class: Click=\"Method\")");
+            }
+        }
+
+        // ---- {x:Bind} event binds ------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// <c>Click="{x:Bind Save}"</c> / <c>Click="{x:Bind Vm.Save}"</c>: a lambda that calls the method of the root object (through the
+        /// properties before the last name, null-tolerant), with no arguments, the event's last argument, or all of the event's arguments,
+        /// whichever the method takes. Null, after a diagnostic, when it cannot be generated. The caller attaches it like a <c>{(s, e) =&gt; ...}</c> lambda.
+        /// </summary>
+        private static string? XBindEventLambda(string value, XElement owner, string typeName, string eventName)
+        {
+            var context = s_context;
+            if (context is null)
+            {
+                return null;
+            }
+            var trimmed = value.Trim();
+            if (!context.Features.CompiledBindings)
+            {
+                Report(context, s_xBindDisabled, owner, trimmed);
+                return null;
+            }
+            string? Fail(string why) { Report(context, s_xBindInvalid, owner, trimmed, why); return null; }
+
+            if (context.Within is null)
+            {
+                return Fail("the root object is unknown here: an x:Bind event needs an x:Class root element");
+            }
+            var match = s_xBind.Match(trimmed);
+            var parts = ParseBinding("{Binding" + trimmed.Substring(match.Length), parentheses: true);
+            if (parts.Keys.Any(k => k != "Path"))
+            {
+                return Fail("an event bind takes only the method path");
+            }
+            parts.TryGetValue("Path", out var path);
+            var steps = path is null ? null : XBindPath.TryGetSteps(path, out var syntax) is { } found ? found : null;
+            if (steps is null || steps.Count == 0 || steps.Any(step => !s_identifier.IsMatch(step)))
+            {
+                return Fail("the path must name a method of the root object, through properties: Method or Property.Method");
+            }
+
+            INamedTypeSymbol? delegateType = null;
+            for (var t = TypeSymbol(typeName); t is not null && delegateType is null; t = t.BaseType)
+            {
+                delegateType = t.GetMembers(eventName).OfType<IEventSymbol>().FirstOrDefault()?.Type as INamedTypeSymbol;
+            }
+            if (delegateType?.DelegateInvokeMethod is not { ReturnsVoid: true } invoke)
+            {
+                return Fail($"'{eventName}' is not an event with a void delegate on '{typeName}'");
+            }
+
+            ITypeSymbol current = context.Within;
+            var expression = "this";
+            var nullTolerant = false;
+            for (var i = 0; i < steps.Count - 1; i++)
+            {
+                var property = FindProperty(current, steps[i], context);
+                if (property is null)
+                {
+                    Report(context, s_bindingPropertyNotFound, owner, current.ToDisplayString(), steps[i], path!, "the x:Class root");
+                    return null;
+                }
+                expression += (nullTolerant ? "?." : ".") + steps[i];
+                current = property.Type;
+                nullTolerant = current.IsReferenceType || current.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
+            }
+
+            var name = steps[steps.Count - 1];
+            var eventParameters = invoke.Parameters;
+            var methods = BaseTypesAndSelf(current).Concat(current.AllInterfaces)
+                .SelectMany(t => t.GetMembers(name).OfType<IMethodSymbol>())
+                .Where(m => m.MethodKind == MethodKind.Ordinary && !m.IsStatic && !m.IsGenericMethod && IsAccessible(m, context) && m.Parameters.All(q => q.RefKind == RefKind.None))
+                .ToList();
+            bool Accepts(IMethodSymbol m, int first) => m.Parameters.Length == eventParameters.Length - first
+                && m.Parameters.Select((q, k) => (q, k)).All(x => context.Compilation.ClassifyCommonConversion(eventParameters[first + x.k].Type, x.q.Type).IsImplicit);
+            var chosen = methods.Where(m => Accepts(m, 0)).ToList();
+            var arguments = string.Join(", ", eventParameters.Select((_, k) => "__a" + k));
+            if (chosen.Count == 0 && eventParameters.Length > 0)
+            {
+                chosen = methods.Where(m => Accepts(m, eventParameters.Length - 1)).ToList();
+                arguments = "__a" + (eventParameters.Length - 1);
+            }
+            if (chosen.Count == 0)
+            {
+                chosen = methods.Where(m => m.Parameters.Length == 0).ToList();
+                arguments = string.Empty;
+            }
+            if (chosen.Count != 1)
+            {
+                return Fail(chosen.Count == 0
+                    ? $"'{current.ToDisplayString()}' has no accessible instance method '{name}' taking no arguments, the event's last argument, or all of its arguments"
+                    : $"'{name}' is overloaded for this event; x:Bind needs one candidate");
+            }
+
+            var lambdaParameters = string.Join(", ", eventParameters.Select((_, k) => "__a" + k));
+            return $"({lambdaParameters}) => {expression}{(nullTolerant ? "?." : ".")}{name}({arguments})";
+        }
+
         // ---- binding markup -----------------------------------------------------------------------------------------------------
 
         // ---- {x:Bind} ------------------------------------------------------------------------------------------------------------

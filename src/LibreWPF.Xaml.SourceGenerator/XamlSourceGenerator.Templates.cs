@@ -1055,6 +1055,11 @@ namespace LibreWPF.Xaml.SourceGenerator
                 }
 
                 var value = attr.Value.Trim();
+                if (!local.Contains(".") && IsXBind(value, el) && (FindRoutedEvent(TypeSymbol(type), local) is not null || IsClrEvent(type, local)))
+                {
+                    ReportXBindEventInTemplate(el, value);
+                    continue;
+                }
                 // An event handler on a node of the template (`<StackPanel MouseLeftButtonDown="OnClick">`): a routed event is added to the factory,
                 // the handler being a method of the class the template is generated in.
                 if (!local.Contains(".") && !value.StartsWith("{", StringComparison.Ordinal) && FindRoutedEvent(TypeSymbol(type), local) is { } routed)

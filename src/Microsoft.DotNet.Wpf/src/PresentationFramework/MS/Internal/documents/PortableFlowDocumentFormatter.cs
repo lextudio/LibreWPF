@@ -4,6 +4,7 @@
 using System.Windows;
 using System.Windows.Documents;
 using System.Windows.Media;
+using MS.Internal.Text;
 
 namespace MS.Internal.Documents;
 
@@ -27,6 +28,8 @@ internal sealed class PortableFlowDocumentFormatter(FlowDocument document) : IFl
         if (document.StructuralCache.IsContentChangeInProgress)
             throw new InvalidOperationException(SR.TextContainerChangingReentrancyInvalid);
         double width = FlowDocumentFormatter.ComputePageSize(document, constraint).Width;
+        // A parent may measure with no width at all; the native page clamps it in the same way.
+        TextDpi.EnsureValidPageWidth(ref width);
         if (!_dirty && Layout != null && _width == width && _dpi == pixelsPerDip && _mode == mode) return;
         _dirty = true;
         _arranged = false;

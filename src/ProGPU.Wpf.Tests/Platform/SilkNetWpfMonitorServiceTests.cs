@@ -1,5 +1,5 @@
-using System.Linq;
 using System.Windows.Media.ProGPU.Platform;
+using ProGPU.Backend;
 using Silk.NET.Maths;
 using Silk.NET.Windowing;
 using Xunit;
@@ -43,33 +43,28 @@ public sealed class SilkNetWpfMonitorServiceTests
     }
 
     [Fact]
-    public void AppKitScreensMapToTheDesktopWithItsOriginAtTheTop()
+    public void NativeScreensKeepTheirPlaceWorkAreaAndScale()
     {
-        // A primary screen with a menu bar of 33 and a Dock of 74, one above it, and one on the left without a work area.
-        var monitors = MacScreens.ToMonitors([
-            new("Built-in", new(0, 0, 1728, 1117), new(0, 74, 1728, 1010), 2),
-            new(null, new(0, 1117, 2560, 1440), new(0, 1117, 2560, 1440), 1),
-            new(null, new(-1112, 283, 1112, 834), default, 0),
+        var monitors = SilkNetWpfMonitorService.ToMonitorInfos([
+            new(1, "Built-in", new(0, 0), new(1728, 1117), new(0, 33), new(1728, 1010), 2, true),
+            new(3, null, new(-1112, -10), new(1112, 834), new(-1100, 5), new(1100, 800), 1, false),
         ]);
 
-        Assert.Equal(new (int, int, int, int, int, int, double, bool)[] {
-            (0, 0, 1728, 1117, 33, 1010, 2, true),
-            (0, -1440, 2560, 1440, -1440, 1440, 1, false),
-            (-1112, 0, 1112, 834, 0, 834, 1, false),
-        }, monitors.Select(m => (m.X, m.Y, m.Width, m.Height, m.WorkAreaY, m.WorkAreaHeight, m.DpiScale, m.IsPrimary)));
-        Assert.Equal(["Built-in", "Display 2", "Display 3"], monitors.Select(m => m.Name));
+        Assert.Equal([
+            new WpfMonitorInfo("Built-in", 0, 0, 1728, 1117, 2, true)
+                { WorkAreaX = 0, WorkAreaY = 33, WorkAreaWidth = 1728, WorkAreaHeight = 1010, UsesLogicalCoordinates = true },
+            new WpfMonitorInfo("Display 2", -1112, -10, 1112, 834, 1, false)
+                { WorkAreaX = -1100, WorkAreaY = 5, WorkAreaWidth = 1100, WorkAreaHeight = 800, UsesLogicalCoordinates = true },
+        ], monitors);
     }
 
     [Fact]
-    public void AppKitScreensHaveAUsableWorkArea()
+    public void TheDefaultServiceListsTheScreensOfMacOS()
     {
-        var monitors = MacScreens.GetMonitors();
         if (!OperatingSystem.IsMacOS())
-        {
-            Assert.Empty(monitors);
             return;
-        }
-        Assert.All(monitors, monitor => Assert.True(monitor.Width > 0 && monitor.WorkAreaHeight > 0 && monitor.WorkAreaHeight <= monitor.Height));
+        bool found = NativeDesktopScreen.TryGetScreens(NativeWindowKind.Cocoa, out var screens);
+        Assert.Equal(found ? SilkNetWpfMonitorService.ToMonitorInfos(screens) : [], new SilkNetWpfMonitorService().GetMonitors());
     }
 
     [Fact]

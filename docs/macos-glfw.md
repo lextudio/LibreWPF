@@ -46,6 +46,7 @@ Rules that follow:
 |---|---|---|
 | Sleeping displays are skipped | no displays while locked | `NativeDesktopScreen.TryGetScreens` |
 | `isZoomed` is trusted, but AppKit answers YES for any window that cannot be resized | a `ResizeMode=NoResize` window became `WindowState.Maximized` on its first resize; modal owners are exposed too, because disabling them removes the resizable style | `CocoaGlfwRepairs`: such a window is maximized only when it covers the work area |
+| Maximize and restore are `zoom:`, which AppKit ignores for a window that cannot be resized | `WindowState` of a `NoResize` or `CanMinimize` window changed, its size did not | `CocoaGlfwRepairs` lends the window the resizable style for GLFW's `zoom:` call, so AppKit remembers the frame to restore; a `zoom:` with a sender is left to AppKit |
 | `applicationShouldTerminate:` always cancels | the Dock's Quit, log out and shut down were refused even when every window closed | `NativeApplicationQuit` answers the quit Apple event |
 | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+Esc and Cmd+. never reach `keyDown:` | shortcuts on these keys did nothing | `CocoaGlfwRepairs` claims them as key equivalents, after hosted native views and the menu bar (GLFW 3.5 claims the same ones, before the menu) |
 | Full screen without a primary monitor passes null on | crash while locked | `NativeFullscreen.Resolve` falls back to maximized |
@@ -80,8 +81,8 @@ Read in the source and not repaired:
 
 Reproduced, not repaired, and not GLFW's fault alone:
 
-- Setting `WindowState` on a WPF window with `ResizeMode=NoResize` changes the property but not the size,
-  in both directions. This was so before the repairs above.
+- A window with `WindowStyle=None` comes back from its first maximize one title bar (28 points) lower in
+  height, with any `ResizeMode`. The published packages of run 167 do the same.
 
 Suspected, not tested: WPF's `WindowState` during native full screen, and GLFW's monitor list after wake.
 
@@ -119,7 +120,7 @@ requirement, or when the "Repaired" table keeps growing.
   hover could be fixed in a fork, and upgrading looked useful until the new source was read.
 - **Keep confirmed, read and suspected apart** in the notes. The lists above follow that.
 - **Compare against the unmodified packages.** Running the same WPF program on both showed that the fixes
-  work and that the `NoResize` sizing defect was there already.
+  work and which defects were there already.
 
 ## Verification
 

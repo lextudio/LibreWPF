@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Windows.Media.ProGPU.Platform;
 using Silk.NET.Maths;
 using Silk.NET.Windowing;
@@ -27,6 +28,48 @@ public sealed class SilkNetWpfMonitorServiceTests
             configureBeforeMonitorQuery: () => configured = true);
 
         Assert.Empty(service.GetMonitors());
+    }
+
+    [Fact]
+    public void GetMonitorsDoesNotAskSilkWhereThePlatformAnswersItself()
+    {
+        var native = new WpfMonitorInfo("native", 0, 0, 200, 160, 1, IsPrimary: true);
+        var service = new SilkNetWpfMonitorService(
+            () => throw new InvalidOperationException("Silk was asked."),
+            () => throw new InvalidOperationException("Silk was asked."),
+            null, null, () => throw new InvalidOperationException("GLFW was configured."), null, () => [native]);
+
+        Assert.Equal(native, Assert.Single(service.GetMonitors()));
+    }
+
+    [Fact]
+    public void AppKitScreensMapToTheDesktopWithItsOriginAtTheTop()
+    {
+        // A primary screen with a menu bar of 33 and a Dock of 74, one above it, and one on the left without a work area.
+        var monitors = MacScreens.ToMonitors([
+            new("Built-in", new(0, 0, 1728, 1117), new(0, 74, 1728, 1010), 2),
+            new(null, new(0, 1117, 2560, 1440), new(0, 1117, 2560, 1440), 1),
+            new(null, new(-1112, 283, 1112, 834), default, 0),
+        ]);
+
+        Assert.Equal(new (int, int, int, int, int, int, double, bool)[] {
+            (0, 0, 1728, 1117, 33, 1010, 2, true),
+            (0, -1440, 2560, 1440, -1440, 1440, 1, false),
+            (-1112, 0, 1112, 834, 0, 834, 1, false),
+        }, monitors.Select(m => (m.X, m.Y, m.Width, m.Height, m.WorkAreaY, m.WorkAreaHeight, m.DpiScale, m.IsPrimary)));
+        Assert.Equal(["Built-in", "Display 2", "Display 3"], monitors.Select(m => m.Name));
+    }
+
+    [Fact]
+    public void AppKitScreensHaveAUsableWorkArea()
+    {
+        var monitors = MacScreens.GetMonitors();
+        if (!OperatingSystem.IsMacOS())
+        {
+            Assert.Empty(monitors);
+            return;
+        }
+        Assert.All(monitors, monitor => Assert.True(monitor.Width > 0 && monitor.WorkAreaHeight > 0 && monitor.WorkAreaHeight <= monitor.Height));
     }
 
     [Fact]

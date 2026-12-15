@@ -23,6 +23,7 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
     private readonly Func<IMonitor, Rectangle<int>?>? _getWorkArea;
     private readonly Func<IMonitor, Rectangle<int>?>? _getScreenBounds;
     private readonly Action _configureBeforeMonitorQuery;
+    private readonly Func<IReadOnlyList<WpfMonitorInfo>>? _getNativeMonitors;
 
     public SilkNetWpfMonitorService()
         : this(
@@ -31,7 +32,8 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
             TryGetGlfwMonitorContentScale,
             TryGetGlfwMonitorWorkArea,
             static () => SilkNetGlfwPlatformSelector.ConfigureBeforeFirstGlfwUse(),
-            OperatingSystem.IsWindows() ? TryGetGlfwMonitorScreenBounds : null)
+            OperatingSystem.IsWindows() ? TryGetGlfwMonitorScreenBounds : null,
+            OperatingSystem.IsMacOS() ? MacScreens.GetMonitors : null)
     {
         _usesDefaultPrimaryDisplaySource = true;
     }
@@ -46,6 +48,7 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
         _getWorkArea = TryGetGlfwMonitorWorkArea;
         _getScreenBounds = OperatingSystem.IsWindows() ? TryGetGlfwMonitorScreenBounds : null;
         _configureBeforeMonitorQuery = static () => { };
+        _getNativeMonitors = OperatingSystem.IsMacOS() ? MacScreens.GetMonitors : null;
     }
 
     public SilkNetWpfMonitorService(
@@ -63,8 +66,10 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
         Func<IMonitor, double?>? getDpiScale,
         Func<IMonitor, Rectangle<int>?>? getWorkArea,
         Action configureBeforeMonitorQuery,
-        Func<IMonitor, Rectangle<int>?>? getScreenBounds = null)
+        Func<IMonitor, Rectangle<int>?>? getScreenBounds = null,
+        Func<IReadOnlyList<WpfMonitorInfo>>? getNativeMonitors = null)
     {
+        _getNativeMonitors = getNativeMonitors;
         _getMonitors = getMonitors ?? throw new ArgumentNullException(nameof(getMonitors));
         _getMainMonitor = getMainMonitor ?? throw new ArgumentNullException(nameof(getMainMonitor));
         _getDpiScale = getDpiScale;
@@ -79,6 +84,13 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
         if (GetWaylandConnection() is { } wayland)
         {
             return wayland.GetMonitors();
+        }
+
+        // Where the platform answers itself, GLFW is not asked: on macOS it leaves out displays that are asleep, which
+        // behind a locked screen is all of them.
+        if (_getNativeMonitors != null)
+        {
+            return _getNativeMonitors();
         }
 
         _configureBeforeMonitorQuery();
@@ -107,6 +119,16 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
             return false;
         if (GetWaylandConnection() is { } wayland)
             return TryGetWaylandRasterScale(wayland, out scale);
+        if (OperatingSystem.IsMacOS())
+        {
+            if (!MacScreens.TryGetPrimaryScale(out nint display, out float factor))
+            {
+                _primaryRasterMonitor = 0;
+                return false;
+            }
+            scale = CreatePrimaryRasterScale(display, factor, factor);
+            return true;
+        }
         _configureBeforeMonitorQuery();
         Glfw glfw = GlfwProvider.GLFW.Value;
         Silk.NET.GLFW.Monitor* primary = glfw.GetPrimaryMonitor();

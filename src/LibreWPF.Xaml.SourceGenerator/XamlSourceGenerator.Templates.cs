@@ -226,6 +226,8 @@ namespace LibreWPF.Xaml.SourceGenerator
                 }
                 case "Binding":
                     return BindingCode(value, scope, false);
+                case string xBind when IsXBind(value, scope):
+                    return BindingCode(value, scope, false);
                 default:
                     return null;
             }
@@ -1072,7 +1074,7 @@ namespace LibreWPF.Xaml.SourceGenerator
                 var written = ns.StartsWith("clr-namespace:", StringComparison.Ordinal) && el.GetPrefixOfNamespace(attr.Name.Namespace) is { Length: > 0 } writtenPrefix
                     ? writtenPrefix + ":" + local : local;
                 var (dp, propertyType, name) = ResolveDependencyProperty(type, written, el, defaultNs);
-                if (value.StartsWith("{Binding", StringComparison.Ordinal))
+                if (IsBindingMarkup(value, el))
                 {
                     sb.AppendLine($"{pad}{f}.SetBinding({dp}, {BindingCode(value, el, name == "DataContext")});");
                 }

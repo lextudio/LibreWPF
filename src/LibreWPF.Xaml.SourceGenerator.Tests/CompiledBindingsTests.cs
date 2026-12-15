@@ -867,6 +867,107 @@ public class CompiledBindingsTests
         Assert.Contains(property, diagnostic.GetMessage());
     }
 
+    // ---- {x:Bind} -------------------------------------------------------------------------------------------------------------
+
+    private const string RootClass = "namespace Sample { public partial class MainWindow { public string Title { get; set; } public Sample.Vm.MainVm Vm { get; } = new(); } }";
+
+    private static string XBindWindow(string binding, string? content = null) => $$"""
+        <Window x:Class="Sample.MainWindow"
+                xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:vm="clr-namespace:Sample.Vm">
+          {{content ?? $"<TextBlock Text=\"{binding}\" />"}}
+        </Window>
+        """;
+
+    [Fact]
+    public void XBind_ReadsTheRootObject_OneTime_AndIsCompiled()
+    {
+        var (code, diagnostics) = Generate(XBindWindow("{x:Bind Title}"), "/src/MainWindow.xaml", extraSource: RootClass);
+        Assert.Empty(diagnostics);
+        Assert.Contains("Source = this", code);
+        Assert.Contains("Mode = global::System.Windows.Data.BindingMode.OneTime", code);
+        Assert.Contains("new __XsgCompiledProperty<global::Sample.MainWindow, string>(\"Title\"", code);
+        Assert.DoesNotContain("Binding(\"Title\")", code);
+    }
+
+    [Fact]
+    public void XBind_AnExplicitMode_ReplacesTheOneTimeDefault()
+    {
+        var (code, diagnostics) = Generate(XBindWindow("{x:Bind Vm.Person.Name, Mode=TwoWay}"), "/src/MainWindow.xaml", extraSource: RootClass);
+        Assert.Empty(diagnostics);
+        Assert.Contains("Mode = global::System.Windows.Data.BindingMode.TwoWay", code);
+        Assert.DoesNotContain("BindingMode.OneTime", code);
+        Assert.Contains("new global::System.Windows.PropertyPath(\"(0).(1).(2)\"", code);
+    }
+
+    [Fact]
+    public void XBind_AnUnknownMember_IsABuildError()
+    {
+        var (_, diagnostics) = Generate(XBindWindow("{x:Bind Vm.Person.Nmae}"), "/src/MainWindow.xaml", extraSource: RootClass);
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("LWXSG0006", error.Id);
+        Assert.Contains("'Nmae'", error.GetMessage());
+    }
+
+    [Fact]
+    public void XBind_WithCompiledBindingsOff_IsABuildError_NotASilentReflectiveBinding()
+    {
+        var (_, diagnostics) = Generate(XBindWindow("{x:Bind Title}"), "/src/MainWindow.xaml", [("LibreWpfCompiledBindings", "false")], [], RootClass);
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("LWXSG0010", error.Id);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+    }
+
+    [Theory]
+    [InlineData("{x:Bind A..B}", "path is not valid")]
+    [InlineData("{x:Bind Title, ElementName=box}", "'ElementName' is not supported")]
+    [InlineData("{x:Bind Title, RelativeSource={RelativeSource Self}}", "'RelativeSource' is not supported")]
+    public void XBind_WhatItCannotGenerate_IsABuildError(string binding, string reason)
+    {
+        var (_, diagnostics) = Generate(XBindWindow(binding), "/src/MainWindow.xaml", extraSource: RootClass);
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("LWXSG0011", error.Id);
+        Assert.Contains(reason, error.GetMessage());
+    }
+
+    [Fact]
+    public void XBind_InADataTemplate_ReadsTheItem_NotTheRoot()
+    {
+        var xaml = XBindWindow("", """
+            <ListBox>
+              <ListBox.ItemTemplate>
+                <DataTemplate DataType="vm:Person">
+                  <TextBlock Text="{x:Bind Name}" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            """);
+        var (code, diagnostics) = Generate(xaml, "/src/MainWindow.xaml", extraSource: RootClass);
+        Assert.Empty(diagnostics);
+        Assert.DoesNotContain("Source = this", code);
+        Assert.Contains("new __XsgCompiledProperty<global::Sample.Vm.Person, string>(\"Name\"", code);
+        Assert.Contains("BindingMode.OneTime", code);
+    }
+
+    [Fact]
+    public void ABindMarkupExtensionOfAnotherNamespace_IsNotAnXBind()
+    {
+        var xaml = XBindWindow("{local:Bind Title}").Replace("xmlns:vm=", "xmlns:local=\"clr-namespace:Sample\" xmlns:vm=");
+        var (code, diagnostics) = Generate(xaml, "/src/MainWindow.xaml", extraSource: RootClass);
+        Assert.DoesNotContain(diagnostics, d => d.Id is "LWXSG0010" or "LWXSG0011");
+        Assert.DoesNotContain("Source = this", code);
+    }
+
+    [Fact]
+    public void XBind_AnotherPrefixForTheXamlNamespace_IsRecognised()
+    {
+        var xaml = XBindWindow("{k:Bind Title}").Replace("xmlns:vm=", "xmlns:k=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:vm=");
+        var (code, diagnostics) = Generate(xaml, "/src/MainWindow.xaml", extraSource: RootClass);
+        Assert.Empty(diagnostics);
+        Assert.Contains("Source = this", code);
+    }
+
     private static (string Code, ImmutableArray<Diagnostic> Diagnostics) Generate(string xaml, params (string Name, string Value)[] properties) =>
         Generate(xaml, "/src/MainWindow.xaml", properties, []);
 

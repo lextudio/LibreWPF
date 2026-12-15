@@ -70,6 +70,8 @@ none keeps every feature on. A new XSG feature is one more property, one more `C
 | `LWXSG0006` | error | a compiled binding path names a property its type does not have (or cannot be read from the generated code) |
 | `LWXSG0007` | warning | a binding that stays reflective at run time: inside an `x:DataType` scope or behind a `RelativeSource` / `ElementName` it could not be compiled (an indexer, a type that cannot be named, a member that exists only on the run-time type of a base-typed value such as `TemplatedParent.View`) |
 | `LWXSG0008` | warning | a construct the generator cannot generate is left out, or a value is left as text: an `EventSetter`, a resource without `x:Key` or `TargetType`/`DataType`, a binding property it cannot write (`Source` that is not `{StaticResource}`/`{x:Static}`, an unparsable `Delay`, an unknown property), or a text for a value whose type has a `TypeConverter` the generator does not know |
+| `LWXSG0010` | error | an `{x:Bind}` while `LibreWpfCompiledBindings` is off (only the generator understands `x:Bind`) |
+| `LWXSG0011` | error | an `{x:Bind}` the generator cannot build: a path the WinUI grammar rejects, `ElementName` / `RelativeSource` / `Source` / `XPath` / `BindBack`, or no `x:Class` root |
 | `LWXSG0009` | info | a top-level resource of a loose dictionary is left out because `LibreWpfXsgExcludeTargetTypes` names its type |
 | `LWXSG5001` | warning | a feature switch is `true` while `UseLibreWpfXamlSourceGenerator` is off |
 
@@ -94,6 +96,28 @@ none keeps every feature on. A new XSG feature is one more property, one more `C
 - `Binding` markup properties now generated: `Path`, `Mode`, `UpdateSourceTrigger`, `StringFormat`, `ElementName`, `RelativeSource`
   (`Self`, `TemplatedParent`, `FindAncestor` with `AncestorType`/`AncestorLevel`), `Converter`/`ConverterParameter`/`FallbackValue`/
   `TargetNullValue` (`{StaticResource}` or text), `Delay` and the `Validates*`/`Notify*`/`IsAsync` flags.
+
+## `{x:Bind}`
+
+```xml
+<Window x:Class="Sample.MainWindow" ...>
+  <TextBlock Text="{x:Bind Title}" />                          <!-- MainWindow.Title, OneTime -->
+  <TextBox   Text="{x:Bind Vm.Person.Name, Mode=TwoWay}" />
+</Window>
+```
+
+Only the generator understands `x:Bind`; it follows `LibreWpfCompiledBindings` (so `UseLibreWpfXamlSourceGenerator`). With that switch off it is
+error `LWXSG0010`. The BAML path rejects it as an unknown markup extension.
+
+- **Source.** Outside a template the source is the root object (the `x:Class` instance), not the DataContext (`Source = this`); inside a
+  `DataTemplate` it is the template's `x:DataType` item, as for a compiled `{Binding}`. **Mode** defaults to `OneTime`, as in WinUI.
+- **How.** The same generated `PropertyDescriptor` path as a compiled `{Binding}`. Unlike `{Binding}`, a member the source type does not
+  have is always an error (`LWXSG0006`), never a reflective fallback.
+- **Path syntax** is checked with Microsoft's WinUI BindingPath grammar (`LWXSG0011` on a syntax error). Dotted property paths and
+  attached properties compile now; casts, indexers, function binds and event binds are parsed but not generated yet (a reflective
+  fallback with `LWXSG0007`). `ElementName`, `RelativeSource`, `Source`, `XPath` and `BindBack` are not accepted. `Mode`, `Converter`,
+  `ConverterParameter`, `FallbackValue`, `TargetNullValue`, `StringFormat` and `UpdateSourceTrigger` work as for `{Binding}`.
+- The design is in [XamlSourceGeneratorXBindPlan.md](XamlSourceGeneratorXBindPlan.md).
 
 ## Themes and other loose ResourceDictionaries
 

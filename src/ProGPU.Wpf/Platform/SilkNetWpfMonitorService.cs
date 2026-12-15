@@ -33,7 +33,7 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
             TryGetGlfwMonitorWorkArea,
             static () => SilkNetGlfwPlatformSelector.ConfigureBeforeFirstGlfwUse(),
             OperatingSystem.IsWindows() ? TryGetGlfwMonitorScreenBounds : null,
-            OperatingSystem.IsMacOS() ? MacScreens.GetMonitors : null)
+            OperatingSystem.IsMacOS() ? GetAppKitMonitors : null)
     {
         _usesDefaultPrimaryDisplaySource = true;
     }
@@ -48,7 +48,7 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
         _getWorkArea = TryGetGlfwMonitorWorkArea;
         _getScreenBounds = OperatingSystem.IsWindows() ? TryGetGlfwMonitorScreenBounds : null;
         _configureBeforeMonitorQuery = static () => { };
-        _getNativeMonitors = OperatingSystem.IsMacOS() ? MacScreens.GetMonitors : null;
+        _getNativeMonitors = OperatingSystem.IsMacOS() ? GetAppKitMonitors : null;
     }
 
     public SilkNetWpfMonitorService(
@@ -108,6 +108,30 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
         return mapped;
     }
 
+    private static IReadOnlyList<WpfMonitorInfo> GetAppKitMonitors() =>
+        // One platform primitive in ProGPU serves both this and LibreWinForms' screens.
+        NativeDesktopScreen.TryGetScreens(NativeWindowKind.Cocoa, out IReadOnlyList<NativeDesktopScreenInfo> screens)
+            ? ToMonitorInfos(screens)
+            : [];
+
+    internal static IReadOnlyList<WpfMonitorInfo> ToMonitorInfos(IReadOnlyList<NativeDesktopScreenInfo> screens)
+    {
+        var monitors = new List<WpfMonitorInfo>(screens.Count);
+        foreach (NativeDesktopScreenInfo screen in screens)
+        {
+            monitors.Add(new WpfMonitorInfo(screen.Name ?? $"Display {monitors.Count + 1}",
+                screen.Position.X, screen.Position.Y, screen.Size.Width, screen.Size.Height, screen.Scale, screen.IsPrimary)
+            {
+                WorkAreaX = screen.WorkAreaPosition.X,
+                WorkAreaY = screen.WorkAreaPosition.Y,
+                WorkAreaWidth = screen.WorkAreaSize.Width,
+                WorkAreaHeight = screen.WorkAreaSize.Height,
+                UsesLogicalCoordinates = true,
+            });
+        }
+        return monitors;
+    }
+
     public unsafe bool TryGetPrimaryDisplayRasterScale(out PortablePrimaryDisplayRasterScale scale)
     {
         scale = default;
@@ -121,12 +145,13 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
             return TryGetWaylandRasterScale(wayland, out scale);
         if (OperatingSystem.IsMacOS())
         {
-            if (!MacScreens.TryGetPrimaryScale(out nint display, out float factor))
+            if (!NativeDesktopScreen.TryGetScreens(NativeWindowKind.Cocoa, out IReadOnlyList<NativeDesktopScreenInfo> screens))
             {
                 _primaryRasterMonitor = 0;
                 return false;
             }
-            scale = CreatePrimaryRasterScale(display, factor, factor);
+            float factor = (float)screens[0].Scale;
+            scale = CreatePrimaryRasterScale((nint)screens[0].Id, factor, factor);
             return true;
         }
         _configureBeforeMonitorQuery();

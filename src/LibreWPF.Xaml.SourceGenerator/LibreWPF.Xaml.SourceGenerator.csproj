@@ -20,6 +20,19 @@
     <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="3.3.4" PrivateAssets="all" />
   </ItemGroup>
 
+  <!-- Microsoft's WinUI BindingPath grammar (ANTLR 4.5.1), compiled into the analyzer for {x:Bind}. See Documentation/XamlSourceGeneratorXBindPlan.md. -->
+  <PropertyGroup>
+    <!-- RS1035 (no CultureInfo.CurrentCulture / File IO) fires inside the vendored ANTLR runtime, which only formats error messages here;
+         an analyzer-config section did not override the rule, so it is off for the project. XSG itself does no such calls. -->
+    <NoWarn>$(NoWarn);RS1035</NoWarn>
+    <WinUiCompilerDir>$(MSBuildThisFileDirectory)..\..\external\ProGPU\external\microsoft-ui-xaml\src\src\XamlCompiler\BuildTasks\</WinUiCompilerDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(WinUiCompilerDir)Antlr4.Runtime\**\*.cs" LinkBase="ThirdParty\Antlr4.Runtime"
+             Exclude="$(WinUiCompilerDir)Antlr4.Runtime\Sharpen\Compat\**;$(WinUiCompilerDir)Antlr4.Runtime\Properties\**;$(WinUiCompilerDir)Antlr4.Runtime\AntlrFileStream.cs" />
+    <Compile Include="$(WinUiCompilerDir)BindingPath\BindingPath*.cs" LinkBase="ThirdParty\BindingPath" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <!-- The generator also runs in Visual Basic projects (it translates its C# object graph to Visual Basic): NuGet selects analyzers by language folder. -->

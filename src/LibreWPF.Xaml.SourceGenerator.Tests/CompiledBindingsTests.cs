@@ -1090,6 +1090,69 @@ public class CompiledBindingsTests
         }
     }
 
+    private const string EventRoot = """
+        namespace System.Windows { public class RoutedEventArgs : System.EventArgs { } public delegate void RoutedEventHandler(object sender, RoutedEventArgs e); }
+        namespace System.Windows.Controls { public class Button { public static readonly object ClickEvent = null; public event System.Windows.RoutedEventHandler Click; } }
+        namespace Sample
+        {
+            public class Actions { public void Save() { } public Actions Inner { get; } = new(); }
+            public partial class MainWindow
+            {
+                public Actions Do { get; } = new();
+                public void OnClick() { }
+                public void WithArgs(System.Windows.RoutedEventArgs e) { }
+                public void Both(object sender, System.Windows.RoutedEventArgs e) { }
+                public void Twice(string a) { }
+                public static void Static() { }
+            }
+        }
+        """;
+
+    [Theory]
+    [InlineData("{x:Bind OnClick}", "(__a0, __a1) => this.OnClick()")]
+    [InlineData("{x:Bind WithArgs}", "(__a0, __a1) => this.WithArgs(__a1)")]
+    [InlineData("{x:Bind Both}", "(__a0, __a1) => this.Both(__a0, __a1)")]
+    [InlineData("{x:Bind Do.Save}", "(__a0, __a1) => this.Do?.Save()")]
+    [InlineData("{x:Bind Do.Inner.Save}", "(__a0, __a1) => this.Do?.Inner?.Save()")]
+    public void XBind_AnEventBind_IsALambdaThatCallsTheMethod(string binding, string lambda)
+    {
+        var (code, diagnostics) = Generate(XBindWindow("", $"<Button Click=\"{binding}\" />"), "/src/MainWindow.xaml", extraSource: EventRoot);
+        Assert.Empty(diagnostics);
+        Assert.Contains(lambda, code);
+        Assert.Contains("Click += this.__xsg_event_0", code);
+    }
+
+    [Theory]
+    [InlineData("{x:Bind Missing}", "no accessible instance method 'Missing'")]
+    [InlineData("{x:Bind Twice}", "no accessible instance method 'Twice'")]
+    [InlineData("{x:Bind Static}", "no accessible instance method 'Static'")]
+    [InlineData("{x:Bind OnClick, Mode=OneWay}", "takes only the method path")]
+    [InlineData("{x:Bind Nope.Save}", "'Nope'")]
+    public void XBind_AnEventBindItCannotGenerate_IsABuildError(string binding, string reason)
+    {
+        var (_, diagnostics) = Generate(XBindWindow("", $"<Button Click=\"{binding}\" />"), "/src/MainWindow.xaml", extraSource: EventRoot);
+        var error = Assert.Single(diagnostics);
+        Assert.Contains(reason, error.GetMessage());
+    }
+
+    [Fact]
+    public void XBind_AnEventBindInATemplate_IsABuildError_NotAPropertyAssignment()
+    {
+        var xaml = XBindWindow("", """
+            <ListBox>
+              <ListBox.ItemTemplate>
+                <DataTemplate DataType="vm:Person">
+                  <Button Click="{x:Bind OnClick}" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            """);
+        var (_, diagnostics) = Generate(xaml, "/src/MainWindow.xaml", extraSource: EventRoot);
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("LWXSG0011", error.Id);
+        Assert.Contains("inside a template", error.GetMessage());
+    }
+
     [Fact]
     public void ABindMarkupExtensionOfAnotherNamespace_IsNotAnXBind()
     {

@@ -115,8 +115,13 @@ error `LWXSG0010`. The BAML path rejects it as an unknown markup extension.
   have is always an error (`LWXSG0006`), never a reflective fallback.
 - **Path syntax** is checked with Microsoft's WinUI BindingPath grammar (`LWXSG0011` on a syntax error). Dotted property paths, attached properties,
   indexers (`Items[0]`, `Map['key']`: one `int` or `string` parameter; the step is named `Item[]`, the name collections raise) and casts
-  (`(local:Base)Item`, `((local:Derived)Item).Member`) compile. Function binds and event binds are parsed but not generated yet (a reflective
-  fallback with `LWXSG0007`). `ElementName`, `RelativeSource`, `Source`, `XPath` and `BindBack` are not accepted. `Mode`, `Converter`,
+  (`(local:Base)Item`, `((local:Derived)Item).Member`) compile.
+- **Function binds** (`{x:Bind Greet(Title)}`, `{x:Bind Title.ToUpper()}`, `{x:Bind local:Util.Join(Name, 3)}`) become a `MultiBinding` over the
+  receiver and the path arguments, with a generated method that makes the call, so the result follows any of them (`Mode=OneWay`; the
+  default `OneTime` evaluates once). Arguments are paths or literals (`x:True`, numbers, quoted strings, `x:Null`); a nested call is not
+  supported. The method must be one accessible, non-generic, non-overloaded (for that parameter count) member that returns a value; there
+  must be at least one path to re-evaluate on. A static method is called as `ns:Type.Method(...)`, never unqualified. `FallbackValue`, `TargetNullValue` and `StringFormat` apply; `Converter` does not. Event binds
+  are not generated yet. `ElementName`, `RelativeSource`, `Source`, `XPath` and `BindBack` are not accepted. `Mode`, `Converter`,
   `ConverterParameter`, `FallbackValue`, `TargetNullValue`, `StringFormat` and `UpdateSourceTrigger` work as for `{Binding}`.
 - The design is in [XamlSourceGeneratorXBindPlan.md](XamlSourceGeneratorXBindPlan.md).
 

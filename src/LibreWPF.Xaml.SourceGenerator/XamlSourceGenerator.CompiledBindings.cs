@@ -77,6 +77,9 @@ namespace LibreWPF.Xaml.SourceGenerator
             // Set once a compiled binding is emitted: the generated class then needs its __XsgCompiledProperty helper.
             public bool UsesCompiledProperty { get; set; }
 
+            // The type the last path compiled by CompiledPathCode ends in (null when it was not compiled); a function bind types its arguments by it.
+            public ITypeSymbol? LastCompiledPathType { get; set; }
+
             // Set once a compound C# expression over DataContext names is emitted as a MultiBinding: the class then needs its __XsgExpressionConverter.
             public bool UsesExpressionConverter { get; set; }
 
@@ -253,6 +256,170 @@ namespace LibreWPF.Xaml.SourceGenerator
             attribute.Name.NamespaceName == XamlNamespace
             && (attribute.Name.LocalName == "DataType" || attribute.Name.LocalName == "CompileBindings");
 
+        // ---- {x:Bind} function binds ---------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// <c>{x:Bind Method(a, b)}</c>, <c>{x:Bind Path.Method(a)}</c> and <c>{x:Bind ns:Type.Method(a)}</c>: a MultiBinding whose bindings are
+        /// the receiver and the path arguments (each a compiled x:Bind), and whose converter calls the method from a generated method of the
+        /// class (the shape of a compound C# expression), so it is re-evaluated when any of them changes. Null, after a diagnostic, when
+        /// the call cannot be generated.
+        /// </summary>
+        private static string? XBindFunctionCode(XBindPath.Call call, Dictionary<string, string> parts, XElement owner, string markup)
+        {
+            var context = s_context!;
+            string Fail(string why) { Report(context, s_xBindInvalid, owner, markup.Trim(), why); return null!; }
+            var defaultNs = owner.GetDefaultNamespace().NamespaceName is { Length: > 0 } dns ? dns : PresentationNamespace;
+
+            foreach (var key in parts.Keys.Where(k => k[0] != '\u0001' && k != "Path" && k != "Mode"))
+            {
+                if (key is not ("FallbackValue" or "TargetNullValue" or "StringFormat"))
+                {
+                    return Fail($"'{key}' is not supported on a function bind");
+                }
+            }
+
+            var bindings = new List<string>();
+            ITypeSymbol? calleeType;
+            string? receiverCode = null;
+
+            string? Operand(string operandPath, out ITypeSymbol? type)
+            {
+                context.LastCompiledPathType = null;
+                var bindingCode = BindingCode("{x:Bind " + operandPath + ", Mode=OneWay}", owner, false);
+                type = operandPath == "." ? RootOrItemType(owner, context) : context.LastCompiledPathType;
+                return type is null ? null : bindingCode;
+            }
+
+            if (call.StaticType is not null)
+            {
+                calleeType = TypeSymbol(ResolveTypeNameInScope(call.StaticType, owner, defaultNs));
+                if (calleeType is null)
+                {
+                    return Fail($"the type '{call.StaticType}' is not one the compilation can see");
+                }
+            }
+            else if (call.Receiver is not null)
+            {
+                var code = Operand(call.Receiver, out calleeType);
+                if (code is null)
+                {
+                    return Fail($"'{call.Receiver}' is not a path the generator can compile");
+                }
+                bindings.Add(code);
+                receiverCode = $"(({calleeType!.ToDisplayString(s_typeFormat)})values[0]!)";
+            }
+            else
+            {
+                // The source itself: the root object (this) outside a template, the item inside one.
+                var inTemplate = owner.Ancestors().Any(a => a.Name.LocalName.EndsWith("Template", StringComparison.Ordinal) && !a.Name.LocalName.Contains("."));
+                calleeType = RootOrItemType(owner, context);
+                if (calleeType is null)
+                {
+                    return Fail("the type of the source (the x:Class root or the x:DataType item) is not known");
+                }
+                if (inTemplate)
+                {
+                    bindings.Add(BindingCode("{x:Bind ., Mode=OneWay}", owner, false));
+                    receiverCode = $"(({calleeType.ToDisplayString(s_typeFormat)})values[0]!)";
+                }
+                else
+                {
+                    receiverCode = "this";
+                }
+            }
+
+            var wantStatic = call.StaticType is not null;
+            var candidates = BaseTypesAndSelf(calleeType!).Concat(calleeType!.AllInterfaces)
+                .SelectMany(t => t.GetMembers(call.Method).OfType<IMethodSymbol>())
+                .Where(m => m.MethodKind == MethodKind.Ordinary && m.IsStatic == wantStatic && m.Parameters.Length == call.Arguments.Count
+                    && m.Parameters.All(q => q.RefKind == RefKind.None) && IsAccessible(m, context))
+                .Distinct(SymbolEqualityComparer.Default).Cast<IMethodSymbol>().ToList();
+            if (candidates.Count != 1)
+            {
+                return Fail(candidates.Count == 0
+                    ? $"'{calleeType.ToDisplayString()}' has no accessible {(wantStatic ? "static" : "instance")} method '{call.Method}' with {call.Arguments.Count} parameter(s)"
+                    : $"'{call.Method}' with {call.Arguments.Count} parameter(s) is overloaded; x:Bind needs one candidate");
+            }
+            var method = candidates[0];
+            if (method.ReturnsVoid || method.IsGenericMethod || !method.Parameters.All(q => IsNameable(q.Type)))
+            {
+                return Fail($"'{call.Method}' must return a value, be non-generic, and have parameters whose types can be named");
+            }
+
+            var arguments = new List<string>();
+            for (var i = 0; i < call.Arguments.Count; i++)
+            {
+                var argument = call.Arguments[i];
+                var parameterType = method.Parameters[i].Type.ToDisplayString(s_typeFormat);
+                switch (argument.Kind)
+                {
+                    case "path":
+                        var code = Operand(argument.Text, out var argumentType);
+                        if (code is null || !IsNameable(argumentType!))
+                        {
+                            return Fail($"the argument '{argument.Text}' is not a path the generator can compile");
+                        }
+                        var index = bindings.Count;
+                        bindings.Add(code);
+                        arguments.Add($"({parameterType})({argumentType!.ToDisplayString(s_typeFormat)})values[{index}]!");
+                        break;
+                    case "bool":
+                        arguments.Add(argument.Text);
+                        break;
+                    case "number":
+                        arguments.Add($"({parameterType})({argument.Text})");
+                        break;
+                    case "string":
+                        arguments.Add("\"" + EscapeString(argument.Text) + "\"");
+                        break;
+                    default:
+                        arguments.Add("null");
+                        break;
+                }
+            }
+
+            if (bindings.Count == 0)
+            {
+                return Fail("a function bind needs at least one path (the receiver or an argument) to re-evaluate on");
+            }
+
+            var invocation = (wantStatic ? calleeType.ToDisplayString(s_typeFormat) : receiverCode) + "." + call.Method + "(" + string.Join(", ", arguments) + ")";
+            var guard = string.Join(" || ", bindings.Select((_, i) => $"values[{i}] == global::System.Windows.DependencyProperty.UnsetValue"));
+            var name = "__XsgExpression_" + context.ExpressionMethodCount++;
+            context.UsesExpressionConverter = true;
+            context.ExpressionMembers.AppendLine();
+            context.ExpressionMembers.AppendLine($"        private object? {name}(object?[] values)");
+            context.ExpressionMembers.AppendLine("        {");
+            context.ExpressionMembers.AppendLine($"            if ({guard}) {{ return global::System.Windows.DependencyProperty.UnsetValue; }}");
+            context.ExpressionMembers.AppendLine("            try");
+            context.ExpressionMembers.AppendLine("            {");
+            context.ExpressionMembers.AppendLine($"                return (object?){invocation};");
+            context.ExpressionMembers.AppendLine("            }");
+            context.ExpressionMembers.AppendLine("            catch (global::System.Exception) { return global::System.Windows.DependencyProperty.UnsetValue; }");
+            context.ExpressionMembers.AppendLine("        }");
+
+            var initializers = new List<string>();
+            foreach (var kv in parts)
+            {
+                if (kv.Key[0] != '\u0001' && kv.Key != "Path" && BindingPropertyCode(kv.Key, kv.Value, owner) is { } initializer)
+                {
+                    initializers.Add(initializer);
+                }
+            }
+            return $"new global::System.Windows.Data.MultiBinding {{ {string.Join(", ", initializers.Concat(new[] { $"Converter = new __XsgExpressionConverter({name})" }))}, Bindings = {{ {string.Join(", ", bindings)} }} }}";
+        }
+
+        // The type x:Bind reads from: the x:Class root outside a template, the template's (or scope's) x:DataType item inside one.
+        private static ITypeSymbol? RootOrItemType(XElement owner, GenerationContext context)
+        {
+            var inTemplate = owner.Ancestors().Any(a => a.Name.LocalName.EndsWith("Template", StringComparison.Ordinal) && !a.Name.LocalName.Contains("."));
+            if (!inTemplate)
+            {
+                return context.Within;
+            }
+            return FindDataTypeScope(owner, false) is { } scope ? ResolveDataType(scope.DataType, scope.Element, context.Compilation) : null;
+        }
+
         // ---- binding markup -----------------------------------------------------------------------------------------------------
 
         // ---- {x:Bind} ------------------------------------------------------------------------------------------------------------
@@ -262,6 +429,9 @@ namespace LibreWPF.Xaml.SourceGenerator
 
         // The path of an x:Bind as steps (XBindPath.TryGetSteps), joined by U+0003; absent when the path has a form that is not generated yet.
         private const string XBindStepsKey = "\u0001x:Bind-steps";
+
+        // Set on every x:Bind (root or item source alike): BindingCode takes the function route for a path that is a call.
+        private const string XBindMarkerKey = "\u0001x:Bind";
 
         private static readonly Regex s_xBind = new Regex(@"^\{\s*([A-Za-z_][A-Za-z0-9_]*):Bind(?=[\s}])", RegexOptions.CultureInvariant);
 
@@ -286,7 +456,7 @@ namespace LibreWPF.Xaml.SourceGenerator
             var context = s_context;
             var trimmed = value.Trim();
             var match = s_xBind.Match(trimmed);
-            var parts = ParseBinding("{Binding" + trimmed.Substring(match.Length));
+            var parts = ParseBinding("{Binding" + trimmed.Substring(match.Length), parentheses: true); // a function call has commas of its own
             if (owner is null || context is null)
             {
                 return parts;
@@ -323,6 +493,7 @@ namespace LibreWPF.Xaml.SourceGenerator
                 parts[XBindStepsKey] = string.Join("\u0003", steps);
             }
 
+            parts[XBindMarkerKey] = "1";
             if (!parts.ContainsKey("Mode"))
             {
                 parts["Mode"] = "OneTime";
@@ -359,6 +530,10 @@ namespace LibreWPF.Xaml.SourceGenerator
             var fromRoot = parts.ContainsKey(XBindRootKey);
             parts.TryGetValue("Path", out var path);
             path = path?.Trim() ?? string.Empty;
+            if (parts.ContainsKey(XBindMarkerKey) && owner is not null && path.EndsWith(")", StringComparison.Ordinal) && XBindPath.TryGetCall(path) is { } call)
+            {
+                return XBindFunctionCode(call, parts, owner, value) ?? "new global::System.Windows.Data.Binding()";
+            }
 
             var initializers = new List<string>();
             if (fromRoot)
@@ -403,7 +578,7 @@ namespace LibreWPF.Xaml.SourceGenerator
         }
 
         // {Binding A.B, Mode=TwoWay, Converter={StaticResource c}} -> Path=A.B, Mode=TwoWay, Converter={StaticResource c}
-        private static Dictionary<string, string> ParseBinding(string value)
+        private static Dictionary<string, string> ParseBinding(string value, bool parentheses = false)
         {
             var result = new Dictionary<string, string>(StringComparer.Ordinal);
             var body = value.Trim();
@@ -434,8 +609,8 @@ namespace LibreWPF.Xaml.SourceGenerator
                     continue;
                 }
                 if (c is '\'' or '"') quote = c;
-                else if (c == '{') depth++;
-                else if (c == '}') depth--;
+                else if (c == '{' || (parentheses && c == '(')) depth++;
+                else if (c == '}' || (parentheses && c == ')')) depth--;
                 else if (c == ',' && depth == 0)
                 {
                     items.Add(body.Substring(start, i - start));
@@ -842,6 +1017,8 @@ namespace LibreWPF.Xaml.SourceGenerator
                 return null;
             }
 
+            context.LastCompiledPathType = null;
+
             // Not a path to read from the DataContext's data: nothing to reflect over, or no property to compile.
             if (parts.ContainsKey("Source") || parts.ContainsKey("XPath") || path.Length == 0 || path == ".")
             {
@@ -1010,6 +1187,7 @@ namespace LibreWPF.Xaml.SourceGenerator
                 current = property.Type;
             }
 
+            context.LastCompiledPathType = current;
             var pathText = string.Join(".", Enumerable.Range(0, steps.Count).Select(i => $"({i})"));
             return $"new global::System.Windows.PropertyPath(\"{pathText}\", {string.Join(", ", steps)})";
         }

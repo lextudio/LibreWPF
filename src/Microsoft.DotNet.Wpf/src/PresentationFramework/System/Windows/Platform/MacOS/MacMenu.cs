@@ -411,12 +411,13 @@ namespace System.Windows.Platform.MacOS
         /// Closes the non-main windows first and the main window last, stopping at the first window
         /// that cancels, then shuts the application down; independent of ShutdownMode.
         /// </summary>
-        internal static void Quit()
+        /// <returns>False when a window refused to close.</returns>
+        internal static bool Quit()
         {
             Application app = Application.Current;
             if (app == null)
             {
-                return;
+                return false;
             }
 
             var order = new List<Window>();
@@ -439,11 +440,39 @@ namespace System.Windows.Platform.MacOS
                 window.Close();
                 if (IsOpen(app, window))
                 {
-                    return;
+                    return false;
                 }
             }
 
             app.Shutdown();
+            return true;
+        }
+
+        /// <summary>
+        /// The desktop asks the application to quit (the Dock's Quit, log out, shut down). Runs inside
+        /// native event dispatch, so the windows close in a later dispatcher turn.
+        /// </summary>
+        internal static bool OnQuitRequested(Action<bool> complete)
+        {
+            Application app = Application.Current;
+            if (app == null || app.Dispatcher.HasShutdownStarted)
+            {
+                return false;
+            }
+
+            app.Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
+            {
+                bool accepted = false;
+                try
+                {
+                    accepted = Quit();
+                }
+                finally
+                {
+                    complete(accepted);
+                }
+            }));
+            return true;
         }
 
         private static bool IsOpen(Application app, Window window)

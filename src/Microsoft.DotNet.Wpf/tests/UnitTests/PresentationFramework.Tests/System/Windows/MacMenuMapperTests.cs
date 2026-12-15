@@ -294,6 +294,15 @@ public class MacMenuMapperTests
         });
     }
 
+    [Fact]
+    public void QuitRequestWithoutAnApplicationIsLeftToTheHost()
+    {
+        bool answered = false;
+        Assert.Null(Application.Current);
+        Assert.False(MacMenu.OnQuitRequested(_ => answered = true));
+        Assert.False(answered);
+    }
+
     private sealed class PortableInputFactAttribute : FactAttribute
     {
         public PortableInputFactAttribute([CallerFilePath] string? path = null, [CallerLineNumber] int line = 0) : base(path, line)

@@ -113,8 +113,9 @@ error `LWXSG0010`. The BAML path rejects it as an unknown markup extension.
   `DataTemplate` it is the template's `x:DataType` item, as for a compiled `{Binding}`. **Mode** defaults to `OneTime`, as in WinUI.
 - **How.** The same generated `PropertyDescriptor` path as a compiled `{Binding}`. Unlike `{Binding}`, a member the source type does not
   have is always an error (`LWXSG0006`), never a reflective fallback.
-- **Path syntax** is checked with Microsoft's WinUI BindingPath grammar (`LWXSG0011` on a syntax error). Dotted property paths and
-  attached properties compile now; casts, indexers, function binds and event binds are parsed but not generated yet (a reflective
+- **Path syntax** is checked with Microsoft's WinUI BindingPath grammar (`LWXSG0011` on a syntax error). Dotted property paths, attached properties,
+  indexers (`Items[0]`, `Map['key']`: one `int` or `string` parameter; the step is named `Item[]`, the name collections raise) and casts
+  (`(local:Base)Item`, `((local:Derived)Item).Member`) compile. Function binds and event binds are parsed but not generated yet (a reflective
   fallback with `LWXSG0007`). `ElementName`, `RelativeSource`, `Source`, `XPath` and `BindBack` are not accepted. `Mode`, `Converter`,
   `ConverterParameter`, `FallbackValue`, `TargetNullValue`, `StringFormat` and `UpdateSourceTrigger` work as for `{Binding}`.
 - The design is in [XamlSourceGeneratorXBindPlan.md](XamlSourceGeneratorXBindPlan.md).

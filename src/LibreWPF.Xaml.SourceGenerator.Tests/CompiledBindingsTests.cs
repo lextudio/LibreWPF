@@ -228,6 +228,7 @@ public class CompiledBindingsTests
                 public Binding(string path) { Path = new System.Windows.PropertyPath(path); }
                 public System.Windows.PropertyPath Path { get; set; }
                 public BindingMode Mode { get; set; }
+                public object Source { get; set; }
                 public IValueConverter Converter { get; set; }
                 public System.Collections.Generic.List<object> ValidationRules { get; } = new();
             }
@@ -869,7 +870,7 @@ public class CompiledBindingsTests
 
     // ---- {x:Bind} -------------------------------------------------------------------------------------------------------------
 
-    private const string RootClass = "namespace Sample { public partial class MainWindow { public string Title { get; set; } public Sample.Vm.MainVm Vm { get; } = new(); } }";
+    private const string RootClass = "namespace Sample { public partial class MainWindow { public string Title { get; set; } public Sample.Vm.MainVm Vm { get; } = new(); public System.Collections.Generic.Dictionary<string, Sample.Vm.Person> Map { get; } = new(); public object Thing { get; set; } } }";
 
     private static string XBindWindow(string binding, string? content = null) => $$"""
         <Window x:Class="Sample.MainWindow"
@@ -948,6 +949,113 @@ public class CompiledBindingsTests
         Assert.DoesNotContain("Source = this", code);
         Assert.Contains("new __XsgCompiledProperty<global::Sample.Vm.Person, string>(\"Name\"", code);
         Assert.Contains("BindingMode.OneTime", code);
+    }
+
+    [Fact]
+    public void XBind_AnIndexer_IsCompiled_AndNamedForTheCollectionChangeNotification()
+    {
+        var (code, diagnostics) = Generate(XBindWindow("{x:Bind Vm.People[0].Name}"), "/src/MainWindow.xaml", extraSource: RootClass);
+        Assert.Empty(diagnostics);
+        Assert.Contains("(\"Item[]\", static o => o[0]!, static (o, v) => o[0] = v)", code);
+        Assert.Contains("new __XsgCompiledProperty<global::Sample.Vm.Person, string>(\"Name\"", code);
+        Assert.Contains("PropertyPath(\"(0).(1).(2).(3)\"", code);
+    }
+
+    [Fact]
+    public void XBind_AStringIndexer_IsCompiled()
+    {
+        var (code, diagnostics) = Generate(XBindWindow("{x:Bind Map['a b'].Name}"), "/src/MainWindow.xaml", extraSource: RootClass);
+        Assert.Empty(diagnostics);
+        Assert.Contains("static o => o[\"a b\"]!", code);
+    }
+
+    [Fact]
+    public void XBind_ACastOfTheValue_UnlocksTheMembersOfTheCastType()
+    {
+        var (code, diagnostics) = Generate(XBindWindow("{x:Bind ((vm:Person)Thing).Name}"), "/src/MainWindow.xaml", extraSource: RootClass);
+        Assert.Empty(diagnostics);
+        Assert.Contains("__XsgCompiledProperty<object, global::Sample.Vm.Person>(\"(cast)\"", code);
+        Assert.Contains("new __XsgCompiledProperty<global::Sample.Vm.Person, string>(\"Name\"", code);
+    }
+
+    [Fact]
+    public void XBind_ALeafCast_IsAppliedAfterThePath()
+    {
+        var (code, diagnostics) = Generate(XBindWindow("{x:Bind (vm:Person)Thing}"), "/src/MainWindow.xaml", extraSource: RootClass);
+        Assert.Empty(diagnostics);
+        Assert.Contains("PropertyPath(\"(0).(1)\"", code);
+        Assert.Contains("(\"Thing\"", code);
+        Assert.Contains("(\"(cast)\"", code);
+    }
+
+    [Fact]
+    public void XBind_AnIndexerTheTypeDoesNotHave_IsABuildError()
+    {
+        var (_, diagnostics) = Generate(XBindWindow("{x:Bind Vm[0]}"), "/src/MainWindow.xaml", extraSource: RootClass);
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("LWXSG0006", error.Id);
+        Assert.Contains("this[0]", error.GetMessage());
+    }
+
+    [Fact]
+    public void XBind_AFunctionCall_FallsBackWithAWarning_UntilItIsGenerated()
+    {
+        var (_, diagnostics) = Generate(XBindWindow("{x:Bind Title.ToUpper()}"), "/src/MainWindow.xaml", extraSource: RootClass);
+        Assert.Equal("LWXSG0007", Assert.Single(diagnostics).Id);
+    }
+
+    [Fact]
+    public void XBind_TheGeneratedCodeCompiles_AndTheStepsReadTheRootThroughIndexersAndCasts()
+    {
+        const string members = "namespace Sample { public partial class MainWindow { public Sample.Vm.MainVm Vm { get; } = new(); public object Thing { get; set; } } }";
+        var xaml = XBindWindow("", """
+            <Grid>
+              <TextBlock Text="{x:Bind Vm.People[0].Name}" />
+              <TextBlock Text="{x:Bind ((vm:Person)Thing).Name, Mode=OneWay}" />
+            </Grid>
+            """);
+        var context = new AssemblyLoadContext("xsg-xbind", isCollectible: true);
+        try
+        {
+            var assembly = context.LoadFromStream(new MemoryStream(Compile(xaml, WpfStandIns + members)));
+            var window = Activator.CreateInstance(assembly.GetType("Sample.MainWindow", throwOnError: true)!)!;
+            var bindings = (IList)assembly.GetType("System.Windows.FrameworkElement")!.GetField("Bindings")!.GetValue(null)!;
+            Assert.Equal(2, bindings.Count);
+
+            object[] Parameters(object binding)
+            {
+                var path = binding.GetType().GetProperty("Path")!.GetValue(binding)!;
+                return (object[])path.GetType().GetProperty("PathParameters")!.GetValue(path)!;
+            }
+
+            // The source is the window itself, and a OneTime default.
+            Assert.Same(window, bindings[0]!.GetType().GetProperty("Source")!.GetValue(bindings[0]));
+            Assert.Equal("OneTime", bindings[0]!.GetType().GetProperty("Mode")!.GetValue(bindings[0])!.ToString());
+            Assert.Equal("OneWay", bindings[1]!.GetType().GetProperty("Mode")!.GetValue(bindings[1])!.ToString());
+
+            // Read through the steps as the binding engine does: window -> Vm -> People -> [0] -> Name.
+            object? Read(object binding, object start)
+            {
+                var value = start;
+                foreach (var step in Parameters(binding).Cast<PropertyDescriptor>())
+                {
+                    value = step.GetValue(value);
+                }
+                return value;
+            }
+            Assert.Equal("Item[]", Parameters(bindings[0]!).Cast<PropertyDescriptor>().ElementAt(2).Name);
+            var vm = window.GetType().GetProperty("Vm")!.GetValue(window)!;
+            var people = vm.GetType().GetProperty("People")!.GetValue(vm)!;
+            var person = Activator.CreateInstance(assembly.GetType("Sample.Vm.Person", throwOnError: true)!)!;
+            people.GetType().GetMethod("Add")!.Invoke(people, [person]);
+            window.GetType().GetProperty("Thing")!.SetValue(window, person);
+            Assert.Equal("Ada", Read(bindings[0]!, window));
+            Assert.Equal("Ada", Read(bindings[1]!, window));
+        }
+        finally
+        {
+            context.Unload();
+        }
     }
 
     [Fact]

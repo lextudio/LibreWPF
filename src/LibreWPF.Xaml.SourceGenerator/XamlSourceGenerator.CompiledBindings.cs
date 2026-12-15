@@ -260,6 +260,9 @@ namespace LibreWPF.Xaml.SourceGenerator
         // Set by XBindParts on the parsed parts of an x:Bind whose source is the root object (the x:Class instance).
         private const string XBindRootKey = "\u0001x:Bind-root";
 
+        // The path of an x:Bind as steps (XBindPath.TryGetSteps), joined by U+0003; absent when the path has a form that is not generated yet.
+        private const string XBindStepsKey = "\u0001x:Bind-steps";
+
         private static readonly Regex s_xBind = new Regex(@"^\{\s*([A-Za-z_][A-Za-z0-9_]*):Bind(?=[\s}])", RegexOptions.CultureInvariant);
 
         /// <summary>True for <c>{x:Bind ...}</c>: the prefix may be any one that maps to the XAML namespace (another namespace's <c>Bind</c> is not ours).</summary>
@@ -315,6 +318,11 @@ namespace LibreWPF.Xaml.SourceGenerator
                 }
             }
 
+            if (path != "." && XBindPath.TryGetSteps(path, out _) is { } steps)
+            {
+                parts[XBindStepsKey] = string.Join("\u0003", steps);
+            }
+
             if (!parts.ContainsKey("Mode"))
             {
                 parts["Mode"] = "OneTime";
@@ -359,9 +367,9 @@ namespace LibreWPF.Xaml.SourceGenerator
             }
             foreach (var kv in parts)
             {
-                if (kv.Key == XBindRootKey)
+                if (kv.Key[0] == '\u0001')
                 {
-                    continue;
+                    continue; // an x:Bind sentinel, not a Binding property
                 }
                 var code = BindingPropertyCode(kv.Key, kv.Value, owner);
                 if (code is not null)
@@ -871,10 +879,12 @@ namespace LibreWPF.Xaml.SourceGenerator
                 }
             }
 
-            var segments = SplitPath(path);
-            if (segments is null || segments.Any(segment => !s_identifier.IsMatch(segment.Trim()) && !s_attachedSegment.IsMatch(segment.Trim())))
+            var segments = parts.TryGetValue(XBindStepsKey, out var stepText) ? stepText.Split('\u0003').ToList() : SplitPath(path);
+            if (segments is null || segments.Any(segment => !s_identifier.IsMatch(segment.Trim()) && !s_attachedSegment.IsMatch(segment.Trim())
+                && !(parts.ContainsKey(XBindStepsKey) && (segment.StartsWith("[", StringComparison.Ordinal) || segment.Length > 0 && segment[0] == XBindPath.CastMarker))))
             {
-                Report(context, s_bindingNotCompiled, owner, markup, "only a dotted path of property names (and (Owner.Property) attached properties) is compiled; indexers are not");
+                Report(context, s_bindingNotCompiled, owner, markup, "only a dotted path of property names (and (Owner.Property) attached properties) is compiled; "
+                    + (parts.ContainsKey(XBindStepsKey) ? "function calls and static members are not" : "indexers are not"));
                 return null;
             }
 
@@ -883,6 +893,42 @@ namespace LibreWPF.Xaml.SourceGenerator
             for (var i = 0; i < segments.Count; i++)
             {
                 var name = segments[i].Trim();
+
+                // x:Bind (T)value: the value so far, converted. Written first, applied last: the steps arrive in application order.
+                if (name.Length > 0 && name[0] == XBindPath.CastMarker)
+                {
+                    var castDefaultNs = owner.GetDefaultNamespace().NamespaceName is { Length: > 0 } cns ? cns : PresentationNamespace;
+                    var castType = TypeSymbol(ResolveTypeNameInScope(name.Substring(1), owner, castDefaultNs));
+                    if (castType is null || !IsNameable(castType) || !IsNameable(current))
+                    {
+                        Report(context, s_xBindInvalid, owner, markup, $"the cast type '{name.Substring(1)}' is not a type the compilation can name");
+                        return null;
+                    }
+                    steps.Add($"new __XsgCompiledProperty<{current.ToDisplayString(s_typeFormat)}, {castType.ToDisplayString(s_typeFormat)}>(\"(cast)\", static o => (({castType.ToDisplayString(s_typeFormat)})(object)o!), null)");
+                    context.UsesCompiledProperty = true;
+                    current = castType;
+                    continue;
+                }
+
+                // x:Bind Items[0] / Map['key']: an indexer with one int or string parameter. WPF's collections raise PropertyChanged("Item[]"),
+                // so the step is named that.
+                if (name.StartsWith("[", StringComparison.Ordinal))
+                {
+                    var argument = name.Substring(1, name.Length - 2);
+                    var isText = argument.Length > 0 && argument[0] is '\'' or '"';
+                    var argumentCode = isText ? "\"" + EscapeString(argument.Substring(1, argument.Length - 2).Replace("^\"", "\"").Replace("^'", "'")) + "\"" : argument;
+                    if (FindIndexer(current, isText, context) is not { } indexer || !IsNameable(indexer.Type) || !IsNameable(current))
+                    {
+                        Report(context, s_bindingPropertyNotFound, owner, current.ToDisplayString(), "this[" + argument + "]", path, dataTypeText);
+                        return null;
+                    }
+                    var indexerWritable = indexer.Setter is not null && current.IsReferenceType && IsAccessible(indexer.Setter, context);
+                    var indexerValue = indexer.Type.ToDisplayString(s_typeFormat);
+                    steps.Add($"new __XsgCompiledProperty<{current.ToDisplayString(s_typeFormat)}, {indexerValue}>(\"Item[]\", static o => o[{argumentCode}]!, {(indexerWritable ? $"static (o, v) => o[{argumentCode}] = v" : "null")})");
+                    context.UsesCompiledProperty = true;
+                    current = indexer.Type;
+                    continue;
+                }
 
                 // (Owner.Property): an attached dependency property is the early-bound path parameter itself.
                 if (s_attachedSegment.Match(name) is { Success: true } attached)
@@ -1155,6 +1201,28 @@ namespace LibreWPF.Xaml.SourceGenerator
                 }
             }
 
+            return null;
+        }
+
+        /// <summary>The element type and setter of the indexer of <paramref name="type"/> taking one int (or, for <paramref name="text"/>, one string); an array is indexed by int.</summary>
+        private static (ITypeSymbol Type, IMethodSymbol? Setter)? FindIndexer(ITypeSymbol type, bool text, GenerationContext context)
+        {
+            if (type is IArrayTypeSymbol { Rank: 1 } array && !text)
+            {
+                return (array.ElementType, null);
+            }
+            var wanted = text ? SpecialType.System_String : SpecialType.System_Int32;
+            foreach (var candidate in BaseTypesAndSelf(type).Concat(type.AllInterfaces))
+            {
+                foreach (var property in candidate.GetMembers().OfType<IPropertySymbol>())
+                {
+                    if (property.IsIndexer && property.Parameters.Length == 1 && property.Parameters[0].Type.SpecialType == wanted
+                        && property.GetMethod is { } getter && IsAccessible(getter, context))
+                    {
+                        return (property.Type, property.SetMethod is { IsInitOnly: false } ? property.SetMethod : null);
+                    }
+                }
+            }
             return null;
         }
 

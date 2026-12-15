@@ -1,6 +1,6 @@
 # `{x:Bind}` in the LibreWPF XAML Source Generator (XSG) — Plan
 
-Status: phase 1 step 1 (parser compiled in) and step 2 (recognition, root/item source, OneTime default, dotted-path compilation, `LWXSG0010`/`LWXSG0011`) are done; casts, indexers, function and event binds are not. Read [XamlSourceGeneratorPlan.md](XamlSourceGeneratorPlan.md) and the "Compiled bindings"
+Status: phase 1 step 1 (parser compiled in) and step 2 (recognition, root/item source, OneTime default, dotted-path compilation, `LWXSG0010`/`LWXSG0011`) and the cast and indexer steps are done; function and event binds are not. Read [XamlSourceGeneratorPlan.md](XamlSourceGeneratorPlan.md) and the "Compiled bindings"
 section of [XamlSourceGeneratorUsage.md](XamlSourceGeneratorUsage.md) first.
 
 ## Decisions

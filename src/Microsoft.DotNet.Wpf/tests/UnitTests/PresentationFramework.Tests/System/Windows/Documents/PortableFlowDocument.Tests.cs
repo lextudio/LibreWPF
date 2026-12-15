@@ -671,6 +671,22 @@ public sealed class PortableFlowDocumentTests
     }
 
     [PortableMediaFact]
+    public void ViewMeasuredWithoutWidthFormatsAndRecovers()
+    {
+        using var textRegistration = PortableWpfServiceRegistry.RegisterTextFormatting(new TextProvider());
+        using var flowRegistration = PortableWpfServiceRegistry.RegisterDocumentFlow(new FlowProvider());
+        var document = new FlowDocument(new Paragraph(new Run("tooltip")));
+        var view = new FlowDocumentView { Document = document };
+
+        view.Measure(new Size(0, 100));
+        Assert.Equal(0, view.DesiredSize.Width);
+        Assert.Single(document.PortableBottomlessFormatter.Layout.Lines);
+
+        view.Measure(new Size(300, 100));
+        Assert.Equal(300, document.PortableBottomlessFormatter.Layout.Size.Width);
+    }
+
+    [PortableMediaFact]
     public void FirstLineIndentHyphenationAndEmptyStyledInlinesAreFormatted()
     {
         using var textRegistration = PortableWpfServiceRegistry.RegisterTextFormatting(new TextProvider());

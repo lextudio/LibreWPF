@@ -217,6 +217,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             ApplyMacWindow = (activation, request) => ((WpfPortableWindowActivation)activation).Host.ApplyMacWindow(request),
             GetPointerClickCount = activation => WpfMacWindowIntegration.GetCurrentClickCount(),
             InstallMenuBar = WpfMacMenuHost.Install,
+            SetQuitHandler = global::ProGPU.Backend.NativeApplicationQuit.TrySetHandler,
             AttachAccessibility = (activation, source) =>
                 TryAttachAccessibility((WpfPortableWindowActivation)activation, source),
             SetSizeLimits = (activation, minWidth, minHeight, maxWidth, maxHeight) =>

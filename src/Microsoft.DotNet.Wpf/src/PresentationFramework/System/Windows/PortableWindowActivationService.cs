@@ -48,6 +48,7 @@ namespace System.Windows
         private static Func<object, PortableMacWindowRequest, PortableMacWindowResult?> _applyMacWindow;
         private static Func<object, int> _getPointerClickCount;
         private static Func<PortableApplicationMenu, PortableMenuItem[], PortableMenuCallbacks, bool> _installMenuBar;
+        private static Func<Func<Action<bool>, bool>, bool> _setQuitHandler;
         private static Func<object, IPortableAccessibilitySource, IDisposable> _attachAccessibility;
         private static Action<object, double, double, double, double> _setSizeLimits;
 
@@ -127,7 +128,8 @@ namespace System.Windows
             Func<object, int> getPointerClickCount = null,
             Func<PortableApplicationMenu, PortableMenuItem[], PortableMenuCallbacks, bool> installMenuBar = null,
             Func<object, IPortableAccessibilitySource, IDisposable> attachAccessibility = null,
-            Action<object, double, double, double, double> setSizeLimits = null)
+            Action<object, double, double, double, double> setSizeLimits = null,
+            Func<Func<Action<bool>, bool>, bool> setQuitHandler = null)
         {
             RegisterCallbacks(new PortableWindowActivationCallbacks(activate, show, hide,
                 setWindowState, setTitle, setClientSize, setPosition, setTopmost,
@@ -141,7 +143,8 @@ namespace System.Windows
                 GetPointerClickCount = getPointerClickCount,
                 InstallMenuBar = installMenuBar,
                 AttachAccessibility = attachAccessibility,
-                SetSizeLimits = setSizeLimits
+                SetSizeLimits = setSizeLimits,
+                SetQuitHandler = setQuitHandler
             });
         }
 
@@ -180,6 +183,7 @@ namespace System.Windows
             Volatile.Write(ref _installMenuBar, callbacks.InstallMenuBar);
             Volatile.Write(ref _attachAccessibility, callbacks.AttachAccessibility);
             Volatile.Write(ref _setSizeLimits, callbacks.SetSizeLimits);
+            Volatile.Write(ref _setQuitHandler, callbacks.SetQuitHandler);
             Volatile.Write(ref _activate, callbacks.Activate);
         }
 
@@ -196,6 +200,7 @@ namespace System.Windows
             Volatile.Write(ref _installMenuBar, null);
             Volatile.Write(ref _attachAccessibility, null);
             Volatile.Write(ref _setSizeLimits, null);
+            Volatile.Write(ref _setQuitHandler, null);
             Volatile.Write(ref _show, null);
             Volatile.Write(ref _hide, null);
             Volatile.Write(ref _setWindowState, null);
@@ -247,6 +252,9 @@ namespace System.Windows
 
             activation = activate(window) ?? throw new InvalidOperationException(
                 "The registered portable window host could not activate this Window. Falling back to Windows MIL is not permitted.");
+
+            // The host needs a window before it can listen, and needs to be told only once.
+            Interlocked.Exchange(ref _setQuitHandler, null)?.Invoke(Platform.MacOS.MacMenu.OnQuitRequested);
             return true;
         }
 

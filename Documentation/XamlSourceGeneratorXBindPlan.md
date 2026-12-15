@@ -1,6 +1,6 @@
 # `{x:Bind}` in the LibreWPF XAML Source Generator (XSG) — Plan
 
-Status: design, nothing implemented. Read [XamlSourceGeneratorPlan.md](XamlSourceGeneratorPlan.md) and the "Compiled bindings"
+Status: phase 1 step 1 (parser compiled in) and step 2 (recognition, root/item source, OneTime default, dotted-path compilation, `LWXSG0010`/`LWXSG0011`) are done; casts, indexers, function and event binds are not. Read [XamlSourceGeneratorPlan.md](XamlSourceGeneratorPlan.md) and the "Compiled bindings"
 section of [XamlSourceGeneratorUsage.md](XamlSourceGeneratorUsage.md) first.
 
 ## Decisions
@@ -66,8 +66,8 @@ Phase 1 — properties only
    `Path` and named properties into the existing binding model, with a `Source = root` flag and a default mode of `OneTime`.
 3. `XamlSourceGenerator.CompiledBindings.cs`: resolve the parsed path against the root `x:Class` (or the template `x:DataType`);
    add cast and indexer steps; reuse the descriptor emission.
-4. Feature switch `LibreWpfXBind` in `ProGPU.Wpf.Sdk.XamlSourceGeneratorFeatures.targets`, default = the overall XSG switch, like the
-   others; a warning when it is on while XSG is off (as `LWXSG5001`).
+4. No new feature switch: `x:Bind` follows `LibreWpfCompiledBindings` (which defaults to the overall XSG switch). With it off, `x:Bind` is
+   error `LWXSG0010`.
 5. Diagnostics: `x:Bind` used with XSG off (error, explains the switch); path member not found; cast type not found; unsupported
    construct left for phase 2 (warning, like `LWXSG0008`; an error under `LibreWpfXsgAotStrict`).
 

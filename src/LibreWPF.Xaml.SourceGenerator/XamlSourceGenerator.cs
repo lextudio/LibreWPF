@@ -1012,7 +1012,7 @@ namespace LibreWPF.Xaml.SourceGenerator
                         var key = value.Substring(value.IndexOf(' ') + 1).TrimOneBrace();
                         sb.AppendLine($"{pad}global::{ownerType}.Set{propName}({varName}, this.FindResource({ResourceKeyCode(key, el, defaultNs)}));");
                     }
-                    else if (value.TrimStart().StartsWith("{Binding", StringComparison.Ordinal))
+                    else if (IsBindingMarkup(value, el))
                     {
                         var bindCode = ConvertAttributeValue(value, attrNs, propName, typeName, el);
                         sb.AppendLine($"{pad}{varName}.SetBinding(global::{ownerType}.{propName}Property, {bindCode});");
@@ -1589,7 +1589,7 @@ namespace LibreWPF.Xaml.SourceGenerator
                         continue;
                     }
                     // FocusManager.FocusedElement="{Binding ElementName=box}": a binding to the attached property's DependencyProperty.
-                    if (value.TrimStart().StartsWith("{Binding", StringComparison.Ordinal) && FindDependencyPropertyField(rootOwnerSymbol, rootParts[1]) is { } rootBound
+                    if (IsBindingMarkup(value, el) && FindDependencyPropertyField(rootOwnerSymbol, rootParts[1]) is { } rootBound
                         && ConvertAttributeValue(value, attrNs, rootParts[1], typeName, el) is { } rootBinding)
                     {
                         sb.AppendLine($"{pad}this.SetBinding({rootBound.ContainingType.ToDisplayString(s_typeFormat)}.{rootParts[1]}Property, {rootBinding});");
@@ -1903,7 +1903,7 @@ namespace LibreWPF.Xaml.SourceGenerator
                 return inner;
             }
 
-            if (value.StartsWith("{Binding", StringComparison.Ordinal))
+            if (IsBindingMarkup(value, owner))
             {
                 return BindingCode(value, owner, attrLocal == "DataContext");
             }

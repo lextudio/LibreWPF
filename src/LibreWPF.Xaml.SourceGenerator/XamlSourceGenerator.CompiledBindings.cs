@@ -180,6 +180,22 @@ namespace LibreWPF.Xaml.SourceGenerator
             DiagnosticSeverity.Error,
             isEnabledByDefault: true);
 
+        private static readonly DiagnosticDescriptor s_xBindDisabled = new DiagnosticDescriptor(
+            "LWXSG0010",
+            "x:Bind needs compiled bindings",
+            "{0}({1},{2}): '{3}' is an x:Bind, which only the XAML source generator understands, and LibreWpfCompiledBindings is off; turn it on (it follows UseLibreWpfXamlSourceGenerator) or use {{Binding}}",
+            "LibreWPF.Xaml",
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
+
+        private static readonly DiagnosticDescriptor s_xBindInvalid = new DiagnosticDescriptor(
+            "LWXSG0011",
+            "x:Bind cannot be generated",
+            "{0}({1},{2}): x:Bind '{3}' cannot be generated: {4}",
+            "LibreWPF.Xaml",
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
+
         private static readonly DiagnosticDescriptor s_bindingNotCompiled = new DiagnosticDescriptor(
             "LWXSG0007",
             "Binding not compiled",
@@ -239,6 +255,86 @@ namespace LibreWPF.Xaml.SourceGenerator
 
         // ---- binding markup -----------------------------------------------------------------------------------------------------
 
+        // ---- {x:Bind} ------------------------------------------------------------------------------------------------------------
+
+        // Set by XBindParts on the parsed parts of an x:Bind whose source is the root object (the x:Class instance).
+        private const string XBindRootKey = "\u0001x:Bind-root";
+
+        private static readonly Regex s_xBind = new Regex(@"^\{\s*([A-Za-z_][A-Za-z0-9_]*):Bind(?=[\s}])", RegexOptions.CultureInvariant);
+
+        /// <summary>True for <c>{x:Bind ...}</c>: the prefix may be any one that maps to the XAML namespace (another namespace's <c>Bind</c> is not ours).</summary>
+        private static bool IsXBind(string value, XElement? owner)
+        {
+            var match = s_xBind.Match(value.TrimStart());
+            return match.Success && (owner is null ? match.Groups[1].Value == "x" : owner.GetNamespaceOfPrefix(match.Groups[1].Value)?.NamespaceName == XamlNamespace);
+        }
+
+        /// <summary>True for <c>{Binding ...}</c> and for <c>{x:Bind ...}</c>.</summary>
+        private static bool IsBindingMarkup(string value, XElement? owner) =>
+            value.TrimStart().StartsWith("{Binding", StringComparison.Ordinal) || IsXBind(value, owner);
+
+        /// <summary>
+        /// The parts of an <c>{x:Bind ...}</c> as a Binding's: WinUI's defaults (Mode=OneTime; the source is the root object, or the
+        /// template's x:DataType item inside a template), after the path passed Microsoft's BindingPath grammar. Null when the markup
+        /// cannot be generated (a diagnostic has been reported).
+        /// </summary>
+        private static Dictionary<string, string>? XBindParts(string value, XElement? owner)
+        {
+            var context = s_context;
+            var trimmed = value.Trim();
+            var match = s_xBind.Match(trimmed);
+            var parts = ParseBinding("{Binding" + trimmed.Substring(match.Length));
+            if (owner is null || context is null)
+            {
+                return parts;
+            }
+            if (!context.Features.CompiledBindings)
+            {
+                Report(context, s_xBindDisabled, owner, trimmed);
+                return null;
+            }
+
+            parts.TryGetValue("Path", out var path);
+            path = path?.Trim() ?? string.Empty;
+            if (path.Length == 0)
+            {
+                // WinUI: {x:Bind} alone is the source itself.
+                path = ".";
+            }
+            if (path != "." && !XBindPath.TryParse(path, out var error))
+            {
+                Report(context, s_xBindInvalid, owner, trimmed, "the path is not valid: " + error);
+                return null;
+            }
+            foreach (var unsupported in new[] { "ElementName", "RelativeSource", "Source", "XPath", "BindBack" })
+            {
+                if (parts.ContainsKey(unsupported))
+                {
+                    Report(context, s_xBindInvalid, owner, trimmed, $"'{unsupported}' is not supported by x:Bind");
+                    return null;
+                }
+            }
+
+            if (!parts.ContainsKey("Mode"))
+            {
+                parts["Mode"] = "OneTime";
+            }
+
+            // Inside a template the source is the item (x:DataType), as for {Binding}; elsewhere it is the root object.
+            var inTemplate = owner.Ancestors().Any(a => a.Name.LocalName.EndsWith("Template", StringComparison.Ordinal) && !a.Name.LocalName.Contains("."));
+            if (!inTemplate)
+            {
+                if (context.Within is null)
+                {
+                    Report(context, s_xBindInvalid, owner, trimmed, "the root object is unknown here: x:Bind needs an x:Class root element");
+                    return null;
+                }
+                parts[XBindRootKey] = "1";
+            }
+            return parts;
+        }
+
+
         /// <summary>
         /// C# for a <c>{Binding ...}</c> value. With LibreWpfCompiledBindings on and an x:DataType in scope, a plain property path is
         /// compiled: every step becomes a generated PropertyDescriptor with typed delegates, passed to WPF as an early-bound
@@ -247,13 +343,26 @@ namespace LibreWPF.Xaml.SourceGenerator
         /// </summary>
         private static string BindingCode(string value, XElement? owner, bool isDataContext)
         {
-            var parts = ParseBinding(value);
+            var parts = IsXBind(value, owner) ? XBindParts(value, owner) : ParseBinding(value);
+            if (parts is null)
+            {
+                return "new global::System.Windows.Data.Binding()";
+            }
+            var fromRoot = parts.ContainsKey(XBindRootKey);
             parts.TryGetValue("Path", out var path);
             path = path?.Trim() ?? string.Empty;
 
             var initializers = new List<string>();
+            if (fromRoot)
+            {
+                initializers.Add("Source = this");
+            }
             foreach (var kv in parts)
             {
+                if (kv.Key == XBindRootKey)
+                {
+                    continue;
+                }
                 var code = BindingPropertyCode(kv.Key, kv.Value, owner);
                 if (code is not null)
                 {
@@ -555,6 +664,13 @@ namespace LibreWPF.Xaml.SourceGenerator
                 defaultNs = PresentationNamespace;
             }
 
+            // {x:Bind} outside a template reads the root object: the x:Class type.
+            if (parts.ContainsKey(XBindRootKey))
+            {
+                var rootType = s_context?.Within;
+                return (rootType, rootType is null ? "the x:Class type of the root object is not known" : "x:Bind source " + rootType.Name);
+            }
+
             if (parts.TryGetValue("ElementName", out var elementName))
             {
                 var name = Unquote(elementName);
@@ -794,7 +910,7 @@ namespace LibreWPF.Xaml.SourceGenerator
                     // A member the declared type does not have is not an error when that type is only what is known, not what is declared: the source
                     // of a RelativeSource / ElementName (TemplatedParent's TargetType, an ancestor) or a plain `object` (DesignItem.Component).
                     // Those stay reflective bindings, with the warning.
-                    if (KnownSourceType(parts, owner) is not null || current.SpecialType == SpecialType.System_Object)
+                    if ((!parts.ContainsKey(XBindRootKey) && KnownSourceType(parts, owner) is not null) || current.SpecialType == SpecialType.System_Object)
                     {
                         // ListView.View is a ViewBase; Columns is declared only by GridView, its one subclass that has it. Such a member is
                         // compiled against that subclass: the descriptor answers UnsetValue for any other run-time type. (Only the base type's own

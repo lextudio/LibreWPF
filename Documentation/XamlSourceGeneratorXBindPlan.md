@@ -1,6 +1,6 @@
 # `{x:Bind}` in the LibreWPF XAML Source Generator (XSG) — Plan
 
-Status: phase 1 step 1 (parser compiled in) and step 2 (recognition, root/item source, OneTime default, dotted-path compilation, `LWXSG0010`/`LWXSG0011`) and the cast and indexer steps are done; function and event binds are not. Read [XamlSourceGeneratorPlan.md](XamlSourceGeneratorPlan.md) and the "Compiled bindings"
+Status: phase 1 step 1 (parser compiled in) and step 2 (recognition, root/item source, OneTime default, dotted-path compilation, `LWXSG0010`/`LWXSG0011`), the cast and indexer steps and function binds are done; event binds are not. Read [XamlSourceGeneratorPlan.md](XamlSourceGeneratorPlan.md) and the "Compiled bindings"
 section of [XamlSourceGeneratorUsage.md](XamlSourceGeneratorUsage.md) first.
 
 ## Decisions
@@ -46,7 +46,7 @@ analyzer that carries ANTLR. Add the license notices (Microsoft MIT; ANTLR BSD) 
 | `UpdateSourceTrigger` | supported | forwarded |
 | Cast `(ns:Type)Path` | supported | typed cast step (cf. `CompiledBindingCastPathSegment`) |
 | Indexer `Items[0]`, `Map['k']` | supported | typed indexer step (cf. `CompiledBindingIndexerPathSegment`); removes today's LWXSG0007 fallback for these |
-| Function bind `{x:Bind local:F.Fmt(a, b)}` | supported | phase 2 |
+| Function bind `{x:Bind local:F.Fmt(a, b)}` | supported | a `MultiBinding` + generated call method (done) |
 | Event bind `Click="{x:Bind Vm.Save}"` | supported | phase 2 |
 | `x:Phase`, `x:Load`, `x:DefaultBindMode` | supported | phase 3, if wanted |
 | Mismatched or missing member | compile error | build error (new `LWXSG01xx` codes) |

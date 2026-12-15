@@ -41,6 +41,86 @@ namespace LibreWPF.Xaml.SourceGenerator
             return error.Length == 0 ? steps : null;
         }
 
+        /// <summary>One argument of a function bind: a path, or a literal (<c>x:True</c>, a number, a quoted string, <c>x:Null</c>).</summary>
+        internal sealed class Argument
+        {
+            public Argument(string kind, string text) { Kind = kind; Text = text; }
+
+            /// <summary>"path", "bool", "number", "string" (Text is unquoted) or "null".</summary>
+            public string Kind { get; }
+            public string Text { get; }
+        }
+
+        /// <summary>A function bind: <c>Method(args)</c> on the source, <c>Path.Method(args)</c> on a value, or <c>ns:Type.Method(args)</c> static.</summary>
+        internal sealed class Call
+        {
+            public Call(string? staticType, string? receiver, string method, List<Argument> arguments)
+            {
+                StaticType = staticType; Receiver = receiver; Method = method; Arguments = arguments;
+            }
+
+            public string? StaticType { get; }
+            public string? Receiver { get; }
+            public string Method { get; }
+            public List<Argument> Arguments { get; }
+        }
+
+        /// <summary>The function call a path is, or null when it is not one (or an argument is itself a call, which is not generated).</summary>
+        public static Call? TryGetCall(string path)
+        {
+            var lexer = new BindingPathLexer(new AntlrInputStream(path));
+            lexer.RemoveErrorListeners();
+            var parser = new BindingPathParser(new CommonTokenStream(lexer));
+            parser.RemoveErrorListeners();
+            var root = parser.program().path();
+            BindingPathParser.FunctionContext? function;
+            string? staticType = null;
+            string? receiver = null;
+            switch (root)
+            {
+                case BindingPathParser.PathFunctionContext plain:
+                    function = plain.function();
+                    break;
+                case BindingPathParser.PathPathToFunctionContext onValue:
+                    function = onValue.function();
+                    receiver = onValue.path().GetText();
+                    break;
+                case BindingPathParser.PathStaticFuctionContext onType:
+                    function = onType.function();
+                    staticType = onType.static_type().GetText();
+                    break;
+                default:
+                    return null;
+            }
+
+            var arguments = new List<Argument>();
+            foreach (var parameter in function.function_param())
+            {
+                switch (parameter)
+                {
+                    case BindingPathParser.FunctionParamPathContext value:
+                        arguments.Add(new Argument("path", value.path().GetText()));
+                        break;
+                    case BindingPathParser.FunctionParamBoolContext flag:
+                        arguments.Add(new Argument("bool", flag.boolean_value().TRUE() is not null ? "true" : "false"));
+                        break;
+                    case BindingPathParser.FunctionParamNumberContext number:
+                        arguments.Add(new Argument("number", number.decimal_value().GetText()));
+                        break;
+                    case BindingPathParser.FunctionParamStringContext text:
+                        var quoted = text.QuotedString().GetText();
+                        arguments.Add(new Argument("string", quoted.Substring(1, quoted.Length - 2).Replace("^\"", "\"").Replace("^'", "'")));
+                        break;
+                    case BindingPathParser.FunctionParamNullValueContext:
+                        arguments.Add(new Argument("null", "null"));
+                        break;
+                    default:
+                        return null;
+                }
+            }
+            return new Call(staticType, receiver, function.IDENTIFIER().GetText(), arguments);
+        }
+
         /// <summary>The marker that starts a cast step.</summary>
         public const char CastMarker = '\u0002';
 

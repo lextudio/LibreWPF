@@ -876,6 +876,7 @@ public class CompiledBindingsTests
         <Window x:Class="Sample.MainWindow"
                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:local="clr-namespace:Sample"
                 xmlns:vm="clr-namespace:Sample.Vm">
           {{content ?? $"<TextBlock Text=\"{binding}\" />"}}
         </Window>
@@ -997,11 +998,42 @@ public class CompiledBindingsTests
         Assert.Contains("this[0]", error.GetMessage());
     }
 
+    private const string FunctionRoot = "namespace Sample { public static class Util { public static string Join(string a, int b) => a + b; public static string Over(string a) => a; public static string Over(int a) => a.ToString(); } public partial class MainWindow { public string Title { get; set; } public int Count { get; set; } public string Greet(string name) => \"hi \" + name; public string Over(string a) => a; public string Over(int a) => a.ToString(); public void Nothing(string a) { } } }";
+
     [Fact]
-    public void XBind_AFunctionCall_FallsBackWithAWarning_UntilItIsGenerated()
+    public void XBind_AFunctionOnTheSource_IsAMultiBindingOverItsPathArguments()
     {
-        var (_, diagnostics) = Generate(XBindWindow("{x:Bind Title.ToUpper()}"), "/src/MainWindow.xaml", extraSource: RootClass);
-        Assert.Equal("LWXSG0007", Assert.Single(diagnostics).Id);
+        var (code, diagnostics) = Generate(XBindWindow("{x:Bind Greet(Title)}"), "/src/MainWindow.xaml", extraSource: FunctionRoot);
+        Assert.Empty(diagnostics);
+        Assert.Contains("new global::System.Windows.Data.MultiBinding { Mode = global::System.Windows.Data.BindingMode.OneTime, Converter = new __XsgExpressionConverter(__XsgExpression_0), Bindings = {", code);
+        Assert.Contains("return (object?)this.Greet((string)(string)values[0]!);", code);
+        Assert.Contains("Source = this", code);
+    }
+
+    [Fact]
+    public void XBind_AStaticFunction_AndAFunctionOnAValue_AndLiterals()
+    {
+        var (code, diagnostics) = Generate(XBindWindow("{x:Bind local:Util.Join(Title, 3), Mode=OneWay}"), "/src/MainWindow.xaml", extraSource: FunctionRoot);
+        Assert.Empty(diagnostics.Where(d => d.Id is "LWXSG0011"));
+        Assert.Contains("return (object?)global::Sample.Util.Join((string)(string)values[0]!, (int)(3));", code);
+        Assert.Contains("BindingMode.OneWay", code);
+
+        (code, diagnostics) = Generate(XBindWindow("{x:Bind Title.ToUpper()}"), "/src/MainWindow.xaml", extraSource: FunctionRoot);
+        Assert.Empty(diagnostics);
+        Assert.Contains("return (object?)((string)values[0]!).ToUpper();", code);
+    }
+
+    [Theory]
+    [InlineData("{x:Bind Missing(Title)}", "no accessible instance method 'Missing'")]
+    [InlineData("{x:Bind Over(Title)}", "overloaded")]
+    [InlineData("{x:Bind Nothing(Title)}", "must return a value")]
+    [InlineData("{x:Bind Greet(Title), Converter={StaticResource c}}", "'Converter' is not supported on a function bind")]
+    [InlineData("{x:Bind Greet('literal')}", "at least one path")]
+    public void XBind_AFunctionBindItCannotGenerate_IsABuildError(string binding, string reason)
+    {
+        var (_, diagnostics) = Generate(XBindWindow(binding), "/src/MainWindow.xaml", extraSource: FunctionRoot);
+        var error = Assert.Single(diagnostics, d => d.Id == "LWXSG0011");
+        Assert.Contains(reason, error.GetMessage());
     }
 
     [Fact]

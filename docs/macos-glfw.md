@@ -47,6 +47,7 @@ Rules that follow:
 | Sleeping displays are skipped | no displays while locked | `NativeDesktopScreen.TryGetScreens` |
 | `isZoomed` is trusted, but AppKit answers YES for any window that cannot be resized | a `ResizeMode=NoResize` window became `WindowState.Maximized` on its first resize; modal owners are exposed too, because disabling them removes the resizable style | `CocoaGlfwRepairs`: such a window is maximized only when it covers the work area |
 | Maximize and restore are `zoom:`, which AppKit ignores for a window that cannot be resized | `WindowState` of a `NoResize` or `CanMinimize` window changed, its size did not | `CocoaGlfwRepairs` lends the window the resizable style for GLFW's `zoom:` call, so AppKit remembers the frame to restore; a `zoom:` with a sender is left to AppKit |
+| A new style mask keeps the content's size, so a maximized window that loses its title bar no longer covers the work area | `WindowState` fell back to `Normal` when `WindowStyle` became `None`, and the window did not restore | `CocoaGlfwRepairs` keeps the frame of a maximized window across `setStyleMask:` |
 | `applicationShouldTerminate:` always cancels | the Dock's Quit, log out and shut down were refused even when every window closed | `NativeApplicationQuit` answers the quit Apple event |
 | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+Esc and Cmd+. never reach `keyDown:` | shortcuts on these keys did nothing | `CocoaGlfwRepairs` claims them as key equivalents, after hosted native views and the menu bar (GLFW 3.5 claims the same ones, before the menu) |
 | Full screen without a primary monitor passes null on | crash while locked | `NativeFullscreen.Resolve` falls back to maximized |
@@ -81,8 +82,9 @@ Read in the source and not repaired:
 
 Reproduced, not repaired, and not GLFW's fault alone:
 
-- A window with `WindowStyle=None` comes back from its first maximize one title bar (28 points) lower in
-  height, with any `ResizeMode`. The published packages of run 167 do the same.
+- Changing `WindowStyle` keeps the top of the client area, not of the frame, because `Window.Top` is the
+  client's. A window maximized, stripped of its frame, restored and given its frame back ends up one title
+  bar (28 points) higher.
 
 Suspected, not tested: WPF's `WindowState` during native full screen, and GLFW's monitor list after wake.
 
@@ -119,6 +121,10 @@ requirement, or when the "Repaired" table keeps growing.
 - **Check the claim before building on it.** "GLFW cannot do this" was wrong twice: live resize and
   hover could be fixed in a fork, and upgrading looked useful until the new source was read.
 - **Keep confirmed, read and suspected apart** in the notes. The lists above follow that.
+- **Log the native frame, not only WPF's size.** A window with `WindowStyle=None` seemed to lose 28 points
+  when restored from maximized. It had lost them when the style changed: the platform keeps the client area,
+  WPF believed in the outer size, and the next resize only revealed it. `WpfPortableWindowActivation` now
+  keeps the outer size, as Windows does.
 - **Compare against the unmodified packages.** Running the same WPF program on both showed that the fixes
   work and which defects were there already.
 

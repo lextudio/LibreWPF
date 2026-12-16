@@ -682,7 +682,39 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             canMinimize = capabilities.CanMinimize;
             canMaximize = capabilities.CanMaximize;
         }
+
+        // The platforms keep the client area when the frame changes; WPF keeps the outer size.
+        // A maximized or minimized window has no size of its own to keep.
+        bool isNormal = Host.WindowState == ProGpuWpfWindowState.Normal;
+        PortableWindowFrameInsets? oldFrame = Host.GetLogicalNativeFrameInsets();
         Host.SetWindowBorder(ResolveWindowBorder(resizeMode, windowStyle, Host.WindowBorder), canMinimize, canMaximize);
+        if (isNormal &&
+            TryKeepOuterSize(
+                Host.Width, Host.Height, oldFrame, Host.GetLogicalNativeFrameInsets(), out int width, out int height))
+        {
+            Host.SetClientSize(width, height);
+        }
+    }
+
+    /// <summary>The client size that keeps a window's outer size when its frame changes. False when it stays.</summary>
+    internal static bool TryKeepOuterSize(
+        int clientWidth,
+        int clientHeight,
+        PortableWindowFrameInsets? oldFrame,
+        PortableWindowFrameInsets? newFrame,
+        out int width,
+        out int height)
+    {
+        width = clientWidth;
+        height = clientHeight;
+        if (oldFrame is not { } before || newFrame is not { } after)
+        {
+            return false;
+        }
+
+        width = Math.Max(1, (int)Math.Round(clientWidth + before.Horizontal - after.Horizontal));
+        height = Math.Max(1, (int)Math.Round(clientHeight + before.Vertical - after.Vertical));
+        return width != clientWidth || height != clientHeight;
     }
 
     public bool SetCloseButtonEnabled(bool enabled)

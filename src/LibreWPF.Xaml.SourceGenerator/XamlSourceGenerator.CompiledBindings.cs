@@ -605,6 +605,12 @@ namespace LibreWPF.Xaml.SourceGenerator
 
             // Inside a template the source is the item (x:DataType), as for {Binding}; elsewhere it is the root object.
             var inTemplate = owner.Ancestors().Any(a => a.Name.LocalName.EndsWith("Template", StringComparison.Ordinal) && !a.Name.LocalName.Contains("."));
+            if (inTemplate && FindDataTypeScope(owner, false) is null)
+            {
+                // WinUI requires it too: without x:DataType the item type is unknown and the binding would silently become a reflective DataContext binding.
+                Report(context, s_xBindInvalid, owner, trimmed, "inside a template x:Bind needs an x:DataType on the template (or an element above the binding)");
+                return null;
+            }
             if (!inTemplate)
             {
                 if (context.Within is null)

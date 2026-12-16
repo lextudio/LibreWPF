@@ -894,6 +894,24 @@ public class CompiledBindingsTests
     }
 
     [Fact]
+    public void XBind_ANamedElementOfTheFile_IsAnElementNameBinding()
+    {
+        var content = "<StackPanel><Slider x:Name=\"slider\" /><TextBlock Text=\"{x:Bind slider.Value, Mode=OneWay}\" /></StackPanel>";
+        var (code, diagnostics) = Generate(XBindWindow("", content), "/src/MainWindow.xaml", extraSource: RootClass);
+        Assert.DoesNotContain(diagnostics, d => d.Id is "LWXSG0006" or "LWXSG0011");
+        Assert.DoesNotContain("Source = this", code);
+        Assert.Contains("ElementName = \"slider\"", code);
+    }
+
+    [Fact]
+    public void XBind_ARootMember_WinsOverANamedElementOfTheSameName()
+    {
+        var content = "<StackPanel><TextBox x:Name=\"Title\" /><TextBlock Text=\"{x:Bind Title}\" /></StackPanel>";
+        var (code, _) = Generate(XBindWindow("", content), "/src/MainWindow.xaml", extraSource: RootClass);
+        Assert.Contains("Source = this", code);
+    }
+
+    [Fact]
     public void XBind_AnExplicitMode_ReplacesTheOneTimeDefault()
     {
         var (code, diagnostics) = Generate(XBindWindow("{x:Bind Vm.Person.Name, Mode=TwoWay}"), "/src/MainWindow.xaml", extraSource: RootClass);

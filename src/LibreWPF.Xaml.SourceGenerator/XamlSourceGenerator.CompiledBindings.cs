@@ -184,7 +184,7 @@ namespace LibreWPF.Xaml.SourceGenerator
             isEnabledByDefault: true);
 
         private static readonly DiagnosticDescriptor s_xBindDisabled = new DiagnosticDescriptor(
-            "LWXSG0010",
+            "LWXSG0014",
             "x:Bind needs compiled bindings",
             "{0}({1},{2}): '{3}' is an x:Bind, which only the XAML source generator understands, and LibreWpfCompiledBindings is off; turn it on (it follows UseLibreWpfXamlSourceGenerator) or use {{Binding}}",
             "LibreWPF.Xaml",
@@ -192,7 +192,7 @@ namespace LibreWPF.Xaml.SourceGenerator
             isEnabledByDefault: true);
 
         private static readonly DiagnosticDescriptor s_xBindInvalid = new DiagnosticDescriptor(
-            "LWXSG0011",
+            "LWXSG0015",
             "x:Bind cannot be generated",
             "{0}({1},{2}): x:Bind '{3}' cannot be generated: {4}",
             "LibreWPF.Xaml",
@@ -251,10 +251,10 @@ namespace LibreWPF.Xaml.SourceGenerator
             }
         }
 
-        // x:DataType and x:CompileBindings are generator directives, never properties.
+        // x:DataType, x:CompileBindings, x:DefaultBindMode and x:Phase (WPF has no phased rendering: accepted, no effect) are generator directives, never properties.
         private static bool IsCompiledBindingDirective(XAttribute attribute) =>
             attribute.Name.NamespaceName == XamlNamespace
-            && (attribute.Name.LocalName == "DataType" || attribute.Name.LocalName == "CompileBindings");
+            && (attribute.Name.LocalName == "DataType" || attribute.Name.LocalName == "CompileBindings" || attribute.Name.LocalName == "DefaultBindMode" || attribute.Name.LocalName == "Phase");
 
         // ---- {x:Bind} function binds ---------------------------------------------------------------------------------------------
 
@@ -268,6 +268,10 @@ namespace LibreWPF.Xaml.SourceGenerator
         {
             var context = s_context!;
             string Fail(string why) { Report(context, s_xBindInvalid, owner, markup.Trim(), why); return null!; }
+            if (parts.ContainsKey(XBindBackKey))
+            {
+                return Fail("BindBack applies to property paths, not to function binds");
+            }
             if (context.Features.TargetsFSharp)
             {
                 // The F# printer has no form for the MultiBinding initializer or the generated converter method.
@@ -537,6 +541,7 @@ namespace LibreWPF.Xaml.SourceGenerator
         private const string XBindRootKey = "\u0001x:Bind-root";
 
         // The path of an x:Bind as steps (XBindPath.TryGetSteps), joined by U+0003; absent when the path has a form that is not generated yet.
+        private const string XBindBackKey = "\u0001x:Bind-back";
         private const string XBindStepsKey = "\u0001x:Bind-steps";
 
         // Set on every x:Bind (root or item source alike): BindingCode takes the function route for a path that is a call.
@@ -588,13 +593,19 @@ namespace LibreWPF.Xaml.SourceGenerator
                 Report(context, s_xBindInvalid, owner, trimmed, "the path is not valid: " + error);
                 return null;
             }
-            foreach (var unsupported in new[] { "ElementName", "RelativeSource", "Source", "XPath", "BindBack" })
+            foreach (var unsupported in new[] { "ElementName", "RelativeSource", "Source", "XPath" })
             {
                 if (parts.ContainsKey(unsupported))
                 {
                     Report(context, s_xBindInvalid, owner, trimmed, $"'{unsupported}' is not supported by x:Bind");
                     return null;
                 }
+            }
+
+            if (parts.TryGetValue("BindBack", out var bindBack))
+            {
+                parts.Remove("BindBack");
+                parts[XBindBackKey] = bindBack.Trim();
             }
 
             if (path != "." && XBindPath.TryGetSteps(path, out _) is { } steps)
@@ -605,7 +616,14 @@ namespace LibreWPF.Xaml.SourceGenerator
             parts[XBindMarkerKey] = "1";
             if (!parts.ContainsKey("Mode"))
             {
-                parts["Mode"] = "OneTime";
+                // x:DefaultBindMode on the element or an ancestor changes the default; WinUI's own default is OneTime.
+                var defaultMode = owner.AncestorsAndSelf().Select(e => e.Attribute(XName.Get("DefaultBindMode", XamlNamespace))?.Value.Trim()).FirstOrDefault(v => v is not null);
+                if (defaultMode is not null && defaultMode is not ("OneTime" or "OneWay" or "TwoWay"))
+                {
+                    Report(context, s_xBindInvalid, owner, trimmed, $"x:DefaultBindMode '{defaultMode}' is not OneTime, OneWay or TwoWay");
+                    return null;
+                }
+                parts["Mode"] = defaultMode ?? "OneTime";
             }
 
             // Inside a template the source is the item (x:DataType), as for {Binding}; elsewhere it is the root object.
@@ -1344,9 +1362,50 @@ namespace LibreWPF.Xaml.SourceGenerator
                 current = property.Type;
             }
 
+            if (parts.TryGetValue(XBindBackKey, out var bindBackMethod) && !ApplyBindBack(steps, current, bindBackMethod, parts, owner, markup, context))
+            {
+                return null;
+            }
+
             context.LastCompiledPathType = current;
             var pathText = string.Join(".", Enumerable.Range(0, steps.Count).Select(i => $"({i})"));
             return $"new global::System.Windows.PropertyPath(\"{pathText}\", {string.Join(", ", steps)})";
+        }
+
+        /// <summary>
+        /// BindBack=Method: the last step's setter becomes a call of that method of the root object, as WinUI writes a two-way value back through it.
+        /// The method returns void, takes one parameter the value converts to, and the binding must read the root (no template).
+        /// </summary>
+        private static bool ApplyBindBack(List<string> steps, ITypeSymbol valueType, string method, Dictionary<string, string> parts, XElement owner, string markup, GenerationContext context)
+        {
+            bool Fail(string why) { Report(context, s_xBindInvalid, owner, markup, why); return false; }
+            if (!parts.ContainsKey(XBindRootKey) || context.Within is not { } root)
+            {
+                return Fail("BindBack needs a binding that reads the x:Class root object (not inside a template)");
+            }
+            if (steps.Count == 0)
+            {
+                return Fail("BindBack needs a property path to write to");
+            }
+            var candidates = BaseTypesAndSelf(root).SelectMany(t => t.GetMembers(method).OfType<IMethodSymbol>())
+                .Where(m => m.MethodKind == MethodKind.Ordinary && !m.IsStatic && !m.IsGenericMethod && m.ReturnsVoid && m.Parameters.Length == 1
+                    && m.Parameters[0].RefKind == RefKind.None && IsAccessible(m, context)
+                    && context.Compilation.ClassifyCommonConversion(valueType, m.Parameters[0].Type).IsImplicit)
+                .ToList();
+            if (candidates.Count != 1)
+            {
+                return Fail($"BindBack '{method}' must name exactly one accessible instance method of {root.Name} that returns void and takes the bound value ({valueType.ToDisplayString()})");
+            }
+            var last = steps[steps.Count - 1];
+            // The step is "new __XsgCompiledProperty<T, V>(\"name\", getter, setter)": swap the setter.
+            var getterEnd = last.LastIndexOf(", static (o, v)", StringComparison.Ordinal);
+            var setterStart = getterEnd >= 0 ? getterEnd : (last.EndsWith(", null)", StringComparison.Ordinal) ? last.Length - ", null)".Length : -1);
+            if (setterStart < 0)
+            {
+                return Fail("the last step of the path cannot take a BindBack setter");
+            }
+            steps[steps.Count - 1] = last.Substring(0, setterStart) + $", (o, v) => this.{method}(v))";
+            return true;
         }
 
         /// <summary>

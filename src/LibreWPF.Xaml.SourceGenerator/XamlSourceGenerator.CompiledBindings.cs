@@ -613,10 +613,52 @@ namespace LibreWPF.Xaml.SourceGenerator
                     return null;
                 }
                 parts[XBindRootKey] = "1";
+                RewriteNamedElementPath(parts, path, owner, context);
             }
             return parts;
         }
 
+
+        /// <summary>
+        /// <c>{x:Bind slider.Value}</c>: the first step names an x:Name element of this file (the generator declares those fields itself, so the
+        /// analysis compilation has no such member). It becomes an ElementName binding on the rest of the path. A member of the root type wins.
+        /// </summary>
+        private static void RewriteNamedElementPath(Dictionary<string, string> parts, string path, XElement owner, GenerationContext context)
+        {
+            if (path == "." || path.Contains("(") || !parts.TryGetValue(XBindStepsKey, out var stepText))
+            {
+                return;
+            }
+            var steps = stepText.Split('\u0003').ToList();
+            var first = steps[0];
+            if (first.Length == 0 || !(char.IsLetter(first[0]) || first[0] == '_') || first.Any(c => !(char.IsLetterOrDigit(c) || c == '_')))
+            {
+                return;
+            }
+            if (context.Within is { } root && FindClrProperty(root, first) is not null)
+            {
+                return;
+            }
+            var named = owner.Document?.Root?.DescendantsAndSelf().Any(e =>
+                !e.Name.LocalName.Contains(".") && (e.Attribute(XName.Get("Name", XamlNamespace)) ?? e.Attribute("Name"))?.Value == first) == true;
+            if (!named)
+            {
+                return;
+            }
+            steps.RemoveAt(0);
+            parts["ElementName"] = first;
+            parts.Remove(XBindRootKey);
+            if (steps.Count == 0)
+            {
+                parts["Path"] = ".";
+                parts.Remove(XBindStepsKey);
+            }
+            else
+            {
+                parts["Path"] = string.Join(".", steps);
+                parts[XBindStepsKey] = string.Join("\u0003", steps);
+            }
+        }
 
         /// <summary>
         /// C# for a <c>{Binding ...}</c> value. With LibreWpfCompiledBindings on and an x:DataType in scope, a plain property path is

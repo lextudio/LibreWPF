@@ -971,6 +971,22 @@ public class CompiledBindingsTests
     }
 
     [Fact]
+    public void XBind_InATemplateWithoutDataType_IsABuildError_NotAReflectiveBinding()
+    {
+        var xaml = XBindWindow("", """
+            <ListBox>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{x:Bind Name}" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            """);
+        var (_, diagnostics) = Generate(xaml, "/src/MainWindow.xaml", extraSource: RootClass);
+        Assert.Contains(diagnostics, d => d.Id == "LWXSG0011" && d.GetMessage().Contains("x:DataType"));
+    }
+
+    [Fact]
     public void XBind_AnIndexer_IsCompiled_AndNamedForTheCollectionChangeNotification()
     {
         var (code, diagnostics) = Generate(XBindWindow("{x:Bind Vm.People[0].Name}"), "/src/MainWindow.xaml", extraSource: RootClass);

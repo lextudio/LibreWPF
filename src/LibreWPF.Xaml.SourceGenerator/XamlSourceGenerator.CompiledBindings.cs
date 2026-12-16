@@ -268,6 +268,11 @@ namespace LibreWPF.Xaml.SourceGenerator
         {
             var context = s_context!;
             string Fail(string why) { Report(context, s_xBindInvalid, owner, markup.Trim(), why); return null!; }
+            if (context.Features.TargetsFSharp)
+            {
+                // The F# printer has no form for the MultiBinding initializer or the generated converter method.
+                return Fail("function binds are not available in F# projects yet");
+            }
             var defaultNs = owner.GetDefaultNamespace().NamespaceName is { Length: > 0 } dns ? dns : PresentationNamespace;
 
             foreach (var key in parts.Keys.Where(k => k[0] != '\u0001' && k != "Path" && k != "Mode"))

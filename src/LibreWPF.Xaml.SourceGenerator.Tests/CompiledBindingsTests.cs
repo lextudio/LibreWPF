@@ -986,6 +986,27 @@ public class CompiledBindingsTests
         Assert.Contains(diagnostics, d => d.Id == "LWXSG0011" && d.GetMessage().Contains("x:DataType"));
     }
 
+    [Theory]
+    [InlineData("{x:Bind Vm.Person.Name, Mode=TwoWay}")]
+    [InlineData("{x:Bind Vm.People[0].Name}")]
+    [InlineData("{x:Bind ((vm:Person)Thing).Name}")]
+    public void XBind_PathBinds_PrintAsFSharp(string binding)
+    {
+        var (code, _) = Generate(XBindWindow(binding), "/src/MainWindow.xaml", extraSource: RootClass);
+        var printer = Type.GetType("LibreWPF.Xaml.FSharp.FSharpPrinter, LibreWPF.Xaml.FSharp.Tool")!;
+        var method = printer.GetMethod("TryPrint", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var arguments = new object?[] { code, null, null, false };
+        Assert.True((bool)method.Invoke(null, arguments)!, (string?)arguments[2]);
+        Assert.Contains("XsgCompiledProperty<", (string)arguments[1]!);
+    }
+
+    [Fact]
+    public void XBind_AFunctionBind_InAnFSharpProject_IsABuildError()
+    {
+        var (_, diagnostics) = Generate(XBindWindow("{x:Bind Title.ToUpper(), Mode=OneWay}"), "/src/MainWindow.xaml", [("LibreWpfXsgOutputLanguage", "FSharp")], [], RootClass);
+        Assert.Contains(diagnostics, d => d.Id == "LWXSG0011" && d.GetMessage().Contains("F#"));
+    }
+
     [Fact]
     public void XBind_AnIndexer_IsCompiled_AndNamedForTheCollectionChangeNotification()
     {

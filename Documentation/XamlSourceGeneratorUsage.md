@@ -131,8 +131,9 @@ error `LWXSG0014`. The BAML path rejects it as an unknown markup extension.
 - **Named elements.** `{x:Bind slider.Value}` where `slider` is an `x:Name` element of the same file (outside a template; a member of the root type of the
   same name wins) becomes an `ElementName` binding on the rest of the path. It resolves like any `ElementName` binding: once the element is in the tree (verified on the real binding engine). Inside a template, `x:Bind` needs an `x:DataType` (`LWXSG0015`
   otherwise).
-- **Languages.** C# gets everything. Visual Basic has compiled bindings off, so `x:Bind` is `LWXSG0014` there. F# supports path, indexer, cast and
-  event binds; a function bind is `LWXSG0015` in an F# project.
+- **Languages.** C# gets everything. Visual Basic has compiled bindings off, so `x:Bind` is `LWXSG0014` there. F# supports `x:Bind` only inside
+  a template whose `x:DataType` comes from a referenced assembly (the F# tool cannot see the project's own types, so the root object and an `x:DataType` of the
+  project are unknown): path, indexer, cast, function and routed-event binds work there (verified with a real F# project); elsewhere it is `LWXSG0015`.
 - **Binding properties.** `ElementName`, `RelativeSource`, `Source` and `XPath` are not accepted (WinUI has none of them). `BindBack=Method` names a void method of the root that takes the bound value and receives it instead of the property setter (path binds outside templates only). `Mode`, `Converter`,
   `ConverterParameter`, `FallbackValue`, `TargetNullValue`, `StringFormat` and `UpdateSourceTrigger` work as for `{Binding}` (a function bind takes
   only `Mode`, `FallbackValue`, `TargetNullValue` and `StringFormat`).

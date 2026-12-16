@@ -678,6 +678,30 @@ public sealed partial class WpfPortableWindowActivationTests
     }
 
     [Theory]
+    [InlineData(28, 0, 200)] // title bar removed: the client takes its place
+    [InlineData(0, 28, 144)] // and gives it back
+    [InlineData(28, 28, 172)]
+    [InlineData(0, 500, 1)]
+    public void FrameChangeKeepsTheOuterHeight(double oldTop, double newTop, int expected)
+    {
+        bool changed = WpfPortableWindowActivation.TryKeepOuterSize(
+            300, 172,
+            new PortableWindowFrameInsets(0, oldTop, 0, 0), new PortableWindowFrameInsets(0, newTop, 0, 0),
+            out int width, out int height);
+
+        Assert.Equal(expected != 172, changed);
+        Assert.Equal((300, expected), (width, height));
+    }
+
+    [Fact]
+    public void FrameChangeWithoutAKnownFrameKeepsTheClientSize()
+    {
+        Assert.False(WpfPortableWindowActivation.TryKeepOuterSize(
+            300, 172, null, PortableWindowFrameInsets.Empty, out int width, out int height));
+        Assert.Equal((300, 172), (width, height));
+    }
+
+    [Theory]
     [InlineData(0, 1, false, false, ProGpuWpfWindowBorder.Fixed)]
     [InlineData(1, 1, true, false, ProGpuWpfWindowBorder.Fixed)]
     [InlineData(2, 1, true, true, ProGpuWpfWindowBorder.Resizable)]

@@ -125,7 +125,7 @@ error `LWXSG0010`. The BAML path rejects it as an unknown markup extension.
   object, through the properties before the last name (null-tolerant). The method takes no arguments, the event's last argument, or all of
   its arguments, and must be unambiguous. An event bind inside a template is `LWXSG0011` for now.
 - **Named elements.** `{x:Bind slider.Value}` where `slider` is an `x:Name` element of the same file (outside a template; a member of the root type of the
-  same name wins) becomes an `ElementName` binding on the rest of the path. Inside a template, `x:Bind` needs an `x:DataType` (`LWXSG0011`
+  same name wins) becomes an `ElementName` binding on the rest of the path. It resolves like any `ElementName` binding: once the element is in the tree (verified on the real binding engine). Inside a template, `x:Bind` needs an `x:DataType` (`LWXSG0011`
   otherwise).
 - **Languages.** C# gets everything. Visual Basic has compiled bindings off, so `x:Bind` is `LWXSG0010` there. F# supports path, indexer, cast and
   event binds; a function bind is `LWXSG0011` in an F# project.

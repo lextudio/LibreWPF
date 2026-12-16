@@ -957,6 +957,20 @@ public class CompiledBindingsTests
     }
 
     [Fact]
+    public void XBind_InALooseResourceDictionary_IsABuildError_NotAReflectiveBinding()
+    {
+        var xaml = """
+            <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <Style x:Key="s" TargetType="TextBlock"><Setter Property="Text" Value="{x:Bind Title}" /></Style>
+            </ResourceDictionary>
+            """;
+        var (code, diagnostics) = Generate(xaml, "/src/Themes/Dict.xaml", extraSource: RootClass);
+        Assert.Contains(diagnostics, d => d.Id == "LWXSG0015");
+        Assert.DoesNotContain("Binding(\"Title\")", code);
+    }
+
+    [Fact]
     public void XBind_ARootMember_WinsOverANamedElementOfTheSameName()
     {
         var content = "<StackPanel><TextBox x:Name=\"Title\" /><TextBlock Text=\"{x:Bind Title}\" /></StackPanel>";

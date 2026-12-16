@@ -904,6 +904,17 @@ public class CompiledBindingsTests
     }
 
     [Fact]
+    public void XBind_InAStyleSetter_ReadsTheRootObject()
+    {
+        var content = "<StackPanel><StackPanel.Resources><Style TargetType=\"TextBlock\"><Setter Property=\"Text\" Value=\"{x:Bind Title}\" /></Style></StackPanel.Resources></StackPanel>";
+        var (code, diagnostics) = Generate(XBindWindow("", content), "/src/MainWindow.xaml", extraSource: RootClass);
+        Assert.Empty(diagnostics);
+        var setter = code.Split('\n').Single(l => l.Contains("new global::System.Windows.Setter("));
+        Assert.Contains("Source = this", setter);
+        Assert.Contains("\"Title\"", setter);
+    }
+
+    [Fact]
     public void XBind_ARootMember_WinsOverANamedElementOfTheSameName()
     {
         var content = "<StackPanel><TextBox x:Name=\"Title\" /><TextBlock Text=\"{x:Bind Title}\" /></StackPanel>";

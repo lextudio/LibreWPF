@@ -31,6 +31,7 @@ public class CompiledBindingsTests
                 private string _name = "Ada";
                 public string Name { get => _name; set { _name = value; PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Name))); } }
                 public int Age { get; } = 36;
+                public void Remove() { }
                 public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
             }
             public class MainVm
@@ -1242,22 +1243,33 @@ public class CompiledBindingsTests
         Assert.Contains(reason, error.GetMessage());
     }
 
+    private static string TemplateWithEvent(string dataType, string binding) => XBindWindow("", $$"""
+        <ListBox>
+          <ListBox.ItemTemplate>
+            <DataTemplate {{dataType}}>
+              <Button Click="{{binding}}" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        """);
+
     [Fact]
-    public void XBind_AnEventBindInATemplate_IsABuildError_NotAPropertyAssignment()
+    public void XBind_AnEventBindInATemplate_CallsTheMethodOfTheItem()
     {
-        var xaml = XBindWindow("", """
-            <ListBox>
-              <ListBox.ItemTemplate>
-                <DataTemplate DataType="vm:Person">
-                  <Button Click="{x:Bind OnClick}" />
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-            """);
-        var (_, diagnostics) = Generate(xaml, "/src/MainWindow.xaml", extraSource: EventRoot);
+        var (code, diagnostics) = Generate(TemplateWithEvent("DataType=\"vm:Person\"", "{x:Bind Remove}"), "/src/MainWindow.xaml", extraSource: EventRoot);
+        Assert.Empty(diagnostics);
+        Assert.Contains("(__a0 as global::System.Windows.FrameworkElement)?.DataContext as global::Sample.Vm.Person", code);
+        Assert.Contains("?.Remove()", code);
+        Assert.DoesNotContain("this.Remove", code);
+    }
+
+    [Fact]
+    public void XBind_AnEventBindInATemplate_WithoutDataType_IsABuildError()
+    {
+        var (_, diagnostics) = Generate(TemplateWithEvent("", "{x:Bind Remove}"), "/src/MainWindow.xaml", extraSource: EventRoot);
         var error = Assert.Single(diagnostics);
         Assert.Equal("LWXSG0015", error.Id);
-        Assert.Contains("inside a template", error.GetMessage());
+        Assert.Contains("x:DataType", error.GetMessage());
     }
 
     [Fact]

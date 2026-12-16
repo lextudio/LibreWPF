@@ -433,7 +433,7 @@ namespace LibreWPF.Xaml.SourceGenerator
         {
             if (s_context is { } context)
             {
-                Report(context, s_xBindInvalid, owner, value.Trim(), "an x:Bind event inside a template is not generated yet (a template node takes a handler method of the class: Click=\"Method\")");
+                Report(context, s_xBindInvalid, owner, value.Trim(), "an x:Bind event on a template node needs a routed event (a FrameworkElementFactory takes routed events only)");
             }
         }
 
@@ -444,7 +444,7 @@ namespace LibreWPF.Xaml.SourceGenerator
         /// properties before the last name, null-tolerant), with no arguments, the event's last argument, or all of the event's arguments,
         /// whichever the method takes. Null, after a diagnostic, when it cannot be generated. The caller attaches it like a <c>{(s, e) =&gt; ...}</c> lambda.
         /// </summary>
-        private static string? XBindEventLambda(string value, XElement owner, string typeName, string eventName)
+        private static string? XBindEventLambda(string value, XElement owner, string typeName, string eventName, bool inTemplate = false)
         {
             var context = s_context;
             if (context is null)
@@ -459,9 +459,17 @@ namespace LibreWPF.Xaml.SourceGenerator
             }
             string? Fail(string why) { Report(context, s_xBindInvalid, owner, trimmed, why); return null; }
 
-            if (context.Within is null)
+            // Outside a template the root object; in one, the x:DataType item of the node's DataContext (WinUI resolves it against the item there).
+            var rootType = inTemplate ? RootOrItemType(owner, context) : context.Within;
+            if (rootType is null)
             {
-                return Fail("the root object is unknown here: an x:Bind event needs an x:Class root element");
+                return Fail(inTemplate
+                    ? "an x:Bind event inside a template needs an x:DataType for the item the path starts at"
+                    : "the root object is unknown here: an x:Bind event needs an x:Class root element");
+            }
+            if (inTemplate && (!rootType.IsReferenceType || !IsNameable(rootType)))
+            {
+                return Fail("the x:DataType of a template with an x:Bind event must be a reference type that generated code can name");
             }
             var match = s_xBind.Match(trimmed);
             var parts = ParseBinding("{Binding" + trimmed.Substring(match.Length), parentheses: true);
@@ -486,9 +494,13 @@ namespace LibreWPF.Xaml.SourceGenerator
                 return Fail($"'{eventName}' is not an event with a void delegate on '{typeName}'");
             }
 
-            ITypeSymbol current = context.Within;
-            var expression = "this";
-            var nullTolerant = false;
+            ITypeSymbol current = rootType;
+            var expression = inTemplate ? $"(__a0 as global::System.Windows.FrameworkElement)?.DataContext as {rootType.ToDisplayString(s_typeFormat)}" : "this";
+            if (inTemplate)
+            {
+                expression = "(" + expression + ")";
+            }
+            var nullTolerant = inTemplate;
             for (var i = 0; i < steps.Count - 1; i++)
             {
                 var property = FindProperty(current, steps[i], context);

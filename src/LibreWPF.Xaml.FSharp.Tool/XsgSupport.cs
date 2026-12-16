@@ -42,6 +42,25 @@ internal static class XsgSupport
                     this.OnValueChanged(target, EventArgs.Empty)
                 | _ -> ()
 
+        /// The converter of an x:Bind function bind: any unset input, or an exception of the call, gives UnsetValue (the binding then uses its fallback).
+        [<Sealed>]
+        type internal XsgMultiConverter(evaluate: Func<obj[], obj>) =
+            interface System.Windows.Data.IMultiValueConverter with
+                member this.Convert(values: obj[], _targetType: Type, _parameter: obj, _culture: System.Globalization.CultureInfo) : obj =
+                    if values |> Array.exists (fun v -> obj.ReferenceEquals(v, System.Windows.DependencyProperty.UnsetValue)) then System.Windows.DependencyProperty.UnsetValue
+                    else
+                        try evaluate.Invoke values
+                        with _ -> System.Windows.DependencyProperty.UnsetValue
+                member this.ConvertBack(_value: obj, _targetTypes: Type[], _parameter: obj, _culture: System.Globalization.CultureInfo) : obj[] =
+                    raise (NotSupportedException())
+
+        /// F# has no collection initializer: a MultiBinding gets its bindings from here.
+        [<AbstractClass; Sealed>]
+        type internal XsgBindings =
+            static member WithBindings(multi: System.Windows.Data.MultiBinding, [<ParamArray>] bindings: System.Windows.Data.BindingBase[]) : System.Windows.Data.MultiBinding =
+                for b in bindings do multi.Bindings.Add b
+                multi
+
         /// What the generated C# registers from a module initializer (RegisterComponent / RegisterDictionary): F# has none, so the class says it and
         /// XsgSupport.registerComponents registers them by reflection when the first generated class is constructed.
         [<AttributeUsage(AttributeTargets.Class, AllowMultiple = false)>]

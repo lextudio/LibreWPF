@@ -272,11 +272,6 @@ namespace LibreWPF.Xaml.SourceGenerator
             {
                 return Fail("BindBack applies to property paths, not to function binds");
             }
-            if (context.Features.TargetsFSharp)
-            {
-                // The F# printer has no form for the MultiBinding initializer or the generated converter method.
-                return Fail("function binds are not available in F# projects yet");
-            }
             var defaultNs = owner.GetDefaultNamespace().NamespaceName is { Length: > 0 } dns ? dns : PresentationNamespace;
 
             foreach (var key in parts.Keys.Where(k => k[0] != '\u0001' && k != "Path" && k != "Mode"))
@@ -393,6 +388,21 @@ namespace LibreWPF.Xaml.SourceGenerator
             }
 
             var invocation = (wantStatic ? calleeType.ToDisplayString(s_typeFormat) : receiverCode) + "." + call.Method + "(" + string.Join(", ", arguments) + ")";
+            if (context.Features.TargetsFSharp)
+            {
+                // F# has no collection initializer and no helper method of the generated class: the converter is a lambda over the values, and
+                // XsgBindings.WithBindings (F# support text) adds the bindings. It answers UnsetValue for an unset input or an exception, as the C# method does.
+                var fsInitializers = new List<string>();
+                foreach (var kv in parts)
+                {
+                    if (kv.Key[0] != '\u0001' && kv.Key != "Path" && BindingPropertyCode(kv.Key, kv.Value, owner) is { } fsInitializer)
+                    {
+                        fsInitializers.Add(fsInitializer);
+                    }
+                }
+                fsInitializers.Add($"Converter = new global::LibreWPF.Xaml.Generated.XsgMultiConverter(values => (object?)(object)({invocation}))");
+                return $"global::LibreWPF.Xaml.Generated.XsgBindings.WithBindings(new global::System.Windows.Data.MultiBinding {{ {string.Join(", ", fsInitializers)} }}, {string.Join(", ", bindings)})";
+            }
             var guard = string.Join(" || ", bindings.Select((_, i) => $"values[{i}] == global::System.Windows.DependencyProperty.UnsetValue"));
             var name = "__XsgExpression_" + context.ExpressionMethodCount++;
             context.UsesExpressionConverter = true;
@@ -650,7 +660,7 @@ namespace LibreWPF.Xaml.SourceGenerator
             {
                 if (context.Within is null)
                 {
-                    Report(context, s_xBindInvalid, owner, trimmed, "the root object is unknown here: x:Bind needs an x:Class root element");
+                    Report(context, s_xBindInvalid, owner, trimmed, context.Features.TargetsFSharp ? "the root object is unknown here: the F# tool cannot see the project's own types, so an x:Bind outside a template (and its x:Class root) is not available in F# projects; inside a template with an x:DataType from a referenced assembly it is" : "the root object is unknown here: x:Bind needs an x:Class root element");
                     return null;
                 }
                 parts[XBindRootKey] = "1";

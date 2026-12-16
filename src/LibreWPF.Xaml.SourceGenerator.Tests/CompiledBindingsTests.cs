@@ -1068,10 +1068,20 @@ public class CompiledBindingsTests
     }
 
     [Fact]
-    public void XBind_AFunctionBind_InAnFSharpProject_IsABuildError()
+    public void XBind_AFunctionBind_InAnFSharpProject_PrintsAsFSharp()
     {
-        var (_, diagnostics) = Generate(XBindWindow("{x:Bind Title.ToUpper(), Mode=OneWay}"), "/src/MainWindow.xaml", [("LibreWpfXsgOutputLanguage", "FSharp")], [], RootClass);
-        Assert.Contains(diagnostics, d => d.Id == "LWXSG0015" && d.GetMessage().Contains("F#"));
+        var (code, diagnostics) = Generate(XBindWindow("{x:Bind Title.ToUpper(), Mode=OneWay}"), "/src/MainWindow.xaml", [("LibreWpfXsgOutputLanguage", "FSharp")], [], RootClass);
+        Assert.Empty(diagnostics);
+        Assert.Contains("XsgBindings.WithBindings(", code);
+        Assert.DoesNotContain("__XsgExpression", code);
+        var printer = Type.GetType("LibreWPF.Xaml.FSharp.FSharpPrinter, LibreWPF.Xaml.FSharp.Tool")!;
+        var method = printer.GetMethod("TryPrint", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var arguments = new object?[] { code, null, null, false };
+        Assert.True((bool)method.Invoke(null, arguments)!, (string?)arguments[2]);
+        var fs = (string)arguments[1]!;
+        Assert.Contains("XsgBindings.WithBindings(", fs);
+        Assert.Contains("XsgMultiConverter(", fs);
+        Assert.Contains("ToUpper()", fs);
     }
 
     [Fact]

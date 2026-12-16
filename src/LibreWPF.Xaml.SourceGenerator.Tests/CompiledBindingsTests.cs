@@ -898,7 +898,7 @@ public class CompiledBindingsTests
     {
         var content = "<StackPanel><Slider x:Name=\"slider\" /><TextBlock Text=\"{x:Bind slider.Value, Mode=OneWay}\" /></StackPanel>";
         var (code, diagnostics) = Generate(XBindWindow("", content), "/src/MainWindow.xaml", extraSource: RootClass);
-        Assert.DoesNotContain(diagnostics, d => d.Id is "LWXSG0006" or "LWXSG0011");
+        Assert.DoesNotContain(diagnostics, d => d.Id is "LWXSG0006" or "LWXSG0015");
         Assert.DoesNotContain("Source = this", code);
         Assert.Contains("ElementName = \"slider\"", code);
     }
@@ -912,6 +912,47 @@ public class CompiledBindingsTests
         var setter = code.Split('\n').Single(l => l.Contains("new global::System.Windows.Setter("));
         Assert.Contains("Source = this", setter);
         Assert.Contains("\"Title\"", setter);
+    }
+
+    [Fact]
+    public void XBind_DefaultBindMode_OfAnAncestor_ReplacesOneTime_AndAnExplicitModeWins()
+    {
+        var content = "<StackPanel x:DefaultBindMode=\"OneWay\"><TextBlock Text=\"{x:Bind Title}\" x:Phase=\"1\" /><TextBlock Text=\"{x:Bind Title, Mode=OneTime}\" /></StackPanel>";
+        var (code, diagnostics) = Generate(XBindWindow("", content), "/src/MainWindow.xaml", extraSource: RootClass);
+        Assert.Empty(diagnostics);
+        Assert.Contains("BindingMode.OneWay", code);
+        Assert.Contains("BindingMode.OneTime", code);
+        Assert.DoesNotContain("DefaultBindMode", code);
+        Assert.DoesNotContain("Phase", code);
+    }
+
+    [Fact]
+    public void XBind_AnInvalidDefaultBindMode_IsABuildError()
+    {
+        var content = "<StackPanel x:DefaultBindMode=\"Sometimes\"><TextBlock Text=\"{x:Bind Title}\" /></StackPanel>";
+        var (_, diagnostics) = Generate(XBindWindow("", content), "/src/MainWindow.xaml", extraSource: RootClass);
+        Assert.Contains(diagnostics, d => d.Id == "LWXSG0015" && d.GetMessage().Contains("DefaultBindMode"));
+    }
+
+    private const string BindBackRoot = "namespace Sample { public partial class MainWindow { public string Title { get; } = \"\"; public void SetTitle(string value) { } public void Many(string a, string b) { } } }";
+
+    [Fact]
+    public void XBind_BindBack_WritesThroughTheRootMethod()
+    {
+        var (code, diagnostics) = Generate(XBindWindow("{x:Bind Title, Mode=TwoWay, BindBack=SetTitle}"), "/src/MainWindow.xaml", extraSource: BindBackRoot);
+        Assert.Empty(diagnostics);
+        Assert.Contains("(o, v) => this.SetTitle(v)", code);
+        Assert.DoesNotContain("BindBack", code);
+    }
+
+    [Theory]
+    [InlineData("{x:Bind Title, Mode=TwoWay, BindBack=Many}")]
+    [InlineData("{x:Bind Title, Mode=TwoWay, BindBack=Nope}")]
+    [InlineData("{x:Bind Title.ToUpper(), BindBack=SetTitle}")]
+    public void XBind_BindBack_ThatDoesNotFit_IsABuildError(string binding)
+    {
+        var (_, diagnostics) = Generate(XBindWindow(binding), "/src/MainWindow.xaml", extraSource: BindBackRoot);
+        Assert.Contains(diagnostics, d => d.Id == "LWXSG0015");
     }
 
     [Fact]
@@ -946,7 +987,7 @@ public class CompiledBindingsTests
     {
         var (_, diagnostics) = Generate(XBindWindow("{x:Bind Title}"), "/src/MainWindow.xaml", [("LibreWpfCompiledBindings", "false")], [], RootClass);
         var error = Assert.Single(diagnostics);
-        Assert.Equal("LWXSG0010", error.Id);
+        Assert.Equal("LWXSG0014", error.Id);
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
     }
 
@@ -958,7 +999,7 @@ public class CompiledBindingsTests
     {
         var (_, diagnostics) = Generate(XBindWindow(binding), "/src/MainWindow.xaml", extraSource: RootClass);
         var error = Assert.Single(diagnostics);
-        Assert.Equal("LWXSG0011", error.Id);
+        Assert.Equal("LWXSG0015", error.Id);
         Assert.Contains(reason, error.GetMessage());
     }
 
@@ -994,7 +1035,7 @@ public class CompiledBindingsTests
             </ListBox>
             """);
         var (_, diagnostics) = Generate(xaml, "/src/MainWindow.xaml", extraSource: RootClass);
-        Assert.Contains(diagnostics, d => d.Id == "LWXSG0011" && d.GetMessage().Contains("x:DataType"));
+        Assert.Contains(diagnostics, d => d.Id == "LWXSG0015" && d.GetMessage().Contains("x:DataType"));
     }
 
     [Theory]
@@ -1015,7 +1056,7 @@ public class CompiledBindingsTests
     public void XBind_AFunctionBind_InAnFSharpProject_IsABuildError()
     {
         var (_, diagnostics) = Generate(XBindWindow("{x:Bind Title.ToUpper(), Mode=OneWay}"), "/src/MainWindow.xaml", [("LibreWpfXsgOutputLanguage", "FSharp")], [], RootClass);
-        Assert.Contains(diagnostics, d => d.Id == "LWXSG0011" && d.GetMessage().Contains("F#"));
+        Assert.Contains(diagnostics, d => d.Id == "LWXSG0015" && d.GetMessage().Contains("F#"));
     }
 
     [Fact]
@@ -1080,7 +1121,7 @@ public class CompiledBindingsTests
     public void XBind_AStaticFunction_AndAFunctionOnAValue_AndLiterals()
     {
         var (code, diagnostics) = Generate(XBindWindow("{x:Bind local:Util.Join(Title, 3), Mode=OneWay}"), "/src/MainWindow.xaml", extraSource: FunctionRoot);
-        Assert.Empty(diagnostics.Where(d => d.Id is "LWXSG0011"));
+        Assert.Empty(diagnostics.Where(d => d.Id is "LWXSG0015"));
         Assert.Contains("return (object?)global::Sample.Util.Join((string)(string)values[0]!, (int)(3));", code);
         Assert.Contains("BindingMode.OneWay", code);
 
@@ -1098,7 +1139,7 @@ public class CompiledBindingsTests
     public void XBind_AFunctionBindItCannotGenerate_IsABuildError(string binding, string reason)
     {
         var (_, diagnostics) = Generate(XBindWindow(binding), "/src/MainWindow.xaml", extraSource: FunctionRoot);
-        var error = Assert.Single(diagnostics, d => d.Id == "LWXSG0011");
+        var error = Assert.Single(diagnostics, d => d.Id == "LWXSG0015");
         Assert.Contains(reason, error.GetMessage());
     }
 
@@ -1215,7 +1256,7 @@ public class CompiledBindingsTests
             """);
         var (_, diagnostics) = Generate(xaml, "/src/MainWindow.xaml", extraSource: EventRoot);
         var error = Assert.Single(diagnostics);
-        Assert.Equal("LWXSG0011", error.Id);
+        Assert.Equal("LWXSG0015", error.Id);
         Assert.Contains("inside a template", error.GetMessage());
     }
 
@@ -1224,7 +1265,7 @@ public class CompiledBindingsTests
     {
         var xaml = XBindWindow("{local:Bind Title}").Replace("xmlns:vm=", "xmlns:local=\"clr-namespace:Sample\" xmlns:vm=");
         var (code, diagnostics) = Generate(xaml, "/src/MainWindow.xaml", extraSource: RootClass);
-        Assert.DoesNotContain(diagnostics, d => d.Id is "LWXSG0010" or "LWXSG0011");
+        Assert.DoesNotContain(diagnostics, d => d.Id is "LWXSG0014" or "LWXSG0015");
         Assert.DoesNotContain("Source = this", code);
     }
 

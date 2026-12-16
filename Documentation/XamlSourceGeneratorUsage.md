@@ -127,7 +127,7 @@ error `LWXSG0014`. The BAML path rejects it as an unknown markup extension.
   must be at least one path to re-evaluate on. A static method is called as `ns:Type.Method(...)`, never unqualified. `FallbackValue`, `TargetNullValue` and `StringFormat` apply; `Converter` does not.
 - **Event binds** (`Click="{x:Bind Save}"`, `Click="{x:Bind Vm.Save}"`, also on the root element) attach a lambda that calls the method of the root
   object, through the properties before the last name (null-tolerant). The method takes no arguments, the event's last argument, or all of
-  its arguments, and must be unambiguous. An event bind inside a template is `LWXSG0015` for now.
+  its arguments, and must be unambiguous. Inside a template the method is one of the `x:DataType` item (read from the node's DataContext, null-tolerant), on a routed event; without `x:DataType` it is `LWXSG0015`.
 - **Named elements.** `{x:Bind slider.Value}` where `slider` is an `x:Name` element of the same file (outside a template; a member of the root type of the
   same name wins) becomes an `ElementName` binding on the rest of the path. It resolves like any `ElementName` binding: once the element is in the tree (verified on the real binding engine). Inside a template, `x:Bind` needs an `x:DataType` (`LWXSG0015`
   otherwise).

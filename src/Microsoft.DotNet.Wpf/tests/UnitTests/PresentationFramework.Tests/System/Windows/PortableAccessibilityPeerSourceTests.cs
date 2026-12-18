@@ -157,4 +157,53 @@ public sealed class PortableAccessibilityPeerSourceTests
 
         Assert.Equal(Assert.Single(nodes, node => node.Label == "1").Id, Assert.Single(announced));
     });
+
+    [Fact]
+    public void ElementsThatLeftTheTreeAreForgottenWithoutANewTree() => OwnDispatcherThread.Run(() =>
+    {
+        var kept = new Button { Content = "kept", Width = 50, Height = 20 };
+        var closed = new Button { Content = "closed", Width = 50, Height = 20 };
+        var panel = new StackPanel { Children = { kept, closed } };
+        using PortableAccessibilityPeerSource source = Show(panel, out var nodes);
+        string closedId = Assert.Single(nodes, node => node.Label == "closed").Id;
+        int tracked = source.TrackedElementCount;
+        var name = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(AutomationProperties.NameProperty, typeof(Button));
+
+        // A page is closed and nobody asks for the nodes again: the source must not keep the button, nor leave its
+        // name subscription in the descriptor's static map, which would keep it alive for good.
+        panel.Children.Remove(closed);
+        source.ForgetDetachedElements();
+
+        Assert.True(source.TrackedElementCount < tracked);
+        Assert.False(source.PerformPress(closedId));
+        long revision = source.Revision;
+        AutomationProperties.SetName(closed, "renamed");
+        Assert.Equal(revision, source.Revision); // no longer listened to
+        AutomationProperties.SetName(kept, "still here");
+        Assert.NotEqual(revision, source.Revision);
+        Assert.NotNull(name);
+
+        // Back in the tree, the next nodes publish and subscribe it again.
+        panel.Children.Add(closed);
+        panel.UpdateLayout();
+        Assert.Contains(source.CreateNodes(), node => node.Label == "renamed");
+        Assert.Equal(tracked, source.TrackedElementCount);
+    });
+
+    [Fact]
+    public void TheContentOfAPopupBelongsToTheRootThatOwnsThePopup() => OwnDispatcherThread.Run(() =>
+    {
+        // An open drop-down's items are published under their ComboBox, but live in the popup's own visual tree.
+        var option = new Button { Content = "option" };
+        var popup = new System.Windows.Controls.Primitives.Popup { Child = new Border { Child = option } };
+        var removed = new Button { Content = "removed" };
+        var panel = new StackPanel { Children = { popup, removed } };
+        using PortableAccessibilityPeerSource source = Show(panel, out _);
+        panel.Children.Remove(removed);
+
+        Assert.True(source.BelongsToRoot(option));
+        Assert.True(source.BelongsToRoot(panel));
+        Assert.False(source.BelongsToRoot(removed));
+        Assert.False(source.BelongsToRoot(new Button()));
+    });
 }

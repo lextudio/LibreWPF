@@ -65,6 +65,7 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
     private long _lastLayoutRevision;
     private long _lastNotifyRefresh;
     private DispatcherTimer? _layoutTrailingTimer;
+    private DispatcherTimer? _detachedElementsTimer;
     private bool _disposed;
     // Process-wide so ids stay unique across the main window and its popup roots.
     private static int s_nextId;
@@ -161,6 +162,89 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
 
         _lastLayoutRevision = now;
         BumpRevision();
+        ScheduleForgetDetachedElements();
+    }
+
+    // The source keeps every published element, with a name subscription that a static map of the property
+    // descriptor holds, until the next CreateNodes. Nobody asks for nodes while no assistive client is attached,
+    // so a closed document or dialog page stayed in memory with all it references (in OpenDevelop a closed 10 MB
+    // editor document). Elements that have left the root's tree are therefore forgotten soon after a layout pass,
+    // at most once a second.
+    private void ScheduleForgetDetachedElements()
+    {
+        if (_detachedElementsTimer != null || _idsByElement.Count == 0) return;
+        _detachedElementsTimer = new DispatcherTimer(DispatcherPriority.ApplicationIdle, _root.Dispatcher)
+        {
+            Interval = TimeSpan.FromSeconds(1),
+        };
+        _detachedElementsTimer.Tick += OnDetachedElementsTick;
+        _detachedElementsTimer.Start();
+    }
+
+    private void OnDetachedElementsTick(object? sender, EventArgs e)
+    {
+        StopDetachedElementsTimer();
+        ForgetDetachedElements();
+    }
+
+    private void StopDetachedElementsTimer()
+    {
+        if (_detachedElementsTimer == null) return;
+        _detachedElementsTimer.Stop();
+        _detachedElementsTimer.Tick -= OnDetachedElementsTick;
+        _detachedElementsTimer = null;
+    }
+
+    /// <summary>How many elements the source keeps a reference to, for tests.</summary>
+    internal int TrackedElementCount => _idsByElement.Count;
+
+    /// <summary>
+    /// Drops the published elements that no longer belong to the root, with their subscriptions. An element that comes
+    /// back is published and subscribed again by the next <see cref="CreateNodes"/>.
+    /// </summary>
+    internal void ForgetDetachedElements()
+    {
+        if (_disposed) return;
+        List<FrameworkElement>? detached = null;
+        foreach (var entry in _idsByElement)
+        {
+            FrameworkElement element = entry.Key;
+            if (!BelongsToRoot(element))
+                (detached ??= []).Add(element);
+        }
+        if (detached == null) return;
+        foreach (FrameworkElement element in detached)
+        {
+            if (_idsByElement.TryGetValue(element, out string? id) &&
+                _elements.TryGetValue(id, out FrameworkElement? published) && ReferenceEquals(published, element))
+                _elements.Remove(id);
+            _pendingLayoutNotifications.Remove(element);
+            Forget(element);
+        }
+    }
+
+    /// <summary>
+    /// Whether the element still hangs below the root. The content of a popup (an open drop-down, whose items are
+    /// published under their ComboBox) is in a visual tree of its own, so where the visual parent ends the logical one
+    /// is followed: the content of a Popup has the Popup as its logical parent whether it is open or not.
+    /// </summary>
+    internal bool BelongsToRoot(DependencyObject element)
+    {
+        for (DependencyObject? current = element; current != null;)
+        {
+            if (ReferenceEquals(current, _root)) return true;
+            DependencyObject? logicalParent = LogicalTreeHelper.GetParent(current);
+            if (logicalParent is Popup)
+            {
+                current = logicalParent;
+                continue;
+            }
+            DependencyObject? visualParent = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : null;
+            current = visualParent ?? logicalParent;
+        }
+        return false;
     }
 
     private void ScheduleLayoutTrailingBump()
@@ -182,6 +266,7 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
 
         _lastLayoutRevision = Environment.TickCount64;
         BumpRevision();
+        ScheduleForgetDetachedElements();
     }
 
     public void Dispose()
@@ -209,6 +294,7 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
             _layoutTrailingTimer.Tick -= OnLayoutTrailingTick;
             _layoutTrailingTimer = null;
         }
+        StopDetachedElementsTimer();
         foreach (var entry in _collectionSubscriptions.Values)
         {
             entry.Collection.CollectionChanged -= entry.Handler;
@@ -699,29 +785,32 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
         }
         if (stale == null) return;
         foreach (var element in stale)
+            Forget(element);
+    }
+
+    private void Forget(FrameworkElement element)
+    {
+        _idsByElement.Remove(element);
+        if (_collectionSubscriptions.Remove(element, out var subscription))
         {
-            _idsByElement.Remove(element);
-            if (_collectionSubscriptions.Remove(element, out var subscription))
-            {
-                subscription.Collection.CollectionChanged -= subscription.Handler;
-            }
-            if (element is ComboBox comboBox &&
-                _dropDownSubscriptions.Remove(comboBox, out EventHandler? dropDownHandler))
-            {
-                comboBox.DropDownOpened -= dropDownHandler;
-                comboBox.DropDownClosed -= dropDownHandler;
-            }
-            if (_nameDescriptors.Remove(element, out var nameDescriptor))
-            {
-                if (_nameHandlers.Remove(element, out var nameHandler))
-                    nameDescriptor.RemoveValueChanged(element, nameHandler);
-            }
-            if (_titleSourceSubscriptions.Remove(element, out var titleSource))
-            {
-                titleSource.Descriptor.RemoveValueChanged(element, titleSource.Handler);
-            }
-            _lastTitles.Remove(element);
+            subscription.Collection.CollectionChanged -= subscription.Handler;
         }
+        if (element is ComboBox comboBox &&
+            _dropDownSubscriptions.Remove(comboBox, out EventHandler? dropDownHandler))
+        {
+            comboBox.DropDownOpened -= dropDownHandler;
+            comboBox.DropDownClosed -= dropDownHandler;
+        }
+        if (_nameDescriptors.Remove(element, out var nameDescriptor))
+        {
+            if (_nameHandlers.Remove(element, out var nameHandler))
+                nameDescriptor.RemoveValueChanged(element, nameHandler);
+        }
+        if (_titleSourceSubscriptions.Remove(element, out var titleSource))
+        {
+            titleSource.Descriptor.RemoveValueChanged(element, titleSource.Handler);
+        }
+        _lastTitles.Remove(element);
     }
 
     private static bool IsPublishable(FrameworkElement element) =>

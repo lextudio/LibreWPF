@@ -181,9 +181,19 @@ namespace MS.Internal.FontCache
                 }
                 else
                 {
-                    WebResponse response = WpfWebRequestHelper.CreateRequestAndGetResponse(_fontUri);
-                    fontStream = response.GetResponseStream();
-                    if (string.Equals(response.ContentType, ObfuscatedContentType, StringComparison.Ordinal))
+                    string fontContentType;
+                    if (WpfWebRequestHelper.TryOpenPackPart(_fontUri, out fontStream, out MS.Internal.ContentType partType))
+                    {
+                        fontContentType = partType.ToString();
+                    }
+                    else
+                    {
+                        WebResponse response = WpfWebRequestHelper.CreateRequestAndGetResponse(_fontUri);
+                        fontStream = response.GetResponseStream();
+                        fontContentType = response.ContentType;
+                    }
+
+                    if (string.Equals(fontContentType, ObfuscatedContentType, StringComparison.Ordinal))
                     {
                         // The third parameter makes sure the original stream is closed
                         // when the deobfuscating stream is disposed.

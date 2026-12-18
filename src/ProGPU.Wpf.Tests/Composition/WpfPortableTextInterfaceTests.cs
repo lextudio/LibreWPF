@@ -28,6 +28,14 @@ public sealed class WpfPortableTextInterfaceTests
         Assert.Contains("(\"Segoe UI\", new[]", source, StringComparison.Ordinal);
         Assert.Contains("(\"Consolas\", new[]", source, StringComparison.Ordinal);
         Assert.Contains("TryFindFamilyName(candidate, out index)", source, StringComparison.Ordinal);
+        // Where no stand-in for "Arial" is installed (a browser), the last resort still resolves, among the system
+        // fonts only: a private font folder keeps failing over to the next family.
+        Assert.Contains("internal FontFamily LastResortFamily", source, StringComparison.Ordinal);
+        Assert.Contains(
+            "fontFamilyDWrite == null && UseSystemFonts && string.Equals(familyName, \"Arial\", StringComparison.OrdinalIgnoreCase)",
+            File.ReadAllText(FindRepoPath(
+                "src", "Microsoft.DotNet.Wpf", "src", "PresentationCore", "MS", "internal", "FontCache", "FamilyCollection.cs")),
+            StringComparison.Ordinal);
         Assert.Contains("internal sealed class PortableFontData", source, StringComparison.Ordinal);
         Assert.Contains("using ProGpuSfntFontFace = ProGPU.Text.SfntFontFace;", source, StringComparison.Ordinal);
         Assert.Contains("using ProGpuSfntGlyphBounds = ProGPU.Text.SfntGlyphBounds;", source, StringComparison.Ordinal);

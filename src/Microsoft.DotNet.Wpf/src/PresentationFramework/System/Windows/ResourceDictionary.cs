@@ -173,7 +173,9 @@ namespace System.Windows
                     System.Windows.Markup.XamlSourceGeneratedResources.TryCreateDictionary(uri, false, out loadedRD);
                 }
 
-                WebRequest request = loadedRD == null ? WpfWebRequestHelper.CreateRequest(uri) : null;
+                WebRequest request = loadedRD == null && !WpfWebRequestHelper.ReadsPackPartsDirectly(uri)
+                    ? WpfWebRequestHelper.CreateRequest(uri)
+                    : null;
                 if (request != null)
                 {
                     WpfWebRequestHelper.ConfigCachePolicy(request, false);
@@ -184,7 +186,7 @@ namespace System.Windows
 
                 try
                 {
-                    if (loadedRD == null)
+                    if (loadedRD == null && !WpfWebRequestHelper.TryOpenPackPart(uri, out s, out contentType))
                     {
                         s = WpfWebRequestHelper.GetResponseStream(request, out contentType);
                     }

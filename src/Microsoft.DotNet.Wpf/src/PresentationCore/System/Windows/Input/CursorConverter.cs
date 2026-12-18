@@ -178,6 +178,11 @@ namespace System.Windows.Input
                             }
                             else
                             {
+                                if (WpfWebRequestHelper.TryOpenPackPart(finalUri, out System.IO.Stream partStream, out _))
+                                {
+                                    return new Cursor(partStream);
+                                }
+
                                 System.Net.WebRequest request = WpfWebRequestHelper.CreateRequest(finalUri);
                                 WpfWebRequestHelper.ConfigCachePolicy(request, false);
                                 return new Cursor(WpfWebRequestHelper.GetResponseStream(request));

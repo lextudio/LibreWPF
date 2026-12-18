@@ -653,6 +653,27 @@ namespace MS.Internal.Text.TextInterface
             return false;
         }
 
+        /// <summary>
+        /// The family to use where neither "Arial", WPF's last resort, nor one of its stand-ins is installed, as in a
+        /// browser that has only the fonts the application registered: the first family that is not a symbol font,
+        /// or null for an empty collection.
+        /// </summary>
+        internal FontFamily LastResortFamily
+        {
+            get
+            {
+                foreach (FontFamily family in _families)
+                {
+                    if (!family.OrdinalName.Contains("Symbol", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return family;
+                    }
+                }
+
+                return _families.Count > 0 ? _families[0] : null;
+            }
+        }
+
         private bool TryFindFamilyName(string familyName, out uint index)
         {
             for (int i = 0; i < _families.Count; i++)

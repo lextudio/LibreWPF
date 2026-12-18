@@ -346,6 +346,13 @@ namespace MS.Internal.FontCache
 
             Text.TextInterface.FontFamily fontFamilyDWrite = _fontCollection[familyName];
 
+            // "Arial" is the last resort (FontFamily.NullFontFamilyCanonicalName), and the text code asserts that it
+            // resolves among the system fonts. Any family is better than none there.
+            if (fontFamilyDWrite == null && UseSystemFonts && string.Equals(familyName, "Arial", StringComparison.OrdinalIgnoreCase))
+            {
+                fontFamilyDWrite = _fontCollection.LastResortFamily;
+            }
+
             // A font family was not found in DWrite's font collection.
             if (fontFamilyDWrite == null)
             {

@@ -166,13 +166,64 @@ namespace MS.Internal
 
     internal static Stream CreateRequestAndGetResponseStream(Uri uri)
     {
+        if (TryOpenPackPart(uri, out Stream partStream, out _))
+        {
+            return partStream;
+        }
+
         WebRequest request = CreateRequest(uri);
         return GetResponseStream(request);
     }
     internal static Stream CreateRequestAndGetResponseStream(Uri uri, out ContentType contentType)
     {
+        if (TryOpenPackPart(uri, out Stream partStream, out contentType))
+        {
+            return partStream;
+        }
+
         WebRequest request = CreateRequest(uri);
         return GetResponseStream(request, out contentType);
+    }
+
+    /// <summary>
+    /// True where a pack URI is read from its package part, without a WebRequest. A browser has no
+    /// System.Net.Requests: the constructor of WebRequest, the base of PackWebRequest, throws there.
+    /// </summary>
+    internal static bool ReadsPackPartsDirectly(Uri uri)
+    {
+        return OperatingSystem.IsBrowser() &&
+            string.Equals(uri.Scheme, PackUriHelper.UriSchemePack, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Opens the part a pack URI names, where <see cref="ReadsPackPartsDirectly"/> says so, as PackWebResponse does
+    /// for a package that is already loaded: the resources of the application and its assemblies, or a package in
+    /// the PackageStore. Returns false everywhere else, and the caller makes a request. A package that is not
+    /// loaded cannot be fetched without a request, and a missing part fails as it does through a request.
+    /// </summary>
+    internal static bool TryOpenPackPart(Uri uri, out Stream stream, out ContentType contentType)
+    {
+        stream = null;
+        contentType = null;
+        if (!ReadsPackPartsDirectly(uri))
+        {
+            return false;
+        }
+
+        Uri packageUri = System.IO.Packaging.PackUriHelper.GetPackageUri(uri);
+        Uri partUri = System.IO.Packaging.PackUriHelper.GetPartUri(uri);
+        Package package = partUri == null
+            ? null
+            : MS.Internal.IO.Packaging.PreloadedPackages.GetPackage(packageUri, out _) ?? PackageStore.GetPackage(packageUri);
+        if (package == null)
+        {
+            throw new IOException(SR.Format(SR.GetResponseFailed, uri.ToString()));
+        }
+
+        PackagePart part = package.GetPart(partUri);
+        stream = MS.Internal.IO.Packaging.PackagePartExtensions.GetSeekableStream(part, FileMode.Open, FileAccess.Read);
+        contentType = new ContentType(part.ContentType);
+        return true;
     }
 
     internal static WebResponse CreateRequestAndGetResponse(Uri uri)

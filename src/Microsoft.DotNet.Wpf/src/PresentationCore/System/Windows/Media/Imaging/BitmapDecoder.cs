@@ -1275,8 +1275,7 @@ namespace System.Windows.Media.Imaging
                     // This code path executes only for pack web requests
                     if (string.Equals(uri.Scheme, PackUriHelper.UriSchemePack, StringComparison.OrdinalIgnoreCase))
                     {
-                        WebResponse response = WpfWebRequestHelper.CreateRequestAndGetResponse(uri);
-                        bitmapStream = response.GetResponseStream();
+                        bitmapStream = WpfWebRequestHelper.CreateRequestAndGetResponseStream(uri, out _);
                         uriStream = bitmapStream;
                     }
                 }
@@ -1464,13 +1463,16 @@ namespace System.Windows.Media.Imaging
                              string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
                              string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
                     {
-                        WebRequest request = WpfWebRequestHelper.CreateRequest(uri);
-                        if (uriCachePolicy != null && OperatingSystem.IsWindows())
+                        if (!WpfWebRequestHelper.TryOpenPackPart(uri, out uriStream, out _))
                         {
-                            request.CachePolicy = uriCachePolicy;
-                        }
+                            WebRequest request = WpfWebRequestHelper.CreateRequest(uri);
+                            if (uriCachePolicy != null && OperatingSystem.IsWindows())
+                            {
+                                request.CachePolicy = uriCachePolicy;
+                            }
 
-                        uriStream = WpfWebRequestHelper.GetResponseStream(request);
+                            uriStream = WpfWebRequestHelper.GetResponseStream(request);
+                        }
                     }
                     else
                     {

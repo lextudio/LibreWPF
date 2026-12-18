@@ -33,6 +33,10 @@ namespace System.Windows
             catch (ConfigurationErrorsException)
             {
             }
+            catch (PlatformNotSupportedException)
+            {
+                // A browser has no process, and so no configuration file to name after it.
+            }
 
             if (appSettings != null)
             {

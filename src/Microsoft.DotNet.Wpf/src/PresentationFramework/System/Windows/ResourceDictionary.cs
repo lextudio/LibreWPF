@@ -1074,6 +1074,13 @@ namespace System.Windows
                 OnGettingValue(key, ref value, out canCache);
             }
 
+            // Fluent as the system theme was written for Application.Resources: some of its brushes take their color dynamically. Given
+            // the current colors they can be frozen, as the theme's resources must be to serve every UI thread.
+            if (value is Freezable freezable && !freezable.IsFrozen && !freezable.CanFreeze && SystemResources.IsFluentSystemThemeDictionary(this))
+            {
+                SystemResources.ResolveFluentDynamicResources(freezable);
+            }
+
             if (key != null && canCache)
             {
                 if (!Object.Equals(_baseDictionary[key], value))

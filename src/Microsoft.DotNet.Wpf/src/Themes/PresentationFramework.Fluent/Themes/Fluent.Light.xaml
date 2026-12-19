@@ -383,8 +383,8 @@
       <GradientStop Offset="1.0" Color="{StaticResource ControlStrokeColorOnAccentDefault}" />
     </LinearGradientBrush.GradientStops>
   </LinearGradientBrush>
-  <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="{DynamicResource ControlFillColorTransparent}" />
-  <SolidColorBrush x:Key="AccentButtonBorderBrushDisabled" Color="{DynamicResource ControlFillColorTransparent}" />
+  <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="{StaticResource ControlFillColorTransparent}" />
+  <SolidColorBrush x:Key="AccentButtonBorderBrushDisabled" Color="{StaticResource ControlFillColorTransparent}" />
   <SolidColorBrush x:Key="ButtonBackground" Color="{StaticResource ControlFillColorDefault}" />
   <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{StaticResource ControlFillColorSecondary}" />
   <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{StaticResource ControlFillColorTertiary}" />
@@ -708,8 +708,8 @@
   <SolidColorBrush x:Key="ProgressBarForeground" Color="{StaticResource SystemAccentColorDark1}" />
   <SolidColorBrush x:Key="ProgressBarBackground" Color="{StaticResource ControlStrongStrokeColorDefault}" />
   <SolidColorBrush x:Key="ProgressBarBorderBrush" Color="{StaticResource ControlStrokeColorDefault}" />
-  <SolidColorBrush x:Key="ProgressBarIndeterminateBackground" Color="{DynamicResource ControlFillColorTransparent}" />
-  <SolidColorBrush x:Key="ProgressBarIndeterminateBorderBrush" Color="{DynamicResource ControlFillColorTransparent}" />
+  <SolidColorBrush x:Key="ProgressBarIndeterminateBackground" Color="{StaticResource ControlFillColorTransparent}" />
+  <SolidColorBrush x:Key="ProgressBarIndeterminateBorderBrush" Color="{StaticResource ControlFillColorTransparent}" />
   <!--  ProgressRing  -->
   <SolidColorBrush x:Key="ProgressRingForegroundThemeBrush" Color="{StaticResource SystemAccentColorDark1}" />
   <SolidColorBrush x:Key="ProgressRingBackgroundThemeBrush" Color="{StaticResource ControlFillColorTransparent}" />
@@ -2035,9 +2035,9 @@
   <system:String x:Key="DataGridCheckBoxCheckedGlyph"></system:String>
   <system:String x:Key="DataGridCheckBoxIndeterminateGlyph"></system:String>
   <LinearGradientBrush x:Key="MenuPopupBrush" StartPoint="0.5,0" EndPoint="0.5,1">
-    <GradientStop Offset="0" Color="{DynamicResource ControlLightColor}" />
-    <GradientStop Offset="0.5" Color="{DynamicResource ControlMediumColor}" />
-    <GradientStop Offset="1" Color="{DynamicResource ControlLightColor}" />
+    <GradientStop Offset="0" Color="{StaticResource ControlLightColor}" />
+    <GradientStop Offset="0.5" Color="{StaticResource ControlMediumColor}" />
+    <GradientStop Offset="1" Color="{StaticResource ControlLightColor}" />
   </LinearGradientBrush>
   <LinearGradientBrush x:Key="ProgressBarIndicatorAnimatedFill" StartPoint="0,0" EndPoint="1,0">
     <LinearGradientBrush.GradientStops>
@@ -2059,7 +2059,7 @@
             <Rectangle x:Name="Border" Fill="Transparent" SnapsToDevicePixels="True" Stroke="Transparent" />
             <Polygon x:Name="Arrow" Margin="8,8,3,3" HorizontalAlignment="Right" VerticalAlignment="Bottom" Opacity="0.15" Points="0,10 10,10 10,0" Stretch="Uniform">
               <Polygon.Fill>
-                <SolidColorBrush Color="{DynamicResource GlyphColor}" />
+                <SolidColorBrush Color="{StaticResource GlyphColor}" />
               </Polygon.Fill>
             </Polygon>
             <VisualStateManager.VisualStateGroups>
@@ -2535,7 +2535,7 @@
             <BulletDecorator.Bullet>
               <Border x:Name="ControlBorderIconPresenter" Width="{StaticResource DataGridCheckBoxHeight}" Height="{StaticResource DataGridCheckBoxWidth}" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding Border.CornerRadius}">
                 <Grid>
-                  <TextBlock x:Name="ControlIcon" Margin="0" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="{StaticResource DataGridCheckBoxIconSize}" FontWeight="Bold" FontFamily="{DynamicResource SymbolThemeFontFamily}" Text="{StaticResource DataGridCheckBoxCheckedGlyph}" Visibility="Collapsed" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                  <TextBlock x:Name="ControlIcon" Margin="0" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="{StaticResource DataGridCheckBoxIconSize}" FontWeight="Bold" FontFamily="{DynamicResource SymbolThemeFontFamily}" Text="{StaticResource DataGridCheckBoxCheckedGlyph}" Visibility="Collapsed" Foreground="{DynamicResource CheckBoxCheckGlyphForeground}" />
                 </Grid>
               </Border>
             </BulletDecorator.Bullet>
@@ -2551,19 +2551,11 @@
             <Trigger Property="IsChecked" Value="{x:Null}">
               <Setter TargetName="ControlIcon" Property="Text" Value="{StaticResource DataGridCheckBoxIndeterminateGlyph}" />
               <Setter TargetName="ControlIcon" Property="Visibility" Value="Visible" />
-              <Setter TargetName="ControlBorderIconPresenter" Property="Background">
-                <Setter.Value>
-                  <SolidColorBrush Opacity="1.0" Color="{DynamicResource SystemAccentColorSecondary}" />
-                </Setter.Value>
-              </Setter>
+              <Setter TargetName="ControlBorderIconPresenter" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillIndeterminate}" />
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="ControlIcon" Property="Visibility" Value="Visible" />
-              <Setter TargetName="ControlBorderIconPresenter" Property="Background">
-                <Setter.Value>
-                  <SolidColorBrush Opacity="1.0" Color="{DynamicResource SystemAccentColorSecondary}" />
-                </Setter.Value>
-              </Setter>
+              <Setter TargetName="ControlBorderIconPresenter" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillChecked}" />
             </Trigger>
             <MultiTrigger>
               <MultiTrigger.Conditions>
@@ -2577,22 +2569,14 @@
                 <Condition Property="IsMouseOver" Value="True" />
                 <Condition Property="IsChecked" Value="{x:Null}" />
               </MultiTrigger.Conditions>
-              <Setter TargetName="ControlBorderIconPresenter" Property="Background">
-                <Setter.Value>
-                  <SolidColorBrush Opacity="0.8" Color="{DynamicResource SystemAccentColorSecondary}" />
-                </Setter.Value>
-              </Setter>
+              <Setter TargetName="ControlBorderIconPresenter" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillIndeterminatePointerOver}" />
             </MultiTrigger>
             <MultiTrigger>
               <MultiTrigger.Conditions>
                 <Condition Property="IsMouseOver" Value="True" />
                 <Condition Property="IsChecked" Value="True" />
               </MultiTrigger.Conditions>
-              <Setter TargetName="ControlBorderIconPresenter" Property="Background">
-                <Setter.Value>
-                  <SolidColorBrush Opacity="0.8" Color="{DynamicResource SystemAccentColorSecondary}" />
-                </Setter.Value>
-              </Setter>
+              <Setter TargetName="ControlBorderIconPresenter" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillCheckedPointerOver}" />
             </MultiTrigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="ControlBorderIconPresenter" Property="Background" Value="{DynamicResource ControlFillColorDisabledBrush}" />
@@ -5624,7 +5608,7 @@
   <Style x:Key="ToolBarButtonBaseStyle" TargetType="{x:Type ButtonBase}">
     <Setter Property="Background">
       <Setter.Value>
-        <SolidColorBrush Opacity="0.0" Color="{DynamicResource ControlFillColorDefault}" />
+        <SolidColorBrush Opacity="0.0" Color="{StaticResource ControlFillColorDefault}" />
       </Setter.Value>
     </Setter>
     <Setter Property="BorderBrush" Value="Transparent" />

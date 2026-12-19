@@ -20,6 +20,9 @@ internal static class ThemeManager
 
     internal static void OnSystemThemeChanged()
     {
+        // Fluent as the system theme (SystemResources) follows the platform by itself; ThemeMode below adds to it.
+        SystemResources.OnFluentSystemThemeChanged();
+
         if (IsFluentThemeEnabled)
         {
             SkipAppThemeModeSyncing = true;
@@ -460,7 +463,7 @@ internal static class ThemeManager
             || sourceString.StartsWith(FluentThemeResourceDictionaryPath, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsSystemThemeLight()
+    internal static bool IsSystemThemeLight()
     {
         if (PortableWpfServiceRegistry.TryGetSystemThemeSource(
                 PortableWpfServiceKey.PresentationFramework,
@@ -508,6 +511,8 @@ internal static class ThemeManager
         Application application = Application.Current;
         if (application == null)
         {
+            // Without an Application there is no ThemeMode to update, but Fluent as the system theme follows the platform.
+            SystemResources.OnFluentSystemThemeChanged();
             return;
         }
 

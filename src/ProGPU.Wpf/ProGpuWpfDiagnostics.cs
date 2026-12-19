@@ -172,6 +172,21 @@ public static partial class ProGpuWpfDiagnostics
         return true;
     }
 
+    /// <summary>
+    /// Reads what the compositor's caches did in the frames the window presented since present-reason recording
+    /// started (<see cref="SetPresentReasonRecording"/>) or the last reset: how many frames reused the compiled
+    /// scene, why the others did not, and how many incremental scene pages were replayed, compiled or refused,
+    /// with the reason. The keys are listed on <see cref="ProGpuWpfSceneCacheCounts"/>.
+    /// </summary>
+    public static bool TryGetSceneCacheCounts(
+        object? window, bool reset, out IReadOnlyDictionary<string, long> counts)
+    {
+        counts = new Dictionary<string, long>();
+        if (!TryGetWindowHost(window, out var host) || host is null) return false;
+        counts = host.GetSceneCacheCounts(reset);
+        return true;
+    }
+
     public readonly record struct NativePresentationCheckpoint(
         NativePerformanceSnapshot PresentedFrame,
         global::ProGPU.Backend.Native.NativeSubmissionToken Submission);

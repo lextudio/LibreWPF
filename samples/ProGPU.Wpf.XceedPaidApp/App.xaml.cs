@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.ProGPU;
 using System.Windows.Threading;
+using ProGPU.Wpf.Samples;
 using DataGridLicenser = Xceed.Wpf.DataGrid.Licenser;
 using ToolkitLicenser = Xceed.Wpf.Toolkit.Licenser;
 using Windows10ThemeLicenser = Xceed.Wpf.Themes.Windows10.Licenser;
@@ -474,12 +475,9 @@ internal static class XceedPaidSelfTest
         object?[] boundsOwnerBuffer = ArrayPool<object?>.Shared.Rent(GpuOwnerBufferCapacity);
         try
         {
-            if (!ProGpuWpfDiagnostics.TryQueryHitTestBoundsOwners(
+            if (!LiveHitTesting.TryQueryBoundsOwners(
                     window,
-                    topLeft.X,
-                    topLeft.Y,
-                    bottomRight.X,
-                    bottomRight.Y,
+                    new Rect(topLeft, bottomRight),
                     boundsOwnerBuffer,
                     out int boundsOwnerCount) ||
                 boundsOwnerCount == 0)
@@ -563,17 +561,23 @@ internal static class XceedPaidSelfTest
         object?[] owners = ArrayPool<object?>.Shared.Rent(GpuOwnerBufferCapacity);
         try
         {
-            if (!ProGpuWpfDiagnostics.TryQueryHitTestBoundsOwners(
-                    window, 0, 0, window.ActualWidth, window.ActualHeight,
+            if (!LiveHitTesting.TryQueryBoundsOwners(
+                    window, new Rect(0, 0, window.ActualWidth, window.ActualHeight),
                     owners, out int ownerCount) || ownerCount == 0)
             {
                 throw new InvalidOperationException(
-                    $"Expected {description} to resolve owners through the current GPU hit-test index.");
+                    $"Expected {description} to resolve owners through the {LiveHitTesting.ModeName(window)}.");
             }
         }
         finally
         {
             ArrayPool<object?>.Shared.Return(owners, clearArray: true);
+        }
+
+        // With incremental scene pages there is no GPU index to inspect; WPF answered above.
+        if (!LiveHitTesting.UsesGpu(window))
+        {
+            return;
         }
 
         if (!ProGpuWpfDiagnostics.TryGetGpuHitTestCacheSnapshot(window, out var cache))
@@ -667,7 +671,7 @@ internal static class XceedPaidSelfTest
     private static string QueryGpuPointOwners(ProGpuWpfWindowHost host, Point point, Span<object?> owners, out int ownerCount)
     {
         ownerCount = 0;
-        if (!ProGpuWpfDiagnostics.TryHitTestOwners(host, point.X, point.Y, owners, out ownerCount))
+        if (!LiveHitTesting.TryHitTestOwners(host, point, owners, out ownerCount))
         {
             return $"GPU point query at {point.X:0.#},{point.Y:0.#} did not execute. {DescribeGpuHitTestCache(host)}";
         }
@@ -689,6 +693,11 @@ internal static class XceedPaidSelfTest
 
     private static string DescribeGpuHitTestCache(ProGpuWpfWindowHost host)
     {
+        if (!LiveHitTesting.UsesGpu(host))
+        {
+            return $"hit testing: {LiveHitTesting.ModeName(host)}.";
+        }
+
         if (!ProGpuWpfDiagnostics.TryGetGpuHitTestCacheSnapshot(host, out var cache))
         {
             return "cache=<unavailable>.";

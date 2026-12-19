@@ -172,8 +172,9 @@ public partial class MainWindow
             string before = FormatLivePresentedFrameState(ReadLivePresentedFrameState(host));
             bool hasCache = ProGpuWpfDiagnostics.TryGetGpuHitTestCacheSnapshot(this, out var cache);
             object?[] owners = new object?[128];
-            bool query = ProGpuWpfDiagnostics.TryHitTestOwners(this, center.X, center.Y, owners.AsSpan(), out int count);
+            bool query = ProGPU.Wpf.Samples.LiveHitTesting.TryHitTestOwners(this, center, owners.AsSpan(), out int count);
             var result = new StringBuilder($"RequestedRenderer={AppContext.GetData("LibreWPF.RequestedRendererMode")}, " +
+                $"HitTesting={ProGPU.Wpf.Samples.LiveHitTesting.ModeName(this)}, " +
                 $"NativeSessionPresent={host.LastNativeMilSessionFrame is not null}, RootIsWindow={ReferenceEquals(host.WpfRootVisual, this)}, " +
                 $"FrameBefore={before}, HasCache={hasCache}, Cache={cache}, QuerySucceeded={query}, Count={count}, AtCapacity={count == owners.Length}");
             for (int index = 0; index < Math.Min(count, owners.Length); index++)

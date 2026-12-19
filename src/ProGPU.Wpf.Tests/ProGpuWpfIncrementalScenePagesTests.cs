@@ -19,7 +19,7 @@ namespace ProGPU.Wpf.Tests;
 public sealed class ProGpuWpfIncrementalScenePagesTests
 {
     [Theory]
-    [InlineData(null, null, false)]
+    [InlineData(null, null, true)]
     [InlineData(null, true, true)]
     [InlineData(null, false, false)]
     [InlineData("1", null, true)]
@@ -27,7 +27,7 @@ public sealed class ProGpuWpfIncrementalScenePagesTests
     [InlineData("0", true, false)]
     [InlineData("false", true, false)]
     [InlineData("yes", true, true)]
-    [InlineData("", null, false)]
+    [InlineData("", null, true)]
     public void ReadPrefersAnExplicitEnvironmentValueOverTheSwitch(string? environment, bool? appContextSwitch, bool expected)
     {
         Assert.Equal(expected, ProGpuWpfIncrementalScenePages.Read(environment, appContextSwitch));

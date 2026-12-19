@@ -8,4 +8,8 @@
   <ItemGroup>
     <PackageReference Include="Extended.Wpf.Toolkit" Version="5.1.2" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Hit-test queries that follow the scene mode (GPU index or WPF CPU hit test). -->
+    <Compile Include="..\Shared\LiveHitTesting.cs" Link="Shared\LiveHitTesting.cs" />
+  </ItemGroup>
 </Project>

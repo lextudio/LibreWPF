@@ -8,12 +8,12 @@ namespace System.Windows.Media.ProGPU;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Off (the default): every frame compiles every visible retained visual again, and the compositor
+/// Off: every frame compiles every visible retained visual again, and the compositor
 /// builds a GPU hit-test index from that compile, which mouse input and
 /// <c>VisualTreeHelper.HitTest</c> query.
 /// </para>
 /// <para>
-/// On: retained visuals hand their recorded commands to the compositor as incremental scene pages,
+/// On (the default): retained visuals hand their recorded commands to the compositor as incremental scene pages,
 /// so an unchanged visual replays its compiled vertices and draw calls instead of being compiled
 /// again. ProGPU keeps no hit-test primitives in a page, so this mode switches the compositor's GPU
 /// hit testing off and input uses WPF's own CPU hit test, as ProGPU's WinUI and Avalonia hosts do.
@@ -22,15 +22,16 @@ namespace System.Windows.Media.ProGPU;
 /// native MIL host keeps its native hit testing.
 /// </para>
 /// <para>
-/// Turn it on with the AppContext switch <see cref="SwitchName"/> (for example
-/// <c>&lt;RuntimeHostConfigurationOption Include="ProGPU.Wpf.UseIncrementalScenePages" Value="true" /&gt;</c>)
-/// or the environment variable <see cref="EnvironmentVariableName"/> set to <c>1</c> or <c>true</c>.
-/// The environment variable wins when it is set to <c>0</c> or <c>false</c>. The value is read once.
+/// Turn it off with the AppContext switch <see cref="SwitchName"/> (for example
+/// <c>&lt;RuntimeHostConfigurationOption Include="ProGPU.Wpf.UseIncrementalScenePages" Value="false" /&gt;</c>)
+/// or the environment variable <see cref="EnvironmentVariableName"/> set to <c>0</c> or <c>false</c>.
+/// The environment variable, when set to one of <c>0</c>, <c>1</c>, <c>false</c> or <c>true</c>, wins
+/// over the switch. The value is read once.
 /// </para>
 /// </remarks>
 public static class ProGpuWpfIncrementalScenePages
 {
-    /// <summary>AppContext switch that turns incremental scene pages on.</summary>
+    /// <summary>AppContext switch that turns incremental scene pages on or off (on when absent).</summary>
     public const string SwitchName = "ProGPU.Wpf.UseIncrementalScenePages";
 
     /// <summary>Environment variable that turns incremental scene pages on (<c>1</c>/<c>true</c>) or off (<c>0</c>/<c>false</c>).</summary>
@@ -74,7 +75,7 @@ public static class ProGpuWpfIncrementalScenePages
                 return false;
         }
 
-        return appContextSwitch ?? false;
+        return appContextSwitch ?? true;
     }
 
     /// <summary>

@@ -19,4 +19,8 @@
     <PackageReference Include="System.Data.SqlClient" Version="$(XceedPaidSystemDataSqlClientPackageVersion)" />
     <PackageReference Include="System.Drawing.Common" Version="$(XceedPaidSystemDrawingCommonPackageVersion)" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Hit-test queries that follow the scene mode (GPU index or WPF CPU hit test). -->
+    <Compile Include="..\Shared\LiveHitTesting.cs" Link="Shared\LiveHitTesting.cs" />
+  </ItemGroup>
 </Project>

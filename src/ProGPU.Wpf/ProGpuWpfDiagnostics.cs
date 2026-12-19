@@ -673,6 +673,24 @@ public static partial class ProGpuWpfDiagnostics
         return host.TryRaiseTopmostNativePortablePopupLocalInputForDiagnostics(input);
     }
 
+    /// <summary>
+    /// True when <paramref name="window"/> answers hit tests from ProGPU's GPU hit-test index: the mode in which
+    /// <see cref="TryGetGpuHitTestCacheSnapshot"/> and the <c>TryHitTest*</c>/<c>TryQueryHitTestBoundsOwners</c>
+    /// queries have an index to read. False when the window renders with incremental scene pages
+    /// (<see cref="ProGpuWpfIncrementalScenePages"/>), where input uses WPF's own CPU hit test, or when it is not a
+    /// LibreWPF window.
+    /// </summary>
+    public static bool UsesGpuHitTesting(object? window)
+    {
+        if (!TryGetWindowHost(window, out var host))
+        {
+            return false;
+        }
+
+        ArgumentNullException.ThrowIfNull(host);
+        return !ProGpuWpfIncrementalScenePages.IsEnabledFor(host.RendererMode);
+    }
+
     public static bool HasGpuHitTestCache(object? window)
     {
         if (!TryGetWindowHost(window, out var host))

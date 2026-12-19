@@ -11,4 +11,8 @@
       <TargetPath>Assets/ShowcaseContent.txt</TargetPath>
     </Content>
   </ItemGroup>
+  <ItemGroup>
+    <!-- Hit-test queries that follow the scene mode (GPU index or WPF CPU hit test). -->
+    <Compile Include="..\Shared\LiveHitTesting.cs" Link="Shared\LiveHitTesting.cs" />
+  </ItemGroup>
 </Project>

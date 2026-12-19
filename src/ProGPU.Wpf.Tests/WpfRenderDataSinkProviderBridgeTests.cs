@@ -159,8 +159,8 @@ public sealed class WpfRenderDataSinkProviderBridgeTests
         Assert.Equal(1, frame.ObjectRenderDataSinkContextCount);
         Assert.Equal(0, frame.DrawingContextCount);
         Assert.Empty(flatRoot.Context.Commands);
-        var retainedFrameRoot = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var ownerBranch = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedFrameRoot.Children));
+        var retainedFrameRoot = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var ownerBranch = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedFrameRoot.Children));
         Assert.Equal(ProGpuRenderCommandType.DrawRect, Assert.Single(ownerBranch.Context.Commands).Type);
         Assert.True(branchMap.TryGetVisuals(ownerVisual, out var ownerVisuals));
         Assert.Same(ownerBranch, Assert.Single(ownerVisuals));
@@ -215,8 +215,8 @@ public sealed class WpfRenderDataSinkProviderBridgeTests
         nativeContext.DrawRectangle(null, null, new ProGPU.Scene.Rect(4, 5, 6, 7));
         context.Pop();
 
-        var retainedFrameRoot = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var ownerBranch = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedFrameRoot.Children));
+        var retainedFrameRoot = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var ownerBranch = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedFrameRoot.Children));
         Assert.Same(ownerBranch.Context, nativeContext);
         Assert.Collection(
             ownerBranch.Context.Commands,
@@ -274,8 +274,8 @@ public sealed class WpfRenderDataSinkProviderBridgeTests
         Assert.True(retainedSink.PushNativeVisualEffect(new ProGPU.Scene.BlurEffect(), effectBounds));
         Assert.True(nativeStateSource.TryGetPortableNativeDrawingContextState(out var effectState));
 
-        var retainedFrameRoot = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var effectVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedFrameRoot.Children));
+        var retainedFrameRoot = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var effectVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedFrameRoot.Children));
         Assert.Same(effectVisual.Context, effectState.NativeDrawingContext);
         Assert.Equal(Matrix4x4.CreateTranslation(-11f, -13f, 0f), effectState.Transform);
 

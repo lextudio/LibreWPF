@@ -25,8 +25,8 @@ public sealed class ProGpuSourceEffectCaptureFrameTests
         sink.Pop();
         sink.DrawRectangle(Brushes.Blue, null, new Rect(1, 2, 3, 4));
 
-        var retained = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(root.Children));
-        var nested = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retained.Children));
+        var retained = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(root.Children));
+        var nested = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retained.Children));
         Assert.Same(effect, nested.Effect);
         Assert.Equal(new Vector2((float)-bounds.X, (float)-bounds.Y), nested.EffectSourceTranslation);
         Assert.Equal(new Vector2((float)bounds.X, (float)bounds.Y), nested.Offset);
@@ -53,7 +53,7 @@ public sealed class ProGpuSourceEffectCaptureFrameTests
         Assert.NotEqual(BitConverter.DoubleToInt64Bits(bounds.X), BitConverter.DoubleToInt64Bits(rounded.X));
         Assert.False(sink.PushNativeVisualEffect(effect, null));
         Assert.False(sink.PushNativeVisualEffect(effect, rounded));
-        var retained = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(root.Children));
+        var retained = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(root.Children));
         Assert.Empty(retained.Children);
         Assert.True(sink.PushNativeVisualEffect(effect, bounds));
         sink.Pop();
@@ -69,8 +69,8 @@ public sealed class ProGpuSourceEffectCaptureFrameTests
         var effect = SourceEffect(bounds);
         Assert.True(sink.PushVisualOwner(new object()));
         sink.ApplyVisualState(State(bounds, effect));
-        var retained = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(root.Children));
-        var owner = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retained.Children));
+        var retained = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(root.Children));
+        var owner = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retained.Children));
         Assert.Same(effect, owner.Effect);
         Assert.Equal(new Vector2((float)-bounds.X, (float)-bounds.Y), owner.EffectSourceTranslation);
         Assert.Equal(new Scene.Rect(2, 3, 10, 11), owner.ClipBounds);
@@ -100,8 +100,8 @@ public sealed class ProGpuSourceEffectCaptureFrameTests
         var effect = SourceEffect(bounds);
         Assert.True(sink.PushVisualOwner(new object()));
         sink.ApplyVisualState(State(bounds, effect));
-        var retained = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(root.Children));
-        var owner = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retained.Children));
+        var retained = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(root.Children));
+        var owner = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retained.Children));
         var translation = owner.EffectSourceTranslation;
         var clip = owner.ClipBounds;
         var outerClip = owner.OuterClipBounds;

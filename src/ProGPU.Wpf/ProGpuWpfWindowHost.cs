@@ -4960,6 +4960,10 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             {
                 _presentReasonCounts.TryGetValue(reason, out long count);
                 _presentReasonCounts[reason] = count + 1;
+                if (_target is { } target && RendererMode != ProGpuWpfRendererMode.NativeMilWgpu)
+                {
+                    ProGpuWpfSceneCacheCounts.Add(_sceneCacheCounts, target.Compositor.Metrics);
+                }
             }
         }
         _presentSceneReason = null;
@@ -4972,6 +4976,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     /// </summary>
     internal static volatile bool s_recordPresentReasons;
     private readonly Dictionary<string, long> _presentReasonCounts = new(StringComparer.Ordinal);
+    // Guarded by _presentReasonCounts, with which it is recorded.
+    private readonly Dictionary<string, long> _sceneCacheCounts = new(StringComparer.Ordinal);
     private string? _presentRequestedBy;
     private string? _presentSceneReason;
 
@@ -4981,6 +4987,16 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         {
             var copy = new Dictionary<string, long>(_presentReasonCounts, StringComparer.Ordinal);
             if (reset) _presentReasonCounts.Clear();
+            return copy;
+        }
+    }
+
+    internal IReadOnlyDictionary<string, long> GetSceneCacheCounts(bool reset)
+    {
+        lock (_presentReasonCounts)
+        {
+            var copy = new Dictionary<string, long>(_sceneCacheCounts, StringComparer.Ordinal);
+            if (reset) _sceneCacheCounts.Clear();
             return copy;
         }
     }

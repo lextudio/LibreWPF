@@ -1702,6 +1702,8 @@ internal sealed partial class PortableTextLine : TextLine
                 0, 0, Height), _rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, null) };
         var rectangles = new PortableRect[Math.Max(1, Info.GlyphCount)];
         var result = new List<TextBounds>();
+        sbyte lastLevel = 0;
+        List<TextRunBounds> groupRuns = null;
         foreach (var run in _selectionRuns)
         {
             int from = Math.Max(start, run.Start);
@@ -1727,12 +1729,34 @@ internal sealed partial class PortableTextLine : TextLine
                     };
                 }
                 var rectangle = rectangles[i];
-                result.Add(new(new Rect(ToLogicalRectangleX(rectangle.X, rectangle.Width), 0, rectangle.Width, Height),
-                    (run.Level & 1) != 0 ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, runBounds));
+                var bounds = new Rect(ToLogicalRectangleX(rectangle.X, rectangle.Width), 0, rectangle.Width, Height);
+                // WPF reports one TextBounds per contiguous range of one bidi level and lists the
+                // runs inside it as TextRunBounds. Do the same rather than one TextBounds per
+                // shaped run, or a selection over styled text becomes a row of separate boxes.
+                if (result.Count != 0 && run.Level == lastLevel && Touches(result[^1].Rectangle, bounds))
+                {
+                    var previous = result[^1];
+                    // One list grows with the group (TextBounds keeps the reference), so a long
+                    // highlighted line does not copy its runs again at every merge.
+                    groupRuns ??= new List<TextRunBounds>(previous.TextRunBounds ?? Array.Empty<TextRunBounds>());
+                    groupRuns.AddRange(runBounds);
+                    result[^1] = new(Rect.Union(previous.Rectangle, bounds), previous.FlowDirection, groupRuns);
+                    continue;
+                }
+                result.Add(new(bounds, (run.Level & 1) != 0 ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, runBounds));
+                lastLevel = run.Level;
+                groupRuns = null;
             }
         }
         return result;
+
+        // Overlapping or meeting horizontally, in either order (right-to-left runs come leftwards).
+        static bool Touches(Rect a, Rect b) =>
+            a.Left <= b.Right + TextBoundsJoinTolerance && b.Left <= a.Right + TextBoundsJoinTolerance;
     }
+
+    // Adjacent shaped runs meet at the same advance, up to rounding of their positions.
+    private const double TextBoundsJoinTolerance = 0.01;
     // Source formatting edges have caret positions but no selection geometry.
     // Keep GetTextBounds empty for those edges; TextBlock's point-caret query
     // consumes this separate rectangle instead of treating the edge as ink.

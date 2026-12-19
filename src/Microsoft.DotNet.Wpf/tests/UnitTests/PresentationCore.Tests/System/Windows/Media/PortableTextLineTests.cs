@@ -1682,6 +1682,26 @@ public class PortableTextLineTests
     }
 
     [Fact]
+    public void TextBoundsJoinAdjacentRunsOfOneLevelLikeWpf()
+    {
+        var provider = new Provider { MixedOneLine = true };
+        using var registration = PortableWpfServiceRegistry.RegisterTextFormatting(provider);
+        using var formatter = new TextFormatterImp();
+        var source = new Source { Mixed = true, AutoHeight = true, FollowingProperties = new Properties { Size = 24 } };
+        using var line = PortableTextLine.Create(Settings(formatter, source), 0, 800, 1);
+
+        Rect first = Assert.Single(line.GetTextBounds(0, 1)).Rectangle;
+        Rect second = Assert.Single(line.GetTextBounds(1, 1)).Rectangle;
+        TextBounds both = Assert.Single(line.GetTextBounds(0, 2));
+
+        // One selection rectangle spans both runs; each run keeps its own run bounds.
+        Assert.Equal(first.Left, both.Rectangle.Left, 6);
+        Assert.Equal(second.Right, both.Rectangle.Right, 6);
+        Assert.Equal(2, both.TextRunBounds!.Count);
+        Assert.NotSame(both.TextRunBounds[0].TextRun.Properties, both.TextRunBounds[1].TextRun.Properties);
+    }
+
+    [Fact]
     public void MixedStyleTextBoundsRetainTheSourceRunVerticalMetrics()
     {
         var provider = new Provider { MixedOneLine = true };

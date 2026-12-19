@@ -263,13 +263,105 @@ namespace System.Windows
         #region Implementation
 
         /// <summary>
-        ///     Whether Fluent may stand in for a missing platform theme. Only on a phone, where every window is on one UI thread: some of
-        ///     Fluent's styles hold brushes with dynamic colors, which cannot be frozen and so cannot serve a second UI thread.
-        ///     The switch is for tests.
+        ///     Whether the application asked for Fluent as its system theme (AppContext switch LibreWPF.Themes.FluentAsSystemTheme): it then
+        ///     takes the place of the platform theme (Aero2 and the others) below application resources, so an application style without
+        ///     BasedOn and a control's own Generic.xaml still sit on top of Fluent, as they would on top of Aero2.
+        /// </summary>
+        private static bool PrefersFluentAsSystemTheme =>
+            AppContext.TryGetSwitch("LibreWPF.Themes.FluentAsSystemTheme", out bool enabled) && enabled;
+
+        /// <summary>
+        ///     Whether Fluent may stand in for a missing platform theme: on a phone, which ships Fluent only (LibreWPF.Sdk), or when asked for.
         /// </summary>
         private static bool CanUseFluentAsSystemTheme =>
-            OperatingSystem.IsIOS() || OperatingSystem.IsAndroid() ||
-            (AppContext.TryGetSwitch("LibreWPF.Themes.FluentAsSystemTheme", out bool enabled) && enabled);
+            OperatingSystem.IsIOS() || OperatingSystem.IsAndroid() || PrefersFluentAsSystemTheme;
+
+        /// <summary>
+        ///     The Fluent dictionary that matches the platform: high contrast, else light or dark.
+        /// </summary>
+        private static string FluentSystemThemeResourceName =>
+            SystemParameters.HighContrast ? FluentHighContrastResourceName :
+            ThemeManager.IsSystemThemeLight() ? FluentResourceName : FluentDarkResourceName;
+
+        /// <summary>
+        ///     Loads the Fluent dictionary that matches the platform again when the platform went from light to dark, to high contrast or
+        ///     back, or changed its accent color. Called on a system theme change.
+        /// </summary>
+        internal static void OnFluentSystemThemeChanged()
+        {
+            if (!IsFluentSystemTheme || s_fluentSystemThemeState == CurrentFluentSystemThemeState)
+            {
+                return;
+            }
+
+            OnThemeChanged();
+            // The theme dictionary serves every UI thread.
+            InvalidateResources(true);
+        }
+
+        /// <summary>
+        ///     Whether the dictionary is Fluent loaded as the system theme.
+        /// </summary>
+        internal static bool IsFluentSystemThemeDictionary(ResourceDictionary dictionary) =>
+            IsFluentSystemTheme && ReferenceEquals(dictionary, s_fluentSystemThemeDictionary);
+
+        /// <summary>
+        ///     Gives a Freezable of the Fluent system theme the current value of each DynamicResource it has (the accent and system colors,
+        ///     and a few colors of its own), so it can be frozen and serve every UI thread, as a theme's resources must. The dictionary is
+        ///     loaded again when these colors change (OnFluentSystemThemeChanged).
+        /// </summary>
+        internal static void ResolveFluentDynamicResources(Freezable freezable)
+        {
+            List<(DependencyProperty Property, object Value)> resolved = null;
+            LocalValueEnumerator values = freezable.GetLocalValueEnumerator();
+            while (values.MoveNext())
+            {
+                LocalValueEntry entry = values.Current;
+                if (entry.Value is ResourceReferenceExpression reference)
+                {
+                    object value = s_fluentSystemThemeDictionary.Contains(reference.ResourceKey)
+                        ? s_fluentSystemThemeDictionary[reference.ResourceKey]
+                        : FindResourceInternal(reference.ResourceKey);
+                    if (entry.Property.IsValidValue(value))
+                    {
+                        (resolved ??= []).Add((entry.Property, value));
+                    }
+                }
+                else if (entry.Value is Freezable child && !child.IsFrozen)
+                {
+                    ResolveFluentDynamicResources(child);
+                    if (child is System.Collections.IEnumerable items)
+                    {
+                        foreach (object item in items)
+                        {
+                            if (item is Freezable element && !element.IsFrozen)
+                            {
+                                ResolveFluentDynamicResources(element);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (resolved != null)
+            {
+                foreach ((DependencyProperty property, object value) in resolved)
+                {
+                    freezable.SetValue(property, value);
+                }
+            }
+        }
+
+        private static ResourceDictionary s_fluentSystemThemeDictionary;
+
+        /// <summary>
+        ///     What the loaded Fluent dictionary was made from: its variant and the system colors its brushes took (ResolveFluentDynamicResources).
+        /// </summary>
+        private static string CurrentFluentSystemThemeState =>
+            string.Join(',', FluentSystemThemeResourceName, SystemColors.AccentColor, SystemColors.WindowColor, SystemColors.WindowTextColor,
+                SystemColors.HighlightColor, SystemColors.ControlColor);
+
+        private static string s_fluentSystemThemeState;
 
         /// <summary>
         ///     True once Fluent stands in for a platform theme the application does not ship (a phone app has only Fluent).
@@ -642,8 +734,16 @@ namespace System.Windows
                             dictionaryAssemblyName = _assemblyName;
                         }
 
-                        dictionary = LoadDictionaryOrGenerated(_themedDictionaryAssembly, dictionaryAssemblyName, ThemedResourceName, isTraceEnabled, out _themedDictionarySourceUri);
-                        if (_themedDictionaryAssembly != null)
+                        bool fluentFirst = external && _assemblyName == PresentationFrameworkName && PrefersFluentAsSystemTheme;
+                        dictionary = fluentFirst ? LoadFluentSystemTheme(isTraceEnabled) : null;
+                        if (dictionary == null)
+                        {
+                            // Without the switch, or when the application does not ship Fluent: the platform theme as usual.
+                            fluentFirst = false;
+                            dictionary = LoadDictionaryOrGenerated(_themedDictionaryAssembly, dictionaryAssemblyName, ThemedResourceName, isTraceEnabled, out _themedDictionarySourceUri);
+                        }
+
+                        if (_themedDictionaryAssembly != null && !fluentFirst)
                         {
                             if ((dictionary == null) && !external)
                             {
@@ -657,14 +757,7 @@ namespace System.Windows
                         if ((dictionary == null) && external && _assemblyName == PresentationFrameworkName && CanUseFluentAsSystemTheme)
                         {
                             // A phone application ships Fluent only (LibreWPF.Sdk).
-                            LoadThemeAssembly("Fluent", out Assembly fluentAssembly, out string fluentAssemblyName);
-                            dictionary = LoadDictionaryOrGenerated(fluentAssembly, fluentAssemblyName, FluentResourceName, isTraceEnabled, out _themedDictionarySourceUri);
-                            if (dictionary != null)
-                            {
-                                _themedDictionaryAssembly = fluentAssembly;
-                                CompleteFluentDictionary(dictionary);
-                                IsFluentSystemTheme = true;
-                            }
+                            dictionary = LoadFluentSystemTheme(isTraceEnabled);
                         }
 
                         if ((dictionary == null) && UxThemeWrapper.IsActive)
@@ -785,6 +878,27 @@ namespace System.Windows
             {
                 string themeName = generic ? "generic" : classic ? "classic" : UxThemeWrapper.ThemeName;
                 LoadThemeAssembly(themeName, out assembly, out assemblyName);
+            }
+
+            /// <summary>
+            ///     Loads the Fluent dictionary that matches the platform as the system theme, or returns null when Fluent is not there.
+            /// </summary>
+            private ResourceDictionary LoadFluentSystemTheme(bool isTraceEnabled)
+            {
+                string state = CurrentFluentSystemThemeState;
+                LoadThemeAssembly("Fluent", out Assembly fluentAssembly, out string fluentAssemblyName);
+                ResourceDictionary dictionary = LoadDictionaryOrGenerated(fluentAssembly, fluentAssemblyName, FluentSystemThemeResourceName, isTraceEnabled, out _themedDictionarySourceUri);
+                if (dictionary != null)
+                {
+                    _themedDictionaryAssembly = fluentAssembly;
+                    // Before CompleteFluentDictionary, which reads styles and so the brushes they use (IsFluentSystemThemeDictionary).
+                    s_fluentSystemThemeDictionary = dictionary;
+                    IsFluentSystemTheme = true;
+                    CompleteFluentDictionary(dictionary);
+                    s_fluentSystemThemeState = state;
+                }
+
+                return dictionary;
             }
 
             /// <summary>
@@ -1444,6 +1558,9 @@ namespace System.Windows
                         OnSystemValueChanged();
                         InvalidateResources(true); // Invalidate all resource since this should happen only once
                     }
+
+                    // Fluent as the system theme froze its brushes with the system colors it was loaded with.
+                    OnFluentSystemThemeChanged();
                     break;
 
                 case WindowMessage.WM_SETTINGCHANGE:
@@ -1464,7 +1581,7 @@ namespace System.Windows
 
                     SystemParameters.InvalidateWindowFrameThicknessProperties();
 
-                    if(ThemeManager.IsFluentThemeEnabled || ThemeManager.FluentEnabledWindows.Count > 0)
+                    if(ThemeManager.IsFluentThemeEnabled || ThemeManager.FluentEnabledWindows.Count > 0 || IsFluentSystemTheme)
                     {
                         ThemeManager.OnSystemThemeChanged();
                     }
@@ -1491,6 +1608,9 @@ namespace System.Windows
                         OnSystemValueChanged();
                         InvalidateResources(true);
                     }
+
+                    // Fluent as the system theme froze its brushes with the accent color it was loaded with.
+                    OnFluentSystemThemeChanged();
                     break;
             }
 
@@ -1752,6 +1872,8 @@ namespace System.Windows
         internal const string GenericResourceName = "themes/generic";
         internal const string ClassicResourceName = "themes/classic";
         private const string FluentResourceName = "themes/fluent.light";
+        private const string FluentDarkResourceName = "themes/fluent.dark";
+        private const string FluentHighContrastResourceName = "themes/fluent.hc";
 
         private static Assembly _mscorlib;
         private static Assembly _presentationFramework;

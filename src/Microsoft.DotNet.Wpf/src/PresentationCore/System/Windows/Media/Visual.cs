@@ -75,7 +75,7 @@ namespace System.Windows.Media
     /// Derived Visuals render their content first and then render the children, or in other
     /// words, the content of a Visual is always behind the content of its children.
     /// </summary>
-    public abstract partial class Visual : DependencyObject, DUCE.IResource, IPortableVisualChildrenSource, IPortableVisualStateSource, IPortableVisualBoundsSource
+    public abstract partial class Visual : DependencyObject, DUCE.IResource, IPortableVisualChildrenSource, IPortableVisualStateSource, IPortableVisualBoundsSource, IPortableVisualChangeStampSource
     {
         // --------------------------------------------------------------------
         //
@@ -5145,6 +5145,11 @@ namespace System.Windows.Media
             bool value,
             VisualProxyFlags flagsToChange)
         {
+            if (value)
+            {
+                NotePortableVisualChange();
+            }
+
             _proxy.SetFlagsOnAllChannels(
                 value,
                 flagsToChange);
@@ -5417,6 +5422,35 @@ namespace System.Windows.Media
         }
 
 
+        private long _portableSelfChangeStamp;
+        private long _portableSubtreeChangeStamp;
+
+        long IPortableVisualChangeStampSource.PortableSelfChangeStamp => _portableSelfChangeStamp;
+
+        long IPortableVisualChangeStampSource.PortableSubtreeChangeStamp => _portableSubtreeChangeStamp;
+
+        /// <summary>
+        /// Records that this visual's state, children or layout may have changed, for a portable renderer: it reads
+        /// the visual tree for such changes, and with these stamps reads only the changed visuals and the path to
+        /// them. This is what the dirty flags do for the Windows compositor, which the portable path cannot share:
+        /// they are cleared by a render pass that does not run there. Every setter of that state reaches
+        /// <see cref="PropagateFlags"/> or <see cref="SetFlagsOnAllChannels"/>; layout calls this itself.
+        /// </summary>
+        internal void NotePortableVisualChange()
+        {
+            long epoch = PortableVisualTreeVersion.NoteChange();
+            _portableSelfChangeStamp = epoch;
+
+            // A visual stamped in this epoch has all its ancestors stamped: a visual that gets a parent stamps
+            // that parent (a change of its children), so the walk can stop at the first such visual.
+            for (Visual visual = this;
+                 visual != null && visual._portableSubtreeChangeStamp != epoch;
+                 visual = visual._parent as Visual)
+            {
+                visual._portableSubtreeChangeStamp = epoch;
+            }
+        }
+
         /// <summary>
         /// Propagates the flags up to the root.
         /// </summary>
@@ -5428,6 +5462,9 @@ namespace System.Windows.Media
             VisualFlags flags,
             VisualProxyFlags proxyFlags)
         {
+            // Before the walk, which stops early at a node that is already flagged.
+            e?.NotePortableVisualChange();
+
             while ((e != null) &&
                    (!e.CheckFlagsAnd(flags) || !e.CheckFlagsOnAllChannels(proxyFlags)))
             {

@@ -45,6 +45,11 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
     private readonly HashSet<object> _visualStateTraversalVisited = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<object> _visualChildrenCurrentSources = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<object> _subscriptionTraversalVisited = new(ReferenceEqualityComparer.Instance);
+    private readonly PollScope _poll = new();
+    // Stamped visuals the subscription walk reached other than as a child (the visual of a VisualBrush). Their
+    // stamps end at their own root, so a read limited to changed subtrees starts from each of them as well.
+    private readonly List<object> _detachedVisualRoots = new();
+    private long _stampsReadFrom;
     private object? _root;
     private object? _lastDirtySource;
     private bool _isDirty;
@@ -178,12 +183,30 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
         return wasDirty;
     }
 
-    public bool DetectVersionChanges()
+    public bool DetectVersionChanges() => DetectVersionChanges(changedSubtreesOnly: false);
+
+    /// <summary>
+    /// Finds the changes that raise no event: a visual's own state, its children, its layout.
+    /// </summary>
+    /// <param name="changedSubtreesOnly">
+    /// True reads only the visuals stamped as changed since this tracker last read the tree, and the path to them
+    /// (<see cref="global::ProGPU.Wpf.Interop.IPortableVisualChangeStampSource"/>), which is what WPF's dirty flags
+    /// give the Windows compositor. False reads the whole tree. A source that carries no stamps is always read.
+    /// </param>
+    public bool DetectVersionChanges(bool changedSubtreesOnly)
     {
         if (_root == null)
         {
             return false;
         }
+
+        // Stamps from this value on are changes this read has not seen. Advance first: a change made while
+        // reading, or after it, then belongs to the next read.
+        long since = changedSubtreesOnly ? _stampsReadFrom : 0;
+        _stampsReadFrom = global::ProGPU.Wpf.Interop.PortableVisualTreeVersion.AdvanceEpoch();
+        var poll = _poll;
+        poll.Since = since;
+        poll.SkippedSubtree = false;
 
         // A resource notification may precede visual state or child changes
         // that have no invalidation event. Collect those changes even while
@@ -199,15 +222,43 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
                 _visualChildrenSnapshots,
                 _visualChildrenCurrentSources,
                 _changedSources,
-                _visualStateTraversalVisited);
-            CollectRemovedVisualStateSources(
-                _visualStateSnapshots,
                 _visualStateTraversalVisited,
-                _changedSources);
-            CollectRemovedVisualChildrenSources(
-                _visualChildrenSnapshots,
-                _visualChildrenCurrentSources,
-                _changedSources);
+                poll);
+            if (since != 0)
+            {
+                for (var i = 0; i < _detachedVisualRoots.Count; i++)
+                {
+                    CaptureObjectVisualStateAndChildren(
+                        _detachedVisualRoots[i],
+                        _visualStateSnapshots,
+                        _visualChildrenSnapshots,
+                        _visualChildrenCurrentSources,
+                        _changedSources,
+                        _visualStateTraversalVisited,
+                        poll,
+                        inVisualTree: true);
+                }
+            }
+
+            if (s_verifyStamps && since != 0)
+            {
+                ReportChangesWithoutStamp();
+            }
+
+            if (!poll.SkippedSubtree)
+            {
+                // "Not visited" means "no longer in the tree" only when the whole tree was read. A visual leaves
+                // the tree through a change of its parent's children, and that parent is read and reported; the
+                // subscription refresh that follows any change drops the snapshots of what left.
+                CollectRemovedVisualStateSources(
+                    _visualStateSnapshots,
+                    _visualStateTraversalVisited,
+                    _changedSources);
+                CollectRemovedVisualChildrenSources(
+                    _visualChildrenSnapshots,
+                    _visualChildrenCurrentSources,
+                    _changedSources);
+            }
 
             if (_changedSources.Count == 0)
             {
@@ -225,6 +276,45 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
         }
     }
 
+    private static readonly bool s_verifyStamps =
+        Environment.GetEnvironmentVariable("PROGPU_WPF_VERIFY_CHANGE_STAMPS") is "1" or "true";
+    private static int s_unstampedChangeReports;
+
+    /// <summary>
+    /// Diagnostic (PROGPU_WPF_VERIFY_CHANGE_STAMPS=1): after a read limited to stamped subtrees, reads the whole
+    /// tree as well and names what only that found - a change some code path made without stamping the visual.
+    /// </summary>
+    private void ReportChangesWithoutStamp()
+    {
+        // A change found by an earlier read stays different from its snapshot until the frame that draws it
+        // refreshes the snapshots; it is already reported.
+        var found = new HashSet<object>(_changedSources, ReferenceEqualityComparer.Instance);
+        found.UnionWith(_dirtySources);
+        var whole = new List<object>();
+        CollectVisualStateAndChildrenChanges(
+            _root!,
+            _visualStateSnapshots,
+            _visualChildrenSnapshots,
+            new HashSet<object>(ReferenceEqualityComparer.Instance),
+            whole,
+            new HashSet<object>(ReferenceEqualityComparer.Instance),
+            new PollScope());
+        var missed = new System.Text.StringBuilder();
+        int count = 0;
+        foreach (object source in whole)
+        {
+            if (found.Add(source) && count++ < 6)
+            {
+                missed.Append(count == 1 ? "" : ",").Append(source);
+            }
+        }
+
+        if (count != 0 && Interlocked.Increment(ref s_unstampedChangeReports) <= 200)
+        {
+            Console.WriteLine("ProGPU WPF change without stamp: " + count + " source(s): " + missed);
+        }
+    }
+
     public void MarkDirty()
     {
         MarkDirty(null);
@@ -232,9 +322,28 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
 
     public void MarkDirty(object? source)
     {
+        if (IsVisualOutsideTrackedTree(source))
+        {
+            return;
+        }
+
         var shouldRaiseInvalidated = MarkDirtyCore(source);
         RaiseInvalidatedIfNeeded(shouldRaiseInvalidated);
     }
+
+    /// <summary>
+    /// A visual this tracker has not read is not in its tree, or not yet. WPF reports a visual whose content was
+    /// drawn to every window, and a visual is usually drawn before it gets a parent: an editor that replaces the
+    /// visuals of its lines reported dozens of them per key. None of them is a source the retained scene has
+    /// drawn, so each such report cost a replay of the whole tree. When the visual does enter this tree, the
+    /// parent that gets it is stamped and reported for its changed children, and replaying that parent draws it.
+    /// </summary>
+    private bool IsVisualOutsideTrackedTree(object? source) =>
+        source is global::ProGPU.Wpf.Interop.IPortableVisualChangeStampSource &&
+        _root is global::ProGPU.Wpf.Interop.IPortableVisualChangeStampSource &&
+        !ReferenceEquals(source, _root) &&
+        !_visualStateSnapshots.ContainsKey(source) &&
+        !_visualChildrenSnapshots.ContainsKey(source);
 
     private bool MarkDirtyCore(object? source)
     {
@@ -271,6 +380,8 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
         _visualStateTraversalVisited.Clear();
         _visualChildrenCurrentSources.Clear();
         _subscriptionTraversalVisited.Clear();
+        _stampsReadFrom = 0;
+        _detachedVisualRoots.Clear();
         _root = null;
         _lastDirtySource = null;
         _isDirty = false;
@@ -347,9 +458,10 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
     {
         _subscriptionTraversalVisited.Clear();
         _visualChildrenCurrentSources.Clear();
+        _detachedVisualRoots.Clear();
         try
         {
-            SubscribeObject(root, _subscriptionTraversalVisited);
+            SubscribeObject(root, _subscriptionTraversalVisited, inVisualTree: true);
             RemoveStaleVisualChildrenSnapshots(_visualChildrenSnapshots, _visualChildrenCurrentSources);
         }
         finally
@@ -359,7 +471,7 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
         }
     }
 
-    private void SubscribeObject(object? source, HashSet<object> visited)
+    private void SubscribeObject(object? source, HashSet<object> visited, bool inVisualTree)
     {
         if (source == null || IsTerminalValue(source) || !visited.Add(source))
         {
@@ -369,6 +481,23 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
         SubscribeInvalidationEvents(source);
         CaptureVisualStateSnapshot(source);
         CaptureVisualChildrenSnapshot(source);
+
+        if (source is global::ProGPU.Wpf.Interop.IPortableVisualChangeStampSource)
+        {
+            if (!inVisualTree)
+            {
+                _detachedVisualRoots.Add(source);
+            }
+
+            // Children before anything else and as children: the dependency visit below finds them visited.
+            if (TryGetPortableVisualChildrenSource(source, out var visualChildrenSource, out var count))
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    SubscribeObject(TryGetPortableVisualChild(visualChildrenSource, i), visited, inVisualTree: true);
+                }
+            }
+        }
 
         if (source is INotifyCollectionChanged collectionChanged)
         {
@@ -410,13 +539,23 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
         }
     }
 
+    /// <summary>What one read of the tree is limited to, and whether the limit left anything out.</summary>
+    private sealed class PollScope
+    {
+        /// <summary>Only stamps from this epoch on are unread changes; 0 reads everything.</summary>
+        public long Since;
+
+        public bool SkippedSubtree;
+    }
+
     private static void CollectVisualStateAndChildrenChanges(
         object root,
         Dictionary<object, VisualStateSnapshot> previousStates,
         Dictionary<object, object?[]> previousChildren,
         HashSet<object> currentChildrenSources,
         List<object> changedSources,
-        HashSet<object> visited)
+        HashSet<object> visited,
+        PollScope poll)
     {
         currentChildrenSources.Clear();
         visited.Clear();
@@ -426,7 +565,9 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
             previousChildren,
             currentChildrenSources,
             changedSources,
-            visited);
+            visited,
+            poll,
+            inVisualTree: true);
     }
 
     private static void CaptureObjectVisualStateAndChildren(
@@ -435,14 +576,52 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
         Dictionary<object, object?[]> previousChildren,
         HashSet<object> currentChildrenSources,
         List<object> changedSources,
-        HashSet<object> visited)
+        HashSet<object> visited,
+        PollScope poll,
+        bool inVisualTree,
+        bool newBelowReportedParent = false)
     {
         if (source == null || IsTerminalValue(source) || !visited.Add(source))
         {
             return;
         }
 
+        // The stamps describe the visual tree: the root and what is reached from it child by child. A visual
+        // reached any other way (the visual of a VisualBrush) has ancestors of its own and is read in full; so
+        // is a visual this tracker has no snapshot of, because everything below it is new as well.
+        if (poll.Since != 0 &&
+            inVisualTree &&
+            source is global::ProGPU.Wpf.Interop.IPortableVisualChangeStampSource stamps &&
+            previousStates.ContainsKey(source))
+        {
+            if (stamps.PortableSubtreeChangeStamp < poll.Since)
+            {
+                poll.SkippedSubtree = true;
+                return;
+            }
+
+            if (stamps.PortableSelfChangeStamp < poll.Since)
+            {
+                // Unchanged itself: only the way down to what changed below it. Its resources report their own
+                // changes by event.
+                poll.SkippedSubtree = true;
+                CaptureVisualChildren(
+                    source, previousStates, previousChildren, currentChildrenSources, changedSources, visited, poll,
+                    newBelowReportedParent: false);
+                return;
+            }
+        }
+
         bool hasPreviousState = previousStates.TryGetValue(source, out var previousState);
+
+        // A visual that entered the tree is drawn by replaying the parent that got it, and that parent is
+        // reported for its changed children. Reporting the new visual as well names a source the retained scene
+        // has never drawn, which it can only answer by replaying the whole tree: typing a character in an editor
+        // replaced the visuals of the lines below it and cost a full replay each time.
+        bool stamped = inVisualTree && source is global::ProGPU.Wpf.Interop.IPortableVisualChangeStampSource;
+        bool unreportedNew = stamped && newBelowReportedParent && !hasPreviousState &&
+            !previousChildren.ContainsKey(source);
+        int reportedBefore = changedSources.Count;
         if (TryReadVisualStateSnapshot(source, out var snapshot, previousState.LayoutClip))
         {
             if (!hasPreviousState || !previousState.Equals(snapshot))
@@ -455,14 +634,30 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
             changedSources.Add(source);
         }
 
+        bool childrenChanged = false;
         if (TryGetPortableVisualChildrenSource(source, out var visualChildrenSource, out var count))
         {
             currentChildrenSources.Add(source);
             if (!previousChildren.TryGetValue(source, out var previousSnapshot) ||
                 !VisualChildrenSnapshotEquals(visualChildrenSource, count, previousSnapshot))
             {
+                childrenChanged = true;
                 changedSources.Add(source);
             }
+        }
+
+        if (unreportedNew)
+        {
+            changedSources.RemoveRange(reportedBefore, changedSources.Count - reportedBefore);
+        }
+
+        if (stamped)
+        {
+            // Children first and as children, so that the stamps apply to them; the dependency visit below
+            // reaches them again and finds them visited.
+            CaptureVisualChildren(
+                source, previousStates, previousChildren, currentChildrenSources, changedSources, visited, poll,
+                newBelowReportedParent: childrenChanged);
         }
 
         if (source is IEnumerable collection)
@@ -472,7 +667,8 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
                 previousChildren,
                 currentChildrenSources,
                 changedSources,
-                visited);
+                visited,
+                poll);
             VisitCollectionItems(collection, ref collectionState, default(CaptureVisualStateAndChildrenDependencyVisitor));
         }
 
@@ -481,8 +677,40 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
             previousChildren,
             currentChildrenSources,
             changedSources,
-            visited);
+            visited,
+            poll);
         VisitPortableDependencies(source, ref dependencyState, default(CaptureVisualStateAndChildrenDependencyVisitor));
+    }
+
+    private static void CaptureVisualChildren(
+        object source,
+        Dictionary<object, VisualStateSnapshot> previousStates,
+        Dictionary<object, object?[]> previousChildren,
+        HashSet<object> currentChildrenSources,
+        List<object> changedSources,
+        HashSet<object> visited,
+        PollScope poll,
+        bool newBelowReportedParent)
+    {
+        if (!TryGetPortableVisualChildrenSource(source, out var visualChildrenSource, out var count))
+        {
+            return;
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            CaptureObjectVisualStateAndChildren(
+                TryGetPortableVisualChild(visualChildrenSource, i),
+                previousStates,
+                previousChildren,
+                currentChildrenSources,
+                changedSources,
+                visited,
+                poll,
+                // A stamp says nothing about a child whose parent carries none: nothing leads to it.
+                inVisualTree: source is global::ProGPU.Wpf.Interop.IPortableVisualChangeStampSource,
+                newBelowReportedParent);
+        }
     }
 
     private static void CollectTrackedDependencies(
@@ -1315,7 +1543,7 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
     {
         public void Visit(ref SubscribeDependencyState state, object? dependency)
         {
-            state.Tracker.SubscribeObject(dependency, state.Visited);
+            state.Tracker.SubscribeObject(dependency, state.Visited, inVisualTree: false);
         }
     }
 
@@ -1326,14 +1554,18 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
             Dictionary<object, object?[]> previousChildren,
             HashSet<object> currentChildrenSources,
             List<object> changedSources,
-            HashSet<object> visited)
+            HashSet<object> visited,
+            PollScope poll)
         {
             Snapshots = snapshots;
             PreviousChildren = previousChildren;
             CurrentChildrenSources = currentChildrenSources;
             ChangedSources = changedSources;
             Visited = visited;
+            Poll = poll;
         }
+
+        public PollScope Poll { get; }
 
         public Dictionary<object, VisualStateSnapshot> Snapshots { get; }
 
@@ -1358,7 +1590,9 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
                 state.PreviousChildren,
                 state.CurrentChildrenSources,
                 state.ChangedSources,
-                state.Visited);
+                state.Visited,
+                state.Poll,
+                inVisualTree: false);
         }
     }
 

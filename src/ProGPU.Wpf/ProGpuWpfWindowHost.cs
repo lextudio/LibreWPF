@@ -3538,6 +3538,11 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                     wpfRootVisual,
                     activeWpfImageSourceAdapter,
                     out dirtyBranchReplayTargets);
+            if (s_traceReplay && shouldReplayWpfRootVisual)
+            {
+                TraceReplayDecision(forceFullWpfReplay, canReplayDirtyWpfBranches, dirtyBranchReplayTargets.Count);
+            }
+
             if (!CanContinueRenderFrame(frameTarget, frameWindow)) return;
             var clearRetainedWpfVisualRoot = wpfRootVisual == null ||
                 (shouldReplayWpfRootVisual && !canReplayDirtyWpfBranches);
@@ -6093,6 +6098,54 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     }
 
     private static readonly bool s_traceRenderRequests = IsTraceEnabled("PROGPU_WPF_TRACE_RENDER_REQUESTS");
+    private static readonly bool s_traceReplay = IsTraceEnabled("PROGPU_WPF_TRACE_REPLAY");
+
+    // The text a source gives of itself, which for a WPF element starts with its type name.
+    private static string DescribeTracedSource(object source)
+    {
+        string text = source.ToString() ?? "?";
+        int end = text.IndexOfAny([' ', ':', '\r', '\n']);
+        text = end > 0 ? text[..end] : text;
+        return text.Length > 60 ? text[^60..] : text;
+    }
+    private static int s_replayTraceCount;
+
+    // Says, for a frame that replays WPF content, whether only the dirty branches are replayed or the whole tree,
+    // and which sources were dirty: the first question when a small change costs a full replay.
+    private void TraceReplayDecision(bool forceFull, bool branches, int targetCount)
+    {
+        int n = Interlocked.Increment(ref s_replayTraceCount);
+        if (n > 60 && n % 20 != 0)
+        {
+            return;
+        }
+
+        ProGpuWpfCompositionTarget target = _target!;
+        var types = new System.Text.StringBuilder();
+        int listed = 0;
+        foreach (object source in target.WpfInvalidationTracker.DirtySourceSet)
+        {
+            if (listed++ == 8)
+            {
+                types.Append(",...");
+                break;
+            }
+
+            types.Append(listed == 1 ? "" : ",").Append(DescribeTracedSource(source));
+            if (ReferenceEquals(source, _wpfRootVisual))
+            {
+                types.Append("(root)");
+            }
+        }
+
+        Console.WriteLine("ProGPU WPF replay #" + n + ": " + (branches ? "branches=" + targetCount : "FULL") +
+            " forceFull=" + forceFull + " popupRoots=" + _options.IncludePortablePopupRootsInWpfReplay +
+            " dirty=" + target.WpfInvalidationTracker.DirtySourceCount +
+            " atInvalidation(dirty=" + target.LastRetainedBranchDirtySourceCount +
+            " unmapped=" + target.LastRetainedBranchUnmappedSourceCount +
+            " conflicts=" + target.LastRetainedBranchReplayTargetConflictCount +
+            " fallback=" + target.LastRetainedBranchInvalidationUsedFallback + ") sources=[" + types + "]");
+    }
     private static int s_renderRequestCount;
 
     private void OnRenderSchedulerRenderRequested(object? sender, EventArgs e)

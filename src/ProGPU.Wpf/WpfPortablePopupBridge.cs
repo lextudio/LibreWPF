@@ -391,7 +391,10 @@ internal sealed class WpfPortablePopupBridge : IDisposable
         try
         {
             bridge.SubscribeToSource();
-            bridge.InstallHitTestOverrides();
+            if (!ProGpuWpfIncrementalScenePages.IsEnabledFor(host.RendererMode))
+            {
+                bridge.InstallHitTestOverrides();
+            }
             // Null is the factory's explicit owner-surface selection. Once it
             // selects a native host, a failure must not change surface kind.
             bridge._nativeHost = NativePopupHostFactory(host, source, request, dpiScaleX, dpiScaleY);

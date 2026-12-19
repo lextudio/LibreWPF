@@ -9,6 +9,33 @@ namespace ProGPU.Wpf.Tests;
 
 public sealed class WpfPortablePresentationSourceBridgeTests
 {
+    [Theory]
+    [InlineData(ProGpuWpfRendererMode.ManagedPortable, false, true)]
+    [InlineData(ProGpuWpfRendererMode.ManagedPortable, true, false)]
+    [InlineData(ProGpuWpfRendererMode.NativeMilWgpu, true, true)]
+    public void IncrementalScenePagesLeaveHitTestingToWpfOnlyForTheManagedRenderer(
+        ProGpuWpfRendererMode rendererMode, bool incrementalScenePages, bool expectOverrides)
+    {
+        bool? saved = ProGpuWpfIncrementalScenePages.TestOverride;
+        try
+        {
+            ProGpuWpfIncrementalScenePages.TestOverride = incrementalScenePages;
+            using var host = new ProGpuWpfWindowHost(new ProGpuWpfWindowOptions { RendererMode = rendererMode });
+            var source = new FakePortablePresentationSource();
+
+            Assert.True(WpfPortablePresentationSourceBridge.TryBind(host, source, out var bridge));
+            using (bridge)
+            {
+                Assert.Equal(expectOverrides, source.HitTestOverride != null);
+                Assert.Equal(expectOverrides, source.HitTestAllOverride != null);
+            }
+        }
+        finally
+        {
+            ProGpuWpfIncrementalScenePages.TestOverride = saved;
+        }
+    }
+
     [Fact]
     public void NativeCaretAttachmentNeverTreatsPortableSourceHandleAsAnHwnd()
     {

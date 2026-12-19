@@ -693,6 +693,19 @@ namespace MS.Internal.Shaping
         }
 
 
+        private static bool IsNullFontFamily(IFontFamily fontFamily)
+        {
+            foreach (string name in fontFamily.Names.Values)
+            {
+                if (string.Equals(name, FontFamily.NullFontFamilyCanonicalName.FamilyName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// Maps characters that could not be resolved to any font family either to the first
         /// valid physical font family or to the default font we use for display null glyphs.
@@ -719,7 +732,10 @@ namespace MS.Internal.Shaping
                 // set nullFont to true to ensure that we always display missing glyphs.
                 fontFamily = FontFamily.LookupFontFamily(FontFamily.NullFontFamilyCanonicalName);
                 Invariant.Assert(fontFamily != null);
-                nullFont = true;
+                // Where "Arial" is not installed the lookup answers with a stand-in: an alias on Linux, or in a
+                // browser, which has no system fonts, a font the application registered. A stand-in is there to
+                // show text, so it shows the glyphs it has; only the real null font forces missing glyphs.
+                nullFont = IsNullFontFamily(fontFamily);
             }
 
             return MapByFontFaceFamily(

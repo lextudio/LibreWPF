@@ -43,6 +43,28 @@ public sealed class PortableFontCollectionTests
         Assert.Same(portableScript, collection[index]);
     }
 
+    // A browser has only the fonts the application registered: text whose family is missing must not end up in
+    // the symbol font, which has no letters.
+    [Fact]
+    public void ArialDoesNotResolveToTheSymbolFont()
+    {
+        FontFamily symbols = CreateFamily("LibreWPF Fluent Symbols");
+        FontFamily registered = CreateFamily("Inter");
+        FontCollection collection = new(new[] { symbols, registered });
+
+        Assert.False(collection.FindFamilyName("Arial", out _));
+        Assert.Same(registered, collection.LastResortFamily);
+    }
+
+    [Fact]
+    public void LastResortIsTheSymbolFontOnlyWhenNothingElseIsThere()
+    {
+        FontFamily symbols = CreateFamily("LibreWPF Fluent Symbols");
+        FontCollection collection = new(new[] { symbols });
+
+        Assert.Same(symbols, collection.LastResortFamily);
+    }
+
     private static FontFamily CreateFamily(string name)
     {
         LocalizedStrings names = new()

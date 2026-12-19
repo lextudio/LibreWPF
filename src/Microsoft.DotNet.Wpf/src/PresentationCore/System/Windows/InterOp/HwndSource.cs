@@ -17,7 +17,7 @@ namespace System.Windows.Interop
     /// <summary>
     ///     The HwndSource class presents content within a Win32 HWND.
     /// </summary>
-    public class HwndSource : PresentationSource, IDisposable, IWin32Window, IKeyboardInputSink
+    public class HwndSource : PresentationSource, IDisposable, IWin32Window, IKeyboardInputSink, ProGPU.Wpf.Interop.IPortableNativeViewHost
     {
         static HwndSource()
         {
@@ -823,6 +823,32 @@ namespace System.Windows.Interop
         internal PresentationSource PortableOwner
         {
             get { return _portableOwner ?? _portableChildOwner; }
+        }
+
+        // The source of a window outside Windows: the native view the window is drawn into is the one of the portable source behind
+        // it, so that an element finds it through PresentationSource.FromVisual as it finds the window handle on Windows. A child
+        // source has no view of its own.
+        Func<nint> ProGPU.Wpf.Interop.IPortableNativeViewHost.NativeViewProvider
+        {
+            get { return _portableOwner?.NativeViewProvider; }
+            set
+            {
+                if (_portableOwner != null)
+                {
+                    _portableOwner.NativeViewProvider = value;
+                }
+            }
+        }
+
+        bool ProGPU.Wpf.Interop.IPortableNativeViewHost.TryGetClientSize(out double width, out double height)
+        {
+            if (_portableOwner != null)
+            {
+                return ((ProGPU.Wpf.Interop.IPortableNativeViewHost)_portableOwner).TryGetClientSize(out width, out height);
+            }
+
+            (width, height) = (0, 0);
+            return false;
         }
 
         internal bool DispatchPortableHwndSourceHook(

@@ -198,7 +198,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             compositor = new ProGpuCompositor(
                 context,
                 context.SwapChainFormat,
-                compositorOptions ?? global::ProGPU.Scene.CompositorOptions.Default);
+                ProGpuWpfIncrementalScenePages.ApplyTo(compositorOptions) ?? global::ProGPU.Scene.CompositorOptions.Default);
             return new ProGpuWpfCompositionTarget(
                 context, compositor, ownsContext: true, ownsCompositor: true);
         }
@@ -241,7 +241,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             compositor = new ProGpuCompositor(
                 dawn.Context,
                 dawn.Context.SwapChainFormat,
-                compositorOptions ?? global::ProGPU.Scene.CompositorOptions.Default);
+                ProGpuWpfIncrementalScenePages.ApplyTo(compositorOptions) ?? global::ProGPU.Scene.CompositorOptions.Default);
             return new ProGpuWpfCompositionTarget(
                 dawn.Context, compositor, dawn, ownsContext: true, ownsCompositor: true);
         }
@@ -1405,12 +1405,18 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         return true;
     }
 
-    private static void ResetRetainedDrawingVisualBranch(
+    internal static void ResetRetainedDrawingVisualBranch(
         ProGpuRetainedDrawingVisual visual,
         uint pixelWidth,
         uint pixelHeight)
     {
         visual.Context.Clear();
+        if (visual is ProGpuIncrementalRetainedDrawingVisual)
+        {
+            // An incremental scene page is keyed by the visual's content version; the branch is
+            // recorded again into this same visual, so the old page must not match it.
+            visual.Invalidate();
+        }
         visual.ClearChildren();
         visual.Offset = Vector2.Zero;
         visual.Size = new Vector2(pixelWidth, pixelHeight);

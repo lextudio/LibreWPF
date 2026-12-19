@@ -349,7 +349,12 @@ public sealed class WpfPortablePresentationSourceBridge : IDisposable, IPortable
 
         bridge = new WpfPortablePresentationSourceBridge(host, source, ownsSource);
         bridge.SubscribeToSource();
-        bridge.InstallHitTestOverrides();
+        if (!ProGpuWpfIncrementalScenePages.IsEnabledFor(host.RendererMode))
+        {
+            // With incremental scene pages the managed compositor builds no GPU hit-test index, and
+            // WPF's CPU hit test answers when no override is installed. A native MIL host keeps them.
+            bridge.InstallHitTestOverrides();
+        }
         bridge.SyncHostRootVisual();
         return true;
     }

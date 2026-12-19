@@ -91,10 +91,8 @@ internal sealed class ProGpuRetainedCompositionCommandSink :
         ArgumentNullException.ThrowIfNull(drawingFrame);
         _drawingFrame = drawingFrame;
 
-        RootVisual = new ProGpuRetainedDrawingVisual
-        {
-            Size = new Vector2(drawingFrame.LogicalWidth, drawingFrame.LogicalHeight)
-        };
+        RootVisual = ProGpuRetainedDrawingVisual.Create();
+        RootVisual.Size = new Vector2(drawingFrame.LogicalWidth, drawingFrame.LogicalHeight);
 
         bool added = layer == ProGpuRetainedCompositionLayer.Popup
             ? drawingFrame.AddPopupRetainedWpfVisual(RootVisual)
@@ -257,7 +255,7 @@ internal sealed class ProGpuRetainedCompositionCommandSink :
         ThrowIfClosed();
         ArgumentNullException.ThrowIfNull(sourceVisual);
 
-        var ownerVisual = new ProGpuRetainedDrawingVisual();
+        var ownerVisual = ProGpuRetainedDrawingVisual.Create();
 
         Current.Visual.AddChild(ownerVisual);
         int hitTestOwnerId = _drawingFrame.GetOrCreateHitTestOwnerId(sourceVisual);
@@ -917,9 +915,20 @@ internal sealed class ProGpuRetainedCompositionCommandSink :
     }
 }
 
-internal sealed class ProGpuRetainedDrawingVisual : ProGpuContainerVisual,
+internal class ProGpuRetainedDrawingVisual : ProGpuContainerVisual,
     global::ProGPU.Scene.ISourceGeometryHitTestCommands
 {
+    /// <summary>
+    /// Creates the visual a source owner (or a retained root) records into: an
+    /// <see cref="ProGpuIncrementalRetainedDrawingVisual"/> when
+    /// <see cref="ProGpuWpfIncrementalScenePages.IsEnabled"/>, otherwise this type.
+    /// Effect and layer-cache visuals keep this type in both modes.
+    /// </summary>
+    internal static ProGpuRetainedDrawingVisual Create() =>
+        ProGpuWpfIncrementalScenePages.IsEnabled
+            ? new ProGpuIncrementalRetainedDrawingVisual()
+            : new ProGpuRetainedDrawingVisual();
+
     public ProGpuDrawingContext Context { get; } = new();
 
     public ProGpuDrawingContext SourceHitTestCommands => Context;
@@ -934,4 +943,23 @@ internal sealed class ProGpuRetainedDrawingVisual : ProGpuContainerVisual,
     {
         context.Append(Context);
     }
+}
+
+/// <summary>
+/// A retained visual whose recorded <see cref="ProGpuRetainedDrawingVisual.Context"/> the compositor
+/// reads directly and may keep as an incremental scene page while the visual's content version is
+/// unchanged. Used only when <see cref="ProGpuWpfIncrementalScenePages.IsEnabled"/>. Whoever records
+/// into an existing instance again must call <see cref="global::ProGPU.Scene.Visual.Invalidate"/>.
+/// </summary>
+internal sealed class ProGpuIncrementalRetainedDrawingVisual : ProGpuRetainedDrawingVisual,
+    global::ProGPU.Scene.IIncrementalRenderCommandCache
+{
+    public bool HasRenderCommands => Context.Commands.Count != 0;
+
+    public int RenderCommandCount => Context.Commands.Count;
+
+    public ProGpuDrawingContext GetOrUpdateRenderCommandCache() => Context;
+
+    public global::ProGPU.Scene.RenderCommand GetRenderCommand(int index) =>
+        Context.Commands[index];
 }

@@ -103,6 +103,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         _source = PortablePresentationSourceHost.Create();
         _source.RootVisual = _root;
         _source.RenderRequested += (_, _) => _needsRender = true;
+        _source.CursorRequested += (_, _) => RequestCursor(_source);
         _target = new ProGpuWpfCompositionTarget(
             context, new ProGpuCompositor(context, renderFormat), ownsContext: false, ownsCompositor: true)
         {
@@ -2484,6 +2485,25 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
             clipboard.Register(getText, setText);
     }
 
+    private static Action<string>? s_setCursor;
+    private static string? s_cursor;
+
+    /// <summary>
+    /// Shows the mouse cursor WPF asks for (<see cref="FrameworkElement.Cursor"/>, <see cref="Mouse.OverrideCursor"/>) where
+    /// the platform has one, a browser page for example: <paramref name="setCursor"/> gets the name of a
+    /// <see cref="Cursors"/> member ("Arrow", "IBeam", "Hand", "SizeWE", ...), each time it changes. A phone has none.
+    /// </summary>
+    public static void UsePlatformCursor(Action<string> setCursor) => s_setCursor = setCursor;
+
+    internal static void RequestCursor(IPortablePresentationSourceHost source)
+    {
+        string cursor = source.RequestedCursorName ?? source.RequestedCursor?.ToString() ?? "Arrow";
+        if (s_setCursor == null || cursor == s_cursor)
+            return;
+        s_cursor = cursor;
+        s_setCursor(cursor);
+    }
+
     /// <summary>The platform clipboard changed outside the app: WPF reads it again on its next paste.</summary>
     public static void PlatformClipboardChanged()
     {
@@ -2670,6 +2690,7 @@ internal sealed class LibreWpfPopupService : IPortablePopupServiceRegistrar
         };
         popup.RenderRequested = (_, _) => owner.InvalidateRender();
         source.RenderRequested += popup.RenderRequested;
+        source.CursorRequested += (_, _) => LibreWpfSurfaceHost.RequestCursor(source);
         _popups.Add(source, popup);
         owner.AddPopup(popup);
         UpdateGeometry(popup);

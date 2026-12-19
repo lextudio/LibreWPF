@@ -2086,6 +2086,14 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
 
     public void DoEvents()
     {
+        // Everything one turn of the loop sends to AppKit runs here, from managed code that has no autorelease
+        // pool of its own. See MacAutoreleaseScope for what was lost without one.
+        using var autoreleased = new MacAutoreleaseScope();
+        DoEventsCore();
+    }
+
+    private void DoEventsCore()
+    {
         ThrowIfDisposed();
         EnsureWindow();
         IWindow window = _window!;

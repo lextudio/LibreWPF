@@ -223,7 +223,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("int remaining = 64;", source, StringComparison.Ordinal);
         Assert.Contains("depth >= 8", source, StringComparison.Ordinal);
         Assert.Contains("object?[] owners = new object?[128];", source, StringComparison.Ordinal);
-        Assert.Contains("ProGpuWpfDiagnostics.TryHitTestOwners(this, center.X, center.Y, owners.AsSpan(), out int count)", source, StringComparison.Ordinal);
+        Assert.Contains("ProGPU.Wpf.Samples.LiveHitTesting.TryHitTestOwners(this, center, owners.AsSpan(), out int count)", source, StringComparison.Ordinal);
         Assert.Contains("PostFailureGpuQuery=", source, StringComparison.Ordinal);
         Assert.Contains("FrameBefore=", source, StringComparison.Ordinal);
         Assert.Contains("FrameAfter=", source, StringComparison.Ordinal);
@@ -385,7 +385,8 @@ public sealed class WpfManagedProjectGraphTests
         AssertGuardBefore(source,
             "AvalonDockWindowChrome.SetWindowChrome(floatingWindow, null);",
             "PortableWindowChrome.SetWindowChrome(");
-        AssertGuardBefore(source, "if (!ProGpuWpfDiagnostics.TryHitTestOwners(liveHost", "TryGetGpuHitTestCacheSnapshot(liveHost, out var snapshot)");
+        AssertGuardBefore(source, "if (!LiveHitTesting.TryHitTestOwners(liveHost", "TryGetGpuHitTestCacheSnapshot(liveHost, out var snapshot)");
+        Assert.Contains("if (requireDeviceIndex && LiveHitTesting.UsesGpu(liveHost))", source, StringComparison.Ordinal);
         Assert.Contains("!floatingWindow.IsVisible && !ProGpuWpfDiagnostics.TryGetWindowHost(floatingWindow, out _)", source, StringComparison.Ordinal);
     }
 
@@ -11810,8 +11811,8 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("ValidateLiveAvalonDockAnchorableKeyboardNavigationAsync", mainWindowCodeBehind, StringComparison.Ordinal);
         Assert.Contains("ValidateLiveAvalonDockAutoHideOverlayAsync", mainWindowCodeBehind, StringComparison.Ordinal);
         Assert.Contains("ProGpuWpfDiagnostics.TryGetWindowHost(this", mainWindowCodeBehind, StringComparison.Ordinal);
-        Assert.Contains("ProGpuWpfDiagnostics.TryHitTestOwners(liveHost", mainWindowCodeBehind, StringComparison.Ordinal);
-        Assert.Contains("ProGpuWpfDiagnostics.TryHitTestInputOwner(liveHost", mainWindowCodeBehind, StringComparison.Ordinal);
+        Assert.Contains("LiveHitTesting.TryHitTestOwners(liveHost", mainWindowCodeBehind, StringComparison.Ordinal);
+        Assert.Contains("LiveHitTesting.TryHitTestInputOwner(liveHost", mainWindowCodeBehind, StringComparison.Ordinal);
         Assert.Contains("ArrayPool<object?>.Shared.Rent(GpuOwnerBufferCapacity)", mainWindowCodeBehind, StringComparison.Ordinal);
         Assert.Contains("DescribeInputElements(owners)", mainWindowCodeBehind, StringComparison.Ordinal);
         Assert.Contains("double layoutDeltaX = center.X - initialCenter.X;", mainWindowCodeBehind, StringComparison.Ordinal);
@@ -12062,13 +12063,15 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("window.BringVirtualPaidDataGridItemIntoView(50_000);", appCodeBehind, StringComparison.Ordinal);
         Assert.Contains("TryFindGpuPointOwnersUnder(host, window, window.PaidDataGrid", appCodeBehind, StringComparison.Ordinal);
         Assert.Contains("ArrayPool<object?>.Shared.Rent(GpuOwnerBufferCapacity)", appCodeBehind, StringComparison.Ordinal);
-        Assert.Contains("ProGpuWpfDiagnostics.TryHitTestOwners(host, point.X, point.Y, owners, out ownerCount)", appCodeBehind, StringComparison.Ordinal);
-        Assert.Contains("ProGpuWpfDiagnostics.TryQueryHitTestBoundsOwners(\n                    window,", appCodeBehind, StringComparison.Ordinal);
+        Assert.Contains("LiveHitTesting.TryHitTestOwners(host, point, owners, out ownerCount)", appCodeBehind, StringComparison.Ordinal);
+        Assert.Contains("LiveHitTesting.TryQueryBoundsOwners(\n                    window,", appCodeBehind, StringComparison.Ordinal);
         Assert.Contains("boundsOwnerBuffer,\n                    out int boundsOwnerCount)", appCodeBehind, StringComparison.Ordinal);
         Assert.DoesNotContain("ProGpuWpfDiagnostics.TryHitTestOwners(host, point.X, point.Y, out owners)", appCodeBehind, StringComparison.Ordinal);
         Assert.Contains("ProGpuWpfDiagnostics.TryGetGpuHitTestCacheSnapshot(", appCodeBehind, StringComparison.Ordinal);
         Assert.Contains("mappedOwners={ownerCount}", appCodeBehind, StringComparison.Ordinal);
-        Assert.Contains("ProGpuWpfDiagnostics.TryQueryHitTestBoundsOwners(", appCodeBehind, StringComparison.Ordinal);
+        Assert.Contains("LiveHitTesting.TryQueryBoundsOwners(", appCodeBehind, StringComparison.Ordinal);
+        // The index checks apply only when the scene mode has a GPU index.
+        Assert.Contains("if (!LiveHitTesting.UsesGpu(window))", appCodeBehind, StringComparison.Ordinal);
 
         Assert.Contains("xmlns:xctk=\"http://schemas.xceed.com/wpf/xaml/toolkit\"", mainWindowXaml, StringComparison.Ordinal);
         Assert.Contains("xmlns:xcdg=\"http://schemas.xceed.com/wpf/xaml/datagrid\"", mainWindowXaml, StringComparison.Ordinal);

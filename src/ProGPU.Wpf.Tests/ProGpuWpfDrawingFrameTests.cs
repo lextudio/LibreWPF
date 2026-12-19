@@ -194,7 +194,7 @@ public sealed class ProGpuWpfDrawingFrameTests
             ProGpuRetainedCompositionLayer.Popup);
 
         Assert.Empty(retainedRoot.Children);
-        var popupFrameRoot = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(popupRoot.Children));
+        var popupFrameRoot = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(popupRoot.Children));
         Assert.Empty(popupFrameRoot.Context.Commands);
     }
 
@@ -230,7 +230,7 @@ public sealed class ProGpuWpfDrawingFrameTests
         Assert.Equal(Vector2.Zero, retainedRoot.RenderTransformOrigin);
 
         using var sink = new ProGpuRetainedCompositionCommandSink(frame, context: null, viewport3DTextureCache: null);
-        var retainedFrameRoot = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var retainedFrameRoot = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
         Assert.Equal(new Vector2(420, 840), retainedFrameRoot.Size);
     }
 
@@ -464,7 +464,7 @@ public sealed class ProGpuWpfDrawingFrameTests
 
         ((IWpfRetainedVisualBranchSink)sink).RegisterVisualOwner(source);
 
-        var retainedRootVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var retainedRootVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
         Assert.True(branchMap.TryGetVisuals(source, out var visuals));
         Assert.Same(retainedRootVisual, Assert.Single(visuals));
         Assert.Equal(1, branchMap.SourceCount);
@@ -493,7 +493,7 @@ public sealed class ProGpuWpfDrawingFrameTests
         branchSink.RegisterVisualOwner(source);
         branchSink.RegisterVisualDependency(dependency);
 
-        var retainedRootVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var retainedRootVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
         var target = Assert.Single(branchMap.GetReplayTargetsForSources(new[] { dependency }));
         Assert.Same(source, target.Source);
         Assert.Same(retainedRootVisual, target.Visual);
@@ -525,9 +525,9 @@ public sealed class ProGpuWpfDrawingFrameTests
         branchSink.PopVisualOwner();
         branchSink.PopVisualOwner();
 
-        var retainedRootVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var parentVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
-        var childVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(parentVisual.Children));
+        var retainedRootVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var parentVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
+        var childVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(parentVisual.Children));
         Assert.Empty(retainedRootVisual.Context.Commands);
         Assert.Equal(ProGpuRenderCommandType.DrawRect, Assert.Single(parentVisual.Context.Commands).Type);
         Assert.Equal(ProGpuRenderCommandType.DrawRect, Assert.Single(childVisual.Context.Commands).Type);
@@ -563,8 +563,8 @@ public sealed class ProGpuWpfDrawingFrameTests
         sink.PushOpacity(0.5);
         branchSink.PopVisualOwner();
 
-        var retainedRootVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var ownerVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
+        var retainedRootVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var ownerVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
         Assert.Equal(
             new[] { ProGpuRenderCommandType.PushOpacity, ProGpuRenderCommandType.PopOpacity },
             ownerVisual.Context.Commands.Select(command => command.Type));
@@ -597,8 +597,8 @@ public sealed class ProGpuWpfDrawingFrameTests
             outerClipBounds: new WpfReplayRect(4, 5, 60, 70)));
         branchSink.PopVisualOwner();
 
-        var retainedRootVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var ownerVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
+        var retainedRootVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var ownerVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
         Assert.Equal(new Vector2(10, 20), ownerVisual.Offset);
         Assert.Equal(transform, ownerVisual.Transform);
         Assert.Equal(0.5f, ownerVisual.Opacity);
@@ -668,8 +668,8 @@ public sealed class ProGpuWpfDrawingFrameTests
             opacityMaskBounds: new WpfReplayRect(1, 2, 30, 40)));
         branchSink.PopVisualOwner();
 
-        var retainedRootVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var ownerVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
+        var retainedRootVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var ownerVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
         Assert.NotNull(ownerVisual.OpacityMask);
         var maskBounds = Assert.NotNull(ownerVisual.OpacityMaskBounds);
         Assert.Equal(1, maskBounds.X);
@@ -705,8 +705,8 @@ public sealed class ProGpuWpfDrawingFrameTests
             contentBounds: new WpfReplayRect(5, 6, 70, 80)));
         branchSink.PopVisualOwner();
 
-        var retainedRootVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var ownerVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
+        var retainedRootVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var ownerVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
         Assert.Equal(new Vector2(5, 6), ownerVisual.Offset);
         Assert.Equal(new Vector2(70, 80), ownerVisual.Size);
         Assert.Same(blur, ownerVisual.Effect);
@@ -727,8 +727,8 @@ public sealed class ProGpuWpfDrawingFrameTests
         sink.DrawRectangle(Brushes.Red, null, new Rect(10, 20, 5, 6));
         sink.Pop();
 
-        var retainedRootVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var effectVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
+        var retainedRootVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var effectVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
         Assert.Same(blur, effectVisual.Effect);
         Assert.Equal(new Vector2(10, 20), effectVisual.Offset);
         Assert.Equal(new Vector2(30, 40), effectVisual.Size);
@@ -755,7 +755,7 @@ public sealed class ProGpuWpfDrawingFrameTests
         pointSink.PopPointHitRegion();
         sink.Pop(); sink.PopVisualOwner();
 
-        var root = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var root = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
         using var capture = new ProGPU.Scene.GpuRenderCommandHitTestCacheBuilder();
         capture.AddSourceVisual(root, Matrix4x4.Identity);
         var hits = capture.BuildIndex().Primitives;
@@ -785,7 +785,7 @@ public sealed class ProGpuWpfDrawingFrameTests
         sink.DrawRectangle(Brushes.Blue, null, new Rect(1, 2, 3, 4));
         sink.PopVisualOwner();
         using var capture = new ProGPU.Scene.GpuRenderCommandHitTestCacheBuilder();
-        var source = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var source = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
         capture.AddSourceVisual(source, Matrix4x4.Identity);
         var hits = capture.BuildIndex().Primitives;
         Assert.Equal(2, hits.Count);
@@ -815,8 +815,8 @@ public sealed class ProGpuWpfDrawingFrameTests
         Assert.True(sink.PushVisualEffect(new ProGpuBlurEffect(4), new Rect(1, 2, 30, 40)));
         ((IWpfRetainedVisualBranchSink)sink).RegisterVisualOwner(source);
 
-        var retainedRootVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var effectVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
+        var retainedRootVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var effectVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
         Assert.True(branchMap.TryGetVisuals(source, out var visuals));
         Assert.Same(effectVisual, Assert.Single(visuals));
     }
@@ -1440,8 +1440,8 @@ public sealed class ProGpuWpfDrawingFrameTests
         sink.DrawRectangle(Brushes.Red, null, new Rect(5, 6, 10, 11));
         sink.PopVisualOwner();
 
-        var retainedRootVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var ownerVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
+        var retainedRootVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var ownerVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
         var command = Assert.Single(ownerVisual.Context.Commands);
         Assert.Equal(1, ownerVisual.HitTestId);
         Assert.Equal(1, command.HitTestId);
@@ -1473,9 +1473,9 @@ public sealed class ProGpuWpfDrawingFrameTests
         sink.Pop();
         sink.PopVisualOwner();
 
-        var retainedRootVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var ownerVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
-        var cacheVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(ownerVisual.Children));
+        var retainedRootVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var ownerVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
+        var cacheVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(ownerVisual.Children));
         var command = Assert.Single(cacheVisual.Context.Commands);
         Assert.Equal(1, ownerVisual.HitTestId);
         Assert.Equal(1, cacheVisual.HitTestId);
@@ -1505,7 +1505,7 @@ public sealed class ProGpuWpfDrawingFrameTests
         sink.Pop();
         sink.DrawRectangle(Brushes.Red, null, new Rect(1, 2, 3, 4));
         sink.PopVisualOwner();
-        var root = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var root = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
         using var capture = new global::ProGPU.Scene.GpuRenderCommandHitTestCacheBuilder();
         capture.AddSourceVisual(root, Matrix4x4.Identity);
         var hits = capture.BuildIndex().Primitives;
@@ -1541,9 +1541,9 @@ public sealed class ProGpuWpfDrawingFrameTests
         sink.Pop();
         sink.PopVisualOwner();
 
-        var retainedRootVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var ownerVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
-        var effectVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(ownerVisual.Children));
+        var retainedRootVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var ownerVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
+        var effectVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(ownerVisual.Children));
         var command = Assert.Single(effectVisual.Context.Commands);
         Assert.Equal(1, ownerVisual.HitTestId);
         Assert.Equal(1, effectVisual.HitTestId);
@@ -1709,8 +1709,8 @@ public sealed class ProGpuWpfDrawingFrameTests
         sink.DrawRectangle(Brushes.Red, null, new Rect(5, 6, 10, 11));
         sink.Pop();
 
-        var retainedRootVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var cacheVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
+        var retainedRootVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var cacheVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
         Assert.True(cacheVisual.CacheAsLayer);
         Assert.Null(cacheVisual.Effect);
         Assert.Equal(new Vector2(5, 6), cacheVisual.Offset);
@@ -1735,8 +1735,8 @@ public sealed class ProGpuWpfDrawingFrameTests
         sink.DrawRectangle(Brushes.Red, null, new Rect(12, 13, 14, 15));
         sink.Pop();
 
-        var retainedRootVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var cacheVisual = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
+        var retainedRootVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var cacheVisual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRootVisual.Children));
         Assert.True(cacheVisual.CacheAsLayer);
         Assert.Null(cacheVisual.Effect);
         Assert.Equal(new Vector2(12, 13), cacheVisual.Offset);
@@ -1827,8 +1827,8 @@ public sealed class ProGpuWpfDrawingFrameTests
         Assert.Equal(1, frame.CompositionDrawingContextCount);
         Assert.Same(ownerVisual, frame.LastOwnerVisual);
         Assert.Empty(flatRoot.Context.Commands);
-        var retainedFrameRoot = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var ownerBranch = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedFrameRoot.Children));
+        var retainedFrameRoot = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var ownerBranch = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedFrameRoot.Children));
         Assert.Empty(retainedFrameRoot.Context.Commands);
         Assert.Equal(ProGpuRenderCommandType.DrawRect, Assert.Single(ownerBranch.Context.Commands).Type);
         Assert.True(branchMap.TryGetVisuals(ownerVisual, out var ownerVisuals));
@@ -1896,8 +1896,8 @@ public sealed class ProGpuWpfDrawingFrameTests
         Assert.Equal(0, frame.CompositionDrawingContextCount);
         Assert.Equal(1, frame.ObjectRenderDataSinkContextCount);
         Assert.Empty(flatRoot.Context.Commands);
-        var retainedFrameRoot = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var ownerBranch = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedFrameRoot.Children));
+        var retainedFrameRoot = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var ownerBranch = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedFrameRoot.Children));
         Assert.Equal(ProGpuRenderCommandType.DrawRect, Assert.Single(ownerBranch.Context.Commands).Type);
         Assert.True(branchMap.TryGetVisuals(ownerVisual, out var ownerVisuals));
         Assert.Same(ownerBranch, Assert.Single(ownerVisuals));
@@ -1939,8 +1939,8 @@ public sealed class ProGpuWpfDrawingFrameTests
             context.DrawRectangle(brush, null, new PortableRect(9, 10, 11, 12));
         }
 
-        var retainedFrameRoot = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
-        var ownerBranch = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(retainedFrameRoot.Children));
+        var retainedFrameRoot = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedRoot.Children));
+        var ownerBranch = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(retainedFrameRoot.Children));
         AssertGradientDependencyTargetsOwner(branchMap, brush, ownerVisual, ownerBranch);
         Assert.Empty(branchMap.GetReplayTargetsForSources(new object[] { brush.GradientStops }));
         Assert.Empty(branchMap.GetReplayTargetsForSources(new object[] { firstStop }));

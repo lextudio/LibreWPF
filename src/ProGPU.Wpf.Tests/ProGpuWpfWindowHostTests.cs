@@ -3393,6 +3393,8 @@ public sealed partial class ProGpuWpfWindowHostTests
     [Fact]
     public void PortablePopupGpuMissFallsBackToItsVisualTree()
     {
+        // The GPU hit-test overrides exist only with incremental scene pages off.
+        using var sceneMode = new IncrementalScenePagesTestScope(false);
         var popupPresentationSource = new FakePortablePresentationSource
         {
             RootVisual = new object()

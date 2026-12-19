@@ -23,6 +23,7 @@ public sealed class WpfPortablePresentationSourceBridgeTests
             using var host = new ProGpuWpfWindowHost(new ProGpuWpfWindowOptions { RendererMode = rendererMode });
             var source = new FakePortablePresentationSource();
 
+            Assert.Equal(expectOverrides, ProGpuWpfDiagnostics.UsesGpuHitTesting(host));
             Assert.True(WpfPortablePresentationSourceBridge.TryBind(host, source, out var bridge));
             using (bridge)
             {
@@ -255,6 +256,8 @@ public sealed class WpfPortablePresentationSourceBridgeTests
     [Fact]
     public void TryBindInstallsGpuHitTestOverrideWhenSourceExposesHook()
     {
+        // The GPU hit-test overrides exist only with incremental scene pages off.
+        using var sceneMode = new IncrementalScenePagesTestScope(false);
         using var host = new ProGpuWpfWindowHost();
         var source = new FakePortablePresentationSource();
 
@@ -294,6 +297,8 @@ public sealed class WpfPortablePresentationSourceBridgeTests
     [Fact]
     public void GpuHitTestOverridesReturnHandledMissWhenCacheExists()
     {
+        // The GPU hit-test overrides exist only with incremental scene pages off.
+        using var sceneMode = new IncrementalScenePagesTestScope(false);
         using var host = new ProGpuWpfWindowHost();
         using var target = ProGpuWpfCompositionTarget.CreateHeadless();
         var source = new FakePortablePresentationSource();
@@ -326,6 +331,8 @@ public sealed class WpfPortablePresentationSourceBridgeTests
     [Fact]
     public void GpuHitTestPointOverrideTreatsTransparentGpuOwnerAsHandledMissWithoutSingleOwnerRetry()
     {
+        // The GPU hit-test overrides exist only with incremental scene pages off.
+        using var sceneMode = new IncrementalScenePagesTestScope(false);
         using var host = new ProGpuWpfWindowHost();
         using var target = ProGpuWpfCompositionTarget.CreateHeadless();
         var source = new FakePortablePresentationSource();
@@ -358,6 +365,8 @@ public sealed class WpfPortablePresentationSourceBridgeTests
     [Fact]
     public void GpuHitTestPointOverridePreservesTopmostSiblingOrderOverVisualDepth()
     {
+        // The GPU hit-test overrides exist only with incremental scene pages off.
+        using var sceneMode = new IncrementalScenePagesTestScope(false);
         using var host = new ProGpuWpfWindowHost();
         using var target = ProGpuWpfCompositionTarget.CreateHeadless();
         var source = new FakePortablePresentationSource();
@@ -404,6 +413,8 @@ public sealed class WpfPortablePresentationSourceBridgeTests
     [InlineData(false)]
     public void GpuHitTestPointOverrideAsksTheOwnersHitTestCore(bool hitTestCoreAccepts)
     {
+        // The GPU hit-test overrides exist only with incremental scene pages off.
+        using var sceneMode = new IncrementalScenePagesTestScope(false);
         using var host = new ProGpuWpfWindowHost();
         using var target = ProGpuWpfCompositionTarget.CreateHeadless();
         var source = new FakePortablePresentationSource();
@@ -469,6 +480,8 @@ public sealed class WpfPortablePresentationSourceBridgeTests
     [Fact]
     public void GpuHitTestPointOverrideKeepsAnAuthoritativePointRegionOwner()
     {
+        // The GPU hit-test overrides exist only with incremental scene pages off.
+        using var sceneMode = new IncrementalScenePagesTestScope(false);
         using var host = new ProGpuWpfWindowHost();
         using var target = ProGpuWpfCompositionTarget.CreateHeadless();
         var source = new FakePortablePresentationSource();
@@ -507,6 +520,8 @@ public sealed class WpfPortablePresentationSourceBridgeTests
     [Fact]
     public void GpuHitTestPointOverridePrefersDescendantOverEarlierAncestorHits()
     {
+        // The GPU hit-test overrides exist only with incremental scene pages off.
+        using var sceneMode = new IncrementalScenePagesTestScope(false);
         using var host = new ProGpuWpfWindowHost();
         using var target = ProGpuWpfCompositionTarget.CreateHeadless();
         var source = new FakePortablePresentationSource();
@@ -554,6 +569,8 @@ public sealed class WpfPortablePresentationSourceBridgeTests
     [Fact]
     public void GpuHitTestPointOverrideSkipsInputDisabledOverlayBeforeTopmostEnabledSibling()
     {
+        // The GPU hit-test overrides exist only with incremental scene pages off.
+        using var sceneMode = new IncrementalScenePagesTestScope(false);
         using var host = new ProGpuWpfWindowHost();
         using var target = ProGpuWpfCompositionTarget.CreateHeadless();
         var source = new FakePortablePresentationSource();
@@ -632,6 +649,8 @@ public sealed class WpfPortablePresentationSourceBridgeTests
     [Fact]
     public void CapturedGpuHitTestCallbacksFailClosedAfterHostDisposal()
     {
+        // The GPU hit-test overrides exist only with incremental scene pages off.
+        using var sceneMode = new IncrementalScenePagesTestScope(false);
         var host = new ProGpuWpfWindowHost();
         var source = new FakePortablePresentationSource();
         var bound = WpfPortablePresentationSourceBridge.TryBind(host, source, out var bridge);
@@ -674,6 +693,8 @@ public sealed class WpfPortablePresentationSourceBridgeTests
     [Fact]
     public void TryBindUsesTypedPortableSourceContractWithoutReflectiveShape()
     {
+        // The GPU hit-test overrides exist only with incremental scene pages off.
+        using var sceneMode = new IncrementalScenePagesTestScope(false);
         var scheduler = new TestRenderScheduler();
         using var host = new ProGpuWpfWindowHost
         {

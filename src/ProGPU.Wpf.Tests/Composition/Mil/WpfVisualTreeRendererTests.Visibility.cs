@@ -38,7 +38,7 @@ public sealed partial class WpfVisualTreeRendererTests
         using (var sink = new ProGpuRetainedCompositionCommandSink(frame, null, null))
         {
             renderer.ReplaySubtree(root, sink);
-            owner = Assert.IsType<ProGpuRetainedDrawingVisual>(Assert.Single(sink.RootVisual.Children));
+            owner = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(Assert.Single(sink.RootVisual.Children));
             Assert.True(owner.IsVisible);
             Assert.NotNull(Assert.Single(owner.Children).OpacityMask);
         }

@@ -22,6 +22,7 @@ using System.Windows.Media.ProGPU;
 using System.Windows.Media.ProGPU.Platform;
 using System.Windows.Threading;
 using ProGPU.Wpf.Interop;
+using ProGPU.Wpf.Samples;
 using Xceed.Wpf.AvalonDock;
 using Xceed.Wpf.AvalonDock.Layout;
 using Xceed.Wpf.AvalonDock.Layout.Serialization;
@@ -5429,8 +5430,8 @@ public partial class MainWindow : Window
                 object?[] ownerBuffer = ArrayPool<object?>.Shared.Rent(GpuOwnerBufferCapacity);
                 try
                 {
-                    if (ProGpuWpfDiagnostics.TryHitTestOwners(
-                            liveHost, center.X, center.Y, ownerBuffer, out int ownerCount))
+                    if (LiveHitTesting.TryHitTestOwners(
+                            liveHost, center, ownerBuffer, out int ownerCount))
                     {
                         var owners = ownerBuffer.AsSpan(0, ownerCount);
                         bool targetPresent = false;
@@ -5555,8 +5556,8 @@ public partial class MainWindow : Window
         bool requireDeviceIndex,
         out string state)
     {
-        state = "GpuHitTest=<unavailable>";
-        if (!ProGpuWpfDiagnostics.TryHitTestInputOwner(liveHost, x, y, out object? selectedOwner))
+        state = $"HitTesting={LiveHitTesting.ModeName(liveHost)}, GpuHitTest=<unavailable>";
+        if (!LiveHitTesting.TryHitTestInputOwner(liveHost, new Point(x, y), out object? selectedOwner))
         {
             return false;
         }
@@ -5570,7 +5571,7 @@ public partial class MainWindow : Window
         object?[] ownerBuffer = ArrayPool<object?>.Shared.Rent(GpuOwnerBufferCapacity);
         try
         {
-            if (!ProGpuWpfDiagnostics.TryHitTestOwners(liveHost, x, y, ownerBuffer, out int ownerCount))
+            if (!LiveHitTesting.TryHitTestOwners(liveHost, new Point(x, y), ownerBuffer, out int ownerCount))
             {
                 return false;
             }
@@ -5584,7 +5585,8 @@ public partial class MainWindow : Window
 
             // Validate the same presented generation that answered this input
             // query. A later focus/render wakeup may replace its resident index.
-            if (requireDeviceIndex)
+            // With incremental scene pages there is no GPU index: WPF answered.
+            if (requireDeviceIndex && LiveHitTesting.UsesGpu(liveHost))
             {
                 if (!ProGpuWpfDiagnostics.TryGetGpuHitTestCacheSnapshot(liveHost, out var snapshot))
                 {

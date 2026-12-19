@@ -30,6 +30,7 @@ using System.Windows.Shell;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using ProGPU.Wpf.Interop;
+using ProGPU.Wpf.Samples;
 using WpfCalendar = System.Windows.Controls.Calendar;
 
 namespace ProGPU.Wpf.ShowcaseApp;
@@ -1570,7 +1571,7 @@ public partial class MainWindow : Window
             Point point = textBox.TranslatePoint(new Point(caret.X + 0.05, caret.Y + caret.Height / 2), this);
             // The actual presented renderer index must reach editor content through
             // the highlight, not return the selection/caret adorner as its owner.
-            if (!ProGpuWpfDiagnostics.TryHitTestOwner(liveHost, point.X, point.Y, out var owner) ||
+            if (!LiveHitTesting.TryHitTestOwner(liveHost, point, out var owner) ||
                 owner is not DependencyObject dependency ||
                 (!ReferenceEquals(owner, textBox) && !textBox.IsAncestorOf(dependency)))
                 throw new InvalidOperationException($"Showcase selected text input resolved outside its editor: {DescribeInputElement(owner)}.");
@@ -2623,7 +2624,8 @@ public partial class MainWindow : Window
                         hasPortableSnapshot,
                         portable,
                         expectedPopupChildren,
-                        exact) && (!requireNoOwnedPopups || (hasPortableSnapshot && portable.OpenCount == 0));
+                        exact,
+                        LiveHitTesting.UsesGpu(liveHost)) && (!requireNoOwnedPopups || (hasPortableSnapshot && portable.OpenCount == 0));
                     return new LivePopupSurfaceSnapshot(
                         isReady,
                         hasPortableSnapshot,
@@ -2651,7 +2653,8 @@ public partial class MainWindow : Window
         bool hasPortableSnapshot,
         ProGpuWpfDiagnostics.PortablePopupSnapshot portable,
         int expectedPopupChildren,
-        bool exact)
+        bool exact,
+        bool usesGpuHitTesting)
     {
         if (!composition.HasCompositionTarget ||
             composition.SceneRootChildCount < 3 ||
@@ -2676,11 +2679,13 @@ public partial class MainWindow : Window
         bool retainedReady = exact
             ? composition.PopupLayerChildCount == expectedPopupChildren
             : composition.PopupLayerChildCount >= expectedPopupChildren;
+        // A native popup window has a GPU hit-test index only when the scene mode uses one.
         bool nativeReady = portable.VisibleCount >= expectedPopupChildren &&
             portable.NativeWindowCount >= expectedPopupChildren &&
             portable.PresentedNativeWindowCount >= expectedPopupChildren &&
-            portable.NativeWindowGpuHitTestCount >= expectedPopupChildren &&
-            portable.NativeWindowGpuHitTestOwnerCount >= expectedPopupChildren;
+            (!usesGpuHitTesting ||
+             (portable.NativeWindowGpuHitTestCount >= expectedPopupChildren &&
+              portable.NativeWindowGpuHitTestOwnerCount >= expectedPopupChildren));
         bool usesNativePopup = portable.VisibleCount > 0 || portable.NativeWindowCount > 0;
         return usesNativePopup ? nativeReady : retainedReady;
     }
@@ -3383,13 +3388,15 @@ public partial class MainWindow : Window
         TextBlock text, Point localPoint, bool expectedText)
     {
         Point point = presenter.TranslatePoint(localPoint, this);
-        Console.WriteLine($"ProGPU WPF Showcase scroll point query: ({point.X:0.###}, {point.Y:0.###}), expected text={expectedText}.");
-        ProGpuWpfDiagnostics.TryHitTestOwners(liveHost, point.X, point.Y, out object?[] owners);
+        Console.WriteLine($"ProGPU WPF Showcase scroll point query ({LiveHitTesting.ModeName(liveHost)}): ({point.X:0.###}, {point.Y:0.###}), expected text={expectedText}.");
+        LiveHitTesting.TryHitTestOwners(liveHost, point, out object?[] owners);
         Console.WriteLine("ProGPU WPF Showcase scroll point query completed.");
         // Device index upload is demand-driven: inspect residency after the real
         // query, not before the first query against this newly presented scene.
-        if (!ProGpuWpfDiagnostics.TryGetGpuHitTestCacheSnapshot(liveHost, out var index) ||
-            !index.HasIndex || !index.HasDeviceIndex)
+        // With incremental scene pages there is no GPU index: WPF answers input.
+        if (LiveHitTesting.UsesGpu(liveHost) &&
+            (!ProGpuWpfDiagnostics.TryGetGpuHitTestCacheSnapshot(liveHost, out var index) ||
+             !index.HasIndex || !index.HasDeviceIndex))
             throw new InvalidOperationException("Showcase scroll input requires the presented renderer's device index.");
         bool found = false;
         for (int i = 0; i < owners.Length; i++) found |= ReferenceEquals(owners[i], text);
@@ -3397,8 +3404,8 @@ public partial class MainWindow : Window
         if (!expectedText)
         {
             Console.WriteLine("ProGPU WPF Showcase scroll bounds query started.");
-            ProGpuWpfDiagnostics.TryQueryHitTestBoundsOwners(liveHost,
-                point.X - 0.25, point.Y - 0.25, point.X + 0.25, point.Y + 0.25, out object?[] regionOwners);
+            LiveHitTesting.TryQueryBoundsOwners(liveHost,
+                new Rect(point.X - 0.25, point.Y - 0.25, 0.5, 0.5), out object?[] regionOwners);
             Console.WriteLine("ProGPU WPF Showcase scroll bounds query completed.");
             for (int i = 0; i < regionOwners.Length; i++)
                 if (ReferenceEquals(regionOwners[i], text))

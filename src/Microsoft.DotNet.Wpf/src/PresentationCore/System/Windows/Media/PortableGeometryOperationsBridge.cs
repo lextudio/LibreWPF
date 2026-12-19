@@ -166,9 +166,28 @@ internal static class PortableGeometryOperationsBridge
             new MatrixTransform(matrix.M11, matrix.M12, matrix.M21, matrix.M22, matrix.OffsetX, matrix.OffsetY));
     }
 
+    // A frozen geometry cannot change, so neither can what it exports. Without this every bounds query built the
+    // path again (for a StreamGeometry by parsing its data into a PathGeometry), and the new operand also missed the
+    // converter's cache, which is keyed by the exported path object. The icons of a window (parsed, so frozen,
+    // geometries) are asked for their bounds on every frame: a third of the UI thread while typing.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Geometry, PortableGeometryOperand> s_frozenExports = new();
+
     internal static PortableGeometryOperand Export(Geometry geometry, int depth)
     {
         if (depth > 64) throw new NotSupportedException("Geometry operation nesting exceeds 64 levels.");
+        if (geometry is not { IsFrozen: true })
+            return ExportCore(geometry, depth);
+        if (!s_frozenExports.TryGetValue(geometry, out PortableGeometryOperand cached))
+        {
+            cached = ExportCore(geometry, depth);
+            // Another thread may have exported the same frozen geometry meanwhile; either result is equivalent.
+            s_frozenExports.TryAdd(geometry, cached);
+        }
+        return cached;
+    }
+
+    private static PortableGeometryOperand ExportCore(Geometry geometry, int depth)
+    {
         if (geometry is CombinedGeometry combined)
             return new PortableGeometryOperand
             {

@@ -155,6 +155,44 @@ public class PortableGeometryOperationsTests
     }
 
     [Fact]
+    public void FrozenGeometryIsExportedOnce()
+    {
+        Geometry frozen = Geometry.Parse("M 0,0 L 10,0 L 10,10 Z");
+        frozen.IsFrozen.Should().BeTrue();
+
+        PortableGeometryOperand first = PortableGeometryOperationsBridge.Export(frozen, 0);
+        PortableGeometryOperationsBridge.Export(frozen, 0).Should().BeSameAs(first);
+        first.Path!.Figures.Length.Should().Be(1);
+    }
+
+    [Fact]
+    public void UnfrozenGeometryIsExportedAgainAfterItChanged()
+    {
+        var rectangle = new RectangleGeometry(new Rect(0, 0, 20, 20));
+        PortableGeometryOperand before = PortableGeometryOperationsBridge.Export(rectangle, 0);
+
+        rectangle.Transform = new TranslateTransform(7, 8);
+        PortableGeometryOperand after = PortableGeometryOperationsBridge.Export(rectangle, 0);
+
+        after.Should().NotBeSameAs(before);
+        after.Path!.Transform.OffsetX.Should().Be(7);
+    }
+
+    [Fact]
+    public void FrozenGroupIsExportedOnceWithItsChildren()
+    {
+        var group = new GeometryGroup { FillRule = FillRule.EvenOdd };
+        group.Children.Add(new RectangleGeometry(new Rect(2, 2, 3, 4)));
+        group.Freeze();
+
+        PortableGeometryOperand first = PortableGeometryOperationsBridge.Export(group, 0);
+        PortableGeometryOperand second = PortableGeometryOperationsBridge.Export(group, 0);
+
+        second.Should().BeSameAs(first);
+        second.Children.Length.Should().Be(1);
+    }
+
+    [Fact]
     public void TypedCombinePreservesPolicyAndReturnsActualContourInsteadOfBounds()
     {
         var service = new GeometryService();

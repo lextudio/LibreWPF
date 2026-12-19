@@ -7829,7 +7829,7 @@ public sealed class WpfManagedProjectGraphTests
             StringComparison.Ordinal);
         Assert.Contains("CollectVisualStateAndChildrenChanges(", trackerSource, StringComparison.Ordinal);
         Assert.Contains("CaptureObjectVisualStateAndChildren(", trackerSource, StringComparison.Ordinal);
-        Assert.Contains("CollectRemovedVisualStateSources(\n                _visualStateSnapshots,\n                _visualStateTraversalVisited,\n                _changedSources)", trackerSource, StringComparison.Ordinal);
+        Assert.Contains("CollectRemovedVisualStateSources(\n                    _visualStateSnapshots,\n                    _visualStateTraversalVisited,\n                    _changedSources)", trackerSource, StringComparison.Ordinal);
         Assert.Contains("Dictionary<object, object?[]> previousChildren,", trackerSource, StringComparison.Ordinal);
         Assert.Contains("private static void CollectRemovedVisualStateSources(\n        Dictionary<object, VisualStateSnapshot> previous,\n        HashSet<object> visited,", trackerSource, StringComparison.Ordinal);
         Assert.Contains("bool hasPreviousState = previousStates.TryGetValue(source, out var previousState);", trackerSource, StringComparison.Ordinal);
@@ -7843,7 +7843,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("if (!visited.Contains(snapshot.Key))", trackerSource, StringComparison.Ordinal);
         Assert.Contains("private static void CollectRemovedVisualChildrenSources(\n        Dictionary<object, object?[]> previous,", trackerSource, StringComparison.Ordinal);
         Assert.Contains("public Dictionary<object, object?[]> PreviousChildren { get; }", trackerSource, StringComparison.Ordinal);
-        Assert.Contains("_visualChildrenSnapshots,\n                _visualChildrenCurrentSources,\n                _changedSources,\n                _visualStateTraversalVisited)", trackerSource, StringComparison.Ordinal);
+        Assert.Contains("_visualChildrenSnapshots,\n                _visualChildrenCurrentSources,\n                _changedSources,\n                _visualStateTraversalVisited,\n                poll)", trackerSource, StringComparison.Ordinal);
         Assert.Contains("CollectRemovedVisualChildrenSources(", trackerSource, StringComparison.Ordinal);
         Assert.Contains("MarkDirtyListAndRefresh(_changedSources)", trackerSource, StringComparison.Ordinal);
         Assert.Contains("private void MarkDirtyListAndRefresh(IReadOnlyList<object> sources)", trackerSource, StringComparison.Ordinal);

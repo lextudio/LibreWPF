@@ -358,6 +358,8 @@ namespace System.Windows
         /// </summary>
         public void InvalidateMeasure()
         {
+            // Render size, layout clip and visibility are part of what a portable renderer reads from the tree.
+            NotePortableVisualChange();
             if(     !MeasureDirty
                 &&  !MeasureInProgress )
             {
@@ -391,6 +393,8 @@ namespace System.Windows
         /// </summary>
         public void InvalidateArrange()
         {
+            // Render size, layout clip and visibility are part of what a portable renderer reads from the tree.
+            NotePortableVisualChange();
             if(   !ArrangeDirty
                && !ArrangeInProgress)
             {
@@ -415,6 +419,8 @@ namespace System.Windows
         /// </summary>
         public void InvalidateVisual()
         {
+            // Render size, layout clip and visibility are part of what a portable renderer reads from the tree.
+            NotePortableVisualChange();
             InvalidateArrange();
             RenderingInvalidated = true;
         }
@@ -661,6 +667,8 @@ namespace System.Windows
         /// that parent can throw in scrolling...</param>
         public void Measure(Size availableSize)
         {
+            // Render size, layout clip and visibility are part of what a portable renderer reads from the tree.
+            NotePortableVisualChange();
             bool etwTracingEnabled = false;
             long perfElementID = 0;
             ContextLayoutManager ContextLayoutManager = ContextLayoutManager.From(Dispatcher);
@@ -873,6 +881,8 @@ namespace System.Windows
         /// <param name="finalRect">This is the final size and location that parent or system wants this UIElement to assume.</param>
         public void Arrange(Rect finalRect)
         {
+            // Render size, layout clip and visibility are part of what a portable renderer reads from the tree.
+            NotePortableVisualChange();
             bool etwTracingEnabled = false;
             long perfElementID = 0;
 

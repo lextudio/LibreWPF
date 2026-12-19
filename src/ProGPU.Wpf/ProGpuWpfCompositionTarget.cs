@@ -65,6 +65,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
     // One tracker per overlay root drawn by the overlay ReplayVisualSubtree, so a change inside a popup (a template
     // storyboard, a bound value) is seen by DetectWpfSourceChanges the way a change in the main root is.
     private readonly Dictionary<object, WpfVisualInvalidationTracker> _overlayTrackers = new(ReferenceEqualityComparer.Instance);
+    private readonly WpfVisualTreePollGate _visualTreePollGate = new();
     private readonly List<object> _staleOverlayRoots = new();
     private uint _overlayReplayPixelWidth;
     private uint _overlayReplayPixelHeight;
@@ -1126,10 +1127,28 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
     public bool DetectWpfSourceChanges()
     {
         ThrowIfDisposed();
-        bool changed = WpfInvalidationTracker.DetectVersionChanges();
+        bool stamped = WpfInvalidationTracker.Root is global::ProGPU.Wpf.Interop.IPortableVisualChangeStampSource;
+        bool dirty = WpfInvalidationTracker.IsDirty;
         foreach (WpfVisualInvalidationTracker tracker in _overlayTrackers.Values)
         {
-            changed |= tracker.DetectVersionChanges();
+            stamped &= tracker.Root is global::ProGPU.Wpf.Interop.IPortableVisualChangeStampSource;
+            dirty |= tracker.IsDirty;
+        }
+
+        // A root that carries no change stamps is not covered by the count either: read it every time.
+        WpfVisualTreePoll poll = stamped
+            ? _visualTreePollGate.Next(dirty, global::ProGPU.Wpf.Interop.PortableVisualTreeVersion.Current)
+            : WpfVisualTreePoll.WholeTree;
+        if (poll == WpfVisualTreePoll.None)
+        {
+            return false;
+        }
+
+        bool changedSubtreesOnly = poll == WpfVisualTreePoll.ChangedSubtrees;
+        bool changed = WpfInvalidationTracker.DetectVersionChanges(changedSubtreesOnly);
+        foreach (WpfVisualInvalidationTracker tracker in _overlayTrackers.Values)
+        {
+            changed |= tracker.DetectVersionChanges(changedSubtreesOnly);
         }
 
         return changed;

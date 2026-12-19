@@ -88,8 +88,8 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(ProGpuWpfTargetFramework)' == 'net11.0'">
-    <SystemSecurityCryptographyXmlPackageVersion>11.0.0-rc.2.26504.105</SystemSecurityCryptographyXmlPackageVersion>
-    <SystemSecurityCryptographyXmlVersion>11.0.0-rc.2.26504.105</SystemSecurityCryptographyXmlVersion>
+    <SystemSecurityCryptographyXmlPackageVersion>11.0.1</SystemSecurityCryptographyXmlPackageVersion>
+    <SystemSecurityCryptographyXmlVersion>11.0.1</SystemSecurityCryptographyXmlVersion>
   </PropertyGroup>
 
   <PropertyGroup>

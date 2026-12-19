@@ -22,6 +22,8 @@ using PortableShaderSamplerKind = ProGPU.Wpf.Interop.PortableShaderSamplerKind;
 using PortableTileBrushSource = ProGPU.Wpf.Interop.IPortableTileBrushSource;
 using PortableVideoDrawingStateSource = ProGPU.Wpf.Interop.IPortableVideoDrawingStateSource;
 using PortableVisualChildrenSource = ProGPU.Wpf.Interop.IPortableVisualChildrenSource;
+using PortableVisualDependencySource = ProGPU.Wpf.Interop.IPortableVisualDependencySource;
+using PortableVisualLayoutClipSource = ProGPU.Wpf.Interop.IPortableVisualLayoutClipSource;
 using PortableVisualLayoutState = ProGPU.Wpf.Interop.PortableVisualLayoutState;
 using PortableVisualLayoutStateSource = ProGPU.Wpf.Interop.IPortableVisualLayoutStateSource;
 using PortableVisualState = ProGPU.Wpf.Interop.PortableVisualState;
@@ -1311,7 +1313,20 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
             }
         }
 
-        if (source is PortableVisualStateSource visualStateSource
+        // This walk runs for every visual of the window on every frame. A source that can hand over its
+        // references alone is asked for those: the full state is a new object and five boxed enums per call.
+        if (source is PortableVisualDependencySource visualDependencySource)
+        {
+            visualDependencySource.GetPortableVisualDependencies(out var visualDependencies);
+            VisitPortableDependency(ref state, visitor, visualDependencies.Transform);
+            VisitPortableDependency(ref state, visitor, visualDependencies.Clip);
+            VisitPortableDependency(ref state, visitor, visualDependencies.OpacityMask);
+            VisitPortableDependency(ref state, visitor, visualDependencies.Effect);
+            VisitPortableDependency(ref state, visitor, visualDependencies.BitmapEffect);
+            VisitPortableDependency(ref state, visitor, visualDependencies.BitmapEffectInput);
+            VisitPortableDependency(ref state, visitor, visualDependencies.CacheMode);
+        }
+        else if (source is PortableVisualStateSource visualStateSource
             && visualStateSource.TryGetPortableVisualState(out var visualState))
         {
             if (visualState.HasTransform)
@@ -1350,7 +1365,11 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
             }
         }
 
-        if (source is PortableVisualLayoutStateSource visualLayoutSource
+        if (source is PortableVisualLayoutClipSource visualLayoutClipSource)
+        {
+            VisitPortableDependency(ref state, visitor, visualLayoutClipSource.GetPortableVisualLayoutClip());
+        }
+        else if (source is PortableVisualLayoutStateSource visualLayoutSource
             && visualLayoutSource.TryGetPortableVisualLayoutState(out var layoutState)
             && layoutState.HasLayoutClip)
         {

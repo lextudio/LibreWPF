@@ -194,6 +194,40 @@ public sealed class WpfVisualInvalidationTrackerStampTests
     }
 
     [Fact]
+    public void AVisualThatGivesItsReferencesAloneIsFollowedThroughThem()
+    {
+        var root = new ReferenceGivingVisual();
+        var brushVisual = new StampedVisual();
+        var inside = new StampedVisual();
+        brushVisual.Add(inside);
+        root.OpacityMask = new VisualBrushLike(brushVisual);
+        using var tracker = Attached(root);
+
+        inside.SetOffset(3);
+
+        Assert.True(tracker.DetectVersionChanges(changedSubtreesOnly: true));
+        Assert.Contains(inside, tracker.DirtySourceSet);
+    }
+
+    [Fact]
+    public void TheRefreshAsksSuchAVisualForItsReferencesAndNotForItsState()
+    {
+        var root = new ReferenceGivingVisual();
+        var brushVisual = new StampedVisual();
+        root.OpacityMask = new VisualBrushLike(brushVisual);
+        using var tracker = Attached(root);
+        brushVisual.SetOffset(3);
+        Assert.True(tracker.DetectVersionChanges(changedSubtreesOnly: true));
+        int stateReads = root.StateReads;
+        int referenceReads = root.ReferenceReads;
+
+        tracker.ConsumeDirty();
+
+        Assert.Equal(stateReads, root.StateReads);
+        Assert.True(root.ReferenceReads > referenceReads);
+    }
+
+    [Fact]
     public void ARootWithoutStampsIsAlwaysReadInFull()
     {
         var root = new UnstampedParent();
@@ -408,6 +442,39 @@ public sealed class WpfVisualInvalidationTrackerStampTests
         {
             child = Children[index];
             return true;
+        }
+    }
+
+    /// <summary>A visual that, like WPF's Visual, can hand over the references of its state without the state.</summary>
+    private sealed class ReferenceGivingVisual :
+        IPortableVisualChangeStampSource, IPortableVisualStateSource, IPortableVisualDependencySource
+    {
+        public object? OpacityMask { get; set; }
+
+        public int StateReads { get; private set; }
+
+        public int ReferenceReads { get; private set; }
+
+        public long PortableSelfChangeStamp => 0;
+
+        public long PortableSubtreeChangeStamp => 0;
+
+        public bool TryGetPortableVisualState(out PortableVisualState state)
+        {
+            StateReads++;
+            state = new PortableVisualState
+            {
+                HasOffset = true,
+                HasOpacityMask = OpacityMask != null,
+                OpacityMask = OpacityMask
+            };
+            return true;
+        }
+
+        public void GetPortableVisualDependencies(out PortableVisualDependencies dependencies)
+        {
+            ReferenceReads++;
+            dependencies = new PortableVisualDependencies(null, null, OpacityMask, null, null, null, null);
         }
     }
 

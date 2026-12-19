@@ -91,7 +91,7 @@ namespace System.Windows
     [StyleTypedProperty(Property = "FocusVisualStyle", StyleTargetType = typeof(Control))]
     [XmlLangProperty("Language")]
     [UsableDuringInitialization(true)]
-    public partial class FrameworkElement : UIElement, IFrameworkInputElement, ISupportInitialize, IHaveResources, IQueryAmbient, IPortableVisualLayoutStateSource
+    public partial class FrameworkElement : UIElement, IFrameworkInputElement, ISupportInitialize, IHaveResources, IQueryAmbient, IPortableVisualLayoutStateSource, IPortableVisualLayoutClipSource
     {
         private static readonly Type _typeofThis = typeof(FrameworkElement);
 
@@ -5032,6 +5032,8 @@ namespace System.Windows
             else
                 return null;
         }
+
+        object IPortableVisualLayoutClipSource.GetPortableVisualLayoutClip() => GetLayoutClipInternal();
 
         bool IPortableVisualLayoutStateSource.TryGetPortableVisualLayoutState(out PortableVisualLayoutState state)
         {

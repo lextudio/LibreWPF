@@ -75,7 +75,7 @@ namespace System.Windows.Media
     /// Derived Visuals render their content first and then render the children, or in other
     /// words, the content of a Visual is always behind the content of its children.
     /// </summary>
-    public abstract partial class Visual : DependencyObject, DUCE.IResource, IPortableVisualChildrenSource, IPortableVisualStateSource, IPortableVisualBoundsSource, IPortableVisualChangeStampSource
+    public abstract partial class Visual : DependencyObject, DUCE.IResource, IPortableVisualChildrenSource, IPortableVisualStateSource, IPortableVisualDependencySource, IPortableVisualBoundsSource, IPortableVisualChangeStampSource
     {
         // --------------------------------------------------------------------
         //
@@ -2588,6 +2588,19 @@ namespace System.Windows.Media
         {
             child = GetVisualChild(index);
             return true;
+        }
+
+        // The references TryGetPortableVisualState reports, read the same way, with nothing allocated.
+        void IPortableVisualDependencySource.GetPortableVisualDependencies(out PortableVisualDependencies dependencies)
+        {
+            dependencies = new PortableVisualDependencies(
+                VisualTransform,
+                VisualClip,
+                VisualOpacityMask,
+                VisualEffectInternal,
+                VisualBitmapEffectInternal,
+                VisualBitmapEffectInputInternal,
+                VisualCacheMode);
         }
 
         bool IPortableVisualStateSource.TryGetPortableVisualState(out PortableVisualState state)

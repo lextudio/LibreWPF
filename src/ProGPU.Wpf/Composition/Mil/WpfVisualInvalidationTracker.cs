@@ -286,8 +286,8 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
     /// </summary>
     private void ReportChangesWithoutStamp()
     {
-        // A change found by an earlier read stays different from its snapshot until the frame that draws it
-        // refreshes the snapshots; it is already reported.
+        // Changed children found by an earlier read stay different from their snapshot until the frame that
+        // draws them refreshes the snapshots; they are already reported.
         var found = new HashSet<object>(_changedSources, ReferenceEqualityComparer.Instance);
         found.UnionWith(_dirtySources);
         var whole = new List<object>();
@@ -445,7 +445,6 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
         {
             _subscriptionsNeedRefresh = false;
             ClearSubscriptions();
-            _visualStateSnapshots.Clear();
             SubscribeGraph(_root);
         }
         finally
@@ -462,6 +461,7 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
         try
         {
             SubscribeObject(root, _subscriptionTraversalVisited, inVisualTree: true);
+            RemoveStaleVisualStateSnapshots(_visualStateSnapshots, _subscriptionTraversalVisited);
             RemoveStaleVisualChildrenSnapshots(_visualChildrenSnapshots, _visualChildrenCurrentSources);
         }
         finally
@@ -521,9 +521,55 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
 
     private void CaptureVisualStateSnapshot(object source)
     {
+        // Reading for changes keeps a snapshot current once it exists, so a refresh reads the state only of
+        // what it has no snapshot of: the first walk of a tree, and the visuals that entered it since. Reading
+        // every visual again here was a tenth of the processor time of typing in an editor.
+        if (_visualStateSnapshots.ContainsKey(source))
+        {
+            return;
+        }
+
         if (TryReadVisualStateSnapshot(source, out var snapshot))
         {
             _visualStateSnapshots[source] = snapshot;
+        }
+    }
+
+    private static void RemoveStaleVisualStateSnapshots(
+        Dictionary<object, VisualStateSnapshot> snapshots,
+        HashSet<object> currentSources)
+    {
+        if (snapshots.Count == 0)
+        {
+            return;
+        }
+
+        object[]? staleSources = null;
+        var staleSourceCount = 0;
+        try
+        {
+            var stateEnumerator = snapshots.GetEnumerator();
+            while (stateEnumerator.MoveNext())
+            {
+                var source = stateEnumerator.Current.Key;
+                if (!currentSources.Contains(source))
+                {
+                    WpfPooledRemovalBuffer.Add(
+                        ref staleSources,
+                        ref staleSourceCount,
+                        snapshots.Count,
+                        source);
+                }
+            }
+
+            for (var i = 0; i < staleSourceCount; i++)
+            {
+                snapshots.Remove(staleSources![i]);
+            }
+        }
+        finally
+        {
+            WpfPooledRemovalBuffer.Return(staleSources, staleSourceCount);
         }
     }
 
@@ -627,11 +673,19 @@ public sealed class WpfVisualInvalidationTracker : IDisposable
             if (!hasPreviousState || !previousState.Equals(snapshot))
             {
                 changedSources.Add(source);
+                if (hasPreviousState)
+                {
+                    // Keep the snapshot current here: the subscription refresh that follows a change reads
+                    // only the visuals it has no snapshot of. A new visual gets its snapshot there, and has
+                    // none until then (see IsVisualOutsideTrackedTree).
+                    previousStates[source] = snapshot;
+                }
             }
         }
         else if (previousStates.ContainsKey(source))
         {
             changedSources.Add(source);
+            previousStates.Remove(source);
         }
 
         bool childrenChanged = false;

@@ -208,6 +208,58 @@ public sealed class WpfVisualInvalidationTrackerStampTests
     }
 
     [Fact]
+    public void TheRefreshAfterAChangeTakesNoSnapshotOfVisualsItKnows()
+    {
+        var (root, _, leaf) = Tree();
+        using var tracker = Attached(root);
+        leaf.SetOffset(5);
+        Assert.True(tracker.DetectVersionChanges(changedSubtreesOnly: true));
+        int reads = TotalReads(root);
+
+        tracker.ConsumeDirty();
+
+        // One read per visual, for the resources its state refers to; a second one for a snapshot only of a
+        // visual that has none.
+        Assert.Equal(reads + 3, TotalReads(root));
+    }
+
+    [Fact]
+    public void AChangeBackIsFoundWhenTheTreeWasReadTwiceBeforeTheRefresh()
+    {
+        // A hit test reads the tree between the read that found a change and the frame that consumes it.
+        var (root, _, leaf) = Tree();
+        using var tracker = Attached(root);
+        leaf.SetOffset(5);
+        Assert.True(tracker.DetectVersionChanges(changedSubtreesOnly: true));
+        tracker.DetectVersionChanges(changedSubtreesOnly: true);
+        tracker.ConsumeDirty();
+
+        leaf.SetOffset(0);
+
+        Assert.True(tracker.DetectVersionChanges(changedSubtreesOnly: true));
+        Assert.Contains(leaf, tracker.DirtySourceSet);
+    }
+
+    [Fact]
+    public void TheRefreshDropsTheStateOfAVisualThatLeftTheTreeAndReadsOneThatEntered()
+    {
+        var (root, branch, leaf) = Tree();
+        using var tracker = Attached(root);
+        Assert.Equal(3, tracker.VisualStateSnapshotCount);
+
+        branch.Remove(leaf);
+        Assert.True(tracker.DetectVersionChanges(changedSubtreesOnly: true));
+        tracker.ConsumeDirty();
+        Assert.Equal(2, tracker.VisualStateSnapshotCount);
+
+        var entered = new StampedVisual();
+        branch.Add(entered);
+        Assert.True(tracker.DetectVersionChanges(changedSubtreesOnly: true));
+        tracker.ConsumeDirty();
+        Assert.Equal(3, tracker.VisualStateSnapshotCount);
+    }
+
+    [Fact]
     public void AReportedVisualThatIsNotInTheTreeDoesNotMakeTheTrackerDirty()
     {
         var (root, branch, leaf) = Tree();

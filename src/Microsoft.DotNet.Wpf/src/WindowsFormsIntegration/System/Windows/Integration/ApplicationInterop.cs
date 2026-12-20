@@ -57,7 +57,51 @@ namespace System.Windows.Forms.Integration
             {
                 SW.Interop.ComponentDispatcher.ThreadFilterMessage += new ThreadMessageEventHandler(ThreadMessageFilter);
                 _messageFilterInstalledOnThread = true;
+                if (!OperatingSystem.IsWindows())
+                {
+                    StartPortableFormsPump();
+                }
             }
+        }
+
+        // On Windows, Windows Forms posts its messages (BeginInvoke, Form.Shown, its timers) to the Win32 thread queue
+        // that WPF's dispatcher pumps. The portable Windows Forms platform keeps its own queue and native window
+        // events in its own dispatcher, which only Application.Run or DoEvents pumps; while WPF runs the loop nothing
+        // else does. Pump it from WPF's dispatcher, at input priority so it stays responsive and below rendering.
+        private const int PortableFormsPumpIntervalMilliseconds = 8;
+
+        private static void StartPortableFormsPump()
+        {
+            SW.Threading.Dispatcher wpf = SW.Threading.Dispatcher.CurrentDispatcher;
+            SW.Threading.DispatcherTimer pump = new(SW.Threading.DispatcherPriority.Input, wpf)
+            {
+                Interval = TimeSpan.FromMilliseconds(PortableFormsPumpIntervalMilliseconds)
+            };
+            pump.Tick += (_, _) =>
+            {
+                // Re-arm first: the timer restarts only after Tick returns, and a Forms callback can open a nested
+                // WPF loop (ShowDialog, MessageBox) that must keep pumping Forms. A nested tick pumps again, which is
+                // what DoEvents inside a Forms handler does.
+                pump.Stop();
+                pump.Start();
+                try
+                {
+                    // Reaches this thread's current Forms dispatcher (taken each time: a disposed Forms thread context
+                    // releases its dispatcher, and DoEvents then makes a new one). Its PumpOnce waits (up to 10 ms)
+                    // for new work once its queue is empty; a callback posted just before the pump sets the wake
+                    // event, so the pump runs what is there and returns without blocking the WPF thread.
+                    new SWF.WindowsFormsSynchronizationContext().Post(static _ => { }, null);
+                    SWF.Application.DoEvents();
+                }
+                catch (Exception error)
+                {
+                    // Report it as WPF reports its own (DispatcherUnhandledException) without stopping the pump.
+                    Runtime.ExceptionServices.ExceptionDispatchInfo captured =
+                        Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error);
+                    wpf.BeginInvoke(SW.Threading.DispatcherPriority.Send, new Action(captured.Throw));
+                }
+            };
+            pump.Start();
         }
 
         // CSS added for keyboard interop

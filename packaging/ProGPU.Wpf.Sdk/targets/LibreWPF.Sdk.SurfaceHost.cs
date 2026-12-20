@@ -237,8 +237,16 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     {
         if (_touch.IsTouching || _inputPaneHeight == _reportedInputPaneHeight)
             return;
+        bool shown = _reportedInputPaneHeight > _inputPaneHeight;
         _inputPaneHeight = _reportedInputPaneHeight;
         ApplyInsets();
+        // The window is now laid out above the keyboard; the box being typed in may be under it still, as when a box low on
+        // the page opened it. Once the new layout is done, its ScrollViewer brings it into view.
+        if (shown && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement focused && Window.GetWindow(focused) is { } window &&
+            _windows.Contains(window))
+        {
+            focused.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => focused.BringIntoView());
+        }
     }
 
     private void ApplyInsets()

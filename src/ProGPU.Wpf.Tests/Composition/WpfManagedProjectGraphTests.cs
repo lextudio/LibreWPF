@@ -2123,7 +2123,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("ProGpuWpfWindowBorder.HiddenResizable", proGpuHost, StringComparison.Ordinal);
         Assert.Contains("windowOptions.WindowBorder = ToSilkWindowBorder(_windowBorder)", proGpuHost, StringComparison.Ordinal);
         Assert.Contains("private static SilkWindowBorder ToSilkWindowBorder(ProGpuWpfWindowBorder windowBorder)", proGpuHost, StringComparison.Ordinal);
-        Assert.Contains("public enum ProGpuWpfWindowBorder", proGpuOptions, StringComparison.Ordinal);
+        Assert.Contains("public enum ProGpuWpfWindowBorder", File.ReadAllText(FindRepoPath("src", "ProGPU.Wpf", "ProGpuWpfWindowState.cs")), StringComparison.Ordinal);
         Assert.Contains("internal void SetInitialClientSize(int width, int height)", proGpuHost, StringComparison.Ordinal);
         Assert.Contains("SetClientSizeCore(width, height, updatePortablePresentationSource: false)", proGpuHost, StringComparison.Ordinal);
         Assert.Contains("private int _requestedLogicalClientWidth = -1;", proGpuHost, StringComparison.Ordinal);

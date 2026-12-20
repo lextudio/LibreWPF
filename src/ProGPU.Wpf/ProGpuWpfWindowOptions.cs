@@ -126,18 +126,3 @@ internal static class ProGpuWpfDeviceProviderSelection
             $"Unknown {RuntimeOptionName} value '{value}'. Use WgpuNative or Dawn.");
     }
 }
-
-public enum ProGpuWpfWindowState
-{
-    Normal,
-    Minimized,
-    Maximized
-}
-
-public enum ProGpuWpfWindowBorder
-{
-    Resizable,
-    Fixed,
-    Hidden,
-    HiddenResizable
-}

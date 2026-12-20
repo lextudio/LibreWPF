@@ -416,27 +416,20 @@ public sealed class ProcessWpfMessageBoxService : IWpfMessageBoxService
             return nativeHandle;
         }
 
-        if (options.Owner is ProGpuWpfWindowHost host)
+        if (options.Owner is not IWindow window)
         {
-            return ResolveHostNativeHandle(host);
+            // A WPF window host, or the active host for any other owner. The platform layer does not know the host
+            // type: the WPF host registers this resolver (WpfMessageBoxHostOwner).
+            return HostOwnerResolver?.Invoke(options.Owner) ?? NativeWindowHandle.Empty;
         }
 
-        if (options.Owner is IWindow window)
-        {
-            return ResolveWindowNativeHandle(window);
-        }
-
-        return WpfPortableWindowActivation.TryGetActiveHost(options.Owner, out ProGpuWpfWindowHost? activeHost)
-            ? ResolveHostNativeHandle(activeHost!)
-            : NativeWindowHandle.Empty;
+        return ResolveWindowNativeHandle(window);
     }
 
-    private static NativeWindowHandle ResolveHostNativeHandle(ProGpuWpfWindowHost host)
-    {
-        return ResolveWindowNativeHandle(host.SilkWindow);
-    }
+    /// <summary>Finds the native window of a message box owner that is not a native handle or a Silk window.</summary>
+    internal static Func<object?, NativeWindowHandle>? HostOwnerResolver { get; set; }
 
-    private static NativeWindowHandle ResolveWindowNativeHandle(IWindow? window)
+    internal static NativeWindowHandle ResolveWindowNativeHandle(IWindow? window)
     {
         if (window == null)
         {

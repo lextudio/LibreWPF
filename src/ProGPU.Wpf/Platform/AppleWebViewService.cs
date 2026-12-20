@@ -49,8 +49,10 @@ internal sealed unsafe partial class AppleWebViewService : IPortableWebViewServi
         private readonly List<string> _replaced = []; // addresses whose navigation was replaced before the system asked about it
         private string? _requested; // the address of the latest navigation, until the system asks about it
         private string _current = "about:blank";
-        private nint _view, _delegate, _parent;
-        private Rect _frame;
+        // The web view lies in a container that clips it to what the containers of its element leave to be seen. The container is
+        // placed in the parent; the web view keeps its whole size in the container.
+        private nint _view, _container, _delegate, _parent;
+        private Rect _frame, _viewFrame;
 
         private int _answers; // calls of the page that the client is answering
 
@@ -68,16 +70,26 @@ internal sealed unsafe partial class AppleWebViewService : IPortableWebViewServi
             s_views[_delegate] = new WeakReference<WebView>(this);
             SendObject(_view, GetSelector("setNavigationDelegate:"), _delegate);
             SendObject(_view, GetSelector("setUIDelegate:"), _delegate);
+            _container = SendFrame(SendObject(GetClass(OperatingSystem.IsMacOS() ? "NSView" : "UIView"), GetSelector("alloc")), GetSelector("initWithFrame:"), default);
+            if (SendBool(_container, GetSelector("respondsToSelector:"), GetSelector("setClipsToBounds:")) != 0)
+            {
+                SendVoidByte(_container, GetSelector("setClipsToBounds:"), 1); // macOS 14 and later do not clip by default
+            }
+
+            SendObject(_container, GetSelector("addSubview:"), _view);
         }
 
         ~WebView()
         {
             // A view may be released on the main thread only.
-            nint view = Detach();
-            if (view != 0)
+            (nint view, nint container) = Detach();
+            foreach (nint released in (ReadOnlySpan<nint>)[container, view])
             {
-                SendPerform(view, GetSelector("performSelectorOnMainThread:withObject:waitUntilDone:"), GetSelector("removeFromSuperview"), 0, 0);
-                SendPerform(view, GetSelector("performSelectorOnMainThread:withObject:waitUntilDone:"), GetSelector("release"), 0, 0);
+                if (released != 0)
+                {
+                    SendPerform(released, GetSelector("performSelectorOnMainThread:withObject:waitUntilDone:"), GetSelector("removeFromSuperview"), 0, 0);
+                    SendPerform(released, GetSelector("performSelectorOnMainThread:withObject:waitUntilDone:"), GetSelector("release"), 0, 0);
+                }
             }
         }
 
@@ -220,27 +232,42 @@ internal sealed unsafe partial class AppleWebViewService : IPortableWebViewServi
             }
         }
 
-        public void Show(nint parent, in PortableRect bounds, double clientWidth, double clientHeight)
+        public void Show(nint parent, in PortableRect bounds, double clientWidth, double clientHeight) => Show(parent, bounds, bounds, clientWidth, clientHeight);
+
+        public void Show(nint parent, in PortableRect bounds, in PortableRect visible, double clientWidth, double clientHeight)
         {
-            nint view = View;
+            _ = View;
             Rect area = GetBounds(parent);
             double scaleX = area.Width / clientWidth, scaleY = area.Height / clientHeight;
-            var frame = new Rect(area.X + bounds.X * scaleX, area.Y + bounds.Y * scaleY, bounds.Width * scaleX, bounds.Height * scaleY);
+            var frame = new Rect(area.X + visible.X * scaleX, area.Y + visible.Y * scaleY, visible.Width * scaleX, visible.Height * scaleY);
             if (OperatingSystem.IsMacOS() && SendBool(parent, GetSelector("isFlipped")) == 0)
             {
-                frame = frame with { Y = area.Y + area.Height - bounds.Y * scaleY - frame.Height };
+                frame = frame with { Y = area.Y + area.Height - visible.Y * scaleY - frame.Height };
+            }
+
+            // In the container, which counts from the bottom on macOS.
+            var viewFrame = new Rect((bounds.X - visible.X) * scaleX, (bounds.Y - visible.Y) * scaleY, bounds.Width * scaleX, bounds.Height * scaleY);
+            if (OperatingSystem.IsMacOS() && SendBool(_container, GetSelector("isFlipped")) == 0)
+            {
+                viewFrame = viewFrame with { Y = frame.Height - viewFrame.Y - viewFrame.Height };
             }
 
             if (_frame != frame)
             {
                 _frame = frame;
-                SendVoidRect(view, GetSelector("setFrame:"), frame);
+                SendVoidRect(_container, GetSelector("setFrame:"), frame);
+            }
+
+            if (_viewFrame != viewFrame)
+            {
+                _viewFrame = viewFrame;
+                SendVoidRect(_view, GetSelector("setFrame:"), viewFrame);
             }
 
             if (_parent != parent)
             {
                 _parent = parent;
-                SendObject(parent, GetSelector("addSubview:"), view);
+                SendObject(parent, GetSelector("addSubview:"), _container);
             }
         }
 
@@ -249,18 +276,25 @@ internal sealed unsafe partial class AppleWebViewService : IPortableWebViewServi
             if (_parent != 0)
             {
                 _parent = 0;
-                SendVoid(View, GetSelector("removeFromSuperview"));
+                _ = View;
+                SendVoid(_container, GetSelector("removeFromSuperview"));
             }
         }
 
         public void Dispose()
         {
-            nint view = Detach();
+            (nint view, nint container) = Detach();
             if (view != 0)
             {
                 SendVoid(view, GetSelector("stopLoading"));
                 SendVoid(view, GetSelector("removeFromSuperview"));
                 SendVoid(view, GetSelector("release"));
+            }
+
+            if (container != 0)
+            {
+                SendVoid(container, GetSelector("removeFromSuperview"));
+                SendVoid(container, GetSelector("release"));
             }
 
             GC.SuppressFinalize(this);
@@ -283,7 +317,7 @@ internal sealed unsafe partial class AppleWebViewService : IPortableWebViewServi
         }
 
         // The view has only a weak reference to its delegate, so the delegate can go first, on any thread.
-        private nint Detach()
+        private (nint View, nint Container) Detach()
         {
             nint handler = Interlocked.Exchange(ref _delegate, 0);
             if (handler != 0)
@@ -292,7 +326,7 @@ internal sealed unsafe partial class AppleWebViewService : IPortableWebViewServi
                 SendVoid(handler, GetSelector("release"));
             }
 
-            return Interlocked.Exchange(ref _view, 0);
+            return (Interlocked.Exchange(ref _view, 0), Interlocked.Exchange(ref _container, 0));
         }
     }
 
@@ -682,6 +716,12 @@ internal sealed unsafe partial class AppleWebViewService : IPortableWebViewServi
 
     [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
     private static partial void SendVoidRect(nint receiver, nint selector, Rect value);
+
+    [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
+    private static partial void SendVoidByte(nint receiver, nint selector, byte value);
+
+    [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
+    private static partial nint SendFrame(nint receiver, nint selector, Rect frame);
 
     [LibraryImport(ObjectiveCLibrary, EntryPoint = "objc_msgSend")]
     private static partial void SendOpen(nint receiver, nint selector, nint url, nint options, nint completed);

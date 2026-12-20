@@ -6,6 +6,7 @@
 using System.Runtime.InteropServices;
 using System.Windows.Automation.Peers;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Navigation;
 using ProGPU.Wpf.Interop;
 
@@ -94,6 +95,7 @@ public sealed class WebBrowserTests
             source.RootVisual = new Border { Padding = new Thickness(10, 20, 30, 40), Child = browser };
             ((UIElement)source.RootVisual).UpdateLayout();
             Assert.Equal((7, new PortableRect(10, 20, 160, 40), 200, 100), view.Bounds);
+            Assert.Equal(new PortableRect(10, 20, 160, 40), view.Visible);
             browser.Visibility = Visibility.Hidden;
             Assert.Null(view.Bounds);
             browser.Visibility = Visibility.Visible;
@@ -144,6 +146,99 @@ public sealed class WebBrowserTests
             Assert.True(view.IsDisposed);
             Assert.False(browser.CanGoBack);
             Assert.Throws<ObjectDisposedException>(() => browser.Navigate("http://localhost/"));
+        });
+    }
+
+    // As the windows of its containers clip the window of the ActiveX control on Windows.
+    [Fact(Skip = "Windows has the control that shows web pages.", SkipWhen = nameof(IsWindows))]
+    public void WithAWebView_OnlyWhatTheContainersLeaveIsShown()
+    {
+        OwnDispatcherThread.Run(() =>
+        {
+            var service = new WebViewService();
+            using IDisposable registration = PortableWpfServiceRegistry.RegisterWebView(service);
+            using IPortablePresentationSourceHost source = PortablePresentationSourceHost.Create();
+            ((IPortableNativeViewHost)source).NativeViewProvider = () => 7;
+            source.SetClientSize(200, 100);
+            var browser = new WebBrowser { Width = 80, Height = 40 };
+            Canvas.SetLeft(browser, 10);
+            Canvas.SetTop(browser, 30);
+            var canvas = new Canvas { Width = 100, Height = 50, ClipToBounds = true, Children = { browser } };
+            source.RootVisual = new Border { Padding = new Thickness(5), Child = canvas, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+            browser.Navigate("http://localhost/");
+            WebView view = service.View;
+            ((UIElement)source.RootVisual).UpdateLayout();
+            Assert.Equal((7, new PortableRect(15, 35, 80, 40), 200, 100), view.Bounds);
+            Assert.Equal(new PortableRect(15, 35, 80, 20), view.Visible);
+
+            // Scrolled out of the canvas.
+            Canvas.SetTop(browser, 60);
+            ((UIElement)source.RootVisual).UpdateLayout();
+            Assert.Null(view.Bounds);
+
+            Canvas.SetTop(browser, 0);
+            ((UIElement)source.RootVisual).UpdateLayout();
+            Assert.Equal(new PortableRect(15, 5, 80, 40), view.Visible);
+            browser.Dispose();
+        });
+    }
+
+    [Fact(Skip = "Windows places child windows itself.", SkipWhen = nameof(IsWindows))]
+    public void NativeChildPlacement_FollowsTheClipsOfTheAncestors()
+    {
+        OwnDispatcherThread.Run(() =>
+        {
+            using IPortablePresentationSourceHost source = PortablePresentationSourceHost.Create();
+            var host = (IPortableNativeViewHost)source;
+            var target = new Border { Width = 50, Height = 40 };
+            Assert.False(host.TryGetNativeChildPlacement(target, out _, out _, out _, out _)); // not in the source
+
+            var panel = new StackPanel { Children = { new Border { Height = 30 }, target, new Border { Height = 100 } } };
+            var viewer = new ScrollViewer
+            {
+                Width = 120, Height = 50, Content = panel,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            };
+            var root = new Grid { Children = { viewer }, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(10, 20, 0, 0) };
+            target.HorizontalAlignment = HorizontalAlignment.Left;
+            source.RootVisual = root;
+            root.UpdateLayout();
+            Assert.False(host.TryGetNativeChildPlacement(target, out _, out _, out _, out _)); // no client size yet
+
+            source.SetClientSize(200, 100);
+            Assert.True(host.TryGetNativeChildPlacement(target, out PortableRect bounds, out PortableRect visible, out double width, out double height));
+            Assert.Equal((200d, 100d), (width, height));
+            Assert.Equal(new PortableRect(10, 50, 50, 40), bounds);
+            Assert.Equal(new PortableRect(10, 50, 50, 20), visible); // below the viewport of the scroll viewer
+
+            viewer.ScrollToVerticalOffset(20);
+            root.UpdateLayout();
+            Assert.True(host.TryGetNativeChildPlacement(target, out bounds, out visible, out _, out _));
+            Assert.Equal(new PortableRect(10, 30, 50, 40), bounds);
+            Assert.Equal(bounds, visible);
+
+            viewer.ScrollToVerticalOffset(80);
+            root.UpdateLayout();
+            Assert.True(host.TryGetNativeChildPlacement(target, out bounds, out visible, out _, out _));
+            Assert.Equal(new PortableRect(10, -30, 50, 40), bounds);
+            Assert.True(visible.IsEmpty);
+            Assert.Equal((10d, -30d, 0d, 0d), (visible.X, visible.Y, visible.Width, visible.Height));
+
+            // The Clip of an ancestor, by its bounds, and the client area.
+            viewer.ScrollToVerticalOffset(0);
+            panel.Clip = new EllipseGeometry(new Rect(0, 35, 20, 100));
+            root.UpdateLayout();
+            Assert.True(host.TryGetNativeChildPlacement(target, out _, out visible, out _, out _));
+            Assert.Equal(new PortableRect(10, 55, 20, 15), visible);
+            panel.Clip = null;
+            root.Margin = new Thickness(170, 20, 0, 0);
+            root.UpdateLayout();
+            Assert.True(host.TryGetNativeChildPlacement(target, out bounds, out visible, out _, out _));
+            Assert.Equal(new PortableRect(170, 50, 50, 40), bounds);
+            Assert.Equal(new PortableRect(170, 50, 30, 20), visible);
+
+            target.Visibility = Visibility.Hidden;
+            Assert.False(host.TryGetNativeChildPlacement(target, out _, out _, out _, out _));
         });
     }
 
@@ -286,9 +381,17 @@ public sealed class WebBrowserTests
             return Answer;
         }
 
-        public void Show(nint parent, in PortableRect bounds, double clientWidth, double clientHeight) => Bounds = (parent, bounds, clientWidth, clientHeight);
+        public PortableRect? Visible { get; private set; }
 
-        public void Hide() => Bounds = null;
+        public void Show(nint parent, in PortableRect bounds, double clientWidth, double clientHeight) => Show(parent, bounds, bounds, clientWidth, clientHeight);
+
+        public void Show(nint parent, in PortableRect bounds, in PortableRect visible, double clientWidth, double clientHeight)
+        {
+            Bounds = (parent, bounds, clientWidth, clientHeight);
+            Visible = visible;
+        }
+
+        public void Hide() => (Bounds, Visible) = (null, null);
 
         public void Dispose() => IsDisposed = true;
     }

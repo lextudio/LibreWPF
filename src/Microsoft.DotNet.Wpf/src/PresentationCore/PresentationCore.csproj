@@ -444,6 +444,7 @@
     <Compile Include="System\Windows\PortableManagedDataObject.cs" />
     <Compile Include="System\Windows\PortablePresentationSourceHost.cs" />
     <Compile Include="System\Windows\PresentationSource.cs" />
+    <Compile Include="System\Windows\PortableNativeChildPlacement.cs" />
     <Compile Include="System\Windows\PortablePresentationSource.cs" />
     <Compile Include="System\Windows\PortableDragDropOperation.cs" />
     <Compile Include="System\Windows\PortableVisualOwnerKind.cs" />

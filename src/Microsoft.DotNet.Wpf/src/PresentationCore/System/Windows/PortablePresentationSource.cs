@@ -83,6 +83,18 @@ namespace System.Windows
             return _hasClientSize && !_isDisposed;
         }
 
+        bool IPortableNativeViewHost.TryGetNativeChildPlacement(object visual, out PortableRect bounds, out PortableRect visible, out double clientWidth, out double clientHeight)
+        {
+            (clientWidth, clientHeight) = (_clientSize.Width, _clientSize.Height);
+            if (_hasClientSize && !_isDisposed)
+            {
+                return PortableNativeChildPlacement.TryGet(this, visual, clientWidth, clientHeight, out bounds, out visible);
+            }
+
+            bounds = visible = default;
+            return false;
+        }
+
         internal HwndSource HwndSource
         {
             get { return _isDisposed ? null : _portableHwndSource; }

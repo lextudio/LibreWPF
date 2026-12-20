@@ -851,6 +851,18 @@ namespace System.Windows.Interop
             return false;
         }
 
+        // The visuals of the window are in this source, which lies over the portable one: the clips are walked up to this root.
+        bool ProGPU.Wpf.Interop.IPortableNativeViewHost.TryGetNativeChildPlacement(object visual, out ProGPU.Wpf.Interop.PortableRect bounds, out ProGPU.Wpf.Interop.PortableRect visible, out double clientWidth, out double clientHeight)
+        {
+            if (((ProGPU.Wpf.Interop.IPortableNativeViewHost)this).TryGetClientSize(out clientWidth, out clientHeight))
+            {
+                return PortableNativeChildPlacement.TryGet(this, visual, clientWidth, clientHeight, out bounds, out visible);
+            }
+
+            bounds = visible = default;
+            return false;
+        }
+
         internal bool DispatchPortableHwndSourceHook(
             int message,
             IntPtr wParam,

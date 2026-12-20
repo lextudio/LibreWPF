@@ -49,15 +49,13 @@ namespace System.Windows.Controls
                 return;
             }
 
-            if (IsVisible &&
-                RenderSize is { Width: > 0, Height: > 0 } &&
-                PresentationSource.CriticalFromVisual(this) is { RootVisual: not null } source &&
-                source is IPortableNativeViewHost { NativeViewProvider: { } provider } host &&
-                host.TryGetClientSize(out double clientWidth, out double clientHeight) &&
+            // Only what the containers leave to be seen is shown: scrolled out of a ScrollViewer, the view goes.
+            if (PresentationSource.CriticalFromVisual(this) is IPortableNativeViewHost { NativeViewProvider: { } provider } host &&
+                host.TryGetNativeChildPlacement(this, out PortableRect bounds, out PortableRect visible, out double clientWidth, out double clientHeight) &&
+                !visible.IsEmpty &&
                 provider() is var parent && parent != 0)
             {
-                Rect bounds = PointUtil.RootToClient(PointUtil.ElementToRoot(new Rect(RenderSize), this, source), source);
-                _webView.Show(parent, new PortableRect(bounds.X, bounds.Y, bounds.Width, bounds.Height), clientWidth, clientHeight);
+                _webView.Show(parent, bounds, visible, clientWidth, clientHeight);
             }
             else
             {

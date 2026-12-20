@@ -62,6 +62,14 @@ public interface IPortableWebView : IDisposable
     /// <summary>Puts the view above a native view. The bounds lie in a client area of the given size, which fills that native view.</summary>
     void Show(nint parent, in PortableRect bounds, double clientWidth, double clientHeight);
 
+    /// <summary>
+    /// Puts the view above a native view, and shows only the part of it that lies in <paramref name="visible"/>, as the windows
+    /// of its containers clip a child window on Windows. Both rectangles lie in the client area; <paramref name="visible"/> is
+    /// within <paramref name="bounds"/> and not empty (hide the view instead). A view that cannot clip shows all of itself.
+    /// </summary>
+    void Show(nint parent, in PortableRect bounds, in PortableRect visible, double clientWidth, double clientHeight) =>
+        Show(parent, bounds, clientWidth, clientHeight);
+
     void Hide();
 }
 
@@ -73,6 +81,27 @@ public interface IPortableNativeViewHost
 
     /// <summary>The size of the client area in its own units. False before the window host has set it.</summary>
     bool TryGetClientSize(out double width, out double height);
+
+    /// <summary>
+    /// Where a visual of this source lies in the client area, for a native view that is placed over it (a web view, a video):
+    /// its bounds, and the part of them that the visual and its ancestors leave to be seen (a scrolled ScrollViewer, ClipToBounds,
+    /// the layout clip of a panel, a Clip geometry by its bounds), as the windows of its containers clip a child window on Windows.
+    /// Recompute it when the layout is updated: scrolling arranges the content again.
+    /// </summary>
+    /// <param name="visual">A UIElement of this source.</param>
+    /// <param name="bounds">The bounds of the visual in the client area.</param>
+    /// <param name="visible">Within <paramref name="bounds"/> and the client area. Empty (<see cref="PortableRect.IsEmpty"/>,
+    /// at the top left corner of the bounds, with no size) when the containers hide all of the visual.</param>
+    /// <param name="clientWidth">The size of the client area, which fills the native view.</param>
+    /// <param name="clientHeight">See <paramref name="clientWidth"/>.</param>
+    /// <returns>False while the visual is not shown in this source: hidden, of no size, outside its tree, or before the client
+    /// size is known; and from a source that cannot tell.</returns>
+    bool TryGetNativeChildPlacement(object visual, out PortableRect bounds, out PortableRect visible, out double clientWidth, out double clientHeight)
+    {
+        bounds = visible = default;
+        clientWidth = clientHeight = 0;
+        return false;
+    }
 }
 
 public static partial class PortableWpfServiceRegistry

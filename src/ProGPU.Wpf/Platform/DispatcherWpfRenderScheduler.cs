@@ -51,6 +51,18 @@ public sealed class DispatcherWpfRenderScheduler : IWpfDelayedRenderScheduler, I
         }
     }
 
+    /// <summary>Whether a request made while an earlier one was being handled still waits for its time.</summary>
+    internal bool HasFollowUpRequest
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _renderTimerIsFollowUp;
+            }
+        }
+    }
+
     public void RequestRender()
     {
         RequestRender(RenderInterval);

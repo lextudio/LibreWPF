@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Windows.Media.ProGPU;
 using System.Windows.Media.ProGPU.Platform;
 using Xunit;
 
@@ -171,6 +172,40 @@ public sealed class DispatcherWpfRenderSchedulerTests
 
         Assert.True(timers.LastTimer!.IsDisposed);
         Assert.Throws<ObjectDisposedException>(() => scheduler.RequestRender());
+    }
+
+    [Fact]
+    public void AStillWindowIsNotDrawnForAWakeupThatFollowsAFrame()
+    {
+        var dispatcher = new QueuedWpfDispatcherService();
+        var timers = new TestTimerService();
+        using var scheduler = new DispatcherWpfRenderScheduler(dispatcher, timers, TimeSpan.FromMilliseconds(10));
+        using var host = new ProGpuWpfWindowHost { WpfRenderScheduler = scheduler };
+        var state = new ProGpuWpfFrameState(100, 50, 1, 2, 3);
+        host.RecordPresentedFrame(state);
+        bool isAnotherWindowAnimating = true;
+        scheduler.RenderRequested += (_, _) =>
+        {
+            if (isAnotherWindowAnimating)
+            {
+                isAnotherWindowAnimating = false;
+                host.RequestMediaContextRenderAndWakeNativeLoop(null, TimeSpan.FromMilliseconds(5));
+            }
+        };
+
+        host.RequestRenderAndWakeNativeLoop();
+        timers.LastTimer!.Tick();
+        Assert.True(dispatcher.ProcessPending());
+        Assert.True(host.ConsumeScheduledRenderRequest());
+
+        timers.LastTimer!.Tick();
+        Assert.True(scheduler.HasPendingRenderRequest);
+        Assert.False(host.ShouldRenderFrame(state));
+
+        // A real request in the meantime still draws.
+        host.RequestRenderAndWakeNativeLoop();
+        Assert.True(host.ShouldRenderFrame(state));
+        Assert.True(host.ConsumeScheduledRenderRequest());
     }
 
     private sealed class TestTimerService : IWpfTimerService

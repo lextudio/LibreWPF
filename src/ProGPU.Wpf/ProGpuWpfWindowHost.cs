@@ -111,6 +111,9 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     private static int s_activeNativeEventDispatchDepth;
     private bool _isDisposed;
     private bool _isNativeLoopRunning;
+    // A modal dialog runs its loop inside the one of the window that opened it. Only the innermost loop turns.
+    [ThreadStatic]
+    private static ProGpuWpfWindowHost? s_turningLoopHost;
     private bool _usesExternalNativeLoopPump;
     private bool _isLoadingCompositionTarget;
     private bool _usesSharedRenderDevice;
@@ -143,8 +146,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     private bool _forceFullWpfReplay;
     private readonly ManualResetEventSlim _nativeLoopSignal = new(false);
     private WpfFramePacer? _framePacer;
-    // The hosts whose loops run on this window's thread. They do the work of a display refresh for this window.
-    private ProGpuWpfWindowHost[] _loopHosts = [];
+    // The host whose loop ran this window's thread at its last frame. It does the work of a display refresh.
+    private ProGpuWpfWindowHost? _loopHost;
     private bool _isFrameHeld;
     private bool _isHostVisible;
     private bool _nativeHidePending;
@@ -1029,7 +1032,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             // input. Without a window manager, or with one that does not support the state, the dialog opens unhinted.
             TraceNativeLoop("the X11 window manager did not accept the dialog's modal hint");
         }
-        _isNativeLoopRunning = true;
+        ProGpuWpfWindowHost? outerLoopHost = EnterNativeLoop();
         TraceNativeLoop("run entering: " + CreateNativeLoopTraceState());
         Exception? runFailure = null;
         try
@@ -1044,7 +1047,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         }
         finally
         {
-            _isNativeLoopRunning = false;
+            LeaveNativeLoop(outerLoopHost);
             try
             {
                 if (continueRunning != null) ReleaseNativeDialogHint();
@@ -1056,6 +1059,27 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             }
             TraceNativeLoop("run leaving: " + CreateNativeLoopTraceState());
         }
+    }
+
+    /// <summary>
+    /// Whether this window's own loop turns and so draws it. False for a window under a modal dialog: its loop waits for
+    /// the dialog to close, and the dialog's loop draws it like any other window of the thread.
+    /// </summary>
+    internal bool IsNativeLoopTurning => _isNativeLoopRunning && ReferenceEquals(s_turningLoopHost, this);
+
+    /// <summary>Marks this window's loop as the one that turns. Returns the loop around it.</summary>
+    internal ProGpuWpfWindowHost? EnterNativeLoop()
+    {
+        ProGpuWpfWindowHost? outer = s_turningLoopHost;
+        s_turningLoopHost = this;
+        _isNativeLoopRunning = true;
+        return outer;
+    }
+
+    internal void LeaveNativeLoop(ProGpuWpfWindowHost? outer)
+    {
+        _isNativeLoopRunning = false;
+        s_turningLoopHost = outer;
     }
 
     /// <summary>Waits until a wakeup request arrives or the timeout passes; true when woken.</summary>
@@ -3392,7 +3416,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 }
 
                 other.OwnedPopupTick?.Invoke(other, EventArgs.Empty);
-                if (!other._isNativeLoopRunning && (other._isFrameHeld || other.GetNextAnimationStep() != null) &&
+                if ((other._isFrameHeld || other.GetNextAnimationStep() != null) &&
                     other.WpfRenderScheduler.HasPendingRenderRequest && other.GetFrameHold() == null)
                 {
                     // The window draws in step with its display. Its request's own timer ends a little after the
@@ -5058,7 +5082,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         }
 
         // Asked for every frame, since a modal dialog runs a loop of its own.
-        Volatile.Write(ref _loopHosts, s_threadWindows?.Where(host => host._isNativeLoopRunning).ToArray() ?? []);
+        Volatile.Write(ref _loopHost, s_turningLoopHost);
         _framePacer ??= new WpfFramePacer(FindDisplayClock, OnDisplayRefresh);
         _framePacer.OnPresented();
     }
@@ -5068,14 +5092,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             ? MacDisplayLink.ForWindow(handle.Handle)
             : null;
 
-    // Called from the display's own thread. The loops poll without blocking, so the signal is enough.
-    private void OnDisplayRefresh()
-    {
-        foreach (ProGpuWpfWindowHost host in Volatile.Read(ref _loopHosts))
-        {
-            host._nativeLoopSignal.Set();
-        }
-    }
+    // Called from the display's own thread. The loop polls without blocking, so the signal is enough.
+    private void OnDisplayRefresh() => Volatile.Read(ref _loopHost)?._nativeLoopSignal.Set();
 
     private static int s_pumpTraceCount;
 
@@ -6311,7 +6329,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             return;
         }
 
-        if (!_isNativeLoopRunning && GetFrameHold() != null && Array.Exists(_loopHosts, host => host._isNativeLoopRunning))
+        if (!IsNativeLoopTurning && _loopHost is { _isNativeLoopRunning: true } && GetFrameHold() != null)
         {
             // This refresh of the display already has a frame of this window. The request stays pending, and the
             // loop of this thread, which the display wakes at each refresh, takes it up again.
@@ -6524,7 +6542,11 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
 
     internal bool ConsumeScheduledRenderRequest()
     {
-        bool wakeOnly = Interlocked.Exchange(ref _pendingRenderRequestIsWakeOnly, 0) != 0;
+        // The coming frame shows everything asked for so far, so a request that is still to come only wakes the window.
+        // Otherwise a still window was drawn again and again while another window animated. Set before the request is
+        // consumed: another thread may ask for a frame at any time, and that must not be lost.
+        int followUpIsWakeOnly = WpfRenderScheduler is DispatcherWpfRenderScheduler { HasFollowUpRequest: true } ? 1 : 0;
+        bool wakeOnly = Interlocked.Exchange(ref _pendingRenderRequestIsWakeOnly, followUpIsWakeOnly) != 0;
         bool hadPendingRequest = WpfRenderScheduler.ConsumeRenderRequest();
         return hadPendingRequest && !wakeOnly;
     }
@@ -6587,7 +6609,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 window != null,
                 _isRendering,
                 _isProcessingRenderSchedulerWakeup,
-                _isNativeLoopRunning,
+                IsNativeLoopTurning,
                 _usesExternalNativeLoopPump))
         {
             return false;

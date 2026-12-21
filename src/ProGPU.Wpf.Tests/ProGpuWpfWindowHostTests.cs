@@ -1051,6 +1051,27 @@ public sealed partial class ProGpuWpfWindowHostTests
     }
 
     [Fact]
+    public void ALoopInsideAnotherIsTheOneThatTurnsUntilItEnds()
+    {
+        // The loop of a modal dialog. While it runs nothing else draws the window that opened it, so that window must
+        // not count as drawn by its own loop.
+        using var main = new ProGpuWpfWindowHost();
+        using var dialog = new ProGpuWpfWindowHost();
+        ProGpuWpfWindowHost? aroundMain = main.EnterNativeLoop();
+        Assert.True(main.IsNativeLoopTurning);
+
+        ProGpuWpfWindowHost? aroundDialog = dialog.EnterNativeLoop();
+        Assert.False(main.IsNativeLoopTurning);
+        Assert.True(dialog.IsNativeLoopTurning);
+
+        dialog.LeaveNativeLoop(aroundDialog);
+        Assert.True(main.IsNativeLoopTurning);
+        Assert.False(dialog.IsNativeLoopTurning);
+        main.LeaveNativeLoop(aroundMain);
+        Assert.False(main.IsNativeLoopTurning);
+    }
+
+    [Fact]
     public void NativeLoopWaitEndsAtOnceWhenAWakeupArrivesAndTimesOutOtherwise()
     {
         using var host = new ProGpuWpfWindowHost();

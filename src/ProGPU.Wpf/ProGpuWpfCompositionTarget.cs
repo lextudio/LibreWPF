@@ -669,6 +669,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         if (_appliedTextRenderingVersion != ProGpuWpfTextRendering.Version)
             _appliedTextRenderingVersion = ProGpuWpfTextRendering.Apply(Compositor);
 
+        using var stage = WpfCompositionEventSource.Begin(WpfCompositionEventSource.Stage.Render, this);
         Compositor.RenderScene(
             SceneRootVisual,
             logicalWidth,
@@ -1127,6 +1128,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
     public bool DetectWpfSourceChanges()
     {
         ThrowIfDisposed();
+        using var stage = WpfCompositionEventSource.Begin(WpfCompositionEventSource.Stage.Precompute, this);
         bool stamped = WpfInvalidationTracker.Root is global::ProGPU.Wpf.Interop.IPortableVisualChangeStampSource;
         bool dirty = WpfInvalidationTracker.IsDirty;
         foreach (WpfVisualInvalidationTracker tracker in _overlayTrackers.Values)
@@ -1220,6 +1222,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             return false;
         }
 
+        using var stage = WpfCompositionEventSource.Begin(WpfCompositionEventSource.Stage.ProcessQueue, this);
         IWpfImageSourceAdapter? activeImageSourceAdapter = imageSourceAdapter ?? WpfImageSourceAdapter;
         var replayResult = default(WpfVisualReplayResult);
         Viewport3DTextureCache.BeginFrame();
@@ -1359,6 +1362,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         bool trackInvalidationRoot = true,
         bool includePortablePopupRoots = false)
     {
+        using var stage = WpfCompositionEventSource.Begin(WpfCompositionEventSource.Stage.ProcessQueue, this);
         if (trackInvalidationRoot)
         {
             WpfInvalidationTracker.AttachIfChanged(rootVisual);

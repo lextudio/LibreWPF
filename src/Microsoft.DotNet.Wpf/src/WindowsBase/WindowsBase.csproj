@@ -57,6 +57,7 @@
     <Compile Include="$(WpfSharedDir)\MS\Utility\ItemList.cs" />
     <Compile Include="$(WpfSharedDir)\MS\Utility\Trace.cs" />
     <Compile Include="$(WpfSharedDir)\MS\Utility\TraceProvider.cs" />
+    <Compile Include="$(WpfSharedDir)\MS\Utility\EventSourceTraceProvider.cs" />
     <Compile Include="$(WpfSharedDir)\Tracing\managed\wpf-etw.cs" />
     <Compile Include="$(WpfSharedDir)\MS\Win32\ExternDll.cs" />
     <Compile Include="$(WpfSharedDir)\MS\Win32\HandleCollector.cs" />

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using System.Threading;
 
 //
 //  ABOUT THIS FILE:
@@ -26,8 +27,16 @@ namespace MS.Win32.PresentationCore
             return SafeNativeMethodsPrivate.MilCompositionEngine_DeinitializePartitionManager();
        }
 
+       private static long s_lastPerfElementId;
+
        internal static long GetNextPerfElementId()
        {
+           if (!OperatingSystem.IsWindows())
+           {
+               // wpfgfx exists only on Windows. Its counter is this one: process-wide, atomic, first id 1.
+               return Interlocked.Increment(ref s_lastPerfElementId);
+           }
+
            return SafeNativeMethodsPrivate.GetNextPerfElementId();
        }
 

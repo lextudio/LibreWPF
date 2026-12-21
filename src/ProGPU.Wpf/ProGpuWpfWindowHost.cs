@@ -3796,7 +3796,11 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 (float)dpiScale,
                 targetView);
             (_window as WaylandWindow)?.OnPresenting();
-            _target.Context.Api.SurfacePresent(_target.Context.Surface);
+            using (WpfCompositionEventSource.Begin(WpfCompositionEventSource.Stage.Present, _target))
+            {
+                _target.Context.Api.SurfacePresent(_target.Context.Surface);
+            }
+
             return true;
         }
         finally
@@ -3914,6 +3918,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                     _forceFullWpfReplay ? "forced replay" : null,
                 }.Where(part => part != null)) + ")";
         }
+        var processQueueStage = WpfCompositionEventSource.Begin(WpfCompositionEventSource.Stage.ProcessQueue, frameTarget);
         double sourceUpdateMs = 0;
         if (update)
         {
@@ -3972,6 +3977,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         LastNativeMilSceneUpdateMetrics = _nativeMilCompositor.UpdateScene(
             frame.Scene.Stream);
         double installMs = Stopwatch.GetElapsedTime(installStarted).TotalMilliseconds;
+        processQueueStage.Dispose();
         TraceNativeLoop("native MIL scene installed: " + CreateNativeLoopTraceState());
 
         bool presented = PresentNativeMil(
@@ -4193,16 +4199,24 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 (nuint)targetView,
                 pixelWidth,
                 pixelHeight);
-            LastNativeMilFrameMetrics = s_traceNativeLoop
-                ? compositor.RenderSceneWithCpuStages(
-                    nativeTarget, presentation, sceneId, generation, clearColor)
-                : compositor.RenderScene(
-                    nativeTarget, presentation, sceneId, generation, clearColor);
+            using (WpfCompositionEventSource.Begin(WpfCompositionEventSource.Stage.Render, _target))
+            {
+                LastNativeMilFrameMetrics = s_traceNativeLoop
+                    ? compositor.RenderSceneWithCpuStages(
+                        nativeTarget, presentation, sceneId, generation, clearColor)
+                    : compositor.RenderScene(
+                        nativeTarget, presentation, sceneId, generation, clearColor);
+            }
+
             double submissionMs = Stopwatch.GetElapsedTime(submissionStarted).TotalMilliseconds;
             TraceNativeLoop("native MIL submission leaving: " + CreateNativeLoopTraceState());
             long presentStarted = Stopwatch.GetTimestamp();
             (_window as WaylandWindow)?.OnPresenting();
-            _target.Context.Api.SurfacePresent(_target.Context.Surface);
+            using (WpfCompositionEventSource.Begin(WpfCompositionEventSource.Stage.Present, _target))
+            {
+                _target.Context.Api.SurfacePresent(_target.Context.Surface);
+            }
+
             timings = (acquireMs, submissionMs,
                 Stopwatch.GetElapsedTime(presentStarted).TotalMilliseconds);
             TraceNativeLoop("native MIL present complete: " + CreateNativeLoopTraceState());

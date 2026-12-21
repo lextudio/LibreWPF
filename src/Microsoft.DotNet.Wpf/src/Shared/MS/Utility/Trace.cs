@@ -114,7 +114,7 @@ namespace MS.Utility
 
             if (!System.OperatingSystem.IsWindows())
             {
-                EventProvider = new NullTraceProvider();
+                EventProvider = new EventSourceTraceProvider();
             }
             else if (Environment.OSVersion.Version.Major < 6 ||
                 IsClassicETWRegistryEnabled())

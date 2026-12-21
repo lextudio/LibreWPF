@@ -98,7 +98,7 @@ namespace MS.Utility
         }
 
         // Optimization for 0-1 arguments
-        internal unsafe uint TraceEvent(EventTrace.Event eventID, EventTrace.Keyword keywords, EventTrace.Level level, object eventData)
+        internal virtual unsafe uint TraceEvent(EventTrace.Event eventID, EventTrace.Keyword keywords, EventTrace.Level level, object eventData)
         {
             // It is the responsibility of the caller to check that flags/keywords are enabled before calling this method
             Debug.Assert(IsEnabled(keywords, level));
@@ -138,7 +138,7 @@ namespace MS.Utility
             return status;
         }
 
-        internal unsafe uint TraceEvent(EventTrace.Event eventID, EventTrace.Keyword keywords, EventTrace.Level level, params object[] eventPayload)
+        internal virtual unsafe uint TraceEvent(EventTrace.Event eventID, EventTrace.Keyword keywords, EventTrace.Level level, params object[] eventPayload)
         {
             // It is the responsibility of the caller to check that flags/keywords are enabled before calling this method
             Debug.Assert(IsEnabled(keywords, level));
@@ -400,18 +400,6 @@ namespace MS.Utility
             }
 
             return null;
-        }
-    }
-
-    internal sealed class NullTraceProvider : TraceProvider
-    {
-        internal override void Register(Guid providerGuid)
-        {
-        }
-
-        internal override unsafe uint EventWrite(EventTrace.Event eventID, EventTrace.Keyword keywords, EventTrace.Level level, int argc, EventData* argv)
-        {
-            return 0;
         }
     }
 

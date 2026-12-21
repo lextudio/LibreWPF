@@ -1813,7 +1813,16 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         }
 
         bool flushIdleWork = Interlocked.Exchange(ref _dispatcherIdleWorkPosted, 0) != 0;
-        FlushWpfDispatcherOperation("Background", UpdateTickFlushTimeout);
+        if (!TryFlushDispatcherOperations(Window, "Background", UpdateTickFlushTimeout))
+        {
+            // The budget ends the flush as soon as one operation outlasts it, which leaves the
+            // layout pass that operation requested (Render priority) in the queue. The host
+            // presents right after this tick, so without a second, equally bounded flush it
+            // draws the stale layout first and anything posted meanwhile at a higher priority
+            // overtakes the layout pass.
+            FlushWpfDispatcherOperation("Render", UpdateTickFlushTimeout);
+        }
+
         if (flushIdleWork)
         {
             FlushWpfDispatcherOperation("ApplicationIdle", ApplicationIdleFlushTimeout);

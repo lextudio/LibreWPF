@@ -3831,14 +3831,35 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             return;
         }
 
-        // The window's own texture cannot be read on every device, so the frame is drawn once more to see where it is opaque.
+        byte[]? pixels = DrawFrameToPixels("X11 window shape", logicalWidth, logicalHeight, pixelWidth, pixelHeight, viewport, dpiScale);
+        if (pixels == null)
+        {
+            return;
+        }
+
+        _x11WindowShape.Apply(handle.Display, handle.Handle, pixels, (int)pixelWidth, (int)pixelHeight);
+    }
+
+    /// <summary>
+    /// Draws the retained scene once more into a texture and returns its rows in the surface's format, with premultiplied
+    /// alpha. The window's own texture cannot be read on every device.
+    /// </summary>
+    private byte[]? DrawFrameToPixels(
+        string label,
+        uint logicalWidth,
+        uint logicalHeight,
+        uint pixelWidth,
+        uint pixelHeight,
+        ProGpuRenderTargetViewport viewport,
+        float dpiScale)
+    {
         using var texture = new GpuTexture(
             _target!.Context,
             pixelWidth,
             pixelHeight,
             _target.Context.SwapChainFormat,
             TextureUsage.RenderAttachment | TextureUsage.CopySrc,
-            "X11 window shape",
+            label,
             alphaMode: GpuTextureAlphaMode.Premultiplied);
         _target.Render(logicalWidth, logicalHeight, pixelWidth, pixelHeight, viewport, dpiScale, texture.ViewPtr);
         using var readback = new GpuTextureReadbackBuffer(_target.Context);
@@ -3846,13 +3867,53 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         var pixels = new byte[checked((int)(pixelWidth * pixelHeight * 4))];
         fixed (byte* destination = pixels)
         {
-            if (!readback.TryReadTextureRows(texture, pixelWidth, pixelHeight, destination, destinationBytesPerRow: pixelWidth * 4, bytesPerPixel: 4))
-            {
-                return;
-            }
+            return readback.TryReadTextureRows(texture, pixelWidth, pixelHeight, destination, destinationBytesPerRow: pixelWidth * 4, bytesPerPixel: 4)
+                ? pixels
+                : null;
+        }
+    }
+
+    /// <summary>
+    /// The content of the last presented frame as the managed renderer draws it, before the window server scales or
+    /// blends it. Returns null while a frame is being drawn, for the native MIL renderer and before the first frame.
+    /// </summary>
+    internal (byte[] Rgba, int Width, int Height)? CaptureContent()
+    {
+        if (_isDisposed || _isRendering || !HasPresentedFrame || RendererMode != ProGpuWpfRendererMode.ManagedPortable ||
+            _target is not { } target || target.Context.Surface == null || target.Context.IsDeviceLost ||
+            target.Context.SwapChainFormat is not (TextureFormat.Bgra8Unorm or TextureFormat.Bgra8UnormSrgb or
+                TextureFormat.Rgba8Unorm or TextureFormat.Rgba8UnormSrgb))
+        {
+            return null;
         }
 
-        _x11WindowShape.Apply(handle.Display, handle.Handle, pixels, (int)pixelWidth, (int)pixelHeight);
+        RenderSurfaceGeometry geometry = ResolveCurrentRenderSurfaceGeometry();
+        byte[]? pixels;
+        _isRendering = true;
+        try
+        {
+            pixels = DrawFrameToPixels("Content capture", geometry.LogicalWidth, geometry.LogicalHeight,
+                geometry.PixelWidth, geometry.PixelHeight,
+                new ProGpuRenderTargetViewport(
+                    geometry.ViewportX,
+                    geometry.ViewportY,
+                    ResolveGeometryViewportDimension(geometry.ViewportWidth, geometry.PixelWidth),
+                    ResolveGeometryViewportDimension(geometry.ViewportHeight, geometry.PixelHeight)),
+                (float)geometry.DpiScale);
+        }
+        finally
+        {
+            _isRendering = false;
+        }
+
+        if (pixels == null)
+        {
+            return null;
+        }
+
+        bool swapRedAndBlue = target.Context.SwapChainFormat is TextureFormat.Bgra8Unorm or TextureFormat.Bgra8UnormSrgb;
+        PngImage.ConvertPremultipliedToRgba(pixels, swapRedAndBlue);
+        return (pixels, (int)geometry.PixelWidth, (int)geometry.PixelHeight);
     }
 
     private bool RenderNativeMilFrame(

@@ -119,11 +119,11 @@ namespace MS.Utility
             else if (Environment.OSVersion.Version.Major < 6 ||
                 IsClassicETWRegistryEnabled())
             {
-                EventProvider = new ClassicTraceProvider();
+                EventProvider = new EtwAndEventSourceTraceProvider(new ClassicTraceProvider(), new EventSourceTraceProvider());
             }
             else
             {
-                EventProvider = new ManifestTraceProvider();
+                EventProvider = new EtwAndEventSourceTraceProvider(new ManifestTraceProvider(), new EventSourceTraceProvider());
             }
             EventProvider.Register(providerGuid);
         }

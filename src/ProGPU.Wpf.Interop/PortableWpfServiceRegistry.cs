@@ -756,6 +756,19 @@ public interface IPortableWindowActivationServiceRegistrar
         return false;
     }
 
+    /// <summary>
+    /// Registers what tells WPF when to take the next animation step: the refresh period of the display that shows the
+    /// window and the time until its next refresh, or null while the window draws nothing.
+    /// </summary>
+    bool TryRegisterAnimationStepSource(
+        object window,
+        Func<(TimeSpan Period, TimeSpan Delay)?> nextStep,
+        out IDisposable? registration)
+    {
+        registration = null;
+        return false;
+    }
+
     bool TryIsCurrentApplicationMainWindow(object window, out bool isMainWindow);
 
     bool TryCloseWindow(object window, out PortableWindowCloseResult result);

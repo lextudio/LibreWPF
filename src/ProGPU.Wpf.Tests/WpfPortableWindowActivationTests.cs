@@ -2136,6 +2136,46 @@ public sealed partial class WpfPortableWindowActivationTests
     }
 
     [Fact]
+    public void HostUpdateFlushesToRenderWhenTheBackgroundFlushRunsOutOfBudget()
+    {
+        var service = new TestWindowActivationServiceRegistrar();
+        using var serviceRegistration = PortableWpfServiceRegistry.RegisterWindowActivationService(service);
+        using var host = new ProGpuWpfWindowHost();
+        var window = new FakeWindow();
+        var source = new FakePortablePresentationSource();
+
+        Assert.True(WpfPortableWindowActivation.TryAttach(host, window, source, out var activation));
+        Assert.NotNull(activation);
+
+        // One operation outlasting the budget ends the Background flush with the layout pass
+        // it requested still queued; the host must not present before that pass has run.
+        service.FlushedPriorities.Clear();
+        service.FlushTimeouts.Clear();
+        service.IncompleteFlushPriority = "Background";
+        RaiseHostUpdate(host);
+
+        Assert.Equal(new[] { "Background", "Render" }, service.FlushedPriorities);
+        Assert.Equal(service.FlushTimeouts[0], service.FlushTimeouts[1]);
+        Assert.NotNull(service.FlushTimeouts[1]);
+
+        // The second flush is bounded as well: when it also runs out, the tick ends.
+        service.FlushedPriorities.Clear();
+        service.IncompleteFlushPriority = null;
+        service.IncompleteFlush = true;
+        RaiseHostUpdate(host);
+
+        Assert.Equal(new[] { "Background", "Render" }, service.FlushedPriorities);
+
+        service.FlushedPriorities.Clear();
+        service.IncompleteFlush = false;
+        RaiseHostUpdate(host);
+
+        Assert.Equal(new[] { "Background" }, service.FlushedPriorities);
+
+        activation.Dispose();
+    }
+
+    [Fact]
     public void PostedIdleDispatcherWorkIsCoalescedAndFlushedOnNextHostUpdate()
     {
         var service = new TestWindowActivationServiceRegistrar();
@@ -3259,6 +3299,10 @@ public sealed partial class WpfPortableWindowActivationTests
 
         public bool ThrowOnDispatcherFlush { get; set; }
 
+        public bool IncompleteFlush { get; set; }
+
+        public string? IncompleteFlushPriority { get; set; }
+
         public int DragDropCount { get; private set; }
 
         public object? LastDragDropWindow { get; private set; }
@@ -3407,7 +3451,8 @@ public sealed partial class WpfPortableWindowActivationTests
                 callback();
             }
 
-            return true;
+            return !IncompleteFlush &&
+                !string.Equals(markerPriorityName, IncompleteFlushPriority, StringComparison.Ordinal);
         }
 
         public bool TryRegisterDispatcherIdleWorkNotification(

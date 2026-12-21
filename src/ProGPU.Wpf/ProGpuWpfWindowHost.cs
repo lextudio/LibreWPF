@@ -142,6 +142,10 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     private X11WindowShape? _x11WindowShape;
     private bool _forceFullWpfReplay;
     private readonly ManualResetEventSlim _nativeLoopSignal = new(false);
+    private WpfFramePacer? _framePacer;
+    // The hosts whose loops run on this window's thread. They do the work of a display refresh for this window.
+    private ProGpuWpfWindowHost[] _loopHosts = [];
+    private bool _isFrameHeld;
     private bool _isHostVisible;
     private bool _nativeHidePending;
     private IWindow? _pendingNativeCloseWindow;
@@ -1129,8 +1133,9 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             // the upper bound. A plain sleep kept the loop asleep up to 16 ms after every frame even
             // when the next animation tick was due sooner, which capped an animated app at about
             // 40 frames a second (measured 39.6 against 99 renders a second with the wait).
+            // A frame held for the next refresh needs no polling either: the display's clock signals the wait.
             WaitForNativeLoopWakeup(hadPendingRender || WpfRenderScheduler.HasPendingRenderRequest
-                ? PortableNativeLoopActiveDelay
+                ? GetFrameHold() == null ? PortableNativeLoopActiveDelay : PortableNativeLoopIdleDelay
                 : PortableNativeLoopIdleDelay);
         }
 
@@ -2584,6 +2589,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             _windowController?.Dispose();
             _windowController = null;
             _nativeSourceOwner = null;
+            _framePacer?.Dispose();
             DetachRenderScheduler(_wpfRenderScheduler);
             DisposeOwnedRenderScheduler();
             _hostDisposalResourcesReleased = true;
@@ -3520,6 +3526,14 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 }
 
                 other.OwnedPopupTick?.Invoke(other, EventArgs.Empty);
+                if (!other._isNativeLoopRunning && (other._isFrameHeld || other.GetNextAnimationStep() != null) &&
+                    other.WpfRenderScheduler.HasPendingRenderRequest && other.GetFrameHold() == null)
+                {
+                    // The window draws in step with its display. Its request's own timer ends a little after the
+                    // refresh, too late for the next animation step, and it would draw every second refresh only.
+                    other._isFrameHeld = false;
+                    other.OnRenderSchedulerRenderRequested(other, EventArgs.Empty);
+                }
             }
         }
     }
@@ -5158,7 +5172,43 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         return !EnableFrameCoalescing ||
             HasExplicitFrameCallbacks ||
             !HasPresentedFrame ||
-            WpfRenderScheduler.HasPendingRenderRequest;
+            (WpfRenderScheduler.HasPendingRenderRequest && GetFrameHold() == null);
+    }
+
+    /// <summary>
+    /// The refresh period of the window's display and the delay until the next animation step, or null when this window
+    /// draws nothing now or its display has no clock. Any thread may call it.
+    /// </summary>
+    internal (TimeSpan Period, TimeSpan Delay)? GetNextAnimationStep() => _isDisposed ? null : _framePacer?.GetNextStep();
+
+    // An externally pumped popup draws together with the window that pumps it.
+    private TimeSpan? GetFrameHold() => _usesExternalNativeLoopPump ? null : _framePacer?.GetHold();
+
+    private void PaceNextFrame()
+    {
+        if (!OperatingSystem.IsMacOS() || _isDisposed || _usesExternalNativeLoopPump)
+        {
+            return;
+        }
+
+        // Asked for every frame, since a modal dialog runs a loop of its own.
+        Volatile.Write(ref _loopHosts, s_threadWindows?.Where(host => host._isNativeLoopRunning).ToArray() ?? []);
+        _framePacer ??= new WpfFramePacer(FindDisplayClock, OnDisplayRefresh);
+        _framePacer.OnPresented();
+    }
+
+    private DisplayFrameClock? FindDisplayClock() =>
+        OperatingSystem.IsMacOS() && _windowController?.Handle is { IsValid: true, Kind: NativeWindowKind.Cocoa } handle
+            ? MacDisplayLink.ForWindow(handle.Handle)
+            : null;
+
+    // Called from the display's own thread. The loops poll without blocking, so the signal is enough.
+    private void OnDisplayRefresh()
+    {
+        foreach (ProGpuWpfWindowHost host in Volatile.Read(ref _loopHosts))
+        {
+            host._nativeLoopSignal.Set();
+        }
     }
 
     private static int s_pumpTraceCount;
@@ -5168,6 +5218,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         LastPresentedFrameState = frameState;
         Interlocked.Increment(ref _presentedFrameCount);
         Volatile.Write(ref _hasPresentedFrame, true);
+        PaceNextFrame();
         if (s_recordPresentReasons)
         {
             string scene = _presentSceneReason ?? "managed path";
@@ -6393,6 +6444,14 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
 
         if (_isDisposed)
         {
+            return;
+        }
+
+        if (!_isNativeLoopRunning && GetFrameHold() != null && Array.Exists(_loopHosts, host => host._isNativeLoopRunning))
+        {
+            // This refresh of the display already has a frame of this window. The request stays pending, and the
+            // loop of this thread, which the display wakes at each refresh, takes it up again.
+            _isFrameHeld = true;
             return;
         }
 

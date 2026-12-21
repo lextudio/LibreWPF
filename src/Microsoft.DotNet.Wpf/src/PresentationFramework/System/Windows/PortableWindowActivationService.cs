@@ -1544,6 +1544,21 @@ namespace System.Windows
                 return true;
             }
 
+            public bool TryRegisterAnimationStepSource(
+                object window,
+                Func<(TimeSpan Period, TimeSpan Delay)?> nextStep,
+                out IDisposable registration)
+            {
+                registration = null;
+                if (window is not Window)
+                {
+                    return false;
+                }
+
+                registration = Media.PortableMediaContextRenderService.RegisterStepSource(nextStep);
+                return true;
+            }
+
             public bool TryIsCurrentApplicationMainWindow(object window, out bool isMainWindow)
             {
                 isMainWindow = false;

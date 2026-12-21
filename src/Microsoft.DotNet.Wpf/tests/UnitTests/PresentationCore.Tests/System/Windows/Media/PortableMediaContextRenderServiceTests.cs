@@ -57,6 +57,25 @@ public class PortableMediaContextRenderServiceTests
     }
 
     [Fact]
+    public void TheNextAnimationStepFollowsTheFastestDisplayThatIsDrawnOn()
+    {
+        static (TimeSpan, TimeSpan)? Step(double period, double delay) =>
+            (TimeSpan.FromMilliseconds(period), TimeSpan.FromMilliseconds(delay));
+
+        PortableMediaContextRenderService.GetNextStepDelay().Should().BeNull();
+        using IDisposable resting = PortableMediaContextRenderService.RegisterStepSource(() => null);
+        PortableMediaContextRenderService.GetNextStepDelay().Should().BeNull();
+        using IDisposable slow = PortableMediaContextRenderService.RegisterStepSource(() => Step(33, 2));
+        PortableMediaContextRenderService.GetNextStepDelay().Should().Be(TimeSpan.FromMilliseconds(2));
+        using (PortableMediaContextRenderService.RegisterStepSource(() => Step(8, 5)))
+        {
+            PortableMediaContextRenderService.GetNextStepDelay().Should().Be(TimeSpan.FromMilliseconds(5));
+        }
+
+        PortableMediaContextRenderService.GetNextStepDelay().Should().Be(TimeSpan.FromMilliseconds(2));
+    }
+
+    [Fact]
     public void ChangingAVisualsContentReportsThatVisualToTheHost()
     {
         var reported = new List<object?>();

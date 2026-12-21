@@ -58,6 +58,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     private bool _showDeferredUntilRun;
     private bool _startupLocationApplied;
     private IDisposable? _mediaContextRenderRegistration;
+    private IDisposable? _animationStepRegistration;
     private IDisposable? _dispatcherIdleWorkRegistration;
     private CocoaAccessibilityAttachment? _accessibilityAttachment;
     private IDisposable? _nativeWindowOwnerRegistration;
@@ -831,6 +832,8 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         _dispatcherIdleWorkRegistration = null;
         _mediaContextRenderRegistration?.Dispose();
         _mediaContextRenderRegistration = null;
+        _animationStepRegistration?.Dispose();
+        _animationStepRegistration = null;
         RetireDeferredHostInput();
         _pressedMouseButtons.Clear();
         RemoveNonActivatingOwnedWindowRegistration();
@@ -2269,6 +2272,8 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         {
             _mediaContextRenderRegistration?.Dispose();
             _mediaContextRenderRegistration = registration;
+            _animationStepRegistration?.Dispose();
+            activationService.TryRegisterAnimationStepSource(Window, Host.GetNextAnimationStep, out _animationStepRegistration);
             return _mediaContextRenderRegistration != null;
         }
 

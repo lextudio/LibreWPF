@@ -2013,7 +2013,8 @@ namespace System.Windows.Media
                 _currentRenderOp?.Abort();
                 _currentRenderOp = null;
 
-                ScheduleNextRenderOp(_timeDelay);
+                // The next refresh of the display, when a window host knows it.
+                ScheduleNextRenderOp(PortableMediaContextRenderService.GetNextStepDelay() ?? _timeDelay);
 
                 gotException = false;
             }

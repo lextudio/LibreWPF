@@ -11,6 +11,8 @@ namespace System.Windows.Media
         private static readonly object s_lock = new object();
         private static readonly List<Action<object, TimeSpan>> s_renderRequests = new List<Action<object, TimeSpan>>();
 
+        private static readonly List<Func<(TimeSpan Period, TimeSpan Delay)?>> s_stepSources = new List<Func<(TimeSpan Period, TimeSpan Delay)?>>();
+
         internal static bool IsEnabled
         {
             get
@@ -44,6 +46,46 @@ namespace System.Windows.Media
             }
 
             return new Registration(requestRender);
+        }
+
+        internal static IDisposable RegisterStepSource(Func<(TimeSpan Period, TimeSpan Delay)?> nextStep)
+        {
+            ArgumentNullException.ThrowIfNull(nextStep);
+            lock (s_lock)
+            {
+                s_stepSources.Add(nextStep);
+            }
+
+            return new StepRegistration(nextStep);
+        }
+
+        /// <summary>
+        /// The time until animations should advance again, or null when no window knows. One clock drives the animations of
+        /// every window, so it follows the fastest display that is drawn on; each window limits its own frames.
+        /// </summary>
+        internal static TimeSpan? GetNextStepDelay()
+        {
+            Func<(TimeSpan Period, TimeSpan Delay)?>[] sources;
+            lock (s_lock)
+            {
+                if (s_stepSources.Count == 0)
+                {
+                    return null;
+                }
+
+                sources = s_stepSources.ToArray();
+            }
+
+            (TimeSpan Period, TimeSpan Delay)? fastest = null;
+            foreach (Func<(TimeSpan Period, TimeSpan Delay)?> source in sources)
+            {
+                if (source() is { } step && (fastest == null || step.Period < fastest.Value.Period))
+                {
+                    fastest = step;
+                }
+            }
+
+            return fastest?.Delay;
         }
 
         internal static void RequestRender()
@@ -82,6 +124,21 @@ namespace System.Windows.Media
             for (int i = 0; i < renderRequests.Length; i++)
             {
                 renderRequests[i](invalidatedSource, delay);
+            }
+        }
+
+        private sealed class StepRegistration : IDisposable
+        {
+            private readonly Func<(TimeSpan Period, TimeSpan Delay)?> _nextStep;
+
+            public StepRegistration(Func<(TimeSpan Period, TimeSpan Delay)?> nextStep) => _nextStep = nextStep;
+
+            public void Dispose()
+            {
+                lock (s_lock)
+                {
+                    s_stepSources.Remove(_nextStep);
+                }
             }
         }
 

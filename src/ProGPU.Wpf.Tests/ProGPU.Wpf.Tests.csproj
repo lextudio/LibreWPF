@@ -25,6 +25,7 @@
     <Compile Include="../Microsoft.DotNet.Wpf/src/Shared/MS/Utility/Trace.cs" Link="Tracing/Trace.cs" />
     <Compile Include="../Microsoft.DotNet.Wpf/src/Shared/MS/Utility/TraceProvider.cs" Link="Tracing/TraceProvider.cs" />
     <Compile Include="../Microsoft.DotNet.Wpf/src/Shared/MS/Utility/EventSourceTraceProvider.cs" Link="Tracing/EventSourceTraceProvider.cs" />
+    <Compile Include="../Microsoft.DotNet.Wpf/src/Shared/MS/Utility/EtwAndEventSourceTraceProvider.cs" Link="Tracing/EtwAndEventSourceTraceProvider.cs" />
     <Compile Include="../Microsoft.DotNet.Wpf/src/Shared/MS/Win32/UnsafeNativeMethodsEventTrace.cs" Link="Tracing/UnsafeNativeMethodsEventTrace.cs" />
     <Compile Include="../Microsoft.DotNet.Wpf/src/Shared/Tracing/managed/wpf-etw.cs" Link="Tracing/wpf-etw.cs" />
     <Compile Include="../../samples/ProGPU.Wpf.ShowcaseApp/PassiveIdleInterval.cs" Link="Showcase/PassiveIdleInterval.cs" />

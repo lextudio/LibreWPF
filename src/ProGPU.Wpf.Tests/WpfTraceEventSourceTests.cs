@@ -61,6 +61,27 @@ public sealed class WpfTraceEventSourceTests
     }
 
     [Fact]
+    public void WindowsProviderWritesEachEventToTheSidesThatListen()
+    {
+        var etw = new FakeProvider();
+        var eventSource = new FakeProvider();
+        var provider = new EtwAndEventSourceTraceProvider(etw, eventSource);
+        Assert.False(provider.IsEnabled(Layout, EventTrace.Level.Info));
+
+        eventSource.Enable(Layout, EventTrace.Level.Info);
+        Assert.True(provider.IsEnabled(Layout, EventTrace.Level.Info));
+        Assert.False(provider.IsEnabled(Layout, EventTrace.Level.Verbose));
+        provider.TraceEvent(EventTrace.Event.WClientLayoutBegin, Layout, EventTrace.Level.Info, 7, 8);
+
+        etw.Enable(Layout, EventTrace.Level.Verbose);
+        provider.TraceEvent(EventTrace.Event.WClientLayoutEnd, Layout, EventTrace.Level.Info);
+        provider.TraceEvent(EventTrace.Event.WClientMeasureElementEnd, Layout, EventTrace.Level.Verbose, 1.5, 2.5);
+
+        Assert.Equal([EventTrace.Event.WClientLayoutBegin, EventTrace.Event.WClientLayoutEnd], eventSource.Written);
+        Assert.Equal([EventTrace.Event.WClientLayoutEnd, EventTrace.Event.WClientMeasureElementEnd], etw.Written);
+    }
+
+    [Fact]
     public void CompositionStagesWriteMatchedPairsOnlyWhileASessionListens()
     {
         object target = new();
@@ -88,6 +109,23 @@ public sealed class WpfTraceEventSourceTests
 
     // EventTrace owns the process's single instance of the source, as WindowsBase does in an application.
     private static TraceProvider Provider => EventTrace.EventProvider;
+
+    private sealed class FakeProvider : TraceProvider
+    {
+        public List<EventTrace.Event> Written { get; } = [];
+
+        public void Enable(EventTrace.Keyword keywords, EventTrace.Level level) =>
+            (_enabled, _keywords, _level) = (true, keywords, level);
+
+        internal override void Register(Guid providerGuid) { }
+
+        internal override unsafe uint EventWrite(
+            EventTrace.Event eventID, EventTrace.Keyword keywords, EventTrace.Level level, int argc, EventData* argv)
+        {
+            Written.Add(eventID);
+            return 0;
+        }
+    }
 
     private sealed record Recorded(int Id, string Name, EventLevel Level, EventOpcode Opcode, object?[] Payload);
 

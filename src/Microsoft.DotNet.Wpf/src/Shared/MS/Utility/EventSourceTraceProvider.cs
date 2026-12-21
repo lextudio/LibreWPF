@@ -10,8 +10,8 @@ using System.Text;
 namespace MS.Utility
 {
     /// <summary>
-    /// Publishes WPF's own trace events through an <see cref="EventSource"/> on platforms without ETW, so that
-    /// dotnet-trace, an <see cref="EventListener"/> and other EventPipe clients can read them.
+    /// Publishes WPF's own trace events through an <see cref="EventSource"/>, so that dotnet-trace, an
+    /// <see cref="EventListener"/> and other EventPipe clients can read them on every platform.
     /// </summary>
     /// <remarks>
     /// Event names, keywords, levels and opcodes are the ones of the ETW manifest. ETW-only PERF levels are
@@ -54,10 +54,10 @@ namespace MS.Utility
         private uint Write(EventTrace.Event eventID, EventTrace.Keyword keywords, EventTrace.Level level, string arguments)
         {
             // EventSource reports a session's end before it changes its own state, so the first event after that
-            // is what turns the call sites off again.
+            // is what turns the call sites off again. Reading the state anew keeps a session that has just started.
             if (!_source.IsEnabled())
             {
-                _enabled = false;
+                UpdateEnabledState();
                 return 0;
             }
 

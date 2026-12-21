@@ -332,6 +332,21 @@ public static partial class ProGpuWpfDiagnostics
             || !string.IsNullOrWhiteSpace(waylandDisplay);
     }
 
+    /// <summary>
+    /// The window's content as the renderer draws it, at device resolution, as a PNG: without the title bar, and before the
+    /// window server scales or blends it. Call it on the window's thread. Returns null when the window has no presented
+    /// frame yet, a frame is being drawn, or the native MIL renderer is in use.
+    /// </summary>
+    public static byte[]? TryCaptureContentPng(object? window)
+    {
+        if (!TryGetWindowHost(window, out var host) || host!.CaptureContent() is not { } content)
+        {
+            return null;
+        }
+
+        return PngImage.Encode(content.Rgba, content.Width, content.Height);
+    }
+
     public static bool TryRequestRender(object? window)
     {
         if (!TryGetWindowHost(window, out var host))

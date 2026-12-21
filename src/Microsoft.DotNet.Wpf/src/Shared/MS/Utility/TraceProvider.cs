@@ -89,7 +89,7 @@ namespace MS.Utility
 
         #endregion
 
-        internal bool IsEnabled(EventTrace.Keyword keyword, EventTrace.Level level)
+        internal virtual bool IsEnabled(EventTrace.Keyword keyword, EventTrace.Level level)
         {
            return _enabled &&
                   (level <= _level) &&

@@ -13,6 +13,8 @@ namespace System.Windows.Media.ProGPU;
 /// Stages: ProcessQueue replays changed visuals into the retained scene, Precompute looks for changed visuals, Render
 /// compiles and submits the scene, and Present hands the surface back. Acquiring the surface has no event in WPF; on the
 /// managed renderer it is the gap before RenderBegin.
+/// FrameRefresh and FrameSkipped are OpenAvalon's own. With WPF's WClientScheduleRender they tell a refresh that should have
+/// got a frame from one at which the window had nothing to draw.
 /// </remarks>
 [EventSource(Name = "OpenAvalon-WPF-Composition")]
 internal sealed class WpfCompositionEventSource : EventSource
@@ -73,6 +75,37 @@ internal sealed class WpfCompositionEventSource : EventSource
             }
         }
     }
+
+    /// <summary>After a present: the display, its refresh period in Stopwatch ticks, and the number of the refresh it is for.</summary>
+    [NonEvent]
+    internal static void WriteFrameRefresh(object target, object display, long period, long refresh) =>
+        Log.FrameRefresh(RuntimeHelpers.GetHashCode(target), RuntimeHelpers.GetHashCode(display), period, refresh);
+
+    /// <summary>A pass that found nothing to draw.</summary>
+    [NonEvent]
+    internal static void WriteFrameSkipped(object target)
+    {
+        if (IsListening)
+        {
+            Log.FrameSkipped(RuntimeHelpers.GetHashCode(target));
+        }
+    }
+
+    internal static bool IsListening => Log.IsEnabled(EventLevel.Informational, CompositionKeywords);
+
+    [Event(20001, Level = EventLevel.Informational, Keywords = CompositionKeywords)]
+    private unsafe void FrameRefresh(long Id, long Display, long Period, long Refresh)
+    {
+        EventData* data = stackalloc EventData[4];
+        data[0] = new EventData { DataPointer = (nint)(&Id), Size = sizeof(long) };
+        data[1] = new EventData { DataPointer = (nint)(&Display), Size = sizeof(long) };
+        data[2] = new EventData { DataPointer = (nint)(&Period), Size = sizeof(long) };
+        data[3] = new EventData { DataPointer = (nint)(&Refresh), Size = sizeof(long) };
+        WriteEventCore(20001, 4, data);
+    }
+
+    [Event(20002, Level = EventLevel.Informational, Keywords = CompositionKeywords)]
+    private void FrameSkipped(long Id) => WriteEvent(20002, Id);
 
     [Event(11027, Task = Tasks.WClientUceProcessQueue, Opcode = EventOpcode.Start, Level = EventLevel.Informational, Keywords = CompositionKeywords, ActivityOptions = EventActivityOptions.Disable)]
     private void WClientUceProcessQueueBegin(long Id) => WriteEvent(11027, Id);

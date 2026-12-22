@@ -115,7 +115,7 @@ namespace MS.Internal.TextFormatting
                 paragraphWidth,
                 paragraphProperties,
                 previousLineBreak,
-                new TextRunCache()  // local cache, only live within this call
+                new TextRunCache { Imp = new TextRunCacheImp { IsLocal = true } }  // local cache, only live within this call
                 );
         }
 

@@ -87,6 +87,15 @@ namespace MS.Internal.TextFormatting
 
 
         /// <summary>
+        /// The run cache of the client, or a local one
+        /// </summary>
+        internal TextRunCacheImp RunCache
+        {
+            get { return _runCache; }
+        }
+
+
+        /// <summary>
         /// Current source
         /// </summary>
         internal TextSource TextSource

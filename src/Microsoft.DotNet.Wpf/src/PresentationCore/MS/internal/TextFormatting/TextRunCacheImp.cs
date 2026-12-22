@@ -22,6 +22,18 @@ namespace MS.Internal.TextFormatting
 
 
         /// <summary>
+        /// Grows when the client notifies a change
+        /// </summary>
+        internal int Version { get; private set; }
+
+
+        /// <summary>
+        /// Made for one call, because the client has given no cache
+        /// </summary>
+        internal bool IsLocal { get; init; }
+
+
+        /// <summary>
         /// Default constructor used internally
         /// </summary>
         /// <remarks>
@@ -54,6 +66,8 @@ namespace MS.Internal.TextFormatting
         {
             if (textSourceCharacterIndex < 0)
                 return;
+
+            Version++;
 
             int cchActive = 0;
             for (int i = 0; i < _textRunVector.Count; i++)

@@ -27,7 +27,7 @@ internal static class SilkNetGlfwPlatformSelector
             return false;
         }
 
-        TextCoreTextInput.PrepareX11BeforeGlfw(
+        global::OpenAvalon.Desktop.DesktopTextInput.PrepareX11BeforeGlfw(
             string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) ||
             string.Equals(Environment.GetEnvironmentVariable(LinuxWindowingEnvironmentVariable), "x11",
                 StringComparison.OrdinalIgnoreCase));

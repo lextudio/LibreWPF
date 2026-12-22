@@ -27,7 +27,11 @@ public sealed class CrossPlatformWpfPlatformServices : IWpfPlatformServices
             new QueuedWpfDispatcherService(),
             OperatingSystem.IsMacOS()
                 ? new MacOsWpfFileDialogService()
-                : new ProcessWpfFileDialogService(),
+                : OperatingSystem.IsLinux()
+                    ? new PortalWpfFileDialogService(new ProcessWpfFileDialogService())
+                    : OperatingSystem.IsWindows()
+                        ? new WindowsWpfFileDialogService()
+                        : new ProcessWpfFileDialogService(),
             new SilkNetWpfInputService(),
             new ProcessWpfMessageBoxService(),
             new ThreadPoolWpfTimerService(),

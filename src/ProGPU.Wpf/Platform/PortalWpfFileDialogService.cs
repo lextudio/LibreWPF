@@ -1,0 +1,171 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using OpenAvalon.Desktop;
+
+namespace System.Windows.Media.ProGPU.Platform;
+
+/// <summary>
+/// The file dialogs of the Linux desktop through its XDG portal, as Windows Forms shows them. Where the session has no
+/// portal that can do what is asked, another service shows the dialog.
+/// </summary>
+internal sealed class PortalWpfFileDialogService : IWpfFileDialogService
+{
+    private readonly Func<DesktopFilePortalRequest, CancellationToken, DesktopFilePortalResult> _show;
+    private readonly IWpfFileDialogService _fallback;
+
+    internal PortalWpfFileDialogService(IWpfFileDialogService fallback)
+        : this(new DesktopFilePortal().Show, fallback)
+    {
+    }
+
+    internal PortalWpfFileDialogService(
+        Func<DesktopFilePortalRequest, CancellationToken, DesktopFilePortalResult> show, IWpfFileDialogService fallback)
+    {
+        _show = show;
+        _fallback = fallback;
+    }
+
+    public async ValueTask<string?> OpenFileAsync(WpfFileDialogOptions options, CancellationToken cancellationToken = default) =>
+        TryShow(WpfFileDialogKind.OpenFile, options, multiple: false, cancellationToken, out string[]? paths)
+            ? First(paths)
+            : await _fallback.OpenFileAsync(options, cancellationToken).ConfigureAwait(false);
+
+    public async ValueTask<string[]?> OpenFilesAsync(WpfFileDialogOptions options, CancellationToken cancellationToken = default) =>
+        TryShow(WpfFileDialogKind.OpenFile, options, options.AllowMultipleSelection, cancellationToken, out string[]? paths)
+            ? paths
+            : await _fallback.OpenFilesAsync(options, cancellationToken).ConfigureAwait(false);
+
+    public async ValueTask<string?> SaveFileAsync(WpfFileDialogOptions options, CancellationToken cancellationToken = default) =>
+        TryShow(WpfFileDialogKind.SaveFile, options, multiple: false, cancellationToken, out string[]? paths)
+            ? First(paths)
+            : await _fallback.SaveFileAsync(options, cancellationToken).ConfigureAwait(false);
+
+    public async ValueTask<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
+        TryShow(WpfFileDialogKind.PickFolder, new WpfFileDialogOptions(), multiple: false, cancellationToken, out string[]? paths)
+            ? First(paths)
+            : await _fallback.PickFolderAsync(cancellationToken).ConfigureAwait(false);
+
+    public async ValueTask<string[]?> PickFoldersAsync(WpfFileDialogOptions options, CancellationToken cancellationToken = default) =>
+        TryShow(WpfFileDialogKind.PickFolder, options, options.AllowMultipleSelection, cancellationToken, out string[]? paths)
+            ? paths
+            : await _fallback.PickFoldersAsync(options, cancellationToken).ConfigureAwait(false);
+
+    internal static DesktopFileDialogKind ToDesktop(WpfFileDialogKind kind) => kind switch
+    {
+        WpfFileDialogKind.OpenFile => DesktopFileDialogKind.OpenFile,
+        WpfFileDialogKind.SaveFile => DesktopFileDialogKind.SaveFile,
+        WpfFileDialogKind.PickFolder => DesktopFileDialogKind.SelectFolder,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    internal static DesktopFilePortalRequest CreateRequest(WpfFileDialogKind kind, WpfFileDialogOptions options, bool multiple)
+    {
+        DesktopFileDialogFilter[] filters = kind == WpfFileDialogKind.PickFolder ? [] : CreateFilters(options);
+        string directory = string.IsNullOrEmpty(options.InitialDirectory)
+            ? options.DefaultDirectory ?? string.Empty
+            : options.InitialDirectory;
+        bool hasName = kind != WpfFileDialogKind.PickFolder && !string.IsNullOrEmpty(options.SuggestedFileName);
+        return new DesktopFilePortalRequest(
+            ToDesktop(kind),
+            ParentWindow: string.Empty,
+            options.Title ?? kind switch
+            {
+                WpfFileDialogKind.SaveFile => "Save File",
+                WpfFileDialogKind.PickFolder => "Select Folder",
+                _ => "Open File",
+            },
+            directory,
+            hasName ? [options.SuggestedFileName!] : [],
+            filters,
+            Math.Clamp(options.FilterIndex, Math.Min(1, filters.Length), filters.Length),
+            multiple);
+    }
+
+    /// <summary>The file types with their names, or all patterns as one type where only those are given.</summary>
+    internal static DesktopFileDialogFilter[] CreateFilters(WpfFileDialogOptions options)
+    {
+        var filters = new List<DesktopFileDialogFilter>();
+        string[] parts = string.IsNullOrEmpty(options.Filter) ? [] : options.Filter.Split('|');
+        for (int i = 0; i + 1 < parts.Length; i += 2)
+        {
+            string[] patterns = parts[i + 1].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            // The place counts, for the index of the selected type.
+            filters.Add(new DesktopFileDialogFilter(parts[i], patterns.Length == 0 ? ["*"] : Array.ConvertAll(patterns, Normalize)));
+        }
+
+        if (filters.Count == 0 && options.FileTypePatterns.Count > 0)
+        {
+            var patterns = new List<string>();
+            foreach (string value in options.FileTypePatterns)
+            {
+                string pattern = Normalize(value.Trim());
+                if (pattern == "*")
+                {
+                    return [];
+                }
+
+                if (pattern.Length > 0 && !patterns.Contains(pattern))
+                {
+                    patterns.Add(pattern);
+                }
+            }
+
+            if (patterns.Count > 0)
+            {
+                filters.Add(new DesktopFileDialogFilter(string.Join(", ", patterns), patterns));
+            }
+        }
+
+        return filters.ToArray();
+
+        // *.* means every file, also one without a dot.
+        static string Normalize(string pattern) => pattern == "*.*" ? "*" : pattern.StartsWith('.') ? "*" + pattern : pattern;
+    }
+
+    /// <returns>False when the session has no portal for it; <paramref name="paths"/> is null when the user cancelled.</returns>
+    private bool TryShow(
+        WpfFileDialogKind kind, WpfFileDialogOptions options, bool multiple, CancellationToken cancellationToken,
+        out string[]? paths)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        cancellationToken.ThrowIfCancellationRequested();
+        paths = null;
+        DesktopFilePortalResult result;
+        try
+        {
+            result = _show(CreateRequest(kind, options, multiple), cancellationToken);
+        }
+        catch (PlatformNotSupportedException)
+        {
+            return false;
+        }
+
+        if (result.Response == DesktopFilePortalResult.Cancelled)
+        {
+            return true;
+        }
+
+        if (result.Response != DesktopFilePortalResult.Success || result.Uris.Count == 0 || (!multiple && result.Uris.Count != 1))
+        {
+            throw new InvalidOperationException($"The file dialog portal answered with code {result.Response} and {result.Uris.Count} files.");
+        }
+
+        paths = new string[result.Uris.Count];
+        for (int i = 0; i < paths.Length; i++)
+        {
+            if (!Uri.TryCreate(result.Uris[i], UriKind.Absolute, out Uri? uri) || !uri.IsFile || !uri.IsLoopback)
+            {
+                throw new InvalidOperationException($"The file dialog portal returned '{result.Uris[i]}', which is no local file.");
+            }
+
+            paths[i] = uri.LocalPath;
+        }
+
+        return true;
+    }
+
+    private static string? First(string[]? paths) => paths is { Length: > 0 } ? paths[0] : null;
+}

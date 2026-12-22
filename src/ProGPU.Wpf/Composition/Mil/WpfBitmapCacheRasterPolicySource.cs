@@ -11,7 +11,7 @@ internal sealed class WpfBitmapCacheRasterPolicySource
     private readonly WgpuContext _context;
     private readonly Func<IWpfMonitorService> _getMonitors;
     private readonly Func<(uint Width, uint Height)>? _getNativeLimits;
-    private readonly int _thread = Environment.CurrentManagedThreadId;
+    private int _thread = Environment.CurrentManagedThreadId;
     private IPortablePrimaryDisplayRasterScaleSource? _provider;
     private PortablePrimaryDisplayRasterScale _source;
     private WgpuDeviceIdentity? _device;
@@ -25,6 +25,14 @@ internal sealed class WpfBitmapCacheRasterPolicySource
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _getMonitors = getMonitors ?? throw new ArgumentNullException(nameof(getMonitors));
         _getNativeLimits = getNativeLimits;
+    }
+
+    // For an owner that serializes its callers itself, such as the offscreen rasterizer: any UI thread may use it, one at
+    // a time. The caller must hold that owner's lock.
+    internal void AdoptCurrentThread()
+    {
+        if (_capturing) throw new InvalidOperationException("Cache raster source capture cannot change threads.");
+        _thread = Environment.CurrentManagedThreadId;
     }
 
     internal void BeginFrame()

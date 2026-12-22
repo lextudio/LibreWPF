@@ -157,6 +157,9 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
 
     private int _appliedTextRenderingVersion;
 
+    /// <summary>Hands a target whose owner serializes its callers to the calling thread.</summary>
+    internal void AdoptCurrentThread() => _cacheRasterPolicySource.AdoptCurrentThread();
+
     public static ProGpuWpfCompositionTarget CreateHeadless(TextureFormat renderFormat = TextureFormat.Rgba8Unorm)
     {
         var context = new ProGpuWgpuContext();

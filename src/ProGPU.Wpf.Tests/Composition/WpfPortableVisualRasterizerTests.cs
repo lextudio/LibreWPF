@@ -32,6 +32,27 @@ public sealed class WpfPortableVisualRasterizerTests
         Assert.Same(callerContext, WgpuContext.Current);
     }
 
+    // RenderTargetBitmap uses one shared rasterizer, and an application may have several UI threads.
+    [Fact]
+    public void RasterizeServesOneThreadAfterAnotherOnTheSameDevice()
+    {
+        using var rasterizer = new WpfPortableVisualRasterizer();
+        var first = new CapturingVisual();
+        rasterizer.Rasterize(first, 4, 4, 96, 96);
+
+        var second = new CapturingVisual();
+        Exception? failure = null;
+        var thread = new System.Threading.Thread(() => failure = Record.Exception(() => rasterizer.Rasterize(second, 4, 4, 96, 96)));
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
+        Assert.Same(first.ObservedContext, second.ObservedContext);
+
+        var third = new CapturingVisual();
+        rasterizer.Rasterize(third, 4, 4, 96, 96);
+        Assert.Same(first.ObservedContext, third.ObservedContext);
+    }
+
     private sealed class CapturingVisual : IPortableVisualStateSource
     {
         public WgpuContext? ObservedContext { get; private set; }

@@ -375,6 +375,26 @@ public class PortableTextLineTests
         collapsed.Draw(drawing, new Point(), InvertAxes.None);
     }
 
+    // FormattedText without a maximum width formats into a paragraph of width 0 and draws at the point it is given.
+    [PortableMediaFact]
+    public void UnlimitedWidthAlignsTheLineToItsOrigin()
+    {
+        var properties = new Properties(new FontFamily(Path.Combine(AppContext.BaseDirectory,
+            "LibreWPF", "Fonts", "Inter-Medium.ttf") + "#Inter"));
+        var source = new Source { Text = "a", Properties = properties };
+        using var registration = PortableWpfServiceRegistry.RegisterTextFormatting(
+            new Provider { BoundaryWidth = 41.373046875f });
+        using var formatter = new TextFormatterImp();
+        foreach (var (alignment, share) in new[] { (TextAlignment.Left, 0d), (TextAlignment.Center, 0.5), (TextAlignment.Right, 1) })
+        {
+            using var line = formatter.FormatLine(source, 0, 0,
+                new ParagraphProperties(properties, false, false, TextWrapping.NoWrap, alignment), null, new TextRunCache());
+            Assert.True(line.Width > 0);
+            Assert.Equal(-share * line.Width, line.Start, 6);
+            Assert.False(line.HasOverflowed);
+        }
+    }
+
     [PortableMediaFact]
     public void IdealWidthFloorDoesNotReportNativeAdvanceQuantizationAsOverflow()
     {
@@ -1946,10 +1966,10 @@ public class PortableTextLineTests
     }
 
     private sealed class ParagraphProperties(TextRunProperties properties, bool autoHeight, bool rightToLeft = true,
-        TextWrapping wrapping = TextWrapping.Wrap) : TextParagraphProperties
+        TextWrapping wrapping = TextWrapping.Wrap, TextAlignment alignment = TextAlignment.Left) : TextParagraphProperties
     {
         public override FlowDirection FlowDirection => rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        public override TextAlignment TextAlignment => TextAlignment.Left;
+        public override TextAlignment TextAlignment => alignment;
         public override double LineHeight => autoHeight ? 0 : 20;
         public override double DefaultIncrementalTab => 32;
         public override bool FirstLineInParagraph => true;

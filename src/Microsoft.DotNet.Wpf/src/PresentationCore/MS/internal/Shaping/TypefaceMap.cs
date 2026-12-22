@@ -37,6 +37,9 @@ namespace MS.Internal.Shaping
         private IList<ScaledShapeTypeface>       _cachedScaledTypefaces = new List<ScaledShapeTypeface>(InitialScaledGlyphableTypefaceCount);
         private IDictionary<CultureInfo, IntMap> _intMaps               = new Dictionary<CultureInfo, IntMap>();
 
+        // Faces the system offers for characters none of the font families has; null where it has none either.
+        private readonly Dictionary<(int Character, CultureInfo Culture), GlyphTypeface> _systemFaces = new();
+
         // Constants
         private const int InitialScaledGlyphableTypefaceCount = 2;
         private const int MaxTypefaceMapDepths                = 32;
@@ -867,21 +870,31 @@ namespace MS.Internal.Shaping
 
                     Debug.Assert(cchNextValid > 0 && cchNextValid <= unicodeString.Length - ich);
 
-                    // The top-level call has to map all the input.
-                    cchAdvance = MapUnresolvedCharacters(
-                        new CharacterBufferRange(
-                            unicodeString,
-                            ich,
-                            cchNextValid
-                            ),
-                        culture,
-                        digitCulture,
-                        firstValidFamily,
-                        ref firstValidLength,
-                        scaledTypefaceSpans,
-                        firstCharIndex + ich,
-                        out cchNextValid
-                        );
+                    // The top-level call has to map all the input. The system may know a font the families do not name.
+                    var unresolved = new CharacterBufferRange(unicodeString, ich, cchNextValid);
+                    GlyphTypeface systemFace = GetSystemFace(unresolved, culture, digitCulture, out cchAdvance);
+                    if (systemFace != null)
+                    {
+                        scaledTypefaceSpans.SetValue(
+                            firstCharIndex + ich,
+                            cchAdvance,
+                            new ScaledShapeTypeface(systemFace, null, 1.0, false));
+                        firstValidLength -= cchAdvance;
+                        cchNextValid = 0;
+                    }
+                    else
+                    {
+                        cchAdvance = MapUnresolvedCharacters(
+                            new CharacterBufferRange(unresolved, 0, cchAdvance),
+                            culture,
+                            digitCulture,
+                            firstValidFamily,
+                            ref firstValidLength,
+                            scaledTypefaceSpans,
+                            firstCharIndex + ich,
+                            out cchNextValid
+                            );
+                    }
 
                     Debug.Assert(cchNextValid == 0);
                 }
@@ -895,6 +908,68 @@ namespace MS.Internal.Shaping
             // The top-level call must map all the input; recursive calls map only what they can.
             Debug.Assert(recursionDepth > 0 || advance == unicodeString.Length);
             return advance;
+        }
+
+        /// <summary>
+        /// Gets the system's face for the first character of the string, or null, and the length of the text it applies to.
+        /// Every character is asked for by itself, because the mapping cache requires that a character always gets the
+        /// same face, whatever text it is in.
+        /// </summary>
+        private GlyphTypeface GetSystemFace(
+            CharacterBufferRange    unicodeString,
+            CultureInfo             culture,
+            CultureInfo             digitCulture,
+            out int                 length
+            )
+        {
+            DigitMap digitMap = new DigitMap(digitCulture);
+            GlyphTypeface face = null;
+            bool hasBase = false;
+            int sizeofChar;
+
+            for (length = 0; length < unicodeString.Length; length += sizeofChar)
+            {
+                var rest = new CharacterBufferRange(unicodeString, length, unicodeString.Length - length);
+                int originalChar = Classification.UnicodeScalar(rest, out sizeofChar);
+
+                // Joiners and combining marks stay with their base character.
+                if (Classification.IsJoiner(originalChar) || (hasBase && Classification.IsCombining(originalChar)))
+                    continue;
+
+                int ch = digitMap[originalChar];
+                if (!_systemFaces.TryGetValue((ch, culture), out GlyphTypeface characterFace))
+                {
+                    Text.TextInterface.FontFamily family = DWriteFactory.Instance.MatchCharacter((uint)ch, culture);
+                    if (family != null)
+                    {
+                        int advance = 0;
+                        int nextValid = 0;
+                        characterFace = new PhysicalFontFamily(family).MapGlyphTypeface(
+                            _canonicalStyle,
+                            _canonicalWeight,
+                            _canonicalStretch,
+                            new CharacterBufferRange(rest, 0, sizeofChar),
+                            digitCulture,
+                            ref advance,
+                            ref nextValid
+                            );
+                    }
+
+                    _systemFaces.Add((ch, culture), characterFace);
+                }
+
+                if (!hasBase)
+                {
+                    hasBase = true;
+                    face = characterFace;
+                }
+                else if (!Equals(face, characterFace))
+                {
+                    break;
+                }
+            }
+
+            return face;
         }
 
         /// <summary>

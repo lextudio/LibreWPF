@@ -112,6 +112,20 @@ public sealed class QueuedWpfDispatcherService : IWpfDispatcherService
         }
     }
 
+    /// <summary>
+    /// Lets the loop of a modal dialog process the queue. The operation that opened the dialog may come from this queue and
+    /// is not over before the dialog closes; until then the queue, which all windows of the thread share, would stand
+    /// still. Returns the state for <see cref="LeaveNestedLoop"/>.
+    /// </summary>
+    internal bool EnterNestedLoop()
+    {
+        bool wasProcessing = _isProcessing;
+        _isProcessing = false;
+        return wasProcessing;
+    }
+
+    internal void LeaveNestedLoop(bool wasProcessing) => _isProcessing = wasProcessing;
+
     private QueuedOperation? DequeueNextOperation(long lastSequenceAtEntry)
     {
         if (_queue.Count == 0)

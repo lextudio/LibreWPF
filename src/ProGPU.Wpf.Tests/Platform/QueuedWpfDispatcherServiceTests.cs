@@ -135,6 +135,33 @@ public sealed class QueuedWpfDispatcherServiceTests
     }
 
     [Fact]
+    public void ADialogsLoopProcessesTheQueueThatOpenedTheDialog()
+    {
+        var dispatcher = new QueuedWpfDispatcherService();
+        var order = new List<string>();
+        dispatcher.Post(() =>
+        {
+            dispatcher.Post(() => order.Add("render"));
+            Assert.False(dispatcher.ProcessPending());
+            Assert.Empty(order);
+
+            bool wasProcessing = dispatcher.EnterNestedLoop();
+            Assert.True(dispatcher.ProcessPending());
+            dispatcher.LeaveNestedLoop(wasProcessing);
+            order.Add("closed");
+
+            // The outer pass still runs, so an ordinary call stays shut out.
+            dispatcher.Post(() => order.Add("after"));
+            Assert.False(dispatcher.ProcessPending());
+        });
+
+        Assert.True(dispatcher.ProcessPending());
+        Assert.Equal(["render", "closed"], order);
+        Assert.True(dispatcher.ProcessPending());
+        Assert.Equal(["render", "closed", "after"], order);
+    }
+
+    [Fact]
     public void ProcessPendingRequiresOwnerThread()
     {
         var dispatcher = new QueuedWpfDispatcherService();

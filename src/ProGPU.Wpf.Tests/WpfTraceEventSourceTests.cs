@@ -101,6 +101,25 @@ public sealed class WpfTraceEventSourceTests
     }
 
     [Fact]
+    public void APresentedFrameNamesTheRefreshItIsForAndASkippedOneItsWindow()
+    {
+        object target = new(), display = new();
+        WpfCompositionEventSource.WriteFrameSkipped(target);
+
+        using var listener = new RecordingListener();
+        listener.Enable("OpenAvalon-WPF-Composition", EventLevel.Informational, (EventKeywords)0x1000);
+        using (WpfCompositionEventSource.Begin(WpfCompositionEventSource.Stage.Present, target)) { }
+        WpfCompositionEventSource.WriteFrameRefresh(target, display, 8_333_333, 42);
+        WpfCompositionEventSource.WriteFrameSkipped(target);
+
+        Recorded[] events = listener.Take();
+        Assert.Equal([11034, 11035, 20001, 20002], events.Select(e => e.Id));
+        Assert.All(events, e => Assert.Equal(events[0].Payload[0], e.Payload[0]));
+        Assert.NotEqual(events[2].Payload[0], events[2].Payload[1]);
+        Assert.Equal(new object?[] { 8_333_333L, 42L }, events[2].Payload[2..]);
+    }
+
+    [Fact]
     public void CompositionEventSourceManifestIsValid()
     {
         Assert.NotNull(EventSource.GenerateManifest(

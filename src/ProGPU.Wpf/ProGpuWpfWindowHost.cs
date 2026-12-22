@@ -3650,6 +3650,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             if (!ShouldRenderFrame(frameState, currentRequestRequiresPresentation))
             {
                 SkippedFrameCount++;
+                WpfCompositionEventSource.WriteFrameSkipped(_target);
                 return;
             }
 
@@ -5219,6 +5220,10 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         Volatile.Write(ref _loopHost, s_turningLoopHost);
         _framePacer ??= new WpfFramePacer(FindDisplayClock, OnDisplayRefresh);
         _framePacer.OnPresented();
+        if (WpfCompositionEventSource.IsListening && _target is { } target && _framePacer.GetPresentedRefresh() is { } refresh)
+        {
+            WpfCompositionEventSource.WriteFrameRefresh(target, refresh.Clock, refresh.Period, refresh.Refresh);
+        }
     }
 
     private DisplayFrameClock? FindDisplayClock() =>

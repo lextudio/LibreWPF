@@ -55,6 +55,23 @@ public class WpfFramePacerTests
     }
 
     [Fact]
+    public void APresentedFrameKnowsItsRefreshWhileTheDisplayReportsThem()
+    {
+        var clock = new DisplayFrameClock();
+        using WpfFramePacer pacer = CreatePacer(() => clock);
+        Assert.Null(pacer.GetPresentedRefresh());
+        clock.OnRefresh(_now, Period120);
+        clock.OnRefresh(_now, Period120);
+        pacer.OnPresented();
+        Assert.Equal((clock, DisplayFrameClock.ToTicks(Period120), 2L), pacer.GetPresentedRefresh());
+
+        clock.OnRefresh(_now, Period120);
+        Assert.Equal(2, pacer.GetPresentedRefresh()!.Value.Refresh);
+        Advance(100);
+        Assert.Null(pacer.GetPresentedRefresh());
+    }
+
+    [Fact]
     public void AWindowAtRestStopsTheClockAndItsNextFrameDoesNotWait()
     {
         int beats = 0;

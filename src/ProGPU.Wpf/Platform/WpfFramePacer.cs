@@ -69,6 +69,15 @@ internal sealed class WpfFramePacer : IDisposable
         _clock is { } clock && clock.Count == _presentedCount ? clock.GetNextRefresh(_now())?.UntilNext : null;
 
     /// <summary>
+    /// The display's clock, its refresh period in <see cref="Stopwatch"/> ticks and the refresh that the last frame used,
+    /// or null while the display reports no refreshes. Call it on the window's thread.
+    /// </summary>
+    internal (DisplayFrameClock Clock, long Period, long Refresh)? GetPresentedRefresh() =>
+        _clock is { } clock && clock.GetNextRefresh(_now()) is { } next
+            ? (clock, DisplayFrameClock.ToTicks(next.Period), _presentedCount)
+            : null;
+
+    /// <summary>
     /// The refresh period and the delay until the next animation step, or null when this window does not draw or its
     /// display has no clock. Any thread may call it.
     /// </summary>

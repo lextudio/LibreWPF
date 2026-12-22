@@ -73,23 +73,32 @@ namespace System.Windows
             dialog.SetResourceReference(Control.BackgroundProperty, SystemColors.WindowBrushKey);
             dialog.SetResourceReference(Control.ForegroundProperty, SystemColors.WindowTextBrushKey);
 
-            Point position = GetDialogPosition(ownerWindow, DialogWidth, dialogHeight);
-            dialog.Left = position.X;
-            dialog.Top = position.Y;
-            dialog.Loaded += delegate
+            if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS() || OperatingSystem.IsBrowser())
             {
-                // Some portable window managers apply their own initial placement while
-                // creating the native surface. Reapply owner centering once that surface
-                // exists so the explicit WPF position wins on X11 and Wayland alike.
-                Point loadedPosition = GetDialogPosition(ownerWindow, DialogWidth, dialogHeight);
-                if (dialog.PortableWindowActivation != null)
+                // One surface shows all windows there, and its host takes a window with a position for one the
+                // application places itself. A message box is a dialog: a card over the dimmed page.
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            }
+            else
+            {
+                Point position = GetDialogPosition(ownerWindow, DialogWidth, dialogHeight);
+                dialog.Left = position.X;
+                dialog.Top = position.Y;
+                dialog.Loaded += delegate
                 {
-                    PortableWindowActivationService.SetPosition(
-                        dialog.PortableWindowActivation,
-                        loadedPosition.X,
-                        loadedPosition.Y);
-                }
-            };
+                    // Some portable window managers apply their own initial placement while
+                    // creating the native surface. Reapply owner centering once that surface
+                    // exists so the explicit WPF position wins on X11 and Wayland alike.
+                    Point loadedPosition = GetDialogPosition(ownerWindow, DialogWidth, dialogHeight);
+                    if (dialog.PortableWindowActivation != null)
+                    {
+                        PortableWindowActivationService.SetPosition(
+                            dialog.PortableWindowActivation,
+                            loadedPosition.X,
+                            loadedPosition.Y);
+                    }
+                };
+            }
 
             var content = CreateContent(
                 dialog,

@@ -212,6 +212,8 @@ internal sealed partial class PortableTextLine : TextLine
     {
         // How far BaselineAlignment moves the run up. Baseline includes it: it is the distance from the top of the run to the baseline of the line.
         internal double Shift { get; init; }
+        // The formatted paragraph has this and the style before it as one.
+        internal bool IsPart { get; init; }
     }
     private readonly record struct SourceStyleRequest(int Start, int End, TextRunProperties Properties, TextRun Run,
         uint Language, CultureInfo DigitCulture, uint DigitZero, bool ContextualDigits,
@@ -313,6 +315,8 @@ internal sealed partial class PortableTextLine : TextLine
         Exception publicationFailure = null;
         try
         {
+            SourceStyle[] styles = next.Owner.GetCurrentStyles(settings);
+            next.CheckOpen(); // the text source of the client was called
             if (next.Owner._paragraphWidth != width)
             {
                 int inputStart = next.Paragraph.Lines.Span[next.LineIndex].InputStart;
@@ -331,9 +335,9 @@ internal sealed partial class PortableTextLine : TextLine
                 next.Owner.ValidateDisplayParagraph(paragraph);
                 if (paragraph == null || paragraph.Lines.IsEmpty || paragraph.Lines.Span[0].InputStart != inputStart)
                     throw new InvalidOperationException("The native continuation lost its original input boundary.");
-                return next.Publish(new PortableTextLine(next.Owner, 0, paragraph, width));
+                return next.Publish(new PortableTextLine(next.Owner, 0, styles, settings.RunCache, paragraph, width));
             }
-            return next.Publish(new PortableTextLine(next.Owner, next.LineIndex, next.Paragraph));
+            return next.Publish(new PortableTextLine(next.Owner, next.LineIndex, styles, settings.RunCache, next.Paragraph));
         }
         catch (Exception failure)
         {
@@ -624,7 +628,11 @@ internal sealed partial class PortableTextLine : TextLine
             createdLine = new PortableTextLine(paragraph, text, properties, face, first, 0, newlines, endsParagraph,
                 width, indent, baseline, height, pap.RightToLeft, runs, pixelsPerDip, pap.Align, styles.ToArray(), pap.LineHeight > 0,
                 sourceMap, scope,
-                settings.Formatter, service, objects: objects?.ToArray()) { SourceFloats = sourceFloats };
+                settings.Formatter, service, objects: objects?.ToArray())
+            {
+                SourceFloats = sourceFloats, StartScope = settings.PreviousLineBreak?.TextModifierScope,
+                RunCache = settings.RunCache.IsLocal ? null : settings.RunCache, RunCacheVersion = settings.RunCache.Version
+            };
             return createdLine;
         }
         catch (Exception error) { publicationFailure = error; throw; }
@@ -693,11 +701,17 @@ internal sealed partial class PortableTextLine : TextLine
 
     private static PortableTextFont GetFont(GlyphTypeface face) => face.GetPortableTextFont();
 
-    private PortableTextLine(PortableTextLine owner, int index, IPortableTextParagraph paragraph = null, double? width = null) : this(paragraph ?? owner._paragraph, owner._text,
+    private PortableTextLine(PortableTextLine owner, int index, SourceStyle[] styles, TextRunCacheImp runCache, IPortableTextParagraph paragraph = null, double? width = null) : this(paragraph ?? owner._paragraph, owner._text,
         owner._properties, owner._face, owner._paragraphStart, index, owner._newlines, owner._endsParagraph,
         width ?? owner._paragraphWidth, owner._indent, owner._baseline, owner._height, owner._rightToLeft,
-        owner._runs, owner._generationPixelsPerDip, owner._alignment, owner._styles, owner._fixedHeight, owner._sourceMap, owner._endScope,
-        owner._formatter, owner._service, objects: owner._objects) { SourceFloats = owner.SourceFloats; }
+        owner._runs, owner._generationPixelsPerDip, owner._alignment, styles, owner._fixedHeight, owner._sourceMap, owner._endScope,
+        owner._formatter, owner._service, objects: owner._objects)
+    {
+        SourceFloats = owner.SourceFloats; StartScope = owner.StartScope;
+        // Without a cache of the client, what is known of the last one stays.
+        bool isKnown = runCache is { IsLocal: false };
+        RunCache = isKnown ? runCache : owner.RunCache; RunCacheVersion = isKnown ? runCache.Version : owner.RunCacheVersion;
+    }
 
     private static void ResolveSourceStyles(FormatSettings settings, int first, double pixelsPerDip,
         IPortableTextFormatting service, string text, List<SourceStyleRequest> requests,
@@ -1541,7 +1555,7 @@ internal sealed partial class PortableTextLine : TextLine
         if (_uncollapsed != null)
         {
             var result = _uncollapsed.CollapseCore(properties);
-            return ReferenceEquals(result, _uncollapsed) ? new PortableTextLine(_uncollapsed, _lineIndex) : result;
+            return ReferenceEquals(result, _uncollapsed) ? new PortableTextLine(_uncollapsed, _lineIndex, _uncollapsed._styles, null) : result;
         }
         if (Width + _indent <= collapsing.Width) return this;
         if (_paragraph is IPortableDisplayTextParagraph)

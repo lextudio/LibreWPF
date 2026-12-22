@@ -48,10 +48,11 @@ internal sealed partial class PortableTextLine
 
     private static PortableDisplayTextStyle[] GetDisplayStyles(IReadOnlyList<SourceStyle> styles)
     {
-        var result = new PortableDisplayTextStyle[styles.Count];
-        for (int i = 0; i < result.Length; i++)
-            result[i] = new(styles[i].EmSize, Math.Max(0, styles[i].Baseline), Math.Max(0, styles[i].Height - styles[i].Baseline));
-        return result;
+        var result = new List<PortableDisplayTextStyle>(styles.Count);
+        for (int i = 0; i < styles.Count; i++)
+            if (!styles[i].IsPart)
+                result.Add(new(styles[i].EmSize, Math.Max(0, styles[i].Baseline), Math.Max(0, styles[i].Height - styles[i].Baseline)));
+        return result.ToArray();
     }
 
     // A Display request belongs to the provider's original-generation Display capability only

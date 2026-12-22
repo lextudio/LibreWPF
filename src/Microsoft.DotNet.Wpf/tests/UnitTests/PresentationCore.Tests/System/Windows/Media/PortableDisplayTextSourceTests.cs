@@ -318,7 +318,7 @@ public sealed class PortableDisplayTextSourceTests
     private static string FontPath => Path.Combine(AppContext.BaseDirectory, "LibreWPF", "Fonts", "Inter-Medium.ttf");
     private static TextLine Format(TextFormatterImp formatter, Source source, int first = 0, double width = 100,
         TextLineBreak? previous = null) => formatter.FormatLine(source, first, width,
-            new ParagraphProperties(source.Properties), previous, new TextRunCache());
+            new ParagraphProperties(source.Properties), previous, source.Cache);
 
     private sealed class Source : TextSource
     {
@@ -326,6 +326,8 @@ public sealed class PortableDisplayTextSourceTests
         internal string Text { get; init; } = "a";
         internal Properties Properties { get; init; } = new(12);
         internal bool ForbidReads { get; set; }
+        // A client has one cache for the lines of a paragraph. Another one tells the formatter to read the runs again.
+        internal TextRunCache Cache { get; } = new();
         public override TextRun GetTextRun(int index) => ForbidReads ? throw new InvalidOperationException("Continuation re-fetched source") :
             index >= Text.Length ? new TextEndOfParagraph(1) : new TextCharacters(Text, index, Text.Length - index, Properties);
         public override TextSpan<CultureSpecificCharacterBufferRange> GetPrecedingText(int limit) =>

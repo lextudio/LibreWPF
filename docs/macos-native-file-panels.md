@@ -10,14 +10,27 @@ file in that same application. The blocking path was
 The default macOS platform service now uses `MacOsWpfFileDialogService`. It creates
 an owned `NSOpenPanel` or `NSSavePanel` inside the application and uses AppKit's
 application-modal `runModal` API, matching the synchronous WPF call. A panel is
-created for each request and released after completion. This implementation does
-not select an asynchronous owner sheet or transport an Objective-C callback block.
-Explicitly supplied platform services and other operating systems are unchanged.
+created for each request and released after completion. WPF does not ask for an owner
+sheet, although the shared code can show one for Windows Forms.
+Explicitly supplied platform services are unchanged.
+
+The panel code (`OpenAvalon.Desktop.MacOsFilePanel`) is in
+`external/LibreWinForms/src/Common/src/Desktop`, which the WPF host and Windows
+Forms both compile, with what the other desktops show:
+
+- Linux: `PortalWpfFileDialogService` asks the desktop's own file chooser through
+  the XDG portal. `ProcessWpfFileDialogService` (zenity, kdialog) is used only where
+  the session has no portal that can do it. The dialog has no parent window yet.
+- Windows: `WindowsWpfFileDialogService` shows the common item dialogs in the
+  process, modal to the active window. It has not been run on Windows yet.
+
+Both keep the named WPF filters and the selected one. Which filter the user chose is
+not reported back to `FilterIndex`.
 
 The typed request preserves the title, initial/default directory, suggested name,
 extension patterns and multiple-selection setting. AppKit uses `UTType` values
 for extension filters; unsupported wildcard shapes fail before showing a panel.
-The current portable source bridge continues to combine the WPF filter groups;
+On macOS the WPF filter groups are combined;
 this change does not introduce a filter-selector accessory or claim FilterIndex
 selection. Folder panels admit directories, and Save never permits multiple items.
 Selected paths come from actual file URLs and are copied before native retirement.

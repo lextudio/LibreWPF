@@ -2488,6 +2488,9 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             DefaultDirectory = request.DefaultDirectory,
             SuggestedFileName = request.SuggestedItemName,
             FileTypePatterns = ReadFileDialogPatterns(request.Filter),
+            Filter = request.Filter,
+            FilterIndex = request.FilterIndex,
+            DefaultExtension = request.DefaultExtension,
             AllowMultipleSelection = request.AllowMultipleSelection
         };
 

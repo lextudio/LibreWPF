@@ -250,7 +250,17 @@ public sealed class WpfFileDialogOptions
 
     public string? SuggestedFileName { get; set; }
 
+    /// <summary>The patterns of all file types together, for dialogs without a list of types.</summary>
     public IReadOnlyList<string> FileTypePatterns { get; set; } = Array.Empty<string>();
+
+    /// <summary>The file types as WPF writes them, <c>Text|*.txt|All files|*.*</c>; null for the patterns alone.</summary>
+    public string? Filter { get; set; }
+
+    /// <summary>Which type of <see cref="Filter"/> is selected, from 1.</summary>
+    public int FilterIndex { get; set; } = 1;
+
+    /// <summary>The extension of a saved file that gets none.</summary>
+    public string? DefaultExtension { get; set; }
 
     public bool AllowMultipleSelection { get; set; }
 }

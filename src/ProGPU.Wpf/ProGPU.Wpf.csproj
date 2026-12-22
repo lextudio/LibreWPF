@@ -12,6 +12,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The desktop services shared with Windows Forms: input method, file panels, file chooser portal. -->
+    <Compile Include="..\..\external\LibreWinForms\src\Common\src\Desktop\**\*.cs" Link="Desktop\%(RecursiveDir)%(Filename)%(Extension)" />
+    <AdditionalFiles Include="..\..\external\LibreWinForms\src\Common\src\Desktop\Portal\org.freedesktop.portal.FileChooser.xml"
+                     Namespace="OpenAvalon.Desktop.Portal.Generated" DBusGeneratorMode="Proxy" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
@@ -25,6 +32,8 @@
     <!-- Managed Wayland protocol bindings (MIT) for Platform/Wayland; loads the system's libwayland-client on Linux only. -->
     <PackageReference Include="NWayland" Version="0.12.5" />
     <PackageReference Include="LeXtudio.UI.Text.Core" Version="1.3.1" />
+    <PackageReference Include="Tmds.DBus.Generator" Version="0.95.0" PrivateAssets="all" />
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.0" />
     <PackageReference Include="Silk.NET.GLFW" Version="2.23.0" />
     <!-- Referenced by name in ProGpuWpfWindowHost (explicit NativeAOT platform registration); they used to arrive only through ProGPU.Backend. -->
     <PackageReference Include="Silk.NET.Input.Glfw" Version="2.23.0" />

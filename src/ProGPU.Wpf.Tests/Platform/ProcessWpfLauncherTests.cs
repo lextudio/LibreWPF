@@ -1,3 +1,4 @@
+using System;
 using System.Windows.Media.ProGPU.Platform;
 using Xunit;
 
@@ -35,10 +36,11 @@ public sealed class ProcessWpfLauncherTests
         Assert.IsType<SilkNetWpfCursorService>(services.Cursors);
         Assert.IsType<QueuedWpfDispatcherService>(services.Dispatcher);
         Assert.IsType<SilkNetWpfDragDropService>(services.DragDrop);
-        if (OperatingSystem.IsMacOS())
-            Assert.IsType<MacOsWpfFileDialogService>(services.FileDialogs);
-        else
-            Assert.IsType<ProcessWpfFileDialogService>(services.FileDialogs);
+        Assert.IsType(
+            OperatingSystem.IsMacOS() ? typeof(MacOsWpfFileDialogService)
+            : OperatingSystem.IsLinux() ? typeof(PortalWpfFileDialogService)
+            : typeof(WindowsWpfFileDialogService),
+            services.FileDialogs);
         Assert.IsType<ProcessWpfLauncher>(services.Launcher);
         Assert.IsType<ProcessWpfMessageBoxService>(services.MessageBoxes);
         Assert.IsType<SilkNetWpfMonitorService>(services.Monitors);

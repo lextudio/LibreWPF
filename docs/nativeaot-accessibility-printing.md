@@ -35,8 +35,10 @@ contains `ComImport` declarations inside a C# **source string** compiled by
 PowerShell's `Add-Type` in a separate helper process for multi-folder selection.
 These are not compiled COM declarations in the bridge assembly itself. Open/save
 and ordinary folder selection also use the external PowerShell/WinForms route.
-This helper dependency is not a self-contained AOT dialog implementation and
-does not qualify a fully AOT-published WPF application.
+The platform services no longer select it on Windows: `WindowsWpfFileDialogService`
+calls the common item dialogs through generated COM interfaces (`GeneratedComInterface`),
+which needs no helper process and no built-in COM. It has not been run on Windows, or
+in a fully AOT-published application, yet.
 
 The [roadmap](../roadmap.md#engineering-priorities) calls for typed or generated
 metadata for trimming and NativeAOT. Delivery requires an inventory of the

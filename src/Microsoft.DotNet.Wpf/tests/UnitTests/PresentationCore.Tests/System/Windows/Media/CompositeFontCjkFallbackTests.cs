@@ -137,6 +137,86 @@ public class CompositeFontCjkFallbackTests
         }
     }
 
+    // Only Windows has Segoe UI Emoji and Segoe UI Symbol, so the system is asked for a font with the character. A text
+    // that names one of them keeps its letters and digits in the text font.
+    [MacOSPortableMediaTheory]
+    [InlineData("Global User Interface", "\U0001F3E0", "Apple Color Emoji")]
+    [InlineData("Global User Interface", "\U0001FA9F", "Apple Color Emoji")]
+    [InlineData("Global User Interface", "\u270F", null)]
+    [InlineData("Global User Interface", "\u2605", null)]
+    [InlineData("Global User Interface", "\u2713", null)]
+    [InlineData("Global User Interface", "\uA984", null)] // Javanese
+    [InlineData("Global User Interface", "\U00013000", null)] // Egyptian hieroglyph
+    [InlineData("Global Sans Serif", "\U0001F3E0", "Apple Color Emoji")] // has no fallback family
+    [InlineData("Segoe UI Emoji", "\U0001F3E0", "Apple Color Emoji")]
+    [InlineData("Segoe UI Emoji", "a 1", "Arial")]
+    [InlineData("Segoe UI Symbol", "\u2713", null)]
+    [InlineData("Segoe UI Symbol", "a 1", "Arial")]
+    public void CharactersWithoutANamedFontUseTheSystemFont(string requested, string text, string? expectedFamily)
+    {
+        GlyphTypeface face = Assert.Single(GetRuns(new GlyphingCache(16), requested, text)).Value.ShapeTypeface.GlyphTypeface;
+
+        Assert.True(face.HasCharacter((uint)char.ConvertToUtf32(text, 0)));
+        Assert.DoesNotContain(face.FamilyNames.Values, name => name.Contains("LastResort", StringComparison.OrdinalIgnoreCase));
+        if (expectedFamily != null)
+            Assert.Contains(expectedFamily, face.FamilyNames.Values);
+    }
+
+    // The mapping cache fails the process if a character gets two faces, so its face must not depend on its neighbors.
+    [MacOSPortableMediaTheory]
+    [InlineData("Global User Interface")]
+    [InlineData("Global Sans Serif")]
+    public void SystemFontOfACharacterDoesNotDependOnItsNeighbors(string requested)
+    {
+        string[] characters = ["\U0001F3E0", "\u2713", "\uA984", "\u2605", "\U0001D11E", "\u270F\uFE0F", "\U00013000", "a"];
+        var alone = new GlyphingCache(16);
+        string[] expected = [.. characters.Select(text => GetRuns(alone, requested, text)[0].Value.ShapeTypeface.GlyphTypeface.FontUri.ToString())];
+        var together = new GlyphingCache(16);
+        for (int first = 0; first < characters.Length; first++)
+        {
+            for (int second = 0; second < characters.Length; second++)
+            {
+                var runs = GetRuns(together, requested, characters[first] + characters[second]);
+                Assert.Equal(expected[first], runs[0].Value.ShapeTypeface.GlyphTypeface.FontUri.ToString());
+                Assert.Equal(expected[second], runs[^1].Value.ShapeTypeface.GlyphTypeface.FontUri.ToString());
+            }
+        }
+    }
+
+    [MacOSPortableMediaTheory]
+    [InlineData(0x09)] // control
+    [InlineData(0x200D)] // format
+    [InlineData(0xE000)] // private use: a different picture in every icon font
+    [InlineData(0xD800)] // lone surrogate
+    [InlineData(0x0378)] // not assigned: only LastResort has it
+    public void CharactersWithoutAGlyphOfTheirOwnHaveNoSystemFont(int character)
+        => Assert.Null(MS.Internal.FontCache.DWriteFactory.Instance.MatchCharacter((uint)character, CultureInfo.InvariantCulture));
+
+    // What Android gets, which has no lookup the portable text code can call.
+    [MacOSPortableMediaTheory]
+    [InlineData(0x1F3E0, "Apple Color Emoji")]
+    [InlineData(0x13000, "Noto Sans Egyptian Hieroglyphs")]
+    [InlineData(0x0378, null)]
+    public void SearchOfTheInstalledFontsFindsTheCharacterWithoutLoadingThemAll(int character, string? expectedFamily)
+    {
+        var fonts = MS.Internal.FontCache.DWriteFactory.SystemFontCollection;
+        int ResidentFonts() => Enumerable.Range(0, (int)fonts.FamilyCount).SelectMany(index => fonts[(uint)index]).Count(font => font.FontData.IsFontDataResident);
+        int before = ResidentFonts();
+
+        string? family = fonts.FindFamilyWithCharacter((uint)character)?.OrdinalName;
+        Assert.Equal(expectedFamily == null, family == null);
+        Assert.Contains(expectedFamily ?? "", family ?? ""); // the emoji file also holds ".Apple Color Emoji UI"
+        Assert.Equal(before, ResidentFonts());
+    }
+
+    private static List<TextSpan<ScaledShapeTypeface>> GetRuns(GlyphingCache cache, string requested, string text)
+    {
+        var typeface = new Typeface(new FontFamily(requested), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+        var runs = new List<TextSpan<ScaledShapeTypeface>>();
+        cache.GetPortableFontRuns(typeface, new CharacterBufferRange(text, 0, text.Length), CultureInfo.InvariantCulture, runs);
+        return runs;
+    }
+
     [MacOSPortableMediaTheory]
     [MemberData(nameof(Cases))]
     public void DefaultCompositeFontResolvesChineseFallbackToARealGlyph(string familyName, string language, string text)

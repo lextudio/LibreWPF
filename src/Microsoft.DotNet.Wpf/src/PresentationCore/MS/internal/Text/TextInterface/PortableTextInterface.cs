@@ -387,6 +387,49 @@ namespace MS.Internal.Text.TextInterface
             return _systemFontCollection;
         }
 
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(uint CodePoint, string Language), FontFamily> _characterFamilies = new();
+
+        /// <summary>
+        /// The font family for a character that no family of the text has: the one the operating system would use, else
+        /// any font of the system collection with the character, else null. The answer is kept for the life of the process.
+        /// </summary>
+        internal FontFamily MatchCharacter(uint codePoint, CultureInfo culture)
+        {
+            switch (Rune.IsValid(codePoint) ? Rune.GetUnicodeCategory(new Rune(codePoint)) : UnicodeCategory.Surrogate)
+            {
+                // These have no glyph to find, or, in the private use area, a different one in every font.
+                case UnicodeCategory.Control:
+                case UnicodeCategory.Format:
+                case UnicodeCategory.Surrogate:
+                case UnicodeCategory.PrivateUse:
+                case UnicodeCategory.SpaceSeparator:
+                case UnicodeCategory.LineSeparator:
+                case UnicodeCategory.ParagraphSeparator:
+                    return null;
+            }
+
+            return _characterFamilies.GetOrAdd((codePoint, culture?.IetfLanguageTag ?? string.Empty), FindCharacterFamily);
+        }
+
+        private FontFamily FindCharacterFamily((uint CodePoint, string Language) key)
+        {
+            FontCollection fonts = GetSystemFontCollection();
+            if (PortableSystemFontFallback.TryFindFont(key.CodePoint, key.Language, out string path, out string familyName) &&
+                PortableFontData.IsSupportedFontPath(path) && !PortableFontData.IsLastResortFont(path))
+            {
+                // The system may answer with a font outside the folders of the collection, such as a downloaded one.
+                FontFamily family = fonts.FindFamilyOfFile(path, familyName, key.CodePoint) ??
+                    FontCollection.FromUris(new[] { new Uri(path, UriKind.Absolute) }, _fontSourceFactory)
+                        .FindFamilyOfFile(path, familyName, key.CodePoint);
+                if (family != null)
+                {
+                    return family;
+                }
+            }
+
+            return fonts.FindFamilyWithCharacter(key.CodePoint);
+        }
+
         internal FontCollection GetFontCollection(Uri uri)
         {
             ArgumentNullException.ThrowIfNull(uri);
@@ -755,6 +798,70 @@ namespace MS.Internal.Text.TextInterface
 
                 return _families.Count > 0 ? _families[0] : null;
             }
+        }
+
+        /// <summary>
+        /// The family with a face in the font file at <paramref name="path"/> that has the character. A collection file
+        /// can hold several families; the one called <paramref name="familyName"/> is preferred.
+        /// </summary>
+        internal FontFamily FindFamilyOfFile(string path, string familyName, uint codePoint)
+        {
+            FontFamily found = null;
+            foreach (FontFamily family in _families)
+            {
+                bool named = string.Equals(family.OrdinalName, familyName, StringComparison.OrdinalIgnoreCase);
+                if (found != null && !named)
+                {
+                    continue;
+                }
+
+                foreach (Font font in family)
+                {
+                    if (font.FontData.SourceUri.IsFile &&
+                        string.Equals(font.FontData.SourceUri.LocalPath, path, StringComparison.Ordinal) &&
+                        font.HasCharacter(codePoint))
+                    {
+                        if (named)
+                        {
+                            return family;
+                        }
+
+                        found = family;
+                        break;
+                    }
+                }
+            }
+
+            return found;
+        }
+
+        /// <summary>
+        /// The first family with the character, a color font first for an emoji, or null. It reads only the character map
+        /// of each font: loading every font would keep them all in memory.
+        /// </summary>
+        internal FontFamily FindFamilyWithCharacter(uint codePoint)
+        {
+            bool wantsColor = codePoint is >= 0x1F000 and <= 0x1FAFF;
+            FontFamily found = null;
+            foreach (FontFamily family in _families)
+            {
+                foreach (Font font in family)
+                {
+                    if (found != null && !font.FontData.HasColorGlyphs || !font.FontData.MapsCharacter(codePoint))
+                    {
+                        continue;
+                    }
+
+                    if (!wantsColor || font.FontData.HasColorGlyphs)
+                    {
+                        return family;
+                    }
+
+                    found ??= family;
+                }
+            }
+
+            return found;
         }
 
         private bool TryFindFamilyName(string familyName, out uint index)
@@ -1188,6 +1295,9 @@ namespace MS.Internal.Text.TextInterface
         private const uint TagPost = 0x706F7374;
         private const uint TagCff = 0x43464620;
         private const uint TagFvar = 0x66766172;
+        private const uint TagSbix = 0x73626978;
+        private const uint TagCbdt = 0x43424454;
+        private const uint TagColr = 0x434F4C52;
 
         private byte[] _data;
         private volatile ProGpuSfntFontFace _sfntFace;
@@ -1560,6 +1670,43 @@ namespace MS.Internal.Text.TextInterface
 
             localizedStrings = null;
             return false;
+        }
+
+        /// <summary>Apple's font of placeholder boxes maps every character.</summary>
+        internal static bool IsLastResortFont(string path) =>
+            Path.GetFileName(path).StartsWith("LastResort", StringComparison.OrdinalIgnoreCase);
+
+        internal bool HasColorGlyphs =>
+            _tables.ContainsKey(TagSbix) || _tables.ContainsKey(TagCbdt) || _tables.ContainsKey(TagColr);
+
+        /// <summary>
+        /// Whether the font has a glyph for the character, without keeping the font in memory if it is not there already.
+        /// </summary>
+        internal bool MapsCharacter(uint codePoint)
+        {
+            if (IsSymbolFont || SourceUri.IsFile && IsLastResortFont(SourceUri.LocalPath))
+            {
+                return false;
+            }
+
+            if (_sfntFace != null || !SourceUri.IsFile || _fontSource != null && !_fontSource.IsFile ||
+                !_tables.TryGetValue(TagCmap, out TableRecord cmap))
+            {
+                return GetGlyphIndex(codePoint) != 0;
+            }
+
+            try
+            {
+                using var stream = new FileStream(SourceUri.LocalPath, FileMode.Open, FileAccess.Read, FileShare.Read,
+                    bufferSize: 1, FileOptions.RandomAccess);
+                byte[] table = new byte[checked((int)cmap.Length)];
+                ReadExactly(stream, cmap.Offset, table, SourceUri);
+                return ProGpuSfntFontFace.TryGetGlyphIndexFromCmap(table, codePoint, out ushort glyphIndex) && glyphIndex != 0;
+            }
+            catch (Exception ex) when (ex is FileFormatException || ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return false;
+            }
         }
 
         internal ushort GetGlyphIndex(uint codePoint)

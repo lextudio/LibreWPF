@@ -1842,10 +1842,11 @@ internal sealed partial class PortableTextLine : TextLine
         _lineIndex + 1 == _paragraph.Lines.Length ? _newlines : 0;
     public override int TrailingWhitespaceLength => _trailing + NewlineLength;
     public override int DependentLength => _sourceMap.SourceLength - (End - _paragraphStart);
+    // In a paragraph of unlimited width (0) the text aligns to the origin itself, as in SimpleTextLine.
     public override double Start => Fragment is { } fragment
         ? _indent + fragment.Left + (_alignment switch
             { TextAlignment.Right => fragment.Width - _width, TextAlignment.Center => (fragment.Width - _width) / 2, _ => 0 })
-        : _indent + (_paragraphWidth <= 0 ? 0 : _alignment switch
+        : _indent + (_alignment switch
     { TextAlignment.Right => _paragraphWidth - _indent - _width, TextAlignment.Center => (_paragraphWidth - _indent - _width) / 2, _ => 0 });
     public override double Width => _width;
     public override double WidthIncludingTrailingWhitespace => Info.Width;

@@ -322,6 +322,8 @@
              Condition="'$(LibreWpfUseCppCli)' != 'true'" />
     <Compile Include="MS\internal\Text\TextInterface\PortableOpenTypeShaping.cs"
              Condition="'$(LibreWpfUseCppCli)' != 'true'" />
+    <Compile Include="MS\internal\Text\TextInterface\PortableSystemFontFallback.cs"
+             Condition="'$(LibreWpfUseCppCli)' != 'true'" />
     <Compile Include="MS\internal\Text\TextInterface\PortableDWriteFonts.cs"
              Condition="'$(LibreWpfUseCppCli)' != 'true'" />
     <Compile Include="MS\internal\Text\TextInterface\VariableFontInstancer.cs"

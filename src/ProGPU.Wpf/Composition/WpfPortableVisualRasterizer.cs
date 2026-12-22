@@ -63,6 +63,8 @@ internal sealed unsafe class WpfPortableVisualRasterizer : IPortableVisualRaster
                 gone.Dispose();
             }
             var target = _target ??= CreateTarget();
+            // Every UI thread shares this target; the lock is what keeps them apart.
+            target.AdoptCurrentThread();
             using var targetContext = ProGpuWgpuContext.PushCurrent(target.Context);
             try
             {

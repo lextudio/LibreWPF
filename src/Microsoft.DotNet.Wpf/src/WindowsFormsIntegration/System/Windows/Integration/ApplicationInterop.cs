@@ -57,17 +57,15 @@ namespace System.Windows.Forms.Integration
             {
                 SW.Interop.ComponentDispatcher.ThreadFilterMessage += new ThreadMessageEventHandler(ThreadMessageFilter);
                 _messageFilterInstalledOnThread = true;
-                if (!OperatingSystem.IsWindows())
-                {
-                    StartPortableFormsPump();
-                }
+                StartPortableFormsPump();
             }
         }
 
-        // On Windows, Windows Forms posts its messages (BeginInvoke, Form.Shown, its timers) to the Win32 thread queue
-        // that WPF's dispatcher pumps. The portable Windows Forms platform keeps its own queue and native window
-        // events in its own dispatcher, which only Application.Run or DoEvents pumps; while WPF runs the loop nothing
-        // else does. Pump it from WPF's dispatcher, at input priority so it stays responsive and below rendering.
+        // Microsoft's Windows Forms posts its work (BeginInvoke, Form.Shown, its timers) to the Win32 thread queue that
+        // WPF's dispatcher pumps. The portable Windows Forms, which this assembly uses on every system including Windows,
+        // keeps that work and its windows' painting in its own dispatcher, which only Application.Run or DoEvents pumps;
+        // while WPF runs the loop nothing else does. Pump it from WPF's dispatcher, at input priority so it stays
+        // responsive and below rendering.
         private const int PortableFormsPumpIntervalMilliseconds = 8;
 
         private static void StartPortableFormsPump()

@@ -24,6 +24,9 @@ internal class DisplayFrameClock
     /// <summary>The number of refreshes so far. Two frames with the same number share one refresh.</summary>
     internal long Count => Interlocked.Read(ref _count);
 
+    /// <summary>The number of the refresh that a frame presented at <paramref name="now"/> is for.</summary>
+    internal virtual long GetRefresh(long now) => Count;
+
     /// <summary>Keeps the clock running, and calls <paramref name="beat"/> on each refresh from another thread.</summary>
     internal virtual void Use(object user, Action beat, long now)
     {
@@ -53,14 +56,15 @@ internal class DisplayFrameClock
     }
 
     /// <summary>Records a refresh. Returns false when nobody has drawn for a while and the clock can stop.</summary>
-    internal bool OnRefresh(long now, TimeSpan period)
+    /// <param name="refreshes">More than 1 when the platform did not report the ones before it.</param>
+    internal bool OnRefresh(long now, TimeSpan period, long refreshes = 1)
     {
         List<Action>? beats = null;
         lock (_gate)
         {
             _lastRefresh = now;
             _period = ToTicks(period);
-            Interlocked.Increment(ref _count);
+            Interlocked.Add(ref _count, refreshes);
             foreach ((object user, (long usedAt, Action beat)) in _users)
             {
                 if (now - usedAt > ToTicks(IdleTime))
@@ -95,6 +99,15 @@ internal class DisplayFrameClock
 
             long elapsed = Math.Max(0, now - _lastRefresh) % _period;
             return (Stopwatch.GetElapsedTime(0, _period), Stopwatch.GetElapsedTime(0, _period - elapsed));
+        }
+    }
+
+    /// <summary>The time since the last reported refresh in refresh periods, or 0 before the first one.</summary>
+    private protected double GetPeriodsSinceRefresh(long now)
+    {
+        lock (_gate)
+        {
+            return _period <= 0 ? 0 : Math.Max(0, now - _lastRefresh) / (double)_period;
         }
     }
 

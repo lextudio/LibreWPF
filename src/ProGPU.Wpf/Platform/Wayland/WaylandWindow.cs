@@ -80,6 +80,7 @@ internal sealed class WaylandWindow : IWindow
     private bool _resizeQueued;
     private bool _renderMissed;
     private WlCallback? _frameShown;
+    private readonly WaylandFrameClock _frameClock = new();
     private uint _repositionToken;
     private double _lastUpdate;
     private double _lastRender;
@@ -1052,6 +1053,9 @@ internal sealed class WaylandWindow : IWindow
     /// </remarks>
     internal void OnPresenting() => _frameShown = _surface?.Frame(new FrameListener(this));
 
+    /// <summary>The clock of the screen that shows the window, or null while no screen with a known rate does.</summary>
+    internal DisplayFrameClock? FrameClock => _connection.GetRefreshPeriod(_outputs) == null ? null : _frameClock;
+
     private void ForgetFrame()
     {
         _frameShown?.Dispose();
@@ -1226,6 +1230,11 @@ internal sealed class WaylandWindow : IWindow
             }
 
             window.ForgetFrame();
+            if (window._connection.GetRefreshPeriod(window._outputs) is { } period)
+            {
+                window._frameClock.OnFrameWanted(Stopwatch.GetTimestamp(), period);
+            }
+
             if (window._renderMissed)
             {
                 window._renderMissed = false;

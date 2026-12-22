@@ -51,6 +51,10 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     private static IDisposable? s_displayMetricsRegistration;
     private bool _isDisposed;
     private bool _isClosingFromNative;
+    private bool _isNativeActive;
+    private bool _wasActiveBeforeClosing;
+    private long _activationOrder;
+    private static long s_activationOrder;
     private bool _isClosingFromWpf;
     private volatile bool _isFlushingWpfDispatcher;
     private int _dispatcherIdleWorkPosted;
@@ -594,9 +598,42 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     {
         ThrowIfDisposed();
         _showDeferredUntilRun = false;
+        bool wasActive = _isNativeActive;
         Host.Hide();
         DispatchPortableShowWindowHook(isShown: false);
+        if (wasActive) ActivateNextWindow(_ownerWindow);
     }
+
+    // Windows activates the owner of a window that goes away while it is active, or else the window that was active before
+    // it, and so do the Linux window managers. AppKit leaves the application without a key window.
+    private void ActivateNextWindow(object? ownerWindow)
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        WpfPortableWindowActivation? next = null;
+        if (ownerWindow != null && s_activeActivations.TryGetValue(ownerWindow, out var owner) && owner.CanBecomeActive())
+        {
+            next = owner;
+        }
+        else
+        {
+            lock (s_activeActivationsByHandleLock)
+            {
+                foreach (var reference in s_activeActivationsByHandle.Values)
+                {
+                    if (reference.TryGetTarget(out var candidate) && !ReferenceEquals(candidate, this) &&
+                        candidate._activationOrder > (next?._activationOrder ?? 0) && candidate.CanBecomeActive())
+                        next = candidate;
+                }
+            }
+        }
+
+        if (next is { _isNativeActive: false }) next.TryActivate();
+    }
+
+    // Another window may already have taken over while this one went away.
+    private bool CanBecomeActive() =>
+        !_isDisposed && !_isClosingFromWpf && !_isClosingFromNative && _activationOrder > 0 &&
+        Host.IsVisible && Host.IsEnabled && Host.WindowState != ProGpuWpfWindowState.Minimized;
 
     public void SetWindowState(object? windowState)
     {
@@ -724,6 +761,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         }
 
         _isClosingFromWpf = true;
+        _wasActiveBeforeClosing |= _isNativeActive;
         try
         {
             Host.Close();
@@ -821,6 +859,8 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         RemoveNonActivatingOwnedWindowRegistration();
         s_activeActivations.Remove(Window);
         UnregisterActiveActivationHandle(this);
+        bool wasActive = _wasActiveBeforeClosing || _isNativeActive;
+        object? owner = _ownerWindow;
         _nativeOwnerWindow = null;
         _ownerWindow = null;
         // Release only this activation's attachment; a recycled native handle must
@@ -828,6 +868,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         Interlocked.Exchange(ref _accessibilityAttachment, null)?.Dispose();
         Host.Dispose();
         _isDisposed = true;
+        if (wasActive) ActivateNextWindow(owner);
     }
 
     private static void RegisterActiveActivation(object window, WpfPortableWindowActivation activation)
@@ -1464,10 +1505,12 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         }
 
         _isClosingFromNative = true;
+        _wasActiveBeforeClosing = _isNativeActive;
         try
         {
             if (TryInvokeWindowClose(Window) == WpfWindowCloseResult.Canceled)
             {
+                _wasActiveBeforeClosing = false;
                 e.Cancel = true;
             }
         }
@@ -1490,11 +1533,14 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         switch (e.Kind)
         {
             case WpfWindowEventKind.Activated:
+                _isNativeActive = true;
+                _activationOrder = ++s_activationOrder;
                 if (!PortableModalInputScope.AllowsInput(Window)) break;
                 DispatchPortableActivationHooks(isActive: true);
                 TrySetWindowActivationStateForHostEvent(isActive: true);
                 break;
             case WpfWindowEventKind.Deactivated:
+                _isNativeActive = false;
                 RetireDeferredHostInput();
                 _pressedMouseButtons.Clear();
                 DispatchPortableActivationHooks(isActive: false);

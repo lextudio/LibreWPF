@@ -149,6 +149,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     // The host whose loop ran this window's thread at its last frame. It does the work of a display refresh.
     private ProGpuWpfWindowHost? _loopHost;
     private bool _isFrameHeld;
+    private QueuedWpfDispatcherService? _loopDispatcher;
+    private bool _wasDispatcherProcessing;
     private bool _isHostVisible;
     private bool _nativeHidePending;
     private IWindow? _pendingNativeCloseWindow;
@@ -1073,6 +1075,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         ProGpuWpfWindowHost? outer = s_turningLoopHost;
         s_turningLoopHost = this;
         _isNativeLoopRunning = true;
+        _loopDispatcher = _platformServices.Dispatcher as QueuedWpfDispatcherService;
+        _wasDispatcherProcessing = _loopDispatcher?.EnterNestedLoop() ?? false;
         return outer;
     }
 
@@ -1080,6 +1084,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     {
         _isNativeLoopRunning = false;
         s_turningLoopHost = outer;
+        _loopDispatcher?.LeaveNestedLoop(_wasDispatcherProcessing);
+        _loopDispatcher = null;
     }
 
     /// <summary>Waits until a wakeup request arrives or the timeout passes; true when woken.</summary>

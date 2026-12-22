@@ -25,6 +25,7 @@ internal sealed class WpfFramePacer : IDisposable
     private long _checkedAt;
     private long _presentedAt;
     private long _presentedCount;
+    private long _presentedRefresh;
     private bool _hasChecked;
 
     /// <param name="findClock">The clock of the display that shows the window. Called on the window's thread.</param>
@@ -55,6 +56,7 @@ internal sealed class WpfFramePacer : IDisposable
         if (_clock is { } clock)
         {
             _presentedCount = clock.Count;
+            _presentedRefresh = clock.GetRefresh(now);
             clock.Use(this, _beat, now);
         }
 
@@ -74,7 +76,7 @@ internal sealed class WpfFramePacer : IDisposable
     /// </summary>
     internal (DisplayFrameClock Clock, long Period, long Refresh)? GetPresentedRefresh() =>
         _clock is { } clock && clock.GetNextRefresh(_now()) is { } next
-            ? (clock, DisplayFrameClock.ToTicks(next.Period), _presentedCount)
+            ? (clock, DisplayFrameClock.ToTicks(next.Period), _presentedRefresh)
             : null;
 
     /// <summary>

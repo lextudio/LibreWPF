@@ -190,6 +190,21 @@ internal sealed unsafe class WaylandConnection
         return scale > 0 ? scale : largest;
     }
 
+    /// <summary>The refresh period of the fastest of the given outputs, or null when none of them tells its rate.</summary>
+    internal TimeSpan? GetRefreshPeriod(IReadOnlyCollection<nint> outputs)
+    {
+        int fastest = 0;
+        foreach (var (output, state) in _outputs.Values)
+        {
+            if (state.Millihertz > fastest && outputs.Contains(output.Handle))
+            {
+                fastest = state.Millihertz;
+            }
+        }
+
+        return fastest > 0 ? TimeSpan.FromSeconds(1000d / fastest) : null;
+    }
+
     /// <summary>The screens in the order the compositor names them; Wayland calls none of them the primary one.</summary>
     internal IReadOnlyList<WpfMonitorInfo> GetMonitors() =>
         _outputs.OrderBy(output => output.Key)
@@ -287,6 +302,26 @@ internal sealed unsafe class WaylandConnection
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Waits until the compositor sends something, <see cref="Wake"/> is called or the time is over, and leaves it to
+    /// <see cref="Pump"/> to read what came. Returns false when the time is over.
+    /// </summary>
+    internal bool WaitForEvents(TimeSpan timeout)
+    {
+        if (_events.Count > 0 || !_foreignEvents.IsEmpty || Display.PrepareRead() != 0)
+        {
+            return true;
+        }
+
+        Display.Flush();
+        PollFd* descriptors = stackalloc PollFd[2];
+        descriptors[0] = new PollFd { Fd = _displayFd, Events = PollIn };
+        descriptors[1] = new PollFd { Fd = _wakeFd, Events = PollIn };
+        bool ready = poll(descriptors, 2, (int)Math.Ceiling(timeout.TotalMilliseconds)) > 0;
+        Display.CancelRead();
+        return ready;
     }
 
     internal void Flush() => Display.Flush();
@@ -407,6 +442,9 @@ internal sealed unsafe class WaylandConnection
         private int _pending = 1;
 
         internal int Factor { get; private set; } = 1;
+
+        /// <summary>The refresh rate, or 0 when the output has none, as a virtual one may.</summary>
+        internal int Millihertz { get; private set; }
         internal (int X, int Y, int Width, int Height) Logical { get; set; }
 
         private (int X, int Y) _position;
@@ -436,6 +474,7 @@ internal sealed unsafe class WaylandConnection
             if ((flags & WlOutput.ModeEnum.Current) != 0)
             {
                 _pixels = (width, height);
+                Millihertz = Math.Max(0, refresh);
             }
         }
 

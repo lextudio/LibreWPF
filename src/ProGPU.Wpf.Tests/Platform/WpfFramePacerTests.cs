@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows.Media.ProGPU.Platform;
+using System.Windows.Media.ProGPU.Platform.Wayland;
 using Xunit;
 
 namespace ProGPU.Wpf.Tests.Platform;
@@ -135,6 +136,60 @@ public class WpfFramePacerTests
         clock.OnRefresh(_now, Period120);
         clock.OnRefresh(_now, Period30);
         Assert.Equal(Period30.TotalMilliseconds, pacer.GetNextStep()!.Value.Period.TotalMilliseconds, 2);
+    }
+
+    [Fact]
+    public void AWaylandWindowDrawsOnceForEachFrameTheCompositorWants()
+    {
+        var clock = new WaylandFrameClock();
+        using WpfFramePacer pacer = CreatePacer(() => clock);
+        pacer.OnPresented();
+        Assert.Null(pacer.GetHold());
+        clock.OnFrameWanted(_now, Period120);
+
+        pacer.OnPresented();
+        Assert.NotNull(pacer.GetHold());
+        Advance(Period120.TotalMilliseconds);
+        clock.OnFrameWanted(_now, Period120);
+        Assert.Null(pacer.GetHold());
+    }
+
+    [Fact]
+    public void ALateWaylandFrameIsForALaterRefresh()
+    {
+        var clock = new WaylandFrameClock();
+        using WpfFramePacer pacer = CreatePacer(() => clock);
+        clock.OnFrameWanted(_now, Period120);
+        pacer.OnPresented();
+        long first = pacer.GetPresentedRefresh()!.Value.Refresh;
+
+        // The compositor reports nothing while it waits for the window, so the refreshes come from the time.
+        Advance(Period120.TotalMilliseconds);
+        clock.OnFrameWanted(_now, Period120);
+        Advance(Period120.TotalMilliseconds * 2.2);
+        pacer.OnPresented();
+        Assert.Equal(first + 3, pacer.GetPresentedRefresh()!.Value.Refresh);
+        Advance(Period120.TotalMilliseconds * 0.8);
+        clock.OnFrameWanted(_now, Period120);
+        pacer.OnPresented();
+        Assert.Equal(first + 4, pacer.GetPresentedRefresh()!.Value.Refresh);
+    }
+
+    [Fact]
+    public void TwoWaylandFramesNeverShareARefresh()
+    {
+        var clock = new WaylandFrameClock();
+        using WpfFramePacer pacer = CreatePacer(() => clock);
+        clock.OnFrameWanted(_now, Period120);
+        Advance(Period120.TotalMilliseconds * 1.2);
+        pacer.OnPresented();
+        long late = pacer.GetPresentedRefresh()!.Value.Refresh;
+
+        // An early answer: 1.4 periods after the last one round to 1, the refresh that the late frame was for.
+        Advance(Period120.TotalMilliseconds * 0.2);
+        clock.OnFrameWanted(_now, Period120);
+        pacer.OnPresented();
+        Assert.Equal(late + 1, pacer.GetPresentedRefresh()!.Value.Refresh);
     }
 
     [Fact]

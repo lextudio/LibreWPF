@@ -1088,7 +1088,14 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     }
 
     /// <summary>Waits until a wakeup request arrives or the timeout passes; true when woken.</summary>
-    internal bool WaitForNativeLoopWakeup(TimeSpan timeout) => _nativeLoopSignal.Wait(timeout);
+    /// <remarks>
+    /// On Wayland the compositor's events end the wait too: the frame callback, which is the display's beat there, comes
+    /// through them. Whoever sets the signal also wakes the connection.
+    /// </remarks>
+    internal bool WaitForNativeLoopWakeup(TimeSpan timeout) =>
+        _window is WaylandWindow window
+            ? _nativeLoopSignal.IsSet || window.Connection.WaitForEvents(timeout)
+            : _nativeLoopSignal.Wait(timeout);
 
     internal void ClearNativeLoopWakeup() => _nativeLoopSignal.Reset();
 
@@ -5211,7 +5218,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
 
     private void PaceNextFrame()
     {
-        if (!OperatingSystem.IsMacOS() || _isDisposed || _usesExternalNativeLoopPump)
+        if (_isDisposed || _usesExternalNativeLoopPump || !(OperatingSystem.IsMacOS() || _window is WaylandWindow))
         {
             return;
         }
@@ -5227,11 +5234,13 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     }
 
     private DisplayFrameClock? FindDisplayClock() =>
+        _window is WaylandWindow window ? window.FrameClock :
         OperatingSystem.IsMacOS() && _windowController?.Handle is { IsValid: true, Kind: NativeWindowKind.Cocoa } handle
             ? MacDisplayLink.ForWindow(handle.Handle)
             : null;
 
-    // Called from the display's own thread. The loop polls without blocking, so the signal is enough.
+    // On macOS it comes from the display's own thread, and the loop polls without blocking, so the signal is enough. On
+    // Wayland the loop itself reads the beat.
     private void OnDisplayRefresh() => Volatile.Read(ref _loopHost)?._nativeLoopSignal.Set();
 
     private static int s_pumpTraceCount;
@@ -6482,6 +6491,9 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         RenderWakeupRequested?.Invoke(this, EventArgs.Empty);
         if (!TryProcessRenderSchedulerWakeup())
         {
+            // Left to this window's own loop. When a modal dialog opens before that loop comes round, the dialog's loop
+            // has to take the request up, or it stays pending for good and no later one is raised.
+            _isFrameHeld = !_usesExternalNativeLoopPump;
             TryRequestNativeLoopWakeup();
         }
     }

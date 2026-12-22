@@ -697,23 +697,7 @@ namespace System.Windows.Input
         private static DependencyObject GetParentScope(DependencyObject childScope)
         {
             // Get the parent element of the childScope element
-            DependencyObject parent = null;
-            UIElement element = childScope as UIElement;
-            ContentElement contentElement = (element == null) ? childScope as ContentElement : null;
-            UIElement3D element3D = (element == null && contentElement == null) ? childScope as UIElement3D : null;
-
-            if (element != null)
-            {
-                parent = element.GetUIParent(true);
-            }
-            else if (contentElement != null)
-            {
-                parent = contentElement.GetUIParent(true);
-            }
-            else if (element3D != null)
-            {
-                parent = element3D.GetUIParent(true);
-            }
+            DependencyObject parent = GetUIParent(childScope);
 
             if (parent != null)
             {
@@ -723,6 +707,15 @@ namespace System.Windows.Input
 
             return null;
         }
+
+        // The next element on the route of an event.
+        private static DependencyObject GetUIParent(DependencyObject element) => element switch
+        {
+            UIElement uiElement => uiElement.GetUIParent(true),
+            ContentElement contentElement => contentElement.GetUIParent(true),
+            UIElement3D uiElement3D => uiElement3D.GetUIParent(true),
+            _ => null
+        };
 
         private static bool ContainsElement(DependencyObject scope, DependencyObject child)
         {
@@ -737,6 +730,17 @@ namespace System.Windows.Input
                         return true;
                     }
                     parentScope = GetParentScope(parentScope);
+                }
+
+                // Focus scopes follow the logical tree, but the event is routed through the visual tree first. Where the
+                // two differ (a window that hosts content whose logical parent is in another window), an element outside the
+                // scope can still route its events through it, and the transferred event would come back without end.
+                for (DependencyObject element = child; element != null; element = GetUIParent(element))
+                {
+                    if (element == scope)
+                    {
+                        return true;
+                    }
                 }
             }
 

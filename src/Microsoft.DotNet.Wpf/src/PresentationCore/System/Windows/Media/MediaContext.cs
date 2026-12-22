@@ -1749,6 +1749,24 @@ namespace System.Windows.Media
         }
 
         /// <summary>
+        /// Lets rendering go on in a modal dialog's loop that starts inside a render operation (CompositionTarget.Rendering,
+        /// an animation's Completed event, SizeChanged, Loaded). That operation ends only after the dialog, and until then
+        /// PostRender and ScheduleNextRenderOp would wait for it, so every window would stand still. On Windows the dialog's
+        /// HWND is resized while it is shown, and Resize() above has the same effect.
+        /// </summary>
+        internal void ResumeRenderingInNestedLoop()
+        {
+            if (!_isRendering)
+            {
+                return;
+            }
+
+            _currentRenderOp = null;
+            _isRendering = false;
+            PostRender();
+        }
+
+        /// <summary>
         /// This is the standard RenderMessageHandler callback, posted via PostRender()
         /// and Resize().  This wraps RenderMessageHandlerCore and emits an ETW events
         /// to trace its execution.

@@ -636,6 +636,7 @@ namespace System.Windows
                 {
                     ComponentDispatcher.PushModal();
                     pushedModal = true;
+                    MediaContext.From(Dispatcher).ResumeRenderingInNestedLoop();
                     runDialog(_portableWindowActivation, () => _showingAsDialog && _isVisible && !_disposed);
                     if (_showingAsDialog && _isVisible && !_disposed)
                     {

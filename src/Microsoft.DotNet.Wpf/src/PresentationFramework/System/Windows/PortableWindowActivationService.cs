@@ -676,6 +676,30 @@ namespace System.Windows
         [ThreadStatic]
         private static bool s_keyDownWasHandled;
 
+        // Counts KeyDown and KeyUp.
+        [ThreadStatic]
+        private static uint s_keyEvents;
+
+        private static bool ProcessKeyDown(InputManager inputManager, PresentationSource source, PortableInputEventArgs input, int timestamp)
+        {
+            uint keyEvent = ++s_keyEvents;
+            bool handled = ProcessKeyboardInput(inputManager, source, input, timestamp, isDown: true);
+            // Set only now: a handler may run a nested loop (a dialog) with keys of its own.
+            s_keyDownWasHandled = handled;
+            if (handled && s_keyEvents != keyEvent)
+            {
+                // That loop had the KeyUp that ends the state. The host may still send this key's text when the call returns; what
+                // comes after that, for example from an input method, has no key and must not be lost.
+                uint lastKeyEvent = s_keyEvents;
+                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Send, () =>
+                {
+                    if (s_keyEvents == lastKeyEvent)
+                        s_keyDownWasHandled = false;
+                });
+            }
+            return handled;
+        }
+
         private static bool ProcessInput(PresentationSource source, UIElement rootHitTestElement, PortableInputEventArgs input)
         {
             if (source.IsDisposed || !IsModalInputAllowed(rootHitTestElement))
@@ -720,9 +744,9 @@ namespace System.Windows
             switch (input.Kind)
             {
                 case PortableInputEventKind.KeyDown:
-                    // Set only now: a handler may run a nested loop with keys of its own.
-                    return s_keyDownWasHandled = ProcessKeyboardInput(inputManager, source, input, timestamp, isDown: true);
+                    return ProcessKeyDown(inputManager, source, input, timestamp);
                 case PortableInputEventKind.KeyUp:
+                    s_keyEvents++;
                     s_keyDownWasHandled = false;
                     return ProcessKeyboardInput(inputManager, source, input, timestamp, isDown: false);
                 case PortableInputEventKind.TextInput:

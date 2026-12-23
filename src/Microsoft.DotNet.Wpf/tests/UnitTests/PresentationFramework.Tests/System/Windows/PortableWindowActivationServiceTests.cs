@@ -709,6 +709,48 @@ public partial class PortableWindowActivationServiceTests
     }
 
     [PortableInputFact]
+    public void TextAfterAHandledKeyWithANestedLoopIsNotLost()
+    {
+        RunInUiApartment(() =>
+        {
+            using IPortablePresentationSourceHost host = PortablePresentationSourceHost.Create();
+            var source = (PresentationSource)host;
+            var root = new HitTestElement { Focusable = true };
+            host.RootVisual = root; host.SetClientSize(200, 100);
+            Keyboard.Focus(root).Should().BeSameAs(root);
+            string typed = string.Empty;
+            void Send(PortableInputEventKind kind, string key = null, char? character = null) =>
+                PortableWindowActivationService.ProcessInput(source, new PortableInputEventArgs(kind, key: key, character: character));
+            root.KeyDown += (_, e) =>
+            {
+                // A dialog opened by the key is where the key is released.
+                if (e.Key == Key.Space) Send(PortableInputEventKind.KeyUp, key: "Space");
+                e.Handled = true;
+            };
+            root.TextInput += (_, e) => typed += e.Text;
+            void RunQueue() => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+            try
+            {
+                Send(PortableInputEventKind.KeyDown, key: "Space");
+                Send(PortableInputEventKind.TextInput, character: ' ');
+                typed.Should().BeEmpty(); // The key's own text still types nothing.
+                RunQueue();
+                Send(PortableInputEventKind.TextInput, character: 'x');
+                typed.Should().Be("x"); // An input method's text has no key.
+
+                // A later handled key keeps its state when the queue runs.
+                Send(PortableInputEventKind.KeyDown, key: "Space");
+                Send(PortableInputEventKind.KeyDown, key: "A");
+                RunQueue();
+                Send(PortableInputEventKind.TextInput, character: 'a');
+                typed.Should().Be("x");
+                Send(PortableInputEventKind.KeyUp, key: "A");
+            }
+            finally { Keyboard.ClearFocus(); }
+        });
+    }
+
+    [PortableInputFact]
     public void PointerSourceDisposalReleasesOnlyOwnedButtonsAndCaptureWithoutMouseUp()
     {
         RunInUiApartment(() =>

@@ -539,6 +539,7 @@ namespace MS.Internal.Text.TextInterface
             }
             else if (OperatingSystem.IsMacOS())
             {
+                // With its subfolder Supplemental: the enumeration above is recursive.
                 yield return "/System/Library/Fonts";
                 yield return "/Library/Fonts";
                 yield return Path.Combine(
@@ -603,12 +604,12 @@ namespace MS.Internal.Text.TextInterface
 
         internal static FontCollection FromUris(IEnumerable<Uri> uris, IFontSourceFactory fontSourceFactory)
         {
-            List<PortableFontData> fonts = new List<PortableFontData>();
+            var fonts = new List<PortableFontData>();
 
             foreach (Uri uri in uris)
             {
                 IFontSource fontSource = fontSourceFactory?.Create(uri.AbsoluteUri);
-                AddFontsFromSource(fontSource, uri, fonts);
+                fonts.AddRange(LoadFaces(fontSource, uri));
             }
 
             return FromFontData(fonts);
@@ -632,11 +633,11 @@ namespace MS.Internal.Text.TextInterface
             }
 
             var fonts = new List<PortableFontData>();
-            if (sources.Count < 32 || Environment.ProcessorCount == 1 || sources.Exists(source => source.Path == null))
+            if (sources.Count < 32 || Environment.ProcessorCount == 1 || OperatingSystem.IsBrowser() || sources.Exists(source => source.Path == null))
             {
                 foreach (var source in sources)
                 {
-                    AddFontsFromSource(source.Source, source.Uri, fonts);
+                    fonts.AddRange(LoadFaces(source.Source, source.Uri));
                 }
                 return FromFontData(fonts);
             }
@@ -661,7 +662,7 @@ namespace MS.Internal.Text.TextInterface
             }
 
             Parallel.For(0, sources.Count,
-                new ParallelOptions { MaxDegreeOfParallelism = Math.Min(4, Environment.ProcessorCount) },
+                new ParallelOptions { MaxDegreeOfParallelism = Math.Min(8, Environment.ProcessorCount) },
                 ReadSource);
 
             // Completion order never selects a family or face. Publish original
@@ -686,20 +687,21 @@ namespace MS.Internal.Text.TextInterface
                     continue;
                 }
 
-                AddFontsFromSource(fontSource, fontSource.Uri, fonts);
+                fonts.AddRange(LoadFaces(fontSource, fontSource.Uri));
             }
 
             return FromFontData(fonts);
         }
 
-        private static void AddFontsFromSource(IFontSource fontSource, Uri uri, List<PortableFontData> fonts)
+        private static IReadOnlyList<PortableFontData> LoadFaces(IFontSource fontSource, Uri uri)
         {
             try
             {
-                fonts.AddRange(PortableFontData.LoadFaces(uri, fontSource));
+                return PortableFontData.LoadFaces(uri, fontSource);
             }
             catch (Exception ex) when (ex is FileFormatException || ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException)
             {
+                return Array.Empty<PortableFontData>();
             }
         }
 
@@ -1310,6 +1312,12 @@ namespace MS.Internal.Text.TextInterface
         private readonly uint _faceOffset;
         private readonly bool _isCollection;
 
+        // The catalog keeps only the names that find a face. The others, among them whole licenses in many languages, are
+        // read from the file when they are asked for.
+        private readonly string _otherNamesPath;
+        private readonly TableRecord _otherNamesTable;
+        private Dictionary<ushort, LocalizedStrings> _otherNames;
+
         // Set only for a generated weight instance of a variable font (VariableFontInstancer).
         private readonly string _variableSourcePath;
         private readonly int _instanceWeight;
@@ -1379,6 +1387,9 @@ namespace MS.Internal.Text.TextInterface
                 _nameStrings.Add(name.Key, name.Value);
             }
 
+            _otherNamesPath = GetFilePath(sourceUri, fontSource);
+            _ = _tables.TryGetValue(TagName, out _otherNamesTable);
+
             FamilyName = metadata.FamilyName;
             FaceName = metadata.FaceName;
             FullName = metadata.FullName;
@@ -1408,6 +1419,9 @@ namespace MS.Internal.Text.TextInterface
             {
                 _nameStrings.Add(name.Key, name.Value);
             }
+
+            _otherNamesPath = source._otherNamesPath;
+            _otherNamesTable = source._otherNamesTable;
 
             FamilyName = source.FamilyName;
             FaceName = VariableFontInstancer.GetFaceName(weight);
@@ -1569,13 +1583,7 @@ namespace MS.Internal.Text.TextInterface
 
         internal static IReadOnlyList<PortableFontData> LoadFileCatalogFaces(Uri uri, IFontSource fontSource, string path)
         {
-            using var stream = new FileStream(
-                path,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read,
-                bufferSize: 4096,
-                FileOptions.RandomAccess);
+            using FileStream stream = OpenCatalogFile(path);
 
             (uint[] faceOffsets, bool isCollection) = ReadFileFaceOffsets(stream, uri);
             var faces = new List<PortableFontData>(faceOffsets.Length);
@@ -1593,6 +1601,12 @@ namespace MS.Internal.Text.TextInterface
 
             return faces;
         }
+
+        private static string GetFilePath(Uri uri, IFontSource fontSource) =>
+            fontSource != null ? fontSource.Uri.LocalPath : uri.LocalPath;
+
+        private static FileStream OpenCatalogFile(string path) =>
+            new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.RandomAccess);
 
         internal static PortableFontData LoadFace(Uri uri, IFontSource fontSource, uint faceIndex)
         {
@@ -1646,7 +1660,7 @@ namespace MS.Internal.Text.TextInterface
 
         internal bool TryGetInformationalStrings(InformationalStringID informationalStringID, out LocalizedStrings localizedStrings)
         {
-            ushort nameId = informationalStringID switch
+            ushort? nameId = informationalStringID switch
             {
                 InformationalStringID.CopyrightNotice => NameIdCopyright,
                 InformationalStringID.VersionStrings => NameIdVersion,
@@ -1662,16 +1676,45 @@ namespace MS.Internal.Text.TextInterface
                 InformationalStringID.WIN32FamilyNames => NameIdFamily,
                 InformationalStringID.PreferredSubFamilyNames => NameIdPreferredSubfamily,
                 InformationalStringID.PreferredFamilyNames => NameIdPreferredFamily,
-                _ => 0
+                _ => null
             };
 
-            if (nameId != 0 && _nameStrings.TryGetValue(nameId, out localizedStrings) && localizedStrings.Count > 0)
+            if (nameId is { } id &&
+                (_nameStrings.TryGetValue(id, out localizedStrings) || GetOtherNames().TryGetValue(id, out localizedStrings)) &&
+                localizedStrings.Count > 0)
             {
                 return true;
             }
 
             localizedStrings = null;
             return false;
+        }
+
+        private Dictionary<ushort, LocalizedStrings> GetOtherNames()
+        {
+            lock (_fontDataLock)
+            {
+                if (_otherNames == null)
+                {
+                    var names = new Dictionary<ushort, LocalizedStrings>();
+                    if (_otherNamesPath != null && _otherNamesTable.Length != 0)
+                    {
+                        try
+                        {
+                            using FileStream stream = OpenCatalogFile(_otherNamesPath);
+                            ParseCatalogNames(ReadTable(stream, _otherNamesTable, SourceUri), names, isCatalog: false);
+                        }
+                        catch (Exception ex) when (ex is FileFormatException || ex is IOException || ex is UnauthorizedAccessException)
+                        {
+                            // The file is gone or changed since; the font has no more to say.
+                        }
+                    }
+
+                    _otherNames = names;
+                }
+
+                return _otherNames;
+            }
         }
 
         /// <summary>Apple's font of placeholder boxes maps every character.</summary>
@@ -2008,7 +2051,7 @@ namespace MS.Internal.Text.TextInterface
             var nameStrings = new Dictionary<ushort, LocalizedStrings>();
             if (tables.TryGetValue(TagName, out TableRecord name))
             {
-                ParseCatalogNames(ReadTable(stream, name, uri), nameStrings);
+                ParseCatalogNames(ReadTable(stream, name, uri), nameStrings, isCatalog: true);
             }
 
             string fallbackName = Path.GetFileNameWithoutExtension(uri.IsFile ? uri.LocalPath : uri.AbsoluteUri);
@@ -2032,7 +2075,10 @@ namespace MS.Internal.Text.TextInterface
                 unchecked((short)ReadSpanUShort(headData, 4)) + (ReadSpanUShort(headData, 6) / 65536.0));
         }
 
-        private static void ParseCatalogNames(byte[] table, Dictionary<ushort, LocalizedStrings> nameStrings)
+        private static bool IsCatalogName(ushort nameId) =>
+            nameId is NameIdFamily or NameIdSubfamily or NameIdFullName or NameIdPreferredFamily or NameIdPreferredSubfamily;
+
+        private static void ParseCatalogNames(byte[] table, Dictionary<ushort, LocalizedStrings> nameStrings, bool isCatalog)
         {
             if (table.Length < 6)
             {
@@ -2052,6 +2098,11 @@ namespace MS.Internal.Text.TextInterface
                 ushort platformId = ReadSpanUShort(table, recordOffset);
                 ushort languageId = ReadSpanUShort(table, recordOffset + 4);
                 ushort nameId = ReadSpanUShort(table, recordOffset + 6);
+                if (IsCatalogName(nameId) != isCatalog)
+                {
+                    continue;
+                }
+
                 ushort length = ReadSpanUShort(table, recordOffset + 8);
                 ushort nameOffset = ReadSpanUShort(table, recordOffset + 10);
                 int valueOffset = checked(stringOffset + nameOffset);
@@ -2525,19 +2576,23 @@ namespace MS.Internal.Text.TextInterface
 
         private static CultureInfo GetCulture(ushort platformId, ushort languageId)
         {
-            if (platformId == 3)
-            {
-                try
+            // Kept, since a language that .NET does not know costs an exception.
+            return platformId == 3
+                ? s_cultures.GetOrAdd(languageId, static id =>
                 {
-                    return CultureInfo.GetCultureInfo(languageId);
-                }
-                catch (CultureNotFoundException)
-                {
-                }
-            }
-
-            return CultureInfo.InvariantCulture;
+                    try
+                    {
+                        return CultureInfo.GetCultureInfo(id);
+                    }
+                    catch (CultureNotFoundException)
+                    {
+                        return CultureInfo.InvariantCulture;
+                    }
+                })
+                : CultureInfo.InvariantCulture;
         }
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<ushort, CultureInfo> s_cultures = new();
 
         private static ushort ToPositiveMetric(short value)
         {

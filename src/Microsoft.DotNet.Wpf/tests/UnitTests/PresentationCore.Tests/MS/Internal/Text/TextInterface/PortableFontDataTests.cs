@@ -90,4 +90,24 @@ public class PortableFontDataTests
         Assert.Equal(explicitFace.IsSymbolFont, catalogFace.IsSymbolFont);
         Assert.Equal(explicitFace.Version, catalogFace.Version);
     }
+
+    [Fact]
+    public void CatalogFaceReadsTheNamesThatItDoesNotKeep()
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "LibreWPF", "Fonts", "LibreWPF.FluentSymbols.ttf");
+        var uri = new Uri(path);
+        var source = new FontSource(uri);
+
+        PortableFontData catalogFace = Assert.Single(PortableFontData.LoadFaces(uri, source));
+        PortableFontData explicitFace = PortableFontData.LoadFace(uri, source, faceIndex: 0);
+
+        foreach (InformationalStringID id in Enum.GetValues<InformationalStringID>())
+        {
+            bool expected = explicitFace.TryGetInformationalStrings(id, out LocalizedStrings expectedStrings);
+            Assert.Equal(expected, catalogFace.TryGetInformationalStrings(id, out LocalizedStrings strings));
+            Assert.Equal(expectedStrings, strings);
+        }
+
+        Assert.True(catalogFace.TryGetInformationalStrings(InformationalStringID.VersionStrings, out _));
+    }
 }

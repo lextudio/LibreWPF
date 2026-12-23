@@ -1818,6 +1818,29 @@ namespace System.Windows
                 return PortableWindowActivationService.PromoteDispatcherTimers(window, currentTimeInTicks);
             }
 
+            public int GetDispatcherWaitTime(object window, int longest)
+            {
+                return window is Window typedWindow ? typedWindow.Dispatcher.GetPortableWaitTime(longest) : longest;
+            }
+
+            public bool TryRegisterDispatcherWorkNotification(
+                object window,
+                Action workPosted,
+                out IDisposable registration)
+            {
+                registration = null;
+                if (window is not Window typedWindow || workPosted == null)
+                {
+                    return false;
+                }
+
+                registration = new DispatcherWorkNotificationRegistration(
+                    typedWindow.Dispatcher.Hooks,
+                    workPosted,
+                    anyPriority: true);
+                return true;
+            }
+
             public bool TrySetWindowRegion(IntPtr handle, PortableWindowRegion region)
             {
                 return PortableWindowActivationService.TrySetWindowRegion(handle, region);
@@ -1861,11 +1884,14 @@ namespace System.Windows
             {
                 private DispatcherHooks _hooks;
                 private Action _workPosted;
+                private readonly bool _anyPriority;
 
                 internal DispatcherWorkNotificationRegistration(
                     DispatcherHooks hooks,
-                    Action workPosted)
+                    Action workPosted,
+                    bool anyPriority = false)
                 {
+                    _anyPriority = anyPriority;
                     _hooks = hooks;
                     _workPosted = workPosted;
                     hooks.OperationPosted += OnOperationPosted;
@@ -1885,7 +1911,7 @@ namespace System.Windows
                 {
                     DispatcherPriority priority = e.Operation.Priority;
                     if (priority > DispatcherPriority.Inactive &&
-                        priority < DispatcherPriority.Background)
+                        (_anyPriority || priority < DispatcherPriority.Background))
                     {
                         Volatile.Read(ref _workPosted)?.Invoke();
                     }

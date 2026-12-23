@@ -832,6 +832,25 @@ public interface IPortableWindowActivationServiceRegistrar
         return false;
     }
 
+    /// <summary>
+    /// Registers a notification that is raised, on the posting thread, whenever work of any active priority is posted to
+    /// the window's dispatcher. A host whose event loop waits for events uses it to end the wait.
+    /// </summary>
+    bool TryRegisterDispatcherWorkNotification(
+        object window,
+        Action workPosted,
+        out IDisposable? registration)
+    {
+        registration = null;
+        return false;
+    }
+
+    /// <summary>
+    /// How many milliseconds the host may wait before the window's dispatcher needs it for a timer or for work that is
+    /// still queued, at most <paramref name="longest"/>.
+    /// </summary>
+    int GetDispatcherWaitTime(object window, int longest) => Math.Min(longest, 16);
+
     bool TryPromoteDispatcherTimers(object window, int currentTimeInTicks)
     {
         return false;

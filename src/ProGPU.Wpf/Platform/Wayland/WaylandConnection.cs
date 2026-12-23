@@ -310,6 +310,12 @@ internal sealed unsafe class WaylandConnection
     /// </summary>
     internal bool WaitForEvents(TimeSpan timeout)
     {
+        int milliseconds = (int)Math.Ceiling(timeout.TotalMilliseconds);
+        if (Input.MillisecondsToKeyRepeat is >= 0 and int repeat)
+        {
+            milliseconds = Math.Min(milliseconds, repeat);
+        }
+
         if (_events.Count > 0 || !_foreignEvents.IsEmpty || Display.PrepareRead() != 0)
         {
             return true;
@@ -319,7 +325,7 @@ internal sealed unsafe class WaylandConnection
         PollFd* descriptors = stackalloc PollFd[2];
         descriptors[0] = new PollFd { Fd = _displayFd, Events = PollIn };
         descriptors[1] = new PollFd { Fd = _wakeFd, Events = PollIn };
-        bool ready = poll(descriptors, 2, (int)Math.Ceiling(timeout.TotalMilliseconds)) > 0;
+        bool ready = poll(descriptors, 2, milliseconds) > 0;
         Display.CancelRead();
         return ready;
     }

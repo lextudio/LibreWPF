@@ -773,7 +773,7 @@ public sealed partial class ProGpuWpfWindowHostTests
         Assert.Contains("SkippedNativeRenderPumpCount++;", source, StringComparison.Ordinal);
         // The idle delay is a bounded wait for a wakeup request, not a plain sleep (a plain sleep capped an
         // animated app at about 40 frames a second).
-        Assert.Contains("WaitForNativeLoopWakeup(hadPendingRender || WpfRenderScheduler.HasPendingRenderRequest", source, StringComparison.Ordinal);
+        Assert.Contains("WaitForNativeLoopWakeup(GetFrameHold() == null ? PortableNativeLoopActiveDelay : PortableNativeLoopIdleDelay);", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Thread.Sleep(hadPendingRender", source, StringComparison.Ordinal);
         Assert.Contains("private bool ShouldKeepPortableNativeRunLoopAlive()", source, StringComparison.Ordinal);
         Assert.Contains("if (_isLoadingCompositionTarget)", source, StringComparison.Ordinal);
@@ -1090,6 +1090,32 @@ public sealed partial class ProGpuWpfWindowHostTests
         // Clearing it before the next round makes the next wait real again.
         host.ClearNativeLoopWakeup();
         Assert.False(host.WaitForNativeLoopWakeup(TimeSpan.FromMilliseconds(30)));
+    }
+
+    [Fact]
+    public void WorkPostedByAnotherThreadEndsTheWaitAndWorkOfTheLoopsOwnTurnDoesNot()
+    {
+        using var host = new ProGpuWpfWindowHost();
+
+        // No loop runs: nothing is left behind for one that starts later.
+        host.OnDispatcherWorkPosted();
+        Assert.False(host.WaitForNativeLoopWakeup(TimeSpan.Zero));
+
+        ProGpuWpfWindowHost? outer = host.EnterNativeLoop();
+        try
+        {
+            host.OnDispatcherWorkPosted();
+            Assert.False(host.WaitForNativeLoopWakeup(TimeSpan.Zero));
+
+            var other = new System.Threading.Thread(host.OnDispatcherWorkPosted);
+            other.Start();
+            other.Join();
+            Assert.True(host.WaitForNativeLoopWakeup(TimeSpan.Zero));
+        }
+        finally
+        {
+            host.LeaveNativeLoop(outer);
+        }
     }
 
     [Fact]

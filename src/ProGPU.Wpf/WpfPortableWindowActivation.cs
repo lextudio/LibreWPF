@@ -45,7 +45,6 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     private static readonly List<WeakReference<WpfPortableWindowActivation>> s_nonActivatingOwnedActivations = new();
     private static readonly TimeSpan ApplicationIdleFlushTimeout = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan UpdateTickFlushTimeout = TimeSpan.FromMilliseconds(8);
-    private static readonly TimeSpan DispatcherTimerPumpInterval = TimeSpan.FromMilliseconds(16);
     private static readonly WpfPortableDisplayMetricsSource s_displayMetricsSource =
         new(() => CrossPlatformWpfPlatformServices.Instance.Monitors);
     private static IDisposable? s_displayMetricsRegistration;
@@ -64,9 +63,9 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     private IDisposable? _mediaContextRenderRegistration;
     private IDisposable? _animationStepRegistration;
     private IDisposable? _dispatcherIdleWorkRegistration;
+    private IDisposable? _dispatcherWorkRegistration;
     private CocoaAccessibilityAttachment? _accessibilityAttachment;
     private IDisposable? _nativeWindowOwnerRegistration;
-    private IWpfTimer? _dispatcherTimerPump;
     private bool _showActivated = true;
     private bool _attachRootOnShow;
     private bool _isRegisteredNonActivatingOwnedWindow;
@@ -114,6 +113,13 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             Window,
             OnDispatcherIdleWorkPosted,
             out _dispatcherIdleWorkRegistration);
+        if (TryGetWindowActivationService(out var activationService) &&
+            activationService.TryRegisterDispatcherWorkNotification(
+                Window, Host.OnDispatcherWorkPosted, out _dispatcherWorkRegistration))
+        {
+            // Only a dispatcher that tells of its work lets the loop wait longer than a frame.
+            Host.DispatcherWaitTime = longest => activationService.GetDispatcherWaitTime(window, longest);
+        }
         RegisterActiveActivation(window, this);
         SynchronizeInitialWindowState(updatePortablePresentationSource: false);
     }
@@ -793,26 +799,18 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             _startupLocationApplied = true;
         }
 
-        StartDispatcherTimerPump();
-        try
+        if (continueRunning != null)
         {
-            if (continueRunning != null)
-            {
-                Host.RunDialog(continueRunning);
-            }
-            else if (_showDeferredUntilRun)
-            {
-                _showDeferredUntilRun = false;
-                Host.Run(_showActivated);
-            }
-            else
-            {
-                Host.RunExisting();
-            }
+            Host.RunDialog(continueRunning);
         }
-        finally
+        else if (_showDeferredUntilRun)
         {
-            StopDispatcherTimerPump();
+            _showDeferredUntilRun = false;
+            Host.Run(_showActivated);
+        }
+        else
+        {
+            Host.RunExisting();
         }
     }
 
@@ -847,7 +845,9 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         Host.DragDropReceived -= OnHostDragDropReceived;
         Host.RenderWakeupRequested -= OnHostRenderWakeupRequested;
         Host.UpdateTick -= OnHostUpdateTick;
-        StopDispatcherTimerPump();
+        Host.DispatcherWaitTime = null;
+        _dispatcherWorkRegistration?.Dispose();
+        _dispatcherWorkRegistration = null;
         _dispatcherIdleWorkRegistration?.Dispose();
         _dispatcherIdleWorkRegistration = null;
         _mediaContextRenderRegistration?.Dispose();
@@ -1452,43 +1452,6 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     private static object ResolveRootVisual(object window)
     {
         return window;
-    }
-
-    private void StartDispatcherTimerPump()
-    {
-        if (_dispatcherTimerPump != null)
-        {
-            return;
-        }
-
-        _dispatcherTimerPump = Host.PlatformServices.Timers.CreateTimer(
-            DispatcherTimerPumpInterval,
-            OnDispatcherTimerPumpTick,
-            isRepeating: true);
-        _dispatcherTimerPump.Start();
-    }
-
-    private void StopDispatcherTimerPump()
-    {
-        _dispatcherTimerPump?.Dispose();
-        _dispatcherTimerPump = null;
-    }
-
-    private void OnDispatcherTimerPumpTick()
-    {
-        if (_isDisposed)
-        {
-            return;
-        }
-
-        try
-        {
-            Host.TryRequestNativeLoopWakeup();
-        }
-        catch (ObjectDisposedException)
-        {
-            // A timer callback can race host teardown after a WPF close request.
-        }
     }
 
     private void OnHostClosing(object? sender, ProGpuWpfWindowClosingEventArgs e)

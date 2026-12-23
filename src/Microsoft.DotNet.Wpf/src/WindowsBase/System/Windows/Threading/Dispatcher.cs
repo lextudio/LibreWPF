@@ -2206,6 +2206,28 @@ namespace System.Windows.Threading
             }
         }
 
+        /// <summary>
+        /// How many milliseconds a portable host may wait before this dispatcher needs it, at most <paramref name="longest"/>.
+        /// </summary>
+        /// <remarks>
+        /// An operation that is still queued after the host has flushed gets the next turn after one frame. Operations that
+        /// other threads post later end the wait through the host's own notification.
+        /// </remarks>
+        internal int GetPortableWaitTime(int longest)
+        {
+            lock (_instanceLock)
+            {
+                if (_queue.MaxPriority > DispatcherPriority.Inactive)
+                {
+                    longest = Math.Min(longest, PlatformTurnInterval);
+                }
+
+                return _dueTimeFound
+                    ? Math.Clamp(unchecked(_dueTimeInTicks - Environment.TickCount), 0, longest)
+                    : longest;
+            }
+        }
+
         private bool HasPendingManagedOperation()
         {
             lock(_instanceLock)

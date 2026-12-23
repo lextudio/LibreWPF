@@ -41,6 +41,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     private const int MaxWindowIconDimension = 128;
     private static readonly TimeSpan PortableNativeLoopActiveDelay = TimeSpan.FromMilliseconds(1);
     private static readonly TimeSpan PortableNativeLoopIdleDelay = TimeSpan.FromMilliseconds(16);
+    // The longest wait of a loop that is woken by everything it has to do; the turn after it is only a safety net.
+    private static readonly TimeSpan PortableNativeLoopRestDelay = TimeSpan.FromMilliseconds(250);
 
     private static readonly bool s_traceRenderSurface = IsTraceEnabled(TraceRenderSurfaceEnvironmentVariable);
     private static readonly bool s_traceInput = IsTraceEnabled(TraceInputEnvironmentVariable);
@@ -115,7 +117,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     // One of those calls threw. Silk has no finally around them, so the window still counts as inside its loop.
     private bool _hasFailedNativeLoopCall;
     private bool _isDisposed;
-    private bool _isNativeLoopRunning;
+    private volatile bool _isNativeLoopRunning;
+    private int _nativeLoopThreadId;
     // A modal dialog runs its loop inside the one of the window that opened it. Only the innermost loop turns.
     [ThreadStatic]
     private static ProGpuWpfWindowHost? s_turningLoopHost;
@@ -1079,6 +1082,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     {
         ProGpuWpfWindowHost? outer = s_turningLoopHost;
         s_turningLoopHost = this;
+        _nativeLoopThreadId = Environment.CurrentManagedThreadId;
         _isNativeLoopRunning = true;
         _loopDispatcher = _platformServices.Dispatcher as QueuedWpfDispatcherService;
         _wasDispatcherProcessing = _loopDispatcher?.EnterNestedLoop() ?? false;
@@ -1104,6 +1108,81 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             : _nativeLoopSignal.Wait(timeout);
 
     internal void ClearNativeLoopWakeup() => _nativeLoopSignal.Reset();
+
+    // While the loop waits in the platform's event queue, setting the signal alone does not wake it.
+    private volatile bool _isWaitingForNativeEvents;
+
+    /// <summary>
+    /// How long, at most the given milliseconds, the dispatcher of the window can do without a turn of the loop. Null when
+    /// the dispatcher does not tell of the work that is posted to it.
+    /// </summary>
+    internal Func<int, int>? DispatcherWaitTime { get; set; }
+
+    /// <summary>Work was posted to the dispatcher of the window. Any thread may call this.</summary>
+    internal void OnDispatcherWorkPosted()
+    {
+        // The loop asks for the work of its own turn before it waits. While it waits, AppKit runs callbacks on its thread.
+        if (_isWaitingForNativeEvents || Environment.CurrentManagedThreadId != _nativeLoopThreadId)
+        {
+            WakeRunningNativeLoop();
+        }
+    }
+
+    /// <summary>Ends the wait of the window's loop, if it runs one. Any thread may call this.</summary>
+    internal void WakeRunningNativeLoop()
+    {
+        if (!_isNativeLoopRunning)
+        {
+            return;
+        }
+
+        _nativeLoopSignal.Set();
+        // Pairs with WaitAtRest: either the loop sees the signal or this sees that the loop waits.
+        Interlocked.MemoryBarrier();
+        if (_isWaitingForNativeEvents)
+        {
+            TryRequestNativeLoopWakeup();
+        }
+    }
+
+    /// <summary>
+    /// The wait of a loop with nothing to draw. It lasts until the dispatcher's next timer or until work is posted. Where the
+    /// platform's events do not end it, it is no longer than a frame, because they are polled for.
+    /// </summary>
+    private void WaitAtRest()
+    {
+        if (DispatcherWaitTime is not { } waitTime)
+        {
+            WaitForNativeLoopWakeup(PortableNativeLoopIdleDelay);
+            return;
+        }
+
+        bool isMac = OperatingSystem.IsMacOS();
+        TimeSpan longest = isMac || _window is WaylandWindow ? PortableNativeLoopRestDelay : PortableNativeLoopIdleDelay;
+        TimeSpan timeout = TimeSpan.FromMilliseconds(waitTime((int)longest.TotalMilliseconds));
+        if (timeout <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        _isWaitingForNativeEvents = true;
+        try
+        {
+            Interlocked.MemoryBarrier();
+            if (!isMac)
+            {
+                WaitForNativeLoopWakeup(timeout);
+            }
+            else if (!_nativeLoopSignal.IsSet)
+            {
+                MacEventWait.Wait(timeout);
+            }
+        }
+        finally
+        {
+            _isWaitingForNativeEvents = false;
+        }
+    }
 
     private void RunPortableNativeLoop(Func<bool>? continueRunning = null)
     {
@@ -1171,9 +1250,18 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             // when the next animation tick was due sooner, which capped an animated app at about
             // 40 frames a second (measured 39.6 against 99 renders a second with the wait).
             // A frame held for the next refresh needs no polling either: the display's clock signals the wait.
-            WaitForNativeLoopWakeup(hadPendingRender || WpfRenderScheduler.HasPendingRenderRequest
-                ? GetFrameHold() == null ? PortableNativeLoopActiveDelay : PortableNativeLoopIdleDelay
-                : PortableNativeLoopIdleDelay);
+            if (hadPendingRender || WpfRenderScheduler.HasPendingRenderRequest)
+            {
+                WaitForNativeLoopWakeup(GetFrameHold() == null ? PortableNativeLoopActiveDelay : PortableNativeLoopIdleDelay);
+            }
+            else if (ShouldPumpNativeRender())
+            {
+                WaitForNativeLoopWakeup(PortableNativeLoopIdleDelay);
+            }
+            else
+            {
+                WaitAtRest();
+            }
         }
 
         TraceNativeLoop("owner loop leaving: " + CreateNativeLoopTraceState());
@@ -5144,9 +5232,9 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             ? MacDisplayLink.ForWindow(handle.Handle)
             : null;
 
-    // On macOS it comes from the display's own thread, and the loop polls without blocking, so the signal is enough. On
-    // Wayland the loop itself reads the beat.
-    private void OnDisplayRefresh() => Volatile.Read(ref _loopHost)?._nativeLoopSignal.Set();
+    // On macOS it comes from the display's own thread, and the loop may rest while another window of the thread has a
+    // frame held. On Wayland the loop itself reads the beat.
+    private void OnDisplayRefresh() => Volatile.Read(ref _loopHost)?.WakeRunningNativeLoop();
 
     private static int s_pumpTraceCount;
 

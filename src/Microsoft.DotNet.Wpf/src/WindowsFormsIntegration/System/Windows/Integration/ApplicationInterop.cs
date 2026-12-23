@@ -66,7 +66,7 @@ namespace System.Windows.Forms.Integration
         // keeps that work and its windows' painting in its own dispatcher, which only Application.Run or DoEvents pumps;
         // while WPF runs the loop nothing else does. Pump it from WPF's dispatcher, at input priority so it stays
         // responsive and below rendering.
-        private const int PortableFormsPumpIntervalMilliseconds = 8;
+        private const int PortableFormsPumpIntervalMilliseconds = 16;
 
         private static void StartPortableFormsPump()
         {

@@ -109,6 +109,11 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     // Reset() reentrantly - which Silk.NET explicitly forbids while any window's render loop is
     // active, crashing the process. This process-wide counter closes that gap.
     private static int s_activeNativeEventDispatchDepth;
+    // Calls of this host into its window's DoEvents, DoUpdate and DoRender that have not returned: Silk refuses to dispose
+    // the window during one of them.
+    private int _nativeLoopCallDepth;
+    // One of those calls threw. Silk has no finally around them, so the window still counts as inside its loop.
+    private bool _hasFailedNativeLoopCall;
     private bool _isDisposed;
     private bool _isNativeLoopRunning;
     // A modal dialog runs its loop inside the one of the window that opened it. Only the innermost loop turns.
@@ -1475,7 +1480,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             Exception? activationFailure = null;
             try
             {
-                if (!NativeWindowModalSession.TryPumpEvents()) host._window.DoEvents();
+                if (!NativeWindowModalSession.TryPumpEvents()) host.RunNativeLoopCall(host._window, static view => view.DoEvents());
             }
             catch (Exception error)
             {
@@ -2186,7 +2191,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             Interlocked.Increment(ref s_activeNativeEventDispatchDepth);
             try
             {
-                window.DoRender();
+                RunNativeLoopCall(window, static view => view.DoRender());
             }
             catch (Exception error)
             {
@@ -2237,7 +2242,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 TraceNativeLoop(s_traceNativeLoop,
                     $"native event poll entering: nonBlocking={useNonBlockingNativePoll}, {CreateNativeLoopTraceState()}");
                 PumpWindowEvents(window, _options.IsPopupSurface && _usesExternalNativeLoopPump,
-                    NativeWindowModalSession.TryPumpEvents);
+                    NativeWindowModalSession.TryPumpEvents, _runNativeLoopCall ??= RunNativeLoopCall);
                 TraceNativeLoop(s_traceNativeLoop, $"native event poll leaving: {CreateNativeLoopTraceState()}");
             }
             finally
@@ -2277,7 +2282,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             }
 
             UpdateAllTextCoreInputs();
-            window.DoUpdate();
+            RunNativeLoopCall(window, static view => view.DoUpdate());
             EnsureCompositionTargetLoaded();
             if (ShouldPumpNativeRender())
             {
@@ -2286,7 +2291,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 Interlocked.Increment(ref s_activeNativeEventDispatchDepth);
                 try
                 {
-                    window.DoRender();
+                    RunNativeLoopCall(window, static view => view.DoRender());
                 }
                 catch (Exception error)
                 {
@@ -2323,12 +2328,33 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         ProcessDispatcherQueueCore();
     }
 
-    internal static void PumpWindowEvents(IWindow window, bool externallyPumpedPopup, Func<bool> pumpModalEvents)
+    private Action<IWindow, Action<IWindow>>? _runNativeLoopCall;
+
+    private void RunNativeLoopCall(IWindow window, Action<IWindow> call)
+    {
+        bool completed = false;
+        _nativeLoopCallDepth++;
+        try
+        {
+            call(window);
+            completed = true;
+        }
+        finally
+        {
+            _nativeLoopCallDepth--;
+            if (!completed) _hasFailedNativeLoopCall = true;
+        }
+    }
+
+    internal static void PumpWindowEvents(IWindow window, bool externallyPumpedPopup, Func<bool> pumpModalEvents,
+        Action<IWindow, Action<IWindow>>? run = null)
     {
         // The owner has already polled AppKit before its popup UpdateTick.
         // Owned popup DoEvents drains only its own geometry/input queue. Never
         // start a second global modal poll from that source callback.
-        if (externallyPumpedPopup || !pumpModalEvents()) window.DoEvents();
+        if (!externallyPumpedPopup && pumpModalEvents()) return;
+        if (run == null) window.DoEvents();
+        else run(window, static view => view.DoEvents());
     }
 
     public void Close()
@@ -2512,7 +2538,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     }
 
     private bool MustDeferNativeWindowRetirement(IWindow window) =>
-        _isNativeLoopRunning || _isRendering || _isProcessingDispatcherWorkWakeup ||
+        _isNativeLoopRunning || _isRendering || _isProcessingDispatcherWorkWakeup || _nativeLoopCallDepth > 0 ||
         _isInNativeWindowCloseCallback || _isDisposingHostServices || _isDisposingHostResources ||
         _isRetiringAcceptedCloseTarget || _isBeginningNativeDialog ||
         _pendingNativeCloseWindow != null || _nativeHidePending || _nativeSessionReleaseCount != 0 ||
@@ -2559,6 +2585,13 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             window.FramebufferResize -= OnFramebufferResize;
             window.Closing -= OnClosing;
             DetachNativeDpiService();
+            if (_hasFailedNativeLoopCall)
+            {
+                // No call is running (MustDeferNativeWindowRetirement), and this host no longer listens: an update that
+                // does nothing takes back the mark that the failed call left.
+                window.DoUpdate();
+                _hasFailedNativeLoopCall = false;
+            }
             if (!retirement.TryComplete())
             {
                 QueueDeferredNativeWindowDisposal(this);
@@ -6656,7 +6689,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         {
             try
             {
-                window!.DoRender();
+                RunNativeLoopCall(window!, static view => view.DoRender());
             }
             catch (Exception ex) when (IsRecoverableDispatcherRenderException(ex))
             {

@@ -257,6 +257,77 @@ public sealed partial class ProGpuWpfWindowHostTests
         Assert.Null(ReadRetirementField(host, "_window"));
     }
 
+    [Theory]
+    [InlineData("render")]
+    [InlineData("update")]
+    [InlineData("events")]
+    public void WindowWhoseLoopCallFailedCanStillBeDestroyed(string failing)
+    {
+        // Silk marks the window as inside its loop during DoEvents, DoUpdate and DoRender and forgets to take the mark
+        // back when one of them throws. Disposal refuses a marked window. A window that is never shown gets no later
+        // call that would take the mark back.
+        using var target = ProGpuWpfCompositionTarget.CreateHeadless();
+        RetirementWindowProbe? probe = null;
+        int destroyed = 0;
+        using var host = CreateRetiringHost(target.Dispose, _ =>
+        {
+            Assert.False(probe!.InLoop, "You cannot call `Reset` inside of the render loop!");
+            destroyed++;
+            return true;
+        }, out var identity);
+        probe = identity;
+        probe.TracksLoop = true;
+        host.PlatformServices = CreatePlatformServices(new QueuedWpfDispatcherService());
+        var failure = new InvalidOperationException("Dispatcher processing is suspended");
+        if (failing == "render") probe.RenderAction = () => throw failure;
+        else if (failing == "update") probe.UpdateAction = () => throw failure;
+        else probe.EventsAction = () => throw failure;
+        SetPrivateField(host, "_target", target);
+        SetPrivateField(host, "_isDisposed", false);
+        SetPrivateField(host, "_disposeNativeWindowWhenLoopExits", false);
+        SetPrivateField(host, "_hasPresentedFrame", failing != "render");
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(host.DoEvents));
+        Assert.True(probe.InLoop);
+
+        probe.RenderAction = probe.UpdateAction = probe.EventsAction = null;
+        SetPrivateField(host, "_isDisposed", true);
+        SetPrivateField(host, "_disposeNativeWindowWhenLoopExits", true);
+        InvokeRetirement(host);
+        Assert.Equal(1, destroyed);
+        Assert.Null(ReadRetirementField(host, "_window"));
+    }
+
+    [Fact]
+    public void WindowClosedByItsOwnUpdateIsDestroyedAfterTheUpdate()
+    {
+        using var target = ProGpuWpfCompositionTarget.CreateHeadless();
+        RetirementWindowProbe? probe = null;
+        int destroyed = 0;
+        using var host = CreateRetiringHost(target.Dispose, _ =>
+        {
+            Assert.False(probe!.InLoop, "You cannot call `Reset` inside of the render loop!");
+            destroyed++;
+            return true;
+        }, out var identity);
+        probe = identity;
+        probe.TracksLoop = true;
+        host.PlatformServices = CreatePlatformServices(new QueuedWpfDispatcherService());
+        SetPrivateField(host, "_target", target);
+        SetPrivateField(host, "_isDisposed", false);
+        SetPrivateField(host, "_disposeNativeWindowWhenLoopExits", false);
+        SetPrivateField(host, "_hasPresentedFrame", true);
+        probe.UpdateAction = () =>
+        {
+            SetPrivateField(host, "_isDisposed", true);
+            SetPrivateField(host, "_disposeNativeWindowWhenLoopExits", true);
+            InvokeRetirement(host);
+            Assert.Equal(0, destroyed);
+        };
+        host.DoEvents();
+        Assert.Equal(1, destroyed);
+        Assert.Null(ReadRetirementField(host, "_window"));
+    }
+
     [Fact]
     public void HostDrainRetainsFailedAndDeferredWindowsWhileCompletingPeers()
     {
@@ -407,7 +478,8 @@ public sealed partial class ProGpuWpfWindowHostTests
 
     public class RetirementWindowProbe : DispatchProxy
     {
-        internal Action? DisposeAction, RemoveAction, RenderAction;
+        internal Action? DisposeAction, RemoveAction, RenderAction, UpdateAction, EventsAction;
+        internal bool TracksLoop, InLoop;
         internal int EventRemovals, RenderCalls, EventDrivenReads, Accesses;
         internal bool Released;
 
@@ -420,7 +492,20 @@ public sealed partial class ProGpuWpfWindowHostTests
                 case "get_IsInitialized": return true;
                 case "get_WindowState": return WindowState.Normal;
                 case "get_IsEventDriven": EventDrivenReads++; return false;
-                case "DoRender": RenderCalls++; RenderAction?.Invoke(); return null;
+                case "DoRender" when !TracksLoop: RenderCalls++; RenderAction?.Invoke(); return null;
+            }
+            if (TracksLoop)
+            {
+                // As in Silk's ViewImplementationBase: no finally.
+                switch (method.Name)
+                {
+                    case "DoRender": InLoop = true; RenderAction?.Invoke(); InLoop = false; return null;
+                    case "DoUpdate": InLoop = true; UpdateAction?.Invoke(); InLoop = false; return null;
+                    case "DoEvents": InLoop = true; EventsAction?.Invoke(); InLoop = false; return null;
+                    case "set_IsEventDriven": return null;
+                    case "get_IsClosing": return false;
+                    case "get_IsVisible": return false;
+                }
             }
             if (method.Name.StartsWith("remove_", StringComparison.Ordinal))
             {

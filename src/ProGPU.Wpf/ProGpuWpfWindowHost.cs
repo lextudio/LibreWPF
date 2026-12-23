@@ -44,6 +44,9 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     // The longest wait of a loop that is woken by everything it has to do; the turn after it is only a safety net.
     private static readonly TimeSpan PortableNativeLoopRestDelay = TimeSpan.FromMilliseconds(250);
 
+    // Longer than the interval of a blinking caret, so that a window with one keeps its textures.
+    private static readonly TimeSpan IdleFrameTexturesDelay = TimeSpan.FromSeconds(1);
+
     private static readonly bool s_traceRenderSurface = IsTraceEnabled(TraceRenderSurfaceEnvironmentVariable);
     private static readonly bool s_traceInput = IsTraceEnabled(TraceInputEnvironmentVariable);
     private static readonly bool s_traceNativeLoop = IsTraceEnabled(TraceNativeLoopEnvironmentVariable);
@@ -142,6 +145,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     private static bool s_isDrainingNativeWindowDisposals;
     private bool _hasPresentedFrame;
     private long _presentedFrameCount;
+    private long _idleFrameTexturesTimestamp;
     private int _pendingRenderRequestIsWakeOnly;
     private bool _ownsRenderScheduler;
     private bool _isRendering;
@@ -1156,6 +1160,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     /// </summary>
     private void WaitAtRest()
     {
+        ReleaseIdleFrameTextures();
         if (DispatcherWaitTime is not { } waitTime)
         {
             WaitForNativeLoopWakeup(PortableNativeLoopIdleDelay);
@@ -1186,6 +1191,28 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         finally
         {
             _isWaitingForNativeEvents = false;
+        }
+    }
+
+    /// <summary>
+    /// Frees the textures that only the drawing of a frame needs, in every window of this thread that has not drawn for a
+    /// while. The largest is four times the size of the window's picture, 62 MB for 2560 x 1600 pixels.
+    /// </summary>
+    private void ReleaseIdleFrameTextures()
+    {
+        if (s_threadWindows is not { } windows)
+        {
+            return;
+        }
+
+        foreach (ProGpuWpfWindowHost host in windows)
+        {
+            if (host._idleFrameTexturesTimestamp != 0 && !host._isRendering && !host._isDisposed &&
+                Stopwatch.GetElapsedTime(host._idleFrameTexturesTimestamp) >= IdleFrameTexturesDelay)
+            {
+                host._idleFrameTexturesTimestamp = 0;
+                host._target?.Compositor.ReleaseIdleFrameTextures();
+            }
         }
     }
 
@@ -5376,6 +5403,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     {
         LastPresentedFrameState = frameState;
         Interlocked.Increment(ref _presentedFrameCount);
+        _idleFrameTexturesTimestamp = Stopwatch.GetTimestamp();
         Volatile.Write(ref _hasPresentedFrame, true);
         PaceNextFrame();
         if (s_recordPresentReasons)

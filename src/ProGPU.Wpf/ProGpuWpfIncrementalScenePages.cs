@@ -81,8 +81,9 @@ public static class ProGpuWpfIncrementalScenePages
     /// <summary>
     /// Returns the options a window's compositor is created with: unchanged when the mode is off,
     /// and with GPU hit testing switched off when it is on (pages are refused while it is active).
+    /// Public for a host that creates its compositor itself, like the one of a phone or a page in OpenAvalon.Sdk.
     /// </summary>
-    internal static ProGpuCompositorOptions? ApplyTo(ProGpuCompositorOptions? options)
+    public static ProGpuCompositorOptions? ApplyTo(ProGpuCompositorOptions? options)
     {
         if (!IsEnabled)
             return options;

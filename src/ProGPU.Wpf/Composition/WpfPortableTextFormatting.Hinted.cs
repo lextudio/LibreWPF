@@ -74,7 +74,7 @@ internal sealed partial class WpfPortableTextFormatting
             PortableHintedTextCoverage.AntialiasedVector => NativeHintedCoverage.AntialiasedVector,
             _ => throw new ArgumentOutOfRangeException(nameof(options))
         };
-        var context = new NativeTextShapingContext(request.Font.Data.Span, request.Font.FaceIndex);
+        var context = NativeTextShapingContext.CreateShared(request.Font.Data, request.Font.FaceIndex);
         NativeHintedParagraph? paragraph = null;
         Exception? failure = null;
         try
@@ -137,7 +137,7 @@ internal sealed partial class WpfPortableTextFormatting
             ValidateHintedFont(source.Font, source.FontSize);
             if (!fonts.TryGetValue(source.Font, out uint fontIndex))
             {
-                var status = context.AddFallbackFont(source.Font.Data.Span, out fontIndex, source.Font.FaceIndex);
+                var status = context.AddSharedFallbackFont(source.Font.Data, out fontIndex, source.Font.FaceIndex);
                 if (status != NativeRendererStatus.Success || fontIndex != fonts.Count)
                     throw new InvalidOperationException($"Native hinted source font registration failed: {status}.");
                 fonts.Add(source.Font, fontIndex);

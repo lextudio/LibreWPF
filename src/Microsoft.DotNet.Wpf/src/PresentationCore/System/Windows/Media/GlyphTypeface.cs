@@ -38,10 +38,8 @@ namespace System.Windows.Media
         // original immutable face snapshot, never family names or render-font aliases.
         internal ProGPU.Wpf.Interop.PortableTextFont GetPortableTextFont() => s_portableTextFonts.GetValue(this, static source =>
         {
-            using Stream stream = source.GetFontStream();
-            using var bytes = new MemoryStream();
-            stream.CopyTo(bytes);
-            return new ProGPU.Wpf.Interop.PortableTextFont(bytes.ToArray(), checked((uint)source.FaceIndex), source.DesignEmHeight);
+            source.CheckInitialized();
+            return new ProGPU.Wpf.Interop.PortableTextFont(source._font.FontData.GetFontData(), checked((uint)source.FaceIndex), source.DesignEmHeight);
         });
 
         //------------------------------------------------------

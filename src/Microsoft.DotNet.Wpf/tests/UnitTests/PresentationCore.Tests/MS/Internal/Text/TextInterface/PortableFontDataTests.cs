@@ -39,6 +39,33 @@ public class PortableFontDataTests
     }
 
     [Fact]
+    public void FacesOfOneFileShareItsBytes()
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "LibreWPF", "Fonts", "LibreWPF.FluentSymbols.ttf");
+        string copy = Path.Combine(Path.GetTempPath(), $"librewpf-font-{Guid.NewGuid():N}.ttf");
+        File.Copy(path, copy);
+        try
+        {
+            var uri = new Uri(copy);
+            PortableFontData first = PortableFontData.LoadFace(uri, new FontSource(uri), faceIndex: 0);
+            PortableFontData catalog = Assert.Single(PortableFontData.LoadFaces(uri, new FontSource(uri)));
+
+            Assert.True(first.GetFontData().Equals(catalog.GetFontData()));
+            Assert.Equal(File.ReadAllBytes(path), first.GetFontData().ToArray());
+
+            // A changed file is read again.
+            File.SetLastWriteTimeUtc(copy, DateTime.UtcNow.AddMinutes(1));
+            PortableFontData changed = PortableFontData.LoadFace(uri, new FontSource(uri), faceIndex: 0);
+            Assert.False(first.GetFontData().Equals(changed.GetFontData()));
+            GC.KeepAlive(first);
+        }
+        finally
+        {
+            File.Delete(copy);
+        }
+    }
+
+    [Fact]
     public void StreamedCatalogMetadataMatchesExplicitFaceMetadata()
     {
         string path = Path.Combine(AppContext.BaseDirectory, "LibreWPF", "Fonts", "LibreWPF.FluentSymbols.ttf");

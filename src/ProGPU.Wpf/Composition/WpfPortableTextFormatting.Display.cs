@@ -52,7 +52,7 @@ internal sealed partial class WpfPortableTextFormatting
         Exception? failure = null;
         try
         {
-            context = new NativeTextShapingContext(request.Font.Data.Span, request.Font.FaceIndex);
+            context = NativeTextShapingContext.CreateShared(request.Font.Data, request.Font.FaceIndex);
             var prepared = PrepareHintedStyles(context, in captured, metrics, deviceStyles, (float)(1.0 / options.PixelsPerDip));
             var layout = HintedLayoutOptions(in captured);
             paragraph = context.LayoutHintedSourceParagraph(text.AsSpan(),

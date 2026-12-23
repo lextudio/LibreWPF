@@ -291,6 +291,9 @@
     <Compile Include="$(MSBuildThisFileDirectory)..\..\..\..\external\ProGPU\src\ProGPU.Text\SfntFontContainer.cs"
              Link="MS\Internal\Text\TextInterface\ProGPU\SfntFontContainer.cs"
              Condition="'$(LibreWpfUseCppCli)' != 'true'" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\..\external\ProGPU\src\ProGPU.Text\MappedFontData.cs"
+             Link="MS\Internal\Text\TextInterface\ProGPU\MappedFontData.cs"
+             Condition="'$(LibreWpfUseCppCli)' != 'true'" />
     <Compile Include="$(MSBuildThisFileDirectory)..\..\..\..\external\ProGPU\src\ProGPU.Text\SfntSimpleGlyphShaper.cs"
              Link="MS\Internal\Text\TextInterface\ProGPU\SfntSimpleGlyphShaper.cs"
              Condition="'$(LibreWpfUseCppCli)' != 'true'" />

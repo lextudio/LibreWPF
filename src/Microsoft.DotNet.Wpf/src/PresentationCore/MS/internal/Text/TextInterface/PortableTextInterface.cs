@@ -10,6 +10,7 @@ using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Media;
+using ProGpuMappedFontData = ProGPU.Text.MappedFontData;
 using ProGpuSfntFontFace = ProGPU.Text.SfntFontFace;
 using ProGpuOpenTypeScriptResolver = ProGPU.Text.OpenTypeScriptResolver;
 using ProGpuOpenTypeTag = ProGPU.Text.Shaping.OpenTypeTag;
@@ -1299,7 +1300,8 @@ namespace MS.Internal.Text.TextInterface
         private const uint TagCbdt = 0x43424454;
         private const uint TagColr = 0x434F4C52;
 
-        private byte[] _data;
+        // The whole file, which the faces of a collection and the text engine share.
+        private ReadOnlyMemory<byte> _data;
         private volatile ProGpuSfntFontFace _sfntFace;
         private readonly IFontSource _fontSource;
         private readonly object _fontDataLock = new object();
@@ -1313,7 +1315,7 @@ namespace MS.Internal.Text.TextInterface
         private readonly int _instanceWeight;
 
         private PortableFontData(
-            byte[] data,
+            ReadOnlyMemory<byte> data,
             Uri sourceUri,
             IFontSource fontSource,
             uint faceIndex,
@@ -1349,7 +1351,7 @@ namespace MS.Internal.Text.TextInterface
             if (!retainFontData)
             {
                 _sfntFace = null;
-                _data = null;
+                _data = default;
             }
         }
 
@@ -1528,7 +1530,7 @@ namespace MS.Internal.Text.TextInterface
 
         internal double Version { get; }
 
-        internal bool IsFontDataResident => _data != null && _sfntFace != null;
+        internal bool IsFontDataResident => _sfntFace != null;
 
         internal static bool IsSupportedFontPath(string path)
         {
@@ -1545,12 +1547,12 @@ namespace MS.Internal.Text.TextInterface
                 return LoadFileCatalogFaces(uri, fontSource, fontSource != null ? fontSource.Uri.LocalPath : uri.LocalPath);
             }
 
-            byte[] data = ReadFontBytes(uri, fontSource);
-            List<uint> faceOffsets = GetFaceOffsets(data);
-            List<PortableFontData> faces = new List<PortableFontData>(faceOffsets.Count);
-            bool isCollection = ReadUInt(data, 0) == TagTrueTypeCollection;
+            ReadOnlyMemory<byte> data = OpenFontData(uri, fontSource);
+            uint[] faceOffsets = GetFaceOffsets(data);
+            List<PortableFontData> faces = new List<PortableFontData>(faceOffsets.Length);
+            bool isCollection = ReadUInt(data.Span, 0) == TagTrueTypeCollection;
 
-            for (int i = 0; i < faceOffsets.Count; i++)
+            for (int i = 0; i < faceOffsets.Length; i++)
             {
                 faces.Add(CreateFace(
                     data,
@@ -1594,11 +1596,11 @@ namespace MS.Internal.Text.TextInterface
 
         internal static PortableFontData LoadFace(Uri uri, IFontSource fontSource, uint faceIndex)
         {
-            byte[] data = ReadFontBytes(uri, fontSource);
-            List<uint> faceOffsets = GetFaceOffsets(data);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(faceIndex, checked((uint)faceOffsets.Count), nameof(faceIndex));
+            ReadOnlyMemory<byte> data = OpenFontData(uri, fontSource);
+            uint[] faceOffsets = GetFaceOffsets(data);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(faceIndex, checked((uint)faceOffsets.Length), nameof(faceIndex));
 
-            bool isCollection = ReadUInt(data, 0) == TagTrueTypeCollection;
+            bool isCollection = ReadUInt(data.Span, 0) == TagTrueTypeCollection;
             return CreateFace(
                 data,
                 uri,
@@ -1762,9 +1764,7 @@ namespace MS.Internal.Text.TextInterface
 
             if (_tables.TryGetValue(tag, out TableRecord table))
             {
-                byte[] data = GetFontData();
-                tableData = new byte[table.Length];
-                Array.Copy(data, checked((int)table.Offset), tableData, 0, checked((int)table.Length));
+                tableData = GetFontData().Slice(checked((int)table.Offset), checked((int)table.Length)).ToArray();
                 return true;
             }
 
@@ -1778,7 +1778,7 @@ namespace MS.Internal.Text.TextInterface
         }
 
         private static PortableFontData CreateFace(
-            byte[] data,
+            ReadOnlyMemory<byte> data,
             Uri uri,
             IFontSource fontSource,
             uint faceIndex,
@@ -1796,15 +1796,43 @@ namespace MS.Internal.Text.TextInterface
             }
         }
 
+        // A mapped file or, where files cannot be mapped, its bytes; with the time when the file was changed.
+        private static readonly Dictionary<string, (WeakReference<object> Bytes, DateTime Changed)> s_fontFiles = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// The bytes of the font. A file is mapped once for all of its faces: a collection of Chinese fonts has over a
+        /// hundred megabytes, and only the pages that are read take memory.
+        /// </summary>
+        private static ReadOnlyMemory<byte> OpenFontData(Uri uri, IFontSource fontSource)
+        {
+            string path = fontSource != null
+                ? fontSource.IsFile ? fontSource.Uri.LocalPath : null
+                : uri.IsFile ? uri.LocalPath : null;
+            if (path == null)
+            {
+                return ReadFontBytes(uri, fontSource);
+            }
+
+            lock (s_fontFiles)
+            {
+                DateTime changed = File.GetLastWriteTimeUtc(path);
+                if (!s_fontFiles.TryGetValue(path, out (WeakReference<object> Bytes, DateTime Changed) known) ||
+                    known.Changed != changed ||
+                    !known.Bytes.TryGetTarget(out object bytes))
+                {
+                    // Reading also reports why a file cannot be opened.
+                    bytes = ProGpuMappedFontData.TryOpen(path, out ProGpuMappedFontData mapped) ? mapped : File.ReadAllBytes(path);
+                    s_fontFiles[path] = (new WeakReference<object>(bytes), changed);
+                }
+
+                return bytes is ProGpuMappedFontData file ? file.Memory : (byte[])bytes;
+            }
+        }
+
         private static byte[] ReadFontBytes(Uri uri, IFontSource fontSource)
         {
             if (fontSource != null)
             {
-                if (fontSource.IsFile)
-                {
-                    return File.ReadAllBytes(fontSource.Uri.LocalPath);
-                }
-
                 using Stream stream = fontSource.GetStream();
                 if (stream.CanSeek)
                 {
@@ -1819,12 +1847,7 @@ namespace MS.Internal.Text.TextInterface
                 return memoryStream.ToArray();
             }
 
-            if (!uri.IsFile)
-            {
-                throw new NotSupportedException("The portable WPF text interface only supports local font files when no font source factory is available.");
-            }
-
-            return File.ReadAllBytes(uri.LocalPath);
+            throw new NotSupportedException("The portable WPF text interface only supports local font files when no font source factory is available.");
         }
 
         private static (uint[] faceOffsets, bool isCollection) ReadFileFaceOffsets(Stream stream, Uri uri)
@@ -2203,7 +2226,7 @@ namespace MS.Internal.Text.TextInterface
                 if (sfntFace == null)
                 {
                     EnsureMaterialized();
-                    byte[] data = ReadFontBytes(SourceUri, _fontSource);
+                    ReadOnlyMemory<byte> data = OpenFontData(SourceUri, _fontSource);
                     sfntFace = ProGpuSfntFontFace.Load(data, checked((int)FaceIndex));
                     _data = data;
                     _sfntFace = sfntFace;
@@ -2213,24 +2236,17 @@ namespace MS.Internal.Text.TextInterface
             return sfntFace;
         }
 
-        private byte[] GetFontData()
+        internal ReadOnlyMemory<byte> GetFontData()
         {
             _ = GetSfntFace();
             return _data;
         }
 
-        private static List<uint> GetFaceOffsets(byte[] data)
+        private static uint[] GetFaceOffsets(ReadOnlyMemory<byte> data)
         {
             try
             {
-                IReadOnlyList<ProGpuSfntFontFace> faces = ProGpuSfntFontFace.LoadFaces(data);
-                List<uint> offsets = new List<uint>(faces.Count);
-                foreach (ProGpuSfntFontFace face in faces)
-                {
-                    offsets.Add(face.BaseOffset);
-                }
-
-                return offsets;
+                return ProGpuSfntFontFace.ReadFaceOffsets(data.Span);
             }
             catch (FormatException ex)
             {
@@ -2463,7 +2479,7 @@ namespace MS.Internal.Text.TextInterface
 
         private ushort ReadUShort(uint offset)
         {
-            return ReadUShort(_data, offset);
+            return ReadUShort(_data.Span, offset);
         }
 
         private short ReadShort(uint offset)
@@ -2473,7 +2489,7 @@ namespace MS.Internal.Text.TextInterface
 
         private uint ReadUInt(uint offset)
         {
-            return ReadUInt(_data, offset);
+            return ReadUInt(_data.Span, offset);
         }
 
         private double ReadFixed(uint offset)
@@ -2498,8 +2514,7 @@ namespace MS.Internal.Text.TextInterface
 
         private string DecodeName(ushort platformId, uint offset, ushort length)
         {
-            byte[] bytes = new byte[length];
-            Array.Copy(_data, checked((int)offset), bytes, 0, length);
+            ReadOnlySpan<byte> bytes = _data.Span.Slice(checked((int)offset), length);
 
             string value = platformId == 0 || platformId == 3
                 ? Encoding.BigEndianUnicode.GetString(bytes)
@@ -2530,13 +2545,13 @@ namespace MS.Internal.Text.TextInterface
             return checked((ushort)Math.Clamp(positive, 0, ushort.MaxValue));
         }
 
-        private static ushort ReadUShort(byte[] data, uint offset)
+        private static ushort ReadUShort(ReadOnlySpan<byte> data, uint offset)
         {
             int index = checked((int)offset);
             return (ushort)((data[index] << 8) | data[index + 1]);
         }
 
-        private static uint ReadUInt(byte[] data, uint offset)
+        private static uint ReadUInt(ReadOnlySpan<byte> data, uint offset)
         {
             int index = checked((int)offset);
             return ((uint)data[index] << 24)

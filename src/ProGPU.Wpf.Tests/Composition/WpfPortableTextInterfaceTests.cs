@@ -44,7 +44,7 @@ public sealed class WpfPortableTextInterfaceTests
         Assert.Contains("using ProGpuSfntSimpleGlyphMetrics = ProGPU.Text.SfntSimpleGlyphMetrics;", source, StringComparison.Ordinal);
         Assert.Contains("using ProGpuSfntSimpleGlyphRun = ProGPU.Text.SfntSimpleGlyphRun;", source, StringComparison.Ordinal);
         Assert.Contains("using ProGpuSfntSimpleGlyphShaper = ProGPU.Text.SfntSimpleGlyphShaper;", source, StringComparison.Ordinal);
-        Assert.Contains("IReadOnlyList<ProGpuSfntFontFace> faces = ProGpuSfntFontFace.LoadFaces(data);", source, StringComparison.Ordinal);
+        Assert.Contains("return ProGpuSfntFontFace.ReadFaceOffsets(data.Span);", source, StringComparison.Ordinal);
         Assert.Contains("GetSfntFace().TryGetTable(TagToString(tag), out ReadOnlyMemory<byte> tableDataMemory)", source, StringComparison.Ordinal);
         Assert.Contains("_sfntFace.TryGetGlyphCount(out ushort glyphCount)", source, StringComparison.Ordinal);
         Assert.Contains("GetSfntFace().TryGetGlyphIndex(codePoint, out ushort glyphIndex)", source, StringComparison.Ordinal);

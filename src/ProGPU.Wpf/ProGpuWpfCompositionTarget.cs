@@ -69,6 +69,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
     private readonly List<object> _staleOverlayRoots = new();
     private uint _overlayReplayPixelWidth;
     private uint _overlayReplayPixelHeight;
+    private double _overlayReplayRootScale = 1.0;
     private WpfVisualReplayResult _overlayReplayLastResult;
 
     public WpfRetainedVisualBranchMap RetainedVisualBranchMap { get; } = new();
@@ -303,7 +304,8 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
     internal ProGpuWpfDrawingFrame BeginDrawingFrame(
         uint pixelWidth,
         uint pixelHeight,
-        bool clearRetainedWpfVisualRoot)
+        bool clearRetainedWpfVisualRoot,
+        double retainedRootScale = 1.0)
     {
         return BeginDrawingFrame(
             pixelWidth,
@@ -312,7 +314,8 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             logicalWidth: 0,
             logicalHeight: 0,
             dpiScaleX: 1.0,
-            dpiScaleY: 1.0);
+            dpiScaleY: 1.0,
+            retainedRootScale);
     }
 
     internal ProGpuWpfDrawingFrame BeginDrawingFrame(
@@ -322,7 +325,8 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         uint logicalWidth,
         uint logicalHeight,
         double dpiScaleX,
-        double dpiScaleY)
+        double dpiScaleY,
+        double retainedRootScale = 1.0)
     {
         ThrowIfDisposed();
         if (clearRetainedWpfVisualRoot)
@@ -346,7 +350,8 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             logicalHeight,
             dpiScaleX,
             dpiScaleY,
-            GpuHitTestOwnerMap);
+            GpuHitTestOwnerMap,
+            retainedRootScale);
     }
 
     public WpfCompositionDrawingContext OpenCompositionDrawingContext(uint pixelWidth, uint pixelHeight)
@@ -418,21 +423,43 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         ReadOnlySpan<WpfOverlayRoot> overlays,
         bool replayAll)
     {
+        return ReplayVisualSubtree(rootVisual, pixelWidth, pixelHeight, rootScale: 1.0, overlays, replayAll);
+    }
+
+    /// <summary>
+    /// As <see cref="ReplayVisualSubtree(object, uint, uint, ReadOnlySpan{WpfOverlayRoot}, bool)"/>, for a main tree that is laid
+    /// out in units of <paramref name="rootScale"/> pixels each, as <see cref="WpfOverlayRoot.Scale"/> is for an overlay: the
+    /// device scale of its source, which is not a transform in the tree. The overlays stay in the frame's units.
+    /// </summary>
+    public WpfVisualReplayResult ReplayVisualSubtree(
+        object rootVisual,
+        uint pixelWidth,
+        uint pixelHeight,
+        double rootScale,
+        ReadOnlySpan<WpfOverlayRoot> overlays,
+        bool replayAll)
+    {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(rootVisual);
+        if (!double.IsFinite(rootScale) || rootScale <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(rootScale));
+        }
 
         // As the desktop window host does: a clean main tree keeps its retained visuals, a dirty one replays only the
         // branches whose sources changed, and only a new root, a new size or an untargetable change replays it all.
         // The popup layer is rebuilt every frame, so the overlays below are always replayed.
-        bool forceFull = replayAll || pixelWidth != _overlayReplayPixelWidth || pixelHeight != _overlayReplayPixelHeight;
+        bool forceFull = replayAll || pixelWidth != _overlayReplayPixelWidth || pixelHeight != _overlayReplayPixelHeight ||
+            rootScale != _overlayReplayRootScale;
         bool shouldReplay = forceFull || ShouldReplayVisualSubtree(rootVisual);
         IReadOnlyList<WpfRetainedVisualBranchReplayTarget> dirtyTargets = Array.Empty<WpfRetainedVisualBranchReplayTarget>();
         bool canReplayDirty = shouldReplay && !forceFull &&
             TryPrepareDirtyRetainedVisualBranchReplayTargets(rootVisual, WpfImageSourceAdapter, out dirtyTargets);
         ProGpuWpfDrawingFrame drawingFrame = BeginDrawingFrame(
-            pixelWidth, pixelHeight, clearRetainedWpfVisualRoot: shouldReplay && !canReplayDirty);
+            pixelWidth, pixelHeight, clearRetainedWpfVisualRoot: shouldReplay && !canReplayDirty, retainedRootScale: rootScale);
         _overlayReplayPixelWidth = pixelWidth;
         _overlayReplayPixelHeight = pixelHeight;
+        _overlayReplayRootScale = rootScale;
         IWpfImageSourceAdapter? activeImageSourceAdapter = CreateFrameImageSourceAdapter(
             WpfImageSourceAdapter, 1f,
             CreateDrawingTargetFrame(drawingFrame));

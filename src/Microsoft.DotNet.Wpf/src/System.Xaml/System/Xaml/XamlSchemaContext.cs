@@ -1005,7 +1005,7 @@ namespace System.Xaml
             }
             else
             {
-                isReferenced = !assembly.ReflectionOnly &&
+                isReferenced = !assembly.IsReflectionOnly() &&
                     typeof(object).Assembly.GetType().IsAssignableFrom(assembly.GetType());
             }
 
@@ -1091,7 +1091,7 @@ namespace System.Xaml
         {
             lock (_syncAccessingUnexaminedAssemblies)
             {
-                if (!args.LoadedAssembly.ReflectionOnly && !_unexaminedAssemblies.Contains(args.LoadedAssembly))
+                if (!args.LoadedAssembly.IsReflectionOnly() && !_unexaminedAssemblies.Contains(args.LoadedAssembly))
                 {
                     _unexaminedAssemblies.Add(args.LoadedAssembly);
                     if (args.LoadedAssembly.IsDynamic)

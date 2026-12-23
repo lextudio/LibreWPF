@@ -407,7 +407,7 @@ namespace System.Xaml.Schema
 
         private static bool TypesAreEqual(Type userType, Type builtInType)
         {
-            if (userType.Assembly.ReflectionOnly)
+            if (userType.Assembly.IsReflectionOnly())
             {
                 return LooseTypeExtensions.AssemblyQualifiedNameEquals(userType, builtInType);
             }

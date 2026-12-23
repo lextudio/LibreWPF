@@ -8,6 +8,39 @@ namespace ProGPU.Wpf.Tests.Composition;
 public sealed class WpfPortableTextFormattingTests
 {
     [Fact]
+    public void TheEngineReleasesTheBytesOfAFontThatIsNoLongerUsed()
+    {
+        (WeakReference first, WeakReference second) = FormatWithTwoFonts();
+        for (int i = 0; i < 20 && (first.IsAlive || second.IsAlive); i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(first.IsAlive);
+        Assert.False(second.IsAlive);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static (WeakReference First, WeakReference Second) FormatWithTwoFonts()
+    {
+        byte[] firstData = ReadArabicFont().ToArray();
+        byte[] secondData = firstData.ToArray();
+        ushort unitsPerEm = new TtfFont(firstData).UnitsPerEm;
+        var first = new PortableTextFont(firstData, 0, unitsPerEm);
+        var second = new PortableTextFont(secondData, 0, unitsPerEm);
+        var provider = new WpfPortableTextFormatting();
+        const string source = "123 A456";
+        PortableTextStyle[] styles = [new(0, 4, first, 24), new(4, 4, second, 24)];
+        var mixed = provider.Format(new PortableTextParagraphRequest(source.AsMemory(),
+            first, 24, 36, 0, false, PortableTextAlignment.Left, Styles: styles));
+        var single = provider.Format(new PortableTextParagraphRequest(source.AsMemory(),
+            first, 24, 36, 0, false, PortableTextAlignment.Left));
+        Assert.Equal(single.Lines.Span[0].Width, mixed.Lines.Span[0].Width, 3);
+        return (new WeakReference(firstData), new WeakReference(secondData));
+    }
+
+    [Fact]
     public void ContextualArabicDigitsRetainStockWpfRtlTerminalAffinity()
     {
         byte[] data = ReadArabicFont();

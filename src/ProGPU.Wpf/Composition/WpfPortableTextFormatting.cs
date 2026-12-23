@@ -14,8 +14,8 @@ internal sealed partial class WpfPortableTextFormatting : IPortableFloatingTextF
     private readonly ConcurrentDictionary<string, uint> _languageTags = new(StringComparer.OrdinalIgnoreCase);
     private sealed class FontState(PortableTextFont source)
     {
-        internal TtfFont RenderFont { get; } = new(source.Data.ToArray(), checked((int)source.FaceIndex));
-        private readonly Lazy<NativeTextShapingContext> _context = new(() => new(source.Data.Span, source.FaceIndex));
+        internal TtfFont RenderFont { get; } = new(source.Data, checked((int)source.FaceIndex));
+        private readonly Lazy<NativeTextShapingContext> _context = new(() => NativeTextShapingContext.CreateShared(source.Data, source.FaceIndex));
         internal NativeTextShapingContext Context => _context.Value;
     }
     private readonly ConditionalWeakTable<PortableTextFont, FontState> _fonts = new();
@@ -157,7 +157,7 @@ internal sealed partial class WpfPortableTextFormatting : IPortableFloatingTextF
         // the cached primary context's uniform fallback behavior.
         bool oneFace = true;
         foreach (var style in request.Styles.Span) oneFace &= ReferenceEquals(style.Font, request.Font);
-        using var ownedContext = oneFace ? null : new NativeTextShapingContext(request.Font.Data.Span, request.Font.FaceIndex);
+        using var ownedContext = oneFace ? null : NativeTextShapingContext.CreateShared(request.Font.Data, request.Font.FaceIndex);
         var context = ownedContext ?? primary.Context;
         var indices = new Dictionary<PortableTextFont, uint> { [request.Font] = 0 };
         var fonts = new List<TtfFont> { primary.RenderFont };
@@ -173,7 +173,7 @@ internal sealed partial class WpfPortableTextFormatting : IPortableFloatingTextF
                 throw new ArgumentException("Each style requires a real source face and positive em size.");
             if (!indices.TryGetValue(style.Font, out uint index))
             {
-                var status = context.AddFallbackFont(style.Font.Data.Span, out index, style.Font.FaceIndex);
+                var status = context.AddSharedFallbackFont(style.Font.Data, out index, style.Font.FaceIndex);
                 if (status != NativeRendererStatus.Success || index != fonts.Count)
                     throw new InvalidOperationException($"Native styled font registration failed: {status}.");
                 indices.Add(style.Font, index);

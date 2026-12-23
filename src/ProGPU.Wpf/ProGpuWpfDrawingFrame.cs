@@ -100,7 +100,8 @@ public sealed class ProGpuWpfDrawingFrame
         uint logicalHeight = 0,
         double dpiScaleX = 1.0,
         double dpiScaleY = 1.0,
-        WpfGpuHitTestOwnerMap? hitTestOwnerMap = null)
+        WpfGpuHitTestOwnerMap? hitTestOwnerMap = null,
+        double retainedRootScale = 1.0)
     {
         _sceneRootVisual = sceneRootVisual;
         _retainedWpfVisualRoot = retainedWpfVisualRoot;
@@ -134,7 +135,7 @@ public sealed class ProGpuWpfDrawingFrame
             _retainedWpfVisualRoot.Size = new Vector2(LogicalWidth, LogicalHeight);
             _retainedWpfVisualRoot.Offset = Vector2.Zero;
             _retainedWpfVisualRoot.Transform = Matrix4x4.Identity;
-            _retainedWpfVisualRoot.Scale = Vector3.One;
+            _retainedWpfVisualRoot.Scale = new Vector3((float)retainedRootScale, (float)retainedRootScale, 1f);
             _retainedWpfVisualRoot.RenderTransformOrigin = Vector2.Zero;
         }
 

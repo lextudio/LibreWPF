@@ -45,6 +45,53 @@ public class PortableDispatcherFlushTests
         Assert.False(dispatcher.CanCompletePortableFlushWithoutFrame(priority)));
 
     [Fact]
+    public void AFrameGivesThePlatformATurnWhileTheQueueStaysBusy() => Run(dispatcher =>
+    {
+        if (OperatingSystem.IsWindows()) return; // Windows frames read native messages.
+        Action before = Dispatcher.NativeInputPump;
+        var frame = new DispatcherFrame();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        int turns = 0, operations = 0;
+        try
+        {
+            Dispatcher.NativeInputPump = () => { if (++turns == 3) frame.Continue = false; };
+            void Again()
+            {
+                operations++;
+                if (clock.ElapsedMilliseconds > 10_000) frame.Continue = false;
+                else if (frame.Continue) dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Again));
+            }
+            dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Again));
+            Dispatcher.PushFrame(frame);
+        }
+        finally { Dispatcher.NativeInputPump = before; }
+        Assert.Equal(3, turns);
+        Assert.True(operations > 3);
+        Assert.InRange(clock.ElapsedMilliseconds, 40, 5_000);
+    });
+
+    [Fact]
+    public void AFrameThatOnlyDrainsTheQueueNeverPumpsThePlatform() => Run(dispatcher =>
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Action before = Dispatcher.NativeInputPump;
+        int turns = 0, aborted = 0;
+        dispatcher.Hooks.OperationAborted += (_, _) => aborted++;
+        try
+        {
+            Dispatcher.NativeInputPump = () => turns++;
+            var frame = new DispatcherFrame();
+            for (int i = 0; i < 4; i++) dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() => Thread.Sleep(20)));
+            dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+            Dispatcher.PushFrame(frame);
+            Assert.Equal(0, turns);
+            // Its unused turn does not stay in the queue.
+            Assert.Equal(1, aborted);
+        }
+        finally { Dispatcher.NativeInputPump = before; }
+    });
+
+    [Fact]
     public void ForeignThreadCannotShortcut() => Run(dispatcher =>
     {
         bool? result = null;

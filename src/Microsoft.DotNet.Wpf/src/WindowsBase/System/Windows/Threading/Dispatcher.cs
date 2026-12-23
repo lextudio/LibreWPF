@@ -33,6 +33,9 @@ namespace System.Windows.Threading
         /// native window's own run loop keeps calling ProcessDispatcherQueueCore() on every tick
         /// regardless), but wrong for a nested one genuinely waiting on new input that can only
         /// arrive via this pump. See PushManagedFrameImpl's wait loop.
+        ///
+        /// A queue that never gets empty (a window that keeps drawing) must not keep the platform waiting either: a frame
+        /// that has run for a while pumps once everything queued before, down to Background, has run.
         /// </summary>
         public static Action NativeInputPump { get; set; }
 
@@ -2125,10 +2128,18 @@ namespace System.Windows.Threading
             }
         }
 
+        // Milliseconds a managed frame runs the queue before the platform gets a turn: about one drawn frame.
+        private const int PlatformTurnInterval = 16;
+
         private void PushManagedFrameImpl(DispatcherFrame frame)
         {
             SynchronizationContext oldSyncContext = null;
             SynchronizationContext newSyncContext = null;
+            // The platform's turn while the queue is busy: an operation in the queue, so that a frame that only drains the queue
+            // (it ends with an operation of its own, queued earlier) ends before it.
+            DispatcherOperation platformTurn = null;
+            bool isPlatformTurn = false;
+            int lastPlatformTurn = Environment.TickCount;
 
             _frameDepth++;
             try
@@ -2143,8 +2154,13 @@ namespace System.Windows.Threading
                     {
                         PromoteTimers(Environment.TickCount);
 
-                        if (HasPendingManagedOperation())
+                        if (!isPlatformTurn && HasPendingManagedOperation())
                         {
+                            if (platformTurn == null && NativeInputPump != null &&
+                                unchecked(Environment.TickCount - lastPlatformTurn) >= PlatformTurnInterval)
+                            {
+                                platformTurn = BeginInvoke(DispatcherPriority.Background, new Action(() => isPlatformTurn = true));
+                            }
                             ProcessQueue();
                         }
                         else if (frame.Continue && NativeInputPump != null)
@@ -2155,6 +2171,10 @@ namespace System.Windows.Threading
                             NativeInputPump();
                             if (!HasPendingManagedOperation())
                                 Thread.Sleep(1);
+                            platformTurn?.Abort();
+                            platformTurn = null;
+                            isPlatformTurn = false;
+                            lastPlatformTurn = Environment.TickCount;
                         }
                         else
                         {
@@ -2172,6 +2192,7 @@ namespace System.Windows.Threading
                 }
                 finally
                 {
+                    platformTurn?.Abort();
                     SynchronizationContext.SetSynchronizationContext(oldSyncContext);
                 }
             }

@@ -721,8 +721,8 @@ public sealed partial class ProGpuWpfWindowHostTests
         Assert.Contains("DoEvents();", source, StringComparison.Ordinal);
         Assert.Contains("if (!EnsureCompositionTargetLoaded() || !ShouldKeepPortableNativeRunLoopAlive())", source, StringComparison.Ordinal);
         Assert.Contains("window.IsEventDriven = false;", source, StringComparison.Ordinal);
-        Assert.Contains("NativeWindowModalSession.TryPumpEvents);\n                TraceNativeLoop(s_traceNativeLoop, $\"native event poll leaving:", source, StringComparison.Ordinal);
-        Assert.Contains("if (externallyPumpedPopup || !pumpModalEvents()) window.DoEvents();", source, StringComparison.Ordinal);
+        Assert.Contains("NativeWindowModalSession.TryPumpEvents, _runNativeLoopCall ??= RunNativeLoopCall);\n                TraceNativeLoop(s_traceNativeLoop, $\"native event poll leaving:", source, StringComparison.Ordinal);
+        Assert.Contains("if (!externallyPumpedPopup && pumpModalEvents()) return;", source, StringComparison.Ordinal);
         Assert.Contains("if (useNonBlockingNativePoll)\n                {\n                    window.IsEventDriven = restoreEventDriven;", source, StringComparison.Ordinal);
         Assert.Contains("Interlocked.Increment(ref s_activeNativeEventDispatchDepth);", source, StringComparison.Ordinal);
         Assert.Contains("if (Interlocked.Decrement(ref s_activeNativeEventDispatchDepth) == 0)", source, StringComparison.Ordinal);
@@ -741,7 +741,7 @@ public sealed partial class ProGpuWpfWindowHostTests
             "if (Interlocked.Decrement(ref s_activeNativeEventDispatchDepth) == 0)",
             nativeEventPoll,
             StringComparison.Ordinal);
-        int updateTick = source.IndexOf("window.DoUpdate();", nativeEventPoll, StringComparison.Ordinal);
+        int updateTick = source.IndexOf("RunNativeLoopCall(window, static view => view.DoUpdate());", nativeEventPoll, StringComparison.Ordinal);
         Assert.True(pollDepthRelease > nativeEventPoll);
         Assert.True(pollDepthRelease < ownerDispatcherDrain);
         Assert.True(ownerDispatcherDrain < updateTick);
@@ -767,7 +767,7 @@ public sealed partial class ProGpuWpfWindowHostTests
             StringComparison.Ordinal);
         Assert.Contains("if (ShouldPumpNativeRender())", source, StringComparison.Ordinal);
         Assert.Contains(
-            "NativeRenderPumpCount++;\n                Exception? renderFailure = null;\n                Interlocked.Increment(ref s_activeNativeEventDispatchDepth);\n                try\n                {\n                    window.DoRender();",
+            "NativeRenderPumpCount++;\n                Exception? renderFailure = null;\n                Interlocked.Increment(ref s_activeNativeEventDispatchDepth);\n                try\n                {\n                    RunNativeLoopCall(window, static view => view.DoRender());",
             source,
             StringComparison.Ordinal);
         Assert.Contains("SkippedNativeRenderPumpCount++;", source, StringComparison.Ordinal);

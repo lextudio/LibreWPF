@@ -91,12 +91,24 @@ namespace MS.Internal.Text.TextInterface
         {
             // A source that has gone missing must not throw here: the key only needs to be stable, and the
             // failure surfaces (and is handled) when the instance is generated.
-            var info = new FileInfo(sourcePath);
-            long length = info.Exists ? info.Length : 0;
-            long modified = info.Exists ? info.LastWriteTimeUtc.Ticks : 0;
+            string fullPath = Path.GetFullPath(sourcePath);
+            long length = 0;
+            long modified = 0;
+            try
+            {
+                // Not FileInfo.Length: for a file of another user, such as an iOS system font, it asks for the groups of
+                // the process, which throws OutOfMemoryException on iOS.
+                using FileStream stream = File.OpenRead(fullPath);
+                length = stream.Length;
+                modified = File.GetLastWriteTimeUtc(fullPath).Ticks;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+            }
+
             string key = string.Concat(
                 GeneratorVersion.ToString(CultureInfo.InvariantCulture), "|",
-                info.FullName, "|",
+                fullPath, "|",
                 length.ToString(CultureInfo.InvariantCulture), "|",
                 modified.ToString(CultureInfo.InvariantCulture), "|",
                 weight.ToString(CultureInfo.InvariantCulture));

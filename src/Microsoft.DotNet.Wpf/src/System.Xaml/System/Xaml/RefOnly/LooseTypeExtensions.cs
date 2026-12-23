@@ -13,6 +13,9 @@ namespace System.Xaml
         private const string WindowsBase = "WindowsBase";
         private static readonly byte[] WindowsBaseToken = { 49, 191, 56, 86, 173, 54, 78, 53 };
 
+        // An assembly of a MetadataLoadContext. An AssemblyBuilder is never one, and Mono does not implement the property for it.
+        internal static bool IsReflectionOnly(this Assembly assembly) => !assembly.IsDynamic && assembly.ReflectionOnly;
+
         // Note: this is a version-tolerant comparison, i.e. the types are considered equal if their
         // names, namespaces, assembly short names, culture infos, and public keys match.
         internal static bool AssemblyQualifiedNameEquals(Type t1, Type t2)

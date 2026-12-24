@@ -312,6 +312,70 @@ public class PortableDispatcherFlushTests
         dispatcher.UpdateWin32Timer();
     }
 
+    [Fact]
+    public void AFrameWhoseQueueRunsEmptyRaisesDispatcherInactiveOnce() => Run(dispatcher =>
+    {
+        if (OperatingSystem.IsWindows()) return; // The window procedure raises it there.
+        Action before = Dispatcher.NativeInputPump;
+        int inactive = 0, ran = 0, emptyTurns = 0;
+        dispatcher.Hooks.DispatcherInactive += (_, _) => inactive++;
+        try
+        {
+            var frame = new DispatcherFrame();
+            // A slow start gives the platform a turn while work is left. Three looks at the empty queue are not three
+            // times it ran empty.
+            Dispatcher.NativeInputPump = () => { if (ran == 3 && ++emptyTurns == 3) frame.Continue = false; };
+            dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => ran++));
+            dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => ran++));
+            dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => ran++));
+            Dispatcher.PushFrame(frame);
+            Assert.Equal(3, ran);
+            Assert.Equal(1, inactive);
+
+            // The next work, and with it what ending the first frame posted, makes the queue run empty once more.
+            var second = new DispatcherFrame();
+            Dispatcher.NativeInputPump = () => second.Continue = false;
+            dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => ran++));
+            Dispatcher.PushFrame(second);
+            Assert.Equal(4, ran);
+            Assert.Equal(2, inactive);
+        }
+        finally { Dispatcher.NativeInputPump = before; }
+    });
+
+    [Fact]
+    public void AFrameThatLeavesWorkInTheQueueDoesNotRaiseDispatcherInactive() => Run(dispatcher =>
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Action before = Dispatcher.NativeInputPump;
+        int inactive = 0;
+        bool later = false;
+        dispatcher.Hooks.DispatcherInactive += (_, _) => inactive++;
+
+        var first = new DispatcherFrame();
+        dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => first.Continue = false));
+        dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => later = true));
+        Dispatcher.PushFrame(first);
+        Assert.False(later);
+        Assert.Equal(0, inactive);
+
+        // What is inactive is not work: the queue counts as empty with it.
+        DispatcherOperation parked = dispatcher.BeginInvoke(DispatcherPriority.Inactive, new Action(() => { }));
+        try
+        {
+            var second = new DispatcherFrame();
+            Dispatcher.NativeInputPump = () => second.Continue = false;
+            Dispatcher.PushFrame(second);
+        }
+        finally
+        {
+            Dispatcher.NativeInputPump = before;
+            parked.Abort();
+        }
+        Assert.True(later);
+        Assert.Equal(1, inactive);
+    });
+
     private static void Run(Action<Dispatcher> action)
     {
         Exception? failure = null;

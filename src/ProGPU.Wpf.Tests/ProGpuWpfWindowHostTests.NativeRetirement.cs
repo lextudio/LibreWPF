@@ -518,6 +518,7 @@ public sealed partial class ProGpuWpfWindowHostTests
             switch (method!.Name)
             {
                 case "get_IsInitialized": return true;
+                case "get_Native": return null; // Asked once, whether the window is GLFW's.
                 case "get_WindowState": return WindowState.Normal;
                 case "get_IsEventDriven": EventDrivenReads++; return EventDriven;
                 case "DoRender" when !TracksLoop: RenderCalls++; RenderAction?.Invoke(); return null;

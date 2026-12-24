@@ -2035,6 +2035,7 @@ namespace System.Windows.Threading
 
             if(op != null)
             {
+                _hasWorkedSinceInactive = true;
                 bool eventlogged = false;
 
                 if (EventTrace.IsEnabled(EventTrace.Keyword.KeywordDispatcher | EventTrace.Keyword.KeywordPerf, EventTrace.Level.Info))
@@ -2165,6 +2166,7 @@ namespace System.Windows.Threading
                         }
                         else if (frame.Continue && NativeInputPump != null)
                         {
+                            RaiseInactiveAfterWork();
                             // See NativeInputPump's doc comment: only take this path when a
                             // pump is actually registered, so a caller that never opted in keeps
                             // the exact original (non-blocking) behavior.
@@ -2181,6 +2183,9 @@ namespace System.Windows.Threading
                             break;
                         }
                     }
+
+                    // A host's loop runs the queue in frames of its own and waits between them.
+                    RaiseInactiveAfterWork();
 
                     if(_frameDepth == 1)
                     {
@@ -2204,6 +2209,37 @@ namespace System.Windows.Threading
                     _exitAllFrames = false;
                 }
             }
+        }
+
+        // An operation ran since DispatcherInactive was last raised. Only the dispatcher's thread uses it.
+        private bool _hasWorkedSinceInactive;
+
+        /// <summary>
+        /// Raises <see cref="DispatcherHooks.DispatcherInactive"/> when the queue has run empty: what the window procedure
+        /// does on Windows before it returns to the system with nothing left to do. Once for each time the queue runs
+        /// empty, not once for each look at an empty queue.
+        /// </summary>
+        private void RaiseInactiveAfterWork()
+        {
+            if (!_hasWorkedSinceInactive)
+            {
+                return;
+            }
+
+            DispatcherHooks hooks;
+            lock (_instanceLock)
+            {
+                DispatcherPriority priority = _queue.MaxPriority;
+                if (priority != DispatcherPriority.Invalid && priority != DispatcherPriority.Inactive)
+                {
+                    return;
+                }
+
+                hooks = _hooks;
+            }
+
+            _hasWorkedSinceInactive = false;
+            hooks?.RaiseDispatcherInactive(this);
         }
 
         /// <summary>

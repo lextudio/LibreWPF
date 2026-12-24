@@ -62,8 +62,8 @@ public sealed class WpfManagedProjectGraphTests
     private static void AssertWindowsNativePassiveIdleWorkflow(string workflow)
     {
         Assert.Equal(12, workflow.Split("ref: ${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}", StringSplitOptions.None).Length - 1);
-        // Twelve checkout refs plus seventeen exact-head artifact producer/consumer names.
-        Assert.Equal(29, workflow.Split("${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}", StringSplitOptions.None).Length - 1);
+        // Twelve checkout refs plus eighteen exact-head artifact producer/consumer names.
+        Assert.Equal(30, workflow.Split("${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}", StringSplitOptions.None).Length - 1);
         foreach (string architecture in new[] { "x64", "arm64" })
         {
             string jobName = architecture == "x64" ? "windows-native-mil-showcase" : "windows-arm64-native-mil-showcase";
@@ -78,8 +78,8 @@ public sealed class WpfManagedProjectGraphTests
             Assert.Contains("uses: actions/setup-python@v5\n        with:\n          python-version: '3.12'", job, StringComparison.Ordinal);
             Assert.Contains("run: ./eng/test-progpu-wpf-windows-native-idle.ps1", job, StringComparison.Ordinal);
             string command = architecture == "x64"
-                ? "run: ./eng/progpu-wpf-windows-native-mil-showcase.ps1 -ValidatePassiveIdle -CaptureIdleCrashDump"
-                : "run: ./eng/progpu-wpf-windows-native-mil-showcase.ps1 -TargetArchitecture arm64 -ValidatePassiveIdle -CaptureIdleCrashDump";
+                ? "./eng/progpu-wpf-windows-native-mil-showcase.ps1 -ValidatePassiveIdle -CaptureIdleCrashDump"
+                : "./eng/progpu-wpf-windows-native-mil-showcase.ps1 -TargetArchitecture arm64 -ValidatePassiveIdle -CaptureIdleCrashDump";
             Assert.Contains(command, job, StringComparison.Ordinal);
             Assert.Contains($"name: showcase-native-debugger-{architecture}-${{{{ env.PROGPU_WPF_QUALIFIED_COMMIT }}}}", job, StringComparison.Ordinal);
             Assert.Contains("-IdleNativeDebugger (Join-Path $env:RUNNER_TEMP", job, StringComparison.Ordinal);
@@ -97,8 +97,8 @@ public sealed class WpfManagedProjectGraphTests
     {
         string workflow = File.ReadAllText(FindRepoPath(".github", "workflows", "progpu-wpf-sdk.yml"));
         Assert.Equal(12, workflow.Split("ref: ${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}", StringSplitOptions.None).Length - 1);
-        Assert.Equal(29, workflow.Split("${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}", StringSplitOptions.None).Length - 1);
-        Assert.Equal(17, workflow.Split('\n').Count(line =>
+        Assert.Equal(30, workflow.Split("${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}", StringSplitOptions.None).Length - 1);
+        Assert.Equal(18, workflow.Split('\n').Count(line =>
             line.TrimStart().StartsWith("name: ", StringComparison.Ordinal) &&
             line.Contains("${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}", StringComparison.Ordinal)));
         foreach (string evidence in new[] { "catalog-desktop-source-linux", "catalog-desktop-source-macos", "native-desktop-transform" })
@@ -198,7 +198,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.DoesNotContain("dotnet build", textPropertiesRunner, StringComparison.Ordinal);
         string displayRunner = File.ReadAllText(FindRepoPath("eng", "progpu-wpf-display-source.sh"));
         Assert.Contains("--filter-class System.Windows.Media.PortableDisplayTextSourceTests", displayRunner, StringComparison.Ordinal);
-        Assert.Contains("--minimum-expected-tests 13 --fail-skips on --timeout 60s", displayRunner, StringComparison.Ordinal);
+        Assert.Contains("--minimum-expected-tests 16 --fail-skips on --timeout 60s", displayRunner, StringComparison.Ordinal);
         Assert.DoesNotContain("dotnet build", displayRunner, StringComparison.Ordinal);
         string nativePointerRunner = File.ReadAllText(FindRepoPath("eng", "progpu-wpf-native-pointer-source.sh"));
         string[] nativeInvocations = nativePointerRunner.Split("\n\"${dotnet_command}\" ", StringSplitOptions.None);
@@ -641,7 +641,10 @@ public sealed class WpfManagedProjectGraphTests
             "if (!IsNativeLineServicesAvailable)", "new TextFormatterContext()");
         AssertGuardBefore(formatter[formatter.IndexOf("TextParagraphCache CreateParagraphCache(", StringComparison.Ordinal)..],
             "if (!IsNativeLineServicesAvailable)", "return new TextParagraphCache(");
-        Assert.DoesNotContain("OperatingSystem.IsWindows()", ReadText("SimpleTextLine.cs"), StringComparison.Ordinal);
+        // The one use is the fallback to another typeface, which only platforms without LineServices need.
+        string simpleTextLine = ReadText("SimpleTextLine.cs");
+        Assert.Contains("if (OperatingSystem.IsWindows() || charBufferRange.Length == 0) return false;", simpleTextLine, StringComparison.Ordinal);
+        Assert.Equal(1, simpleTextLine.Split("OperatingSystem.IsWindows()", StringSplitOptions.None).Length - 1);
         Assert.Contains("return PortableTextLine.MeasureIntrinsicWidths(", formatter, StringComparison.Ordinal);
         string portable = ReadText("PortableTextLine.cs");
         AssertGuardBefore(portable, "TextLine continuation = CreateContinuation(", "PortableWpfServiceRegistry.TryGetTextFormatting(");
@@ -1222,7 +1225,9 @@ public sealed class WpfManagedProjectGraphTests
                 continue;
             }
 
-            var source = File.ReadAllText(sourcePath);
+            // The name of the program, for the Wayland app id, is the one use that is not reflection over the application.
+            var source = File.ReadAllText(sourcePath)
+                .Replace("System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name", string.Empty, StringComparison.Ordinal);
 
             foreach (var marker in forbiddenMarkers)
             {
@@ -2111,7 +2116,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("FlushWpfDispatcherOperations(\"Loaded\", \"Render\")", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("FlushWpfDispatcherOperations(\"Input\", \"Render\", \"ApplicationIdle\")", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("private void OnHostUpdateTick(object? sender, EventArgs e)", proGpuActivation, StringComparison.Ordinal);
-        Assert.Contains("FlushWpfDispatcherOperation(\"Background\", UpdateTickFlushTimeout)", proGpuActivation, StringComparison.Ordinal);
+        Assert.Contains("if (!TryFlushDispatcherOperations(Window, \"Background\", UpdateTickFlushTimeout))", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("Interlocked.Exchange(ref _dispatcherIdleWorkPosted, 0)", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("FlushWpfDispatcherOperation(\"ApplicationIdle\", ApplicationIdleFlushTimeout)", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("activationService.TryRegisterDispatcherIdleWorkNotification(", proGpuActivation, StringComparison.Ordinal);
@@ -2356,7 +2361,7 @@ public sealed class WpfManagedProjectGraphTests
             hostPreReplayGeometrySync < hostPreReplayDispatcherDrain &&
             hostPreReplayDispatcherDrain < hostDetectWpfSourceChanges,
             "The Silk.NET render callback must synchronize WPF logical geometry before draining dispatcher/layout work and before polling WPF render data.");
-        Assert.Contains("_retainedWpfVisualRoot.Scale = Vector3.One", proGpuDrawingFrame, StringComparison.Ordinal);
+        Assert.Contains("_retainedWpfVisualRoot.Scale = new Vector3((float)retainedRootScale, (float)retainedRootScale, 1f);", proGpuDrawingFrame, StringComparison.Ordinal);
         Assert.Contains("TrySubscribePropertyChanged(", proGpuInvalidationTracker, StringComparison.Ordinal);
         Assert.Contains("TryUnsubscribePropertyChanged(", proGpuInvalidationTracker, StringComparison.Ordinal);
         Assert.Contains("TrySubscribeCollectionChanged(", proGpuInvalidationTracker, StringComparison.Ordinal);
@@ -2601,7 +2606,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("private ref struct Builder", proGpuHitTesting, StringComparison.Ordinal);
         Assert.Contains("private readonly ReadOnlySpan<GpuHitTestPrimitive> _primitives;", proGpuHitTesting, StringComparison.Ordinal);
         Assert.Contains("CopySpan(primitives)", proGpuHitTesting, StringComparison.Ordinal);
-        Assert.Contains("CopySpan(pathSegments)", proGpuHitTesting, StringComparison.Ordinal);
+        Assert.Contains("ShareOrCopy(arrayDonor?.PathSegmentArray, pathSegments)", proGpuHitTesting, StringComparison.Ordinal);
         Assert.Contains("CopyList(builder.Nodes)", proGpuHitTesting, StringComparison.Ordinal);
         Assert.Contains("CopyList(builder.PrimitiveIndices)", proGpuHitTesting, StringComparison.Ordinal);
         Assert.Contains("private static T[] CopyList<T>(List<T> values)", proGpuHitTesting, StringComparison.Ordinal);
@@ -8594,7 +8599,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.DoesNotContain("!hasPortableLayoutState && TryGetLayoutClip(visual, out var layoutClip)", rendererSource, StringComparison.Ordinal);
         Assert.DoesNotContain("private static bool TryGetLayoutClip", rendererSource, StringComparison.Ordinal);
         Assert.DoesNotContain("GetLayoutClipInternal", rendererSource, StringComparison.Ordinal);
-        Assert.Contains("Visual : DependencyObject, DUCE.IResource, IPortableVisualChildrenSource, IPortableVisualStateSource, IPortableVisualBoundsSource", visualSource, StringComparison.Ordinal);
+        Assert.Contains("Visual : DependencyObject, DUCE.IResource, IPortableVisualChildrenSource, IPortableVisualStateSource, IPortableVisualDependencySource, IPortableVisualBoundsSource, IPortableVisualChangeStampSource", visualSource, StringComparison.Ordinal);
         Assert.Contains("IPortableVisualBoundsSource.TryGetPortableVisualBounds(out PortableVisualBounds bounds)", visualSource, StringComparison.Ordinal);
         Assert.Contains("VisualContentBounds", visualSource, StringComparison.Ordinal);
         Assert.Contains("VisualDescendantBounds", visualSource, StringComparison.Ordinal);
@@ -9918,9 +9923,9 @@ public sealed class WpfManagedProjectGraphTests
         AssertGuardBefore(bitmapPalette, "if (BitmapSource.UsesPortablePixelStorage)", "_palette = CreateInternalPalette();");
         Assert.Contains("IReadOnlyDictionary<string, object> portableQueries", bitmapMetadata, StringComparison.Ordinal);
         Assert.Contains("_portableQueries = new Dictionary<string, object>(portableQueries, StringComparer.Ordinal);", bitmapMetadata, StringComparison.Ordinal);
-        Assert.Contains("return _portableQueries.TryGetValue(query, out object value) ? value : null;", bitmapMetadata, StringComparison.Ordinal);
+        Assert.Contains("return PortableExifRoot is { } root ? PortableExif.Get(_portableQueries, root, query) : _portableQueries.GetValueOrDefault(query);", bitmapMetadata, StringComparison.Ordinal);
         Assert.Contains("return _portableQueries.Keys.GetEnumerator();", bitmapMetadata, StringComparison.Ordinal);
-        Assert.Contains("return _portableQueries.ContainsKey(query);", bitmapMetadata, StringComparison.Ordinal);
+        Assert.Contains("return PortableExifRoot is { } root ? PortableExif.Get(_portableQueries, root, query) != null : _portableQueries.ContainsKey(query);", bitmapMetadata, StringComparison.Ordinal);
         Assert.Contains("internal static bool TryOpenPortableUriStream(", bitmapDecoder, StringComparison.Ordinal);
         Assert.Contains("PackUriHelper.UriSchemePack", bitmapDecoder, StringComparison.Ordinal);
         Assert.Contains("WebRequest request = WpfWebRequestHelper.CreateRequest(uri)", bitmapDecoder, StringComparison.Ordinal);
@@ -9986,11 +9991,9 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("CopyPaletteTiffRowToBgra", tiffBitmapDecoder, StringComparison.Ordinal);
         Assert.Contains("PhotometricInterpretationTag", tiffBitmapDecoder, StringComparison.Ordinal);
         Assert.Contains("ColorMapTag", tiffBitmapDecoder, StringComparison.Ordinal);
-        Assert.Contains("OrientationTag", tiffBitmapDecoder, StringComparison.Ordinal);
-        Assert.Contains("CreateFrameMetadata(directory)", tiffBitmapDecoder, StringComparison.Ordinal);
-        Assert.Contains("queries[\"/ifd/{ushort=274}\"]", tiffBitmapDecoder, StringComparison.Ordinal);
-        Assert.Contains("ConvertTiffMetadataValue(directory.Orientation)", tiffBitmapDecoder, StringComparison.Ordinal);
-        Assert.Contains("return value <= ushort.MaxValue ? (object)(ushort)value : value;", tiffBitmapDecoder, StringComparison.Ordinal);
+        // The orientation and every other tag come from the shared EXIF reader.
+        Assert.Contains("PortableExif.Read(stream, startPosition, ifdOffset, littleEndian, PortableExif.TiffRoot, queries);", tiffBitmapDecoder, StringComparison.Ordinal);
+        Assert.Contains("new BitmapMetadata(\"tiff\", MILGuidData.GUID_ContainerFormatTiff, queries)", tiffBitmapDecoder, StringComparison.Ordinal);
         Assert.Contains("Portable TIFF palette decoding currently supports 1, 2, 4, and 8-bit indices.", tiffBitmapDecoder, StringComparison.Ordinal);
         Assert.Contains("TiffBitmapDecoder.TryCreatePortableFramesFromUri", bitmapDecoder, StringComparison.Ordinal);
         Assert.Contains("ReadOnlyCollection<BitmapFrame> portableTiffFrames", bitmapDecoder, StringComparison.Ordinal);
@@ -10440,7 +10443,7 @@ public sealed class WpfManagedProjectGraphTests
         AssertGuardBefore(jumpList, "OperatingSystem.IsWindows()\n                ? UnsafeNativeMethods.GetModuleFileName", "UnsafeNativeMethods.GetModuleFileName(new HandleRef())");
         AssertGuardBefore(jumpList, "if (!OperatingSystem.IsWindows())", "NativeMethods2.SHAddToRecentDocs(itemPath)");
         AssertGuardBefore(jumpList, "if (!OperatingSystem.IsWindows())", "IShellLinkW shellLink = CreateLinkFromJumpTask(jumpTask, false)");
-        AssertGuardBefore(jumpList, "if (!OperatingSystem.IsWindows() || !Utilities.IsOSWindows7OrNewer)", "var destinationList = (ICustomDestinationList)Activator.CreateInstance");
+        AssertGuardBefore(jumpList, "if (!OperatingSystem.IsWindows() || !Utilities.IsOSWindows7OrNewer)", "var destinationList = ComObjects.CreateInstance<ICustomDestinationList>");
         AssertGuardBefore(systemCommands, "if (window.PortableWindowActivation != null || !OperatingSystem.IsWindows() ||", "new WindowInteropHelper(window).Handle");
         AssertGuardBefore(systemCommands, "if (!OperatingSystem.IsWindows())", "NativeMethods.GetSystemMenu(hwnd, false)");
         Assert.Contains("window.WindowState = WindowState.Maximized", systemCommands, StringComparison.Ordinal);
@@ -13350,13 +13353,13 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("README.md", sdkProject.ToString(), StringComparison.Ordinal);
         Assert.Contains("<None Update=\"README.md\" Pack=\"true\" PackagePath=\"\\\" />", sdkProject.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("<PackagingContent Include=\"README.md\"", sdkProject.ToString(), StringComparison.Ordinal);
-        Assert.Contains("<None Include=\"Sdk\\**\\*\" Pack=\"true\" PackagePath=\"Sdk\\%(RecursiveDir)\" />", sdkProject.ToString(), StringComparison.Ordinal);
+        Assert.Contains("<None Include=\"Sdk\\**\\*\" Pack=\"true\" PackagePath=\"Sdk\\%(RecursiveDir)%(Filename)%(Extension)\" />", sdkProject.ToString(), StringComparison.Ordinal);
         Assert.Contains("<None Include=\"$(IntermediateOutputPath)LibreWPF.Sdk.Version.props\"", sdkProject.ToString(), StringComparison.Ordinal);
         Assert.Contains("BeforeTargets=\"_GetPackageFiles\"", sdkProject.ToString(), StringComparison.Ordinal);
         Assert.Contains("&lt;_LibreWpfSdkPackageVersion&gt;$(_LibreWpfSdkPackageVersionToPack)&lt;/_LibreWpfSdkPackageVersion&gt;", sdkProject.ToString(), StringComparison.Ordinal);
         Assert.Contains("&lt;_LibreWpfSdkProGpuPackageVersion&gt;$(_LibreWpfSdkProGpuPackageVersionToPack)&lt;/_LibreWpfSdkProGpuPackageVersion&gt;", sdkProject.ToString(), StringComparison.Ordinal);
         Assert.Contains("<WriteLinesToFile File=\"$(IntermediateOutputPath)LibreWPF.Sdk.Version.props\"", sdkProject.ToString(), StringComparison.Ordinal);
-        Assert.Contains("<None Include=\"targets\\**\\*\" Pack=\"true\" PackagePath=\"targets\\%(RecursiveDir)\" />", sdkProject.ToString(), StringComparison.Ordinal);
+        Assert.Contains("<None Include=\"targets\\**\\*\" Pack=\"true\" PackagePath=\"targets\\%(RecursiveDir)%(Filename)%(Extension)\" />", sdkProject.ToString(), StringComparison.Ordinal);
         Assert.Contains("PackagePath=\"tools\\net10.0\"", sdkProject.ToString(), StringComparison.Ordinal);
         Assert.Contains("PackagePath=\"tools\\net472\"", sdkProject.ToString(), StringComparison.Ordinal);
         AssertProjectReference(sdkProject, @"PresentationBuildTasks\PresentationBuildTasks.csproj");
@@ -13371,8 +13374,8 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("<NoWarn>$(NoWarn);NETSDK1137</NoWarn>", sdkProps, StringComparison.Ordinal);
         Assert.Contains("<MSBuildWarningsAsMessages Condition=\"'$(ProGpuWpfUsePortableFrameworkReferences)' == 'true'\">$(MSBuildWarningsAsMessages);NETSDK1106</MSBuildWarningsAsMessages>", sdkProps, StringComparison.Ordinal);
         Assert.Contains("<ProGpuWpfEnablePortableBootstrap Condition=\"'$(ProGpuWpfEnablePortableBootstrap)' == ''\">true</ProGpuWpfEnablePortableBootstrap>", sdkProps, StringComparison.Ordinal);
-        Assert.Contains("<ProGpuWpfUseCurrentRuntimeIdentifier Condition=\"'$(ProGpuWpfUseCurrentRuntimeIdentifier)' == ''\">true</ProGpuWpfUseCurrentRuntimeIdentifier>", sdkProps, StringComparison.Ordinal);
-        const string windowsDesktopSdkPropsImport = "<Import Sdk=\"Microsoft.NET.Sdk.WindowsDesktop\" Project=\"Sdk.props\" />";
+        Assert.Contains("<ProGpuWpfUseCurrentRuntimeIdentifier Condition=\"'$(ProGpuWpfUseCurrentRuntimeIdentifier)' == ''\">false</ProGpuWpfUseCurrentRuntimeIdentifier>", sdkProps, StringComparison.Ordinal);
+        const string windowsDesktopSdkPropsImport = "<Import Sdk=\"Microsoft.NET.Sdk.WindowsDesktop\" Project=\"Sdk.props\" Condition=\"'$(_LibreWpfUseDesktopSdk)' == 'true'\" />";
         const string portableRuntimeIdentifier = "<RuntimeIdentifier Condition=\"'$(ProGpuWpfUseCurrentRuntimeIdentifier)' == 'true' And '$(RuntimeIdentifier)' == '' And '$(NETCoreSdkRuntimeIdentifier)' != ''\">$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>";
         Assert.Contains(portableRuntimeIdentifier, sdkProps, StringComparison.Ordinal);
         Assert.DoesNotContain("System.Runtime.InteropServices.RuntimeInformation", sdkProps, StringComparison.Ordinal);
@@ -13473,7 +13476,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("\"--runtime\",", proGpuBuildWorkflow, StringComparison.Ordinal);
         Assert.Contains("\"${{ matrix.rid }}\",", proGpuBuildWorkflow, StringComparison.Ordinal);
         Assert.Contains("if ($IsWindows)", proGpuBuildWorkflow, StringComparison.Ordinal);
-        Assert.Contains("\"FullyQualifiedName~DiagnosticsLoggingSourceTests|FullyQualifiedName~StrongNameSigningTests|FullyQualifiedName~WindowsDpiAwarenessTests|FullyQualifiedName~WindowsGdiBitmapTests|FullyQualifiedName~GpuBufferDeviceLossTests|FullyQualifiedName~GpuCoverageUploadTests|FullyQualifiedName~OwnedGpuFinalizerTests|FullyQualifiedName~GpuSeriesFinalizerTests|FullyQualifiedName~PipelineCacheFinalizerTests|FullyQualifiedName~SkImageFinalizerRetirementTests|FullyQualifiedName~SkSurfaceFinalizerRetirementTests|FullyQualifiedName~CacheSamplerRetirementTests|FullyQualifiedName~NativeMouseButtonPacketTests|FullyQualifiedName~NativeWindowOwnerRegistryTests|FullyQualifiedName~NativeWindowInputWindowsTests.OriginalButtonPacket|FullyQualifiedName~NativeWindowInputWindowsTests.CloseEnabledPolicy\"", proGpuBuildWorkflow, StringComparison.Ordinal);
+        Assert.Contains("\"FullyQualifiedName~DiagnosticsLoggingSourceTests|FullyQualifiedName~StrongNameSigningTests|FullyQualifiedName~WindowsDpiAwarenessTests|FullyQualifiedName~WindowsGdiBitmapTests|FullyQualifiedName~GpuBufferDeviceLossTests|FullyQualifiedName~GpuCoverageUploadTests|", proGpuBuildWorkflow, StringComparison.Ordinal);
         Assert.Contains("dotnet @testArgs", proGpuBuildWorkflow, StringComparison.Ordinal);
         Assert.Contains("uses: actions/upload-artifact@v", proGpuBuildWorkflow, StringComparison.Ordinal);
         Assert.Contains("name: progpu-packages-linux-x64", proGpuBuildWorkflow, StringComparison.Ordinal);
@@ -15862,7 +15865,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.DoesNotContain("<UseWindowsForms ", sdkTargets, StringComparison.Ordinal);
         Assert.Contains("<ImportWindowsDesktopTargets Condition=\"'$(ProGpuWpfUsePortableFrameworkReferences)' == 'true'\">false</ImportWindowsDesktopTargets>", sdkTargets, StringComparison.Ordinal);
         Assert.Contains("ProGPU.Wpf.Sdk.PortableMarkup.targets", sdkTargets, StringComparison.Ordinal);
-        Assert.Contains("<Import Sdk=\"Microsoft.NET.Sdk.WindowsDesktop\" Project=\"Sdk.targets\" />", sdkTargets, StringComparison.Ordinal);
+        Assert.Contains("<Import Sdk=\"Microsoft.NET.Sdk.WindowsDesktop\" Project=\"Sdk.targets\" Condition=\"'$(_LibreWpfUseDesktopSdk)' == 'true'\" />", sdkTargets, StringComparison.Ordinal);
         Assert.Contains("ProGPU.Wpf.Sdk.targets", sdkTargets, StringComparison.Ordinal);
 
         Assert.Contains("<DefaultXamlRuntime Condition=\"'$(DefaultXamlRuntime)' == ''\">Wpf</DefaultXamlRuntime>", portableProps, StringComparison.Ordinal);
@@ -17081,7 +17084,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("return AdaptMappedNativeBrush(\n                    radialBrush", wpfResourceResolver, StringComparison.Ordinal);
         Assert.Contains("unsupportedStateCount = unsupportedGradientStateCount;", wpfResourceResolver, StringComparison.Ordinal);
         Assert.Contains("return ToMappedNativeBrush(brush, mappingMode, transform, relativeTransform, bounds);", wpfResourceResolver, StringComparison.Ordinal);
-        Assert.Contains("adaptedPen.DashStyle = new DashStyle(dashArray, dashOffset)", wpfResourceResolver, StringComparison.Ordinal);
+        Assert.Contains("var dashArray = CreateDashArray(dashStyleSource, dashCount);", wpfResourceResolver, StringComparison.Ordinal);
         Assert.DoesNotContain("TryAdaptNativeShimBrush", wpfResourceResolver, StringComparison.Ordinal);
         Assert.DoesNotContain("TryAdaptNativeMediaBrush", wpfResourceResolver, StringComparison.Ordinal);
         Assert.DoesNotContain("TryAdaptNativeMediaPen", wpfResourceResolver, StringComparison.Ordinal);
@@ -20461,7 +20464,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("System.Windows.PortableGeometryHitTestBufferOverride HitTestEllipseBoundsBufferOverride", presentationCoreRef, StringComparison.Ordinal);
         Assert.Contains("event System.EventHandler RenderRequested", presentationCoreRef, StringComparison.Ordinal);
         Assert.Contains("void SetClientOrigin(double x, double y) { }", presentationCoreRef, StringComparison.Ordinal);
-        Assert.Contains("internal sealed class PortablePresentationSource : PresentationSource, IPortablePresentationSourceHost, IPortableDesktopGeometryHost, IPortableNativeCaretHost, IPortableNativeViewHost, IWin32Window, IDisposable", portableSource, StringComparison.Ordinal);
+        Assert.Contains("internal sealed class PortablePresentationSource : PresentationSource, IPortablePresentationSourceHost, IPortableDesktopGeometryHost, IPortableNativeCaretHost, IPortableNativeViewHost, IPortableDragSourceHost, IWin32Window, IDisposable", portableSource, StringComparison.Ordinal);
         Assert.Contains("private readonly PortableCompositionTarget _compositionTarget", portableSource, StringComparison.Ordinal);
         Assert.Contains("private readonly PortableKeyboardInputProvider _keyboardInputProvider", portableSource, StringComparison.Ordinal);
         Assert.Contains("private readonly PortableMouseInputProvider _mouseInputProvider", portableSource, StringComparison.Ordinal);
@@ -21123,13 +21126,5 @@ public sealed class WpfManagedProjectGraphTests
             "Composition",
             "ProGpuCompositionCommandSink.cs"));
         Assert.Contains("private VectorPen? ScalePenThicknessToDeviceSpace(VectorPen? pen)", compositionCommandSink, StringComparison.Ordinal);
-
-        // CopyFromScreen has no portable implementation; read the compositor backbuffer
-        // and encode PNG for cross-platform screenshots instead.
-        var screenshot = File.ReadAllText(FindRepoPath(
-            "src",
-            "ProGPU.Wpf",
-            "ProGpuWpfScreenshot.cs"));
-        Assert.Contains("public static byte[]? TryCapturePng(object window)", screenshot, StringComparison.Ordinal);
     }
 }

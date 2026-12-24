@@ -680,7 +680,7 @@ public sealed class WpfRenderDataSinkProviderBridgeTests
             "ProGpuWpfWindowHost.cs"));
 
         Assert.Contains("public bool DetectWpfSourceChanges()", targetSource, StringComparison.Ordinal);
-        Assert.Contains("return WpfInvalidationTracker.DetectVersionChanges();", targetSource, StringComparison.Ordinal);
+        Assert.Contains("bool changed = WpfInvalidationTracker.DetectVersionChanges(changedSubtreesOnly);", targetSource, StringComparison.Ordinal);
         Assert.Contains("public bool ShouldReplayVisualSubtree(object rootVisual)", targetSource, StringComparison.Ordinal);
         Assert.Contains("WpfInvalidationTracker.IsDirty", targetSource, StringComparison.Ordinal);
         Assert.Contains("_target.DetectWpfSourceChanges();", hostSource, StringComparison.Ordinal);

@@ -6691,7 +6691,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             // MediaContext wakeup into a presentation request.
             if (s_recordPresentReasons)
             {
-                NotePresentRequest(new StackFrame(1, false).GetMethod()?.Name ?? "unknown");
+                NotePresentRequest(DiagnosticMethodInfo.Create(new StackFrame(1, false))?.Name ?? "unknown");
             }
             Volatile.Write(ref _pendingRenderRequestIsWakeOnly, 0);
             WpfRenderScheduler.RequestRender();
@@ -6746,7 +6746,10 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         {
             InvalidateWpfSourceForPortableRender(invalidatedSource);
             RequestRenderAndWakeNativeLoop();
-            NotePresentRequest("MediaContext invalidation of " + invalidatedSource.GetType().Name);
+            if (s_recordPresentReasons)
+            {
+                NotePresentRequest("MediaContext invalidation of " + invalidatedSource);
+            }
             return;
         }
 

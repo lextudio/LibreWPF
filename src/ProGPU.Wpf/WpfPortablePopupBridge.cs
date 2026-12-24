@@ -828,8 +828,7 @@ internal sealed class WpfPortablePopupBridge : IDisposable
             if (source is null)
             {
                 System.Diagnostics.Trace.TraceError(
-                    "Popup accessibility factory returned no source for root " +
-                    root.GetType().FullName);
+                    "Popup accessibility factory returned no source for root " + root);
                 return;
             }
 

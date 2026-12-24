@@ -31,7 +31,7 @@
     <PackageReference Include="LibreWPF.Interop" Version="$(ProGpuRuntimePackageVersion)" />
     <!-- Managed Wayland protocol bindings (MIT) for Platform/Wayland; loads the system's libwayland-client on Linux only. -->
     <PackageReference Include="NWayland" Version="0.12.5" />
-    <PackageReference Include="LeXtudio.UI.Text.Core" Version="1.4.2" />
+    <PackageReference Include="LeXtudio.UI.Text.Core" Version="1.4.3" />
     <PackageReference Include="Tmds.DBus.Generator" Version="0.95.0" PrivateAssets="all" />
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.0" />
     <PackageReference Include="Silk.NET.GLFW" Version="2.23.0" />

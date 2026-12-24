@@ -83,7 +83,7 @@ namespace System.Windows
                 return false;
             }
 
-            Rect position = view.GetRectangleFromTextPosition(moving);
+            Rect position = GetCaretRectangle(view, moving);
             if (position.IsEmpty || !element.IsAncestorOf(view.RenderScope))
             {
                 return false;
@@ -92,6 +92,54 @@ namespace System.Windows
             caret = view.RenderScope.TransformToAncestor(element).TransformBounds(position);
             return true;
         }
+
+        // The host asks on every turn of its loop, and a view formats the caret's line to answer. The answer stays the same
+        // until the text, the caret or the layout of the view changes, so it is kept until then.
+        [ThreadStatic]
+        private static WeakReference<ITextView> s_caretView;
+        [ThreadStatic]
+        private static bool s_caretRectangleKnown;
+        [ThreadStatic]
+        private static uint s_caretGeneration;
+        [ThreadStatic]
+        private static int s_caretOffset;
+        [ThreadStatic]
+        private static LogicalDirection s_caretDirection;
+        [ThreadStatic]
+        private static Rect s_caretRectangle;
+
+        private static Rect GetCaretRectangle(ITextView view, ITextPointer position)
+        {
+            ITextView last = null;
+            s_caretView?.TryGetTarget(out last);
+            uint generation = position.TextContainer.Generation;
+            if (s_caretRectangleKnown && ReferenceEquals(last, view) && s_caretGeneration == generation &&
+                s_caretOffset == position.Offset && s_caretDirection == position.LogicalDirection)
+            {
+                return s_caretRectangle;
+            }
+
+            if (!ReferenceEquals(last, view))
+            {
+                if (last != null)
+                {
+                    last.Updated -= OnCaretViewUpdated;
+                }
+
+                view.Updated += OnCaretViewUpdated;
+                s_caretView = new WeakReference<ITextView>(view);
+            }
+
+            s_caretRectangle = view.GetRectangleFromTextPosition(position);
+            s_caretGeneration = generation;
+            s_caretOffset = position.Offset;
+            s_caretDirection = position.LogicalDirection;
+            s_caretRectangleKnown = true;
+            return s_caretRectangle;
+        }
+
+        // A static method: the view does not keep anything alive through it.
+        private static void OnCaretViewUpdated(object sender, EventArgs e) => s_caretRectangleKnown = false;
 
         private static bool TryTransformToWindow(FrameworkElement element, Window window, ref Rect rect)
         {

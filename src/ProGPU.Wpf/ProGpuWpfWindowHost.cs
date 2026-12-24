@@ -1691,7 +1691,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             Exception? activationFailure = null;
             try
             {
-                if (!NativeWindowModalSession.TryPumpEvents()) host.RunNativeLoopCall(host._window, static view => view.DoEvents());
+                if (!NativeWindowModalSession.TryPumpEvents()) host.RunNativeLoopCall(host._window, PollWindowEvents);
             }
             catch (Exception error)
             {
@@ -2367,12 +2367,35 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         catch (Exception error) { scope.Fail(error); }
     }
 
+    /// <summary>
+    /// Runs one turn of the window: the native events that are there, the dispatcher's queue and a pending frame. It never waits.
+    /// </summary>
+    /// <remarks>
+    /// A nested dispatcher frame calls this for every window, and a caller that loops over it has a wait of its own.
+    /// An event-driven window would sleep here until the platform has an event for the application, whatever is posted to the
+    /// dispatcher meanwhile.
+    /// </remarks>
     public void DoEvents()
     {
         // Everything one turn of the loop sends to AppKit runs here, from managed code that has no autorelease
         // pool of its own. See MacAutoreleaseScope for what was lost without one.
         using var autoreleased = new MacAutoreleaseScope();
         DoEventsCore();
+    }
+
+    // Takes the native events that are there, without waiting for one.
+    private static void PollWindowEvents(IWindow window)
+    {
+        bool restoreEventDriven = window.IsEventDriven;
+        if (restoreEventDriven) window.IsEventDriven = false;
+        try
+        {
+            window.DoEvents();
+        }
+        finally
+        {
+            if (restoreEventDriven) window.IsEventDriven = true;
+        }
     }
 
     private void DoEventsCore()
@@ -2450,15 +2473,11 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         }
 
         bool restoreEventDriven = window.IsEventDriven;
-        bool useNonBlockingNativePoll = ShouldUseNonBlockingNativeEventPoll(
-            _isNativeLoopRunning,
-            _usesExternalNativeLoopPump,
-            restoreEventDriven);
+        bool useNonBlockingNativePoll = restoreEventDriven;
         if (useNonBlockingNativePoll)
         {
-            // RunPortableNativeLoop already applies bounded active/idle sleeps.
-            // Poll here so dispatcher/render work posted immediately before an
-            // event wait cannot lose its GLFW empty-event wakeup indefinitely.
+            // Not only for the window that runs the loop: a nested dispatcher frame turns every window, and
+            // RunPortableNativeLoop and the frame have bounded waits of their own that posted work ends.
             window.IsEventDriven = false;
         }
 
@@ -6999,14 +7018,6 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         bool shouldPumpNativeRender) =>
         !hasPresentedFrame ||
         (usesExternalNativeLoopPump && shouldPumpNativeRender);
-
-    internal static bool ShouldUseNonBlockingNativeEventPoll(
-        bool isNativeLoopRunning,
-        bool usesExternalNativeLoopPump,
-        bool isEventDriven) =>
-        isNativeLoopRunning &&
-        !usesExternalNativeLoopPump &&
-        isEventDriven;
 
     private static bool IsRecoverableDispatcherRenderException(Exception exception)
     {

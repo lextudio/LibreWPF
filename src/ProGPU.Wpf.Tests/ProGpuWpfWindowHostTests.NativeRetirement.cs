@@ -329,6 +329,34 @@ public sealed partial class ProGpuWpfWindowHostTests
     }
 
     [Fact]
+    public void TurnOfAWindowWithoutALoopDoesNotWaitForANativeEvent()
+    {
+        // A tool window in a nested dispatcher frame, for example. Its event-driven DoEvents would sleep until the user
+        // moves the mouse, whatever the dispatcher has to do.
+        using var target = ProGpuWpfCompositionTarget.CreateHeadless();
+        using var host = CreateRetiringHost(target.Dispose, _ => true, out var probe);
+        probe.TracksLoop = true;
+        probe.EventDriven = true;
+        host.PlatformServices = CreatePlatformServices(new QueuedWpfDispatcherService());
+        SetPrivateField(host, "_target", target);
+        SetPrivateField(host, "_isDisposed", false);
+        SetPrivateField(host, "_disposeNativeWindowWhenLoopExits", false);
+        SetPrivateField(host, "_hasPresentedFrame", true);
+        var waited = new List<bool>();
+        probe.EventsAction = () => waited.Add(probe.EventDriven);
+
+        host.DoEvents();
+
+        Assert.False(Assert.Single(waited));
+        Assert.True(probe.EventDriven);
+
+        probe.EventsAction = null;
+        SetPrivateField(host, "_isDisposed", true);
+        SetPrivateField(host, "_disposeNativeWindowWhenLoopExits", true);
+        InvokeRetirement(host);
+    }
+
+    [Fact]
     public void HostDrainRetainsFailedAndDeferredWindowsWhileCompletingPeers()
     {
         bool fail = true;
@@ -479,7 +507,7 @@ public sealed partial class ProGpuWpfWindowHostTests
     public class RetirementWindowProbe : DispatchProxy
     {
         internal Action? DisposeAction, RemoveAction, RenderAction, UpdateAction, EventsAction;
-        internal bool TracksLoop, InLoop;
+        internal bool TracksLoop, InLoop, EventDriven;
         internal int EventRemovals, RenderCalls, EventDrivenReads, Accesses;
         internal bool Released;
 
@@ -491,7 +519,7 @@ public sealed partial class ProGpuWpfWindowHostTests
             {
                 case "get_IsInitialized": return true;
                 case "get_WindowState": return WindowState.Normal;
-                case "get_IsEventDriven": EventDrivenReads++; return false;
+                case "get_IsEventDriven": EventDrivenReads++; return EventDriven;
                 case "DoRender" when !TracksLoop: RenderCalls++; RenderAction?.Invoke(); return null;
             }
             if (TracksLoop)
@@ -502,7 +530,7 @@ public sealed partial class ProGpuWpfWindowHostTests
                     case "DoRender": InLoop = true; RenderAction?.Invoke(); InLoop = false; return null;
                     case "DoUpdate": InLoop = true; UpdateAction?.Invoke(); InLoop = false; return null;
                     case "DoEvents": InLoop = true; EventsAction?.Invoke(); InLoop = false; return null;
-                    case "set_IsEventDriven": return null;
+                    case "set_IsEventDriven": EventDriven = (bool)args![0]!; return null;
                     case "get_IsClosing": return false;
                     case "get_IsVisible": return false;
                 }

@@ -876,6 +876,9 @@ public sealed class WpfPortablePresentationSourceBridgeTests
 
         public bool IsPortableInputEnabled { get; } = isInputEnabled;
 
+        // As a UIElement: a disabled element is still hit and keeps the input from what is behind it.
+        public bool IsPortableHitTestVisible => true;
+
         public PortableVisualOwnerKind PortableVisualOwnerKind { get; } = ownerKind;
     }
 

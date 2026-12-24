@@ -2737,6 +2737,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             _textCoreInputTried = false;
             t_textInputHosts?.Remove(this);
             _window = null;
+            _glfwWindowForState = 0;
             _ownedPopupInputGate = null;
             _nativeWindowRetirement = null;
             _disposeNativeWindowWhenLoopExits = false;
@@ -5226,7 +5227,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             _hasNativeWindowCloseStarted ||
             !_isHostVisible ||
             _windowState == ProGpuWpfWindowState.Minimized ||
-            _window is { WindowState: SilkWindowState.Minimized })
+            IsNativeWindowMinimized())
         {
             return false;
         }
@@ -5244,6 +5245,32 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             HasExplicitFrameCallbacks ||
             !HasPresentedFrame ||
             (WpfRenderScheduler.HasPendingRenderRequest && GetFrameHold() == null);
+    }
+
+    // Zero: not asked for yet. One: the window is not GLFW's.
+    private nint _glfwWindowForState;
+
+    /// <summary>
+    /// Whether the system shows the window minimized. Asked on every turn of the loop, so GLFW is asked for this alone:
+    /// the window's whole state costs half a millisecond on macOS, where "maximized" makes AppKit work out the frame a
+    /// zoom would give.
+    /// </summary>
+    private bool IsNativeWindowMinimized()
+    {
+        if (_window is not { } window)
+        {
+            return false;
+        }
+
+        if (_glfwWindowForState == 0)
+        {
+            _glfwWindowForState = (window as INativeWindowSource)?.Native?.Glfw is { } glfw && glfw != 0 ? glfw : 1;
+        }
+
+        return _glfwWindowForState != 1
+            ? Silk.NET.GLFW.GlfwProvider.GLFW.Value.GetWindowAttrib(
+                (Silk.NET.GLFW.WindowHandle*)_glfwWindowForState, Silk.NET.GLFW.WindowAttributeGetter.Iconified)
+            : window.WindowState == SilkWindowState.Minimized;
     }
 
     /// <summary>

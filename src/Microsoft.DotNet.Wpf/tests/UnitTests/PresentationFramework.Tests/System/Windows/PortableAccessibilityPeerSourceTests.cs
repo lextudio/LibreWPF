@@ -159,6 +159,28 @@ public sealed class PortableAccessibilityPeerSourceTests
     });
 
     [Fact]
+    public void TreeIsNotWalkedBeforeSomebodyReadsIt() => OwnDispatcherThread.Run(() =>
+    {
+        ListBox list = CreateList(new[] { "one", "two" });
+        list.Width = list.Height = 100;
+        var root = new Grid { Width = 200, Height = 200, Children = { list } };
+        root.Measure(new Size(200, 200));
+        root.Arrange(new Rect(0, 0, 200, 200));
+        root.UpdateLayout();
+        using var source = new PortableAccessibilityPeerSource(root);
+        int notified = 0;
+        source.SetNotificationSink((_, _) => notified++);
+
+        list.SelectedIndex = 0;
+        Assert.Equal((0, 0), (source.TrackedElementCount, notified));
+
+        source.CreateNodes();
+        list.SelectedIndex = 1;
+        Assert.True(source.TrackedElementCount > 0);
+        Assert.True(notified > 0);
+    });
+
+    [Fact]
     public void ElementsThatLeftTheTreeAreForgottenWithoutANewTree() => OwnDispatcherThread.Run(() =>
     {
         var kept = new Button { Content = "kept", Width = 50, Height = 20 };

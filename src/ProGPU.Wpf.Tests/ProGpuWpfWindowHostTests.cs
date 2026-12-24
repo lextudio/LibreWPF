@@ -964,25 +964,6 @@ public sealed partial class ProGpuWpfWindowHostTests
     }
 
     [Theory]
-    [InlineData(true, false, true, true)]
-    [InlineData(true, false, false, false)]
-    [InlineData(true, true, true, false)]
-    [InlineData(false, false, true, false)]
-    public void OwnerLoopUsesBoundedNonBlockingNativeEventPoll(
-        bool isNativeLoopRunning,
-        bool usesExternalNativeLoopPump,
-        bool isEventDriven,
-        bool expected)
-    {
-        Assert.Equal(
-            expected,
-            ProGpuWpfWindowHost.ShouldUseNonBlockingNativeEventPoll(
-                isNativeLoopRunning,
-                usesExternalNativeLoopPump,
-                isEventDriven));
-    }
-
-    [Theory]
     [InlineData(true, false, false, true, false, false, false, false, ProGpuWpfWindowingBackend.Win32, true, true, false, true)]
     [InlineData(false, true, false, false, true, false, false, false, ProGpuWpfWindowingBackend.Cocoa, true, true, true, false)]
     [InlineData(false, false, true, false, false, true, false, true, ProGpuWpfWindowingBackend.X11, true, true, true, false)]

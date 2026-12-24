@@ -64,6 +64,8 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
     private long _revision;
     private long _lastLayoutRevision;
     private long _lastNotifyRefresh;
+    // A client has read the tree. Until then no notification has a reader, so none is worth a walk; live regions are always announced.
+    private volatile bool _nodesRead;
     private DispatcherTimer? _layoutTrailingTimer;
     private DispatcherTimer? _detachedElementsTimer;
     private bool _disposed;
@@ -99,6 +101,7 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
     public IReadOnlyList<PortableAccessibilityNode> CreateNodes()
     {
         if (_disposed) return [];
+        _nodesRead = true;
         // A native host normally calls back on the app's main thread, but an
         // in-process client (or any other thread) can reach the provider
         // off-thread. Marshal rather than returning an empty tree.
@@ -387,12 +390,15 @@ public sealed class PortableAccessibilityPeerSource : IPortableAccessibilitySour
                     // publishable elements can appear, and the forced walk is
                     // throttled so repeated events from hidden/template elements
                     // cannot thrash the tree.
-                    if (!refreshed && IsPublishable(frameworkElement) &&
+                    if (!refreshed &&
+                        (_nodesRead || AutomationProperties.GetLiveSetting(frameworkElement) != AutomationLiveSetting.Off) &&
+                        IsPublishable(frameworkElement) &&
                         Environment.TickCount64 - _lastNotifyRefresh >= 250)
                     {
                         refreshed = true;
-                        _lastNotifyRefresh = Environment.TickCount64;
                         CreateNodesCore();
+                        // From the end: a walk that takes longer than the limit would otherwise run again for every event.
+                        _lastNotifyRefresh = Environment.TickCount64;
                         _idsByElement.TryGetValue(frameworkElement, out id);
                     }
                 }

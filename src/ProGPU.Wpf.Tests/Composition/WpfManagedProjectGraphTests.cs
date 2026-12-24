@@ -217,7 +217,7 @@ public sealed class WpfManagedProjectGraphTests
         string[] dispatcherInvocations = dispatcherRunner.Split("\n\"${dotnet_command}\" ", StringSplitOptions.None);
         Assert.Equal(4, dispatcherInvocations.Length); // One build and two independent source test processes.
         Assert.Contains("--filter-class System.Windows.Threading.Tests.PortableDispatcherFlushTests", dispatcherInvocations[2], StringComparison.Ordinal);
-        Assert.Contains("--minimum-expected-tests 20 --fail-skips on --timeout 60s", dispatcherInvocations[2], StringComparison.Ordinal);
+        Assert.Contains("--minimum-expected-tests 24 --fail-skips on --timeout 60s", dispatcherInvocations[2], StringComparison.Ordinal);
         Assert.Contains("|| base_status=$?", dispatcherInvocations[2], StringComparison.Ordinal);
         Assert.Contains("--filter-class System.Windows.PortableDispatcherFlushTests", dispatcherInvocations[3], StringComparison.Ordinal);
         Assert.Contains("--minimum-expected-tests 11 --fail-skips on --timeout 60s", dispatcherInvocations[3], StringComparison.Ordinal);

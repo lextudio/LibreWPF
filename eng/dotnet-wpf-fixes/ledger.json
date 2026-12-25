@@ -20,9 +20,9 @@
       "reason": "Security: navigation types in restrictive XAML, XPS signature coverage and XAML nesting depth. The C++ files were updated too, but no OpenAvalon package is built from them."
     },
     "1cfc37f708f91ff4556bd25af414546c446f3a16": {
-      "state": "ported",
+      "state": "waiting",
       "title": "Restoring autoConvert behavior in Clipboard APIs (#11837)",
-      "reason": "Clipboard reads honor autoConvert again."
+      "reason": "Without the read part of #12124, GetText no longer returns text that the program stored in another text format. Take both together."
     },
     "9e1f231eff9f4607f78e1cf307a7aeabd5853264": {
       "state": "ported",
@@ -67,7 +67,7 @@
     "4d8df4924e8be3d2279e022346649e8f862166ab": {
       "state": "waiting",
       "title": "[main] Restore WPF clipboard text auto conversion for managed data objects (#12124)",
-      "reason": "Needs the matching change in System.Private.Windows.Core (LibreWinForms). It also calls user32 on every system, which would break Clipboard.ContainsText outside Windows."
+      "reason": "The query part is ported: ContainsText and ContainsData ask Windows without opening the clipboard, and only on Windows. The read part needs the matching change in System.Private.Windows.Core (LibreWinForms)."
     },
     "e447f1ddfb16317db0db8fd9b9ffb3291cfbe2c5": {
       "state": "not-built",
@@ -100,9 +100,9 @@
       "reason": "Build infrastructure of dotnet/wpf."
     },
     "ae7ab9b222d2af2bfb33cef2ee008252b49b5a2f": {
-      "state": "ported",
+      "state": "waiting",
       "title": "[release/11.0] Restoring autoConvert behavior in Clipboard APIs (#11895)",
-      "reason": "The same change as on main."
+      "reason": "The same change as on main (#11837)."
     },
     "dde75d6eacd85ce92eee43cd71acd13ce28eeae3": {
       "state": "waiting",

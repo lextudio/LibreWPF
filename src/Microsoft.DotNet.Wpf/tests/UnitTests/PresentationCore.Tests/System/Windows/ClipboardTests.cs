@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Specialized;
+using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -225,27 +227,6 @@ public class ClipboardTests
         result2.Should().Be(testData2);
     }
 
-    [WpfTheory]
-    [InlineData(TextDataFormat.Text, TextDataFormat.UnicodeText)]
-    [InlineData(TextDataFormat.UnicodeText, TextDataFormat.Text)]
-    public void GetText_AutoConvertibleFormat_DoesNotAutoConvert(
-        TextDataFormat sourceFormat,
-        TextDataFormat requestedFormat)
-    {
-        const string text = "Hello, World!";
-        string sourceDataFormat = DataFormats.ConvertToDataFormats(sourceFormat);
-        string requestedDataFormat = DataFormats.ConvertToDataFormats(requestedFormat);
-        DataObject dataObject = new();
-        dataObject.SetData(sourceDataFormat, text, autoConvert: true);
-
-        dataObject.GetData(requestedDataFormat, autoConvert: true).Should().Be(text);
-        dataObject.GetData(requestedDataFormat, autoConvert: false).Should().BeNull();
-
-        Clipboard.SetDataObject(dataObject);
-
-        Clipboard.GetText(requestedFormat).Should().BeEmpty();
-    }
-
     [WpfFact]
     public void SetData_Text_Format_AllUpper()
     {
@@ -270,4 +251,73 @@ public class ClipboardTests
         Clipboard.GetData("System.String").Should().BeNull();
         Clipboard.GetData("TEXT").Should().BeNull();
     }
+
+    [WpfTheory]
+    [InlineData("Text")]
+    [InlineData("UnicodeText")]
+    [InlineData("OEMText")]
+    public void ContainsText_TextAddedAfterPublishing_UsesPublishedClipboardFormats(string format)
+    {
+        // Availability, including case-insensitive format names, must reflect Windows' published formats.
+        DataObject source = new();
+        source.SetData("CustomPayload", "sentinel", autoConvert: false);
+
+        try
+        {
+            Clipboard.SetDataObject(source, copy: false);
+            source.SetData(format, "test string", autoConvert: false);
+
+            // Changing the managed source does not publish new formats to the Windows clipboard.
+            source.GetDataPresent(format, autoConvert: false).Should().BeTrue();
+            Clipboard.ContainsData(format).Should().BeFalse();
+            Clipboard.ContainsData(format.ToUpperInvariant()).Should().BeFalse();
+            Clipboard.ContainsData(format.ToLowerInvariant()).Should().BeFalse();
+            Clipboard.ContainsText().Should().BeFalse();
+        }
+        finally
+        {
+            Clipboard.Clear();
+        }
+    }
+
+    [WpfFact]
+    public void ContainsText_ClipboardHeldByAnotherThread_Answers()
+    {
+        Clipboard.SetText("text");
+        using ManualResetEventSlim held = new();
+        using ManualResetEventSlim release = new();
+        bool opened = false;
+        Thread holder = new(() =>
+        {
+            opened = OpenClipboard(0);
+            held.Set();
+            release.Wait();
+            if (opened)
+            {
+                CloseClipboard();
+            }
+        });
+        holder.Start();
+
+        try
+        {
+            held.Wait();
+            opened.Should().BeTrue();
+            Clipboard.ContainsText().Should().BeTrue();
+            Clipboard.ContainsText(TextDataFormat.Text).Should().BeTrue();
+        }
+        finally
+        {
+            release.Set();
+            holder.Join();
+        }
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool OpenClipboard(nint newOwner);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseClipboard();
 }

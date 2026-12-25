@@ -109,16 +109,14 @@ public static class Clipboard
     private static T? GetTypedDataIfAvailable<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(string format)
     {
         IDataObject? data = GetDataObject();
-        bool autoConvert = IsDataFormatAutoConvert(format);
-
         if (data is ITypedDataObject typed)
         {
-            return typed.TryGetData(format, autoConvert, out T? value) ? value : default;
+            return typed.TryGetData(format, autoConvert: true, out T? value) ? value : default;
         }
 
         if (data is IDataObject dataObject)
         {
-            return dataObject.GetData(format, autoConvert) is T value ? value : default;
+            return dataObject.GetData(format, autoConvert: true) is T value ? value : default;
         }
 
         return default;
@@ -309,8 +307,22 @@ public static class Clipboard
     /// <summary>
     ///  Query the specified data format from Clipboard.
     /// </summary>
-    private static bool ContainsDataInternal(string format) =>
-        GetDataObject() is { } dataObject && dataObject.GetDataPresent(format, IsDataFormatAutoConvert(format));
+    private static bool ContainsDataInternal(string format)
+    {
+        // Restore native availability only for plain text; other formats keep their .NET 10 retrieval behavior.
+        // This asks Windows without opening the clipboard, which another program may hold at the moment.
+        if (!PortableClipboardService.IsEnabled
+            && (format.Equals(DataFormats.Text, StringComparison.OrdinalIgnoreCase)
+                || format.Equals(DataFormats.UnicodeText, StringComparison.OrdinalIgnoreCase)
+                || format.Equals(DataFormats.OemText, StringComparison.OrdinalIgnoreCase)))
+        {
+            // As in .NET 9, query Windows' published text formats, including native synthesis.
+            // Later mutations of the unwrapped managed source do not publish new clipboard formats.
+            return MS.Win32.SafeNativeMethods.IsClipboardFormatAvailable(DataFormats.GetDataFormat(format).Id);
+        }
+
+        return GetDataObject() is { } dataObject && dataObject.GetDataPresent(format, IsDataFormatAutoConvert(format));
+    }
 
     /// <summary>
     ///  Get the specified format from Clipboard.
@@ -539,7 +551,7 @@ public static class Clipboard
             return false;
         }
 
-        return dataObject.TryGetData(format, autoConvert: false, out data);
+        return dataObject.TryGetData(format, out data);
     }
 
     /// <inheritdoc cref="DataObject.SetDataAsJson{T}(string, T)"/>

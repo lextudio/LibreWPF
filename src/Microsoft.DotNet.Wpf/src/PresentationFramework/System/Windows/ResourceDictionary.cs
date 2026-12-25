@@ -164,6 +164,10 @@ namespace System.Windows
 
                 Uri uri = BindUriHelper.GetResolvedUri(_baseUri, sourceUri);
 
+                // Package-boundary guard. When inside an XPS package, reject
+                // any Source URI that escapes the package boundary.
+                XpsLoadingContext.EnforcePackageRelativeUri(_baseUri, uri);
+
                 // A dictionary compiled by the XAML source generator (an assembly that registered it, or one a BAML consumer has not touched yet)
                 // has no BAML resource: ask the generated registry before the stream, and again, with the assembly initialized, after it fails.
                 ResourceDictionary loadedRD = null;
@@ -2715,4 +2719,3 @@ namespace System.Windows
         #endregion Data
     }
 }
-

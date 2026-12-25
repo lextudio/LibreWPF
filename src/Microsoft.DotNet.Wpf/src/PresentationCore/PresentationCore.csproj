@@ -132,8 +132,10 @@
     <Compile Include="MS\internal\UIElementHelper.cs" />
     <Compile Include="MS\internal\UnicodeClasses.cs" />
     <Compile Include="MS\internal\WpfWebRequestHelper.cs" />
+    <Compile Include="MS\internal\XpsLoadingContext.cs" />
     <Compile Include="MS\internal\AppModel\CookieHandler.cs" />
     <Compile Include="MS\internal\AppModel\CustomCredentialPolicy.cs" />
+    <Compile Include="MS\internal\AppModel\DefaultCredentialsZonePolicy.cs" />
     <Compile Include="MS\internal\AppModel\SiteOfOriginContainer.cs" />
     <Compile Include="MS\internal\AppModel\SiteOfOriginPart.cs" />
     <Compile Include="MS\internal\Automation\AutomationPatternInfo.cs" />

@@ -1,0 +1,70 @@
+name: Fixes from dotnet/wpf
+
+# Watches dotnet/wpf for commits and approved pull requests that have no decision here yet.
+# See eng/dotnet-wpf-fixes/README.md.
+
+on:
+  schedule:
+    - cron: "37 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - eng/dotnet-wpf-fixes/**
+      - .github/workflows/dotnet-wpf-fixes.yml
+  push:
+    branches:
+      - openavalon
+    paths:
+      - eng/dotnet-wpf-fixes/**
+      - .github/workflows/dotnet-wpf-fixes.yml
+
+permissions:
+  contents: read
+
+jobs:
+  ledger:
+    name: The ledger is complete
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s eng/dotnet-wpf-fixes
+      - run: python3 eng/dotnet-wpf-fixes/dotnet_wpf_fixes.py check --offline
+
+  upstream:
+    name: Nothing in dotnet/wpf waits for a decision
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare with the current dotnet/wpf
+        id: compare
+        run: |
+          code=0
+          python3 eng/dotnet-wpf-fixes/dotnet_wpf_fixes.py check --report report.md > /dev/null || code=$?
+          # 0 is nothing new and 1 is something new; anything else means that the comparison itself failed.
+          [ "$code" -le 1 ] || exit "$code"
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          echo "waiting=$code" >> "$GITHUB_OUTPUT"
+      - name: Open or refresh the issue
+        if: steps.compare.outputs.waiting == '1'
+        env:
+          TITLE: Fixes in dotnet/wpf wait for a decision
+        run: |
+          # An issue body holds 65536 characters; the run summary has the whole report.
+          head -c 60000 report.md > body.md
+          printf '\n\nFull report: %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> body.md
+          number=$(gh issue list --state open --limit 200 --json number,title --jq "[.[] | select(.title == env.TITLE)][0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file body.md
+          else
+            gh issue create --title "$TITLE" --body-file body.md
+          fi

@@ -1,0 +1,254 @@
+# Every open pull request of dotnet/wpf at the last update. Written by dotnet_wpf_fixes.py.
+12243 | not selected: draft | Allow a binding to set a property named Item to null
+12242 | not selected: draft | End the row edit when a DataGrid changes its view
+12241 | not selected: draft | Keep the DisplayDate binding of a Calendar when a month is chosen
+12240 | not selected: draft | Release the mouse when a day of a Calendar is clicked
+12239 | not selected: draft | Return the destination type to a markup extension that asks for it
+12238 | not selected: draft | Let children be added to a Canvas during its layout
+12237 | not selected: not approved | Close a disabled ContextMenu at a click outside or Escape
+12236 | not selected: not approved | Load a BitmapImage from StreamSource in XAML
+12234 | not selected: not approved | Fix infinite loop when a deferred XAML property contains text
+12233 | not selected: not approved | Treat a missing PresentationSource as an ordinary failure to enter menu mode
+12213 | not selected: not approved | Open the Fluent ComboBox drop-down over the selected item
+12212 | not selected: not approved | Lay out the Fluent ComboBox drop-down for touch
+12211 | not selected: not approved | [Fluent] Pan ListBox, ListView and TreeView by touch
+12207 | not selected: not approved | [Fluent] Give DataGrid its own focus brush and cells presenter
+12206 | not selected: not approved | [Fluent] Show blackout dates and the days of other months in Calendar
+12205 | not selected: not approved | [Fluent] Use the disabled colors for a disabled DataGrid
+12204 | not selected: not approved | [Fluent] Follow the contrast theme in DataGrid, MenuItem, StatusBar and ToolBar
+12195 | not-selected | Fix typos in documentation
+12186 | not selected: not approved | Document how to find which SDK contains a WPF commit
+12174 | not selected: not approved | Fix for WPF app crash after resuming from sleep
+12169 | ported | Fix MSB3030 when RestoreDoNotWriteDependencyGraphSpec is enabled
+12166 | not-selected | Mark FileClassifier as MSBuild-multithreadable
+12158 | ported | Do not activate the window when applying the new DPI scale
+12148 | not-selected | Hide edges from IME during SetText
+12092 | not-selected | Gate calibrated priority and daily private-board publication
+12091 | not selected: not approved | Gate automatic area labels on pilot acceptance
+12053 | not selected: not approved | Adding Device coordinate and size
+12048 | not selected: draft | Add @dotnet/wave-engage to CODEOWNERS
+11997 | not selected: not approved | fix(wpf): use UTF-8 for native compilation
+11984 | ported | Fix culture invariance of ArcSegment's RotationAngle during XPS serialization
+11977 | not selected: draft | SweepGradientBrush implementation
+11974 | not selected: not approved | Add WindowChrome DWM caption/backdrop support
+11958 | ported | Fix: TabPanel row count during arrange
+11956 | not selected: not approved | Add MouseHorizontalWheel and PreviewMouseHorizontalWheel routed events
+11949 | ported | Fix crash when input language LANGID exceeds Int16.MaxValue
+11900 | ported | Fix GridSplitter runaway resize when a neighboring star definition is clamped
+11875 | not selected: draft | Restore UI Automation support for custom accessible controls
+11872 | not selected: not approved | Scope IME display attribute enumeration to the edited ranges
+11864 | ported | Fix Binding errors when Ribbon is outside of RibbonWindow
+11849 | not selected: not approved | fix/11848: WPF assembly resolution to respect AssemblyLoadContext
+11817 | not-selected | Fixing improper file format APIScan issue for DirectWriteForwarder
+11816 | not selected: not approved | Fix Nullable<T> detection inside MetadataLoadContext to emit proper BamlRecordType
+11800 | not selected: not approved | DragDrop: construct DragEventArgs correctly when raising DragLeave event (closes #11774)
+11778 | not selected: not approved | Exclude _wpftmp temp project from design-time markup compilation
+11766 | not selected: not approved | Fix WindowCollection removal and non-materialized window objects hanging Application
+11764 | not selected: not approved | Harden BindingGroup against re-entrant binding-expression changes
+11747 | not selected: not approved | Change MS.Internal.Span (ItemSpan.h) to value struct to reduce text related internal allocations
+11739 | not selected: not approved | Filter re-resolved analyzers from the WPF temporary project
+11735 | not-selected | Fix Popup/ContextMenu flicker caused by repositioning a fading out root
+11733 | not selected: not approved | Implement CA1036: Add missing comparison operators to IComparable<T> types
+11731 | not selected: not approved | Fix NaN regression in double parameter validation
+11730 | not-selected | Delete dead item group
+11727 | not selected: not approved | Clear IsThemeDictionary flag when ResourceDictionary gains an owner
+11684 | not selected: not approved | Text Rendering: Add DirectWrite color glyph (COLR v0) rendering support
+11680 | not selected: not approved | TabItem: fix StackOverflowException in OnPreviewGotKeyboardFocus
+11657 | not selected: not approved | Disconnect stale automation peers from UIA to fix memory leak in virtualized ItemsControls
+11644 | not selected: not approved | Fix TextServicesManager scan code forwarding for TSF
+11567 | not-selected | Fix DwmIsCompositionEnabled crash on Mono/wine-mono
+11564 | not selected: not approved | Fix StylusPointPropertyInfo crash from invalid HID min/max values
+11509 | not selected: not approved | Fix screen readers reading the wrong line on blank lines in textboxes (closes #7190)
+11488 | not selected: not approved | Suppress serialization rules from analysis repo-wide
+11487 | not selected: not approved | Input/Stylus: Make WISP pen processing more resilient against disposal
+11485 | ported | Fix SplashScreen fade-out transparency regression after CsWin32 refactor (#11321)
+11472 | not-selected | HwRender: fix ARM64 crash when GPU is suspended during Present (DXGI_ERROR_DEVICE_REMOVED)
+11467 | not-selected | WpfGfx: Fix headless RenderTargetBitmap rendering
+11465 | not selected: not approved | WpfGfx: Mitigate RemoveChild crash
+11463 | not-selected | PresentationFramework: Safer tooltip handling
+11461 | not selected: not approved | TextBoxView: fix crash during large selection with pending background layout
+11457 | not-selected | TextStore: initialize callback state before RegisterTextStore
+11455 | not selected: not approved | Avoid calling GetTempFileName in BitmapDownload
+11420 | ported | Fix off-by-one in PriorityBinding.InitializeClone
+11390 | not-selected | Fix text mapping for special characters
+11388 | not selected: not approved | [Managed DWrite] Reintroduce IDWriteFactory.CreateTextAnalyzer HRESULT validation
+11381 | not selected: not approved | Add DirectWriteForwarder unit tests
+11365 | not selected: not approved | Rework/simplify the Matrix Multiplication algorithm.
+11364 | not-selected | Stop preventing inlining of `Matrix.Identity` by making `Matrix.s_identity` readonly.
+11302 | ported | Fix incorrect registry path of StylusLogic (#11239)
+11287 | not selected: not approved | Remove Windows 2000 dead code
+11258 | ported | Fix post-sort index tracking in RBTree insertion sort
+11191 | not selected: not approved | Fix validation adorner race condition (#8969)
+11151 | not selected: not approved | Fix: reordered import in temporary project to ensure correct property…
+11139 | not selected: not approved | Optimize GlyphTypeface: Avoid create the cmap Dictionary when get Count only
+11124 | not-selected | Pass the HwndSource parameters directly
+11108 | not selected: not approved | Fix StylusPlugIn OnStylusDown/Move/Up invoked on UI thread and called out of order
+11068 | not selected: not approved | Fix #5428: DataGrid with template columns causes crash when scrolling
+11051 | not selected: not approved | Fix incorrect touch point coordinates when running application on secondary screen with WM_Pointer enabled
+10903 | not selected: not approved | Remove all ElementUtil allocations and stop boxing in DispatcherOperation
+10889 | not selected: not approved | Refactor WeakReferenceList/CopyOnWriteList as type-safe generic collections
+10884 | not selected: draft | Avoid boxing booleans during tracing and when setting `bool?` properties
+10883 | not selected: not approved | Stop duplicating Scroll code in TreeViewAutomationPeer / forward to base
+10882 | not selected: not approved | Remove Verify classes, use standard BCL throw helpers instead
+10881 | not selected: not approved | Remove unused dead code in BamlMapTable / XamlTypeMapper
+10880 | not selected: not approved | Avoid specialized-generic methods for object null checks in StylusTraceLogger
+10879 | not selected: not approved | Use StrongBox<Rect> over object field in GlyphRun
+10877 | not selected: not approved | Fix InvalidCastException in ComboBoxAutomationPeer / forward Scroll to ItemsControl
+10876 | not selected: draft | Remove non-CLS exceptions handlers and CS1058 suppressions (+ cleanup)
+10875 | not selected: not approved | Remove non-CLS exceptions handlers in PtsHost (dead code)
+10874 | not selected: not approved | Remove non-CLS exceptions handlers in LineServicesCallbacks (dead code)
+10856 | not selected: not approved | [MilCodeGen] Allow emitting empty-lines via NULL, including conditionals
+10845 | not selected: draft | Minimal support for `ObservableCollection<T>` range actions
+10762 | not selected: not approved | [StyleCleanUp] Fix MilCodeGen empty lines
+10750 | not selected: not approved | Swap `Dictionary<K, V>` with `HashSet<XamlMember>`, avoid double lookup
+10731 | not selected: not approved | [StyleCleanUp] Add readonly modifiers in WindowsBase
+10729 | not selected: not approved | [StyleCleanUp] Add readonly modifiers in PresentationBuildTasks
+10725 | not selected: draft | [StyleCleanUp] Use literals where appropriate (CA1802)
+10719 | not selected: not approved | Swap Dictionary<K, V> with HashSet<ICyclicBrush> in TreeWalkProgress
+10718 | not selected: draft | [StyleCleanUp] Static holder types should be `static` or `sealed` (CA1052)
+10715 | not selected: draft | Avoid caching `typeof` result to decrease code size and improve perf
+10713 | not selected: not approved | Add tests for public API surface of BitmapSizeOptions, cleanup the class
+10711 | not-selected | Use BooleanBoxes for default values in DependencyProperty metadata
+10706 | not selected: not approved | Fix ArgumentException with FromWidth/Height options in InteropBitmap
+10704 | not-selected | [StyleCleanUp] Specify StringComparison for correctness (CA1310)
+10701 | not selected: not approved | Remove Critical/Unsecure property/method proxies and CAS-related code
+10700 | not selected: not approved | Replace ArrayList from FrameworkElement with List<TemplateKey>
+10691 | not-selected | Avoid unnecessary delegate/closure allocations in UIElementAutomationPeer
+10690 | not selected: not approved | Replace double/float IsNaN + IsInfinity checks with optimized IsFinite
+10684 | not selected: not approved | Replace boxing Hashtable in Grid's Measure, improve performance
+10681 | not selected: not approved | Avoid boxing booleans and allocations in UncommonField<bool>
+10680 | not-selected | Remove unused dead code in ElementUtil, make class static
+10673 | not selected: not approved | Replace ArrayList from CompositionAdorner with List<AttributeRange>
+10671 | not selected: not approved | [Cleanup] Use named arguments in PresentationFramework
+10668 | not selected: not approved | [StyleCleanUp] Avoid legacy suppression format, use GlobalSuppressions (IDE0077)
+10664 | not selected: not approved | Remove ShaperBuffers/OpenTypeLayoutCache and NetFX v3.X dead code
+10657 | not-selected | Fix measuring passes in AdornerLayer of the underlying Adorner elements
+10649 | not selected: not approved | Fix Indeterminate Progress Bar animation with CacheMode set up
+10648 | not selected: not approved | [MilCodeGen] Optimize generated ValueSerializers code style and usings
+10647 | not-selected | [StyleCleanUp] Simplify conditional expression (IDE0075)
+10641 | not selected: not approved | Remove NetFX-specific dead code from DWriteForwarder compilation
+10636 | not selected: not approved | Remove dead code in BamlRecordReader associated with TreeBuilderBamlTranslator
+10635 | not selected: not approved | Remove TreeBuilder and all the dead code associated from PBT
+10630 | not selected: not approved | Optimize ComputerInkBoundingBox(LtoR), remove unnecessary additional branch
+10628 | not selected: not approved | Stop boxing booleans in DataBindEngine, use BooleanBoxes instead
+10622 | not selected: not approved | [StyleCleanUp] Use conditional delegate call (IDE1005)
+10618 | not selected: not approved | [MilCodeGen] Declare Equals/GetHashCode and property getters for fields as readonly
+10617 | not selected: not approved | [StyleCleanUp] Test for NaN correctly (CA2242)
+10613 | not selected: not approved | [StyleCleanUp] Use `is null` check (IDE0041)
+10603 | not selected: not approved | Use HashSet<T> in CommitManager instead of wrapped Dictionary<K, V>
+10543 | not selected: not approved | Replace static ImagingCache with instanced WeakReferenceCache<K, V>
+10542 | not-selected | Remove double dictionary lookup for ctor params lookup in WpfKnownType
+10523 | not-selected | [Managed DWrite] Migrate FontFileEnumerator to managed
+10477 | ported | Try fix DataGrid HTML clipboard data faulty
+10388 | not selected: not approved | Remove incompatible NETFX preprocessor conditionals from base libraries
+10386 | not selected: not approved | Remove duplicated code/branch to call into Milcore in Geometry
+10384 | not selected: not approved | Fix conversion of FlowDocument to RTF where the source contains NavigateUri with non-ASCII characters
+10381 | not selected: not approved | Fix InvalidCastException in Can/ConvertTo from MouseActionConverter
+10380 | not selected: not approved | Use ROS<char> for slicing in ClrNamespaceUriParser, reduce allocations
+10379 | not selected: not approved | [StyleCleanUp] Resolve CA1507 for exception formatting arguments
+10377 | not selected: not approved | Remove DUCE.CopyBytes
+10328 | not selected: draft | Remove allocations in BaseUriHelper, improve resource resolution performance
+10320 | not selected: not approved | Use stack-allocated/inline arrays with fixed lengths in more places
+10314 | not selected: not approved | Fix XamlDirective stack overflow exception
+10310 | not selected: not approved | Remove some allocations related to GudelineSet and DoubleCollection
+10289 | not selected: not approved | Fix InvalidCastException in Can/ConvertTo methods from KeyConverter
+10265 | not selected: not approved | Optimize conversion of MouseGesture from/to string, reduce allocations
+10262 | not selected: not approved | Optimize conversion of KeyGesture from/to string, reduce allocations
+10252 | not selected: draft | Fix interaction of RadioButton, shared bindings and hanging GC refs
+10251 | not selected: not approved | Remove locks in RadioButton and increase type safety (use generic types)
+10248 | not selected: not approved | Replace ArrayList in HwndHost with generic List<HwndSourceHook>
+10246 | not selected: not approved | Remove array allocation during SystemParametersInfo cache invalidation
+10245 | not selected: not approved | Remove interop dead code from PresentationFramework
+10237 | not selected: not approved | Replace boxing hashtable in AutomationPeer with ReadOnlyDictionary<K, V>
+10227 | not selected: not approved | Remove obsolete/dead code overloads and options from MimeObjectFactory
+10225 | not selected: not approved | Optimize Color/Brush parsing and string conversion, reduce allocs
+10220 | not selected: not approved | Remove IBrowserHostServices/INativeProgressPage and cleanup AppSecurityManager
+10107 | not selected: not approved | Add null check for `relativeTo` parameter in `GetTabletToElementTransform`
+10082 | not selected: not approved | Keep the Button HorizontalAlignment be Stretch in Fluent style
+10009 | not selected: not approved | Remove PartialArray<T> in favor of Span<T> and avoid struct boxing
+10008 | not selected: not approved | Use ReadOnlySpan<HwndWrapperHook> instead of a temporary heap array
+10004 | not selected: not approved | Remove locks on Style/TriggerBase counters, use atomic increments instead
+10003 | not selected: not approved | Update PropertyValues in TriggerBase/FrameworkElementFactory via reference
+10002 | not selected: not approved | Optimize lookups in FontEmbeddingManager, use HashSet over Dictionary
+10000 | not selected: not approved | Replace Hashtable/ArrayList in AccessKeyManager and remove locks
+9993 | not-selected | Use Spans and ReadOnlyCollection.Empty in TextBlock/Line, reduce allocs
+9990 | not selected: not approved | Remove GenericsInstances class from WindowsBase as it no longer needed
+9983 | not selected: not approved | Fix DataGrid hang during scroll to cell when UseLayoutRounding is enabled
+9982 | not selected: not approved | Remove ShowMessageBoxHelper from SecurityHelper (CAS remnants)
+9981 | not selected: not approved | Optimize working with EllipseGeometry/RectangleGeometry, reduce allocs
+9978 | not selected: not approved | Remove SafeSecurityHelperAvalon, move functionality to PresentationSource
+9977 | not selected: not approved | Remove Marshal Exception/HRESULT proxies from SecurityHelper, simplify code
+9975 | not-selected | Remove WLDP/UseLegacyDangerousClipboardDeserializationMode leftovers
+9969 | not selected: not approved | Swap backing for ParserStack from ArrayList to List<T>, improve performance
+9959 | not selected: not approved | Use ThreadStatic fields over LocalDataStoreSlot for improved performance
+9947 | not selected: not approved | Fix MouseWheelEventArgs.Delta from static to an instance readonly field
+9921 | not selected: not approved | Optimize SpecialBracketCharacters parsing and initialization of master caches
+9905 | not selected: not approved | Redefine GridLength as readonly struct to prevent defensive copies
+9902 | not selected: not approved | [Managed DWrite] Migrate part of DWriteTypeConverter to managed
+9888 | not selected: not approved | Optimize FigureLength struct conversion to string, reduce allocations
+9887 | not selected: not approved | Redefine FigureLength as readonly struct to prevent defensive copies
+9860 | not selected: not approved | Redefine PixelFormatChannelMask as readonly struct, optimize methods
+9844 | not selected: not approved | Optimize FontSourceCollection creation from a filesystem directory, reduce allocs
+9812 | not selected: not approved | Use optimized DoubleUtil methods
+9736 | not selected: not approved | Improve startup and runtime performance by removing XamlTypeInvoker dead code
+9663 | not selected: not approved | Minor Performance Optimization by Reduce hittest calculate for StylusPlugIn when the plugin list is empty
+9598 | not selected: not approved | Improve performance/decrease allocations in hWnd proxy for WindowsMenu
+9597 | not selected: not approved | Remove unnecessary array allocations in SelectionProcessor/SubTreeProcessor
+9568 | not selected: draft | Support range notifications
+9531 | not selected: not approved | Remove CheckedPointer struct and replace its use with Span<T> instances
+9364 | not selected: not approved | Remove allocations on all base converters, improve TokenizerHelper
+9352 | not selected: not approved | Fix InvalidOperationException in AvTrace and improve general thread-safety
+9199 | not selected: not approved | Replace ArrayList in DataFormats with List<DataFormat> and refactor the class
+9024 | not selected: not approved | Enhancement of RenderTargetBitmap to Support Hardware Rendering
+8841 | not selected: not approved | Replace `BufferCache` with `ArrayPool<T>`
+8834 | not selected: not approved | Update `MS.Internal.IO.Packaging` classes
+8739 | not selected: not approved | Prefer use of interpolated strings in PresentationUI and ReachFramework
+8715 | not-selected | Fix ItemsControl Automation Again
+8702 | not selected: draft | Introducing Trace helper methods in PresentationCore
+8616 | not selected: not approved | Prefer use of interpolated strings in PresentationCore
+8483 | not selected: not approved | More uses of ArgumentNullException.ThrowIfNull and ArgumentException.ThrowIfNullOrEmpty
+8416 | not selected: not approved | Improving array copy performance in `StylusPoint.CopyAdditionalData` by using Span
+8379 | not-selected | Simplify IncludePackageReferencesDuringMarkupCompilation
+8250 | not selected: not approved | TextEditorTyping ignore space commands
+8209 | not selected: not approved | Correct PerMonitorV2 DPI for popups without targets
+8201 | not-selected | Release COM object in TextStore
+8200 | not selected: not approved | ItemsCommands
+8039 | not selected: not approved | Adding System.Windows.Media.Animation.BackEase as known type.
+8005 | not selected: not approved | Unseal the `PasswordBox` to allow it to be extended with, for example, a clear button.
+7783 | not selected: not approved | [WIP] Allow focus on disabled controls
+7738 | not selected: not approved | Drag & Drop virtual files
+7665 | not-selected | Disable nullability warnings for ref projects
+7472 | not selected: not approved | make TriggerBase to "public"
+7406 | not selected: not approved | Implement IList on PageContentCollection and DocumentReferenceCollection
+7390 | not selected: not approved | Fix the SortDescriptionCollection may throw NullReferenceException when clear
+7335 | not selected: not approved | Issue 6530 automation peer for context menu support groups
+7256 | not selected: draft | File dialog controls
+7229 | not selected: not approved | Add NavigationService.RemoveForwardEntry
+7223 | not selected: not approved | Adding CreateBitmapSourceFromWICBitmap method to System.Windows.Interop.Imaging
+7196 | not selected: not approved | Fully qualify types in code generated by markup compiler
+6843 | not selected: not approved | Close Stream when creating an ImageSource from a Uri
+6840 | not selected: not approved | Fix get TransformToDevice in Stylus Input thread will throw the InvalidOperationException
+6790 | not selected: not approved | Adding the lock to keep the WeakEventTable ThreadSafe
+6749 | not selected: not approved | Fix bind null name, error bind will throw NullReferenceException
+6606 | not selected: not approved | First stab at ComWrappers usage in the WPF
+6557 | not selected: not approved | Public the Menu Parameters set API
+6443 | not selected: not approved | Use Dictionary instead of Hashtable in WeakEventTable
+6354 | not selected: not approved | DynamicResource support for app resource changes
+6252 | not selected: not approved | Optimize the code of OSVersionHelper
+6219 | not selected: not approved | Optimize Measure and Arrange
+6097 | not selected: not approved | Adds Support for ObservableCollection<T> and Collection<T> Range APIs from dotnet/runtime
+5729 | not selected: draft | Draft: Performance improvement for UIElement.Arrange and UIElement.Measure
+5325 | not selected: not approved | Enable Single File Analyzer
+4340 | not selected: not approved | Try to create application before show SplashScreen
+4111 | not selected: not approved | Using Per-computed bounds in ErasingStroke
+4106 | not selected: not approved | In WispLogic.cs, improve performance by reducing memory copy of arrays
+4101 | not selected: not approved | Try fix stroke memory leak
+4026 | not selected: not approved | Add XamlObjectCreationFactory to improve the performance of XAML creation of objects
+3878 | not selected: not approved | Implemented the RecognizesAccessKey property in the label and its def…
+3066 | not selected: not approved | Issue 96: Use AssemblyName property in XmlnsDefinitionAttribute
+2924 | not selected: not approved | Bugfix: BindingListCollectionView item replace issue (#1314)
+1171 | not selected: not approved | Using a stopwatch and timespan instead of DateTime and uint
+1163 | not selected: not approved | Select all text on triple click when no rich content
+996 | not selected: not approved | Add FlagsToEnable property to JumpTask to allow JumpList to set the SHELL_LINK_DATA_FLAGS enumeration on the shell link
+945 | not selected: not approved | Catch and rethrow the exception in StylusPlugIn
+306 | not selected: not approved | MarkupExtension use interface instead of abstract class

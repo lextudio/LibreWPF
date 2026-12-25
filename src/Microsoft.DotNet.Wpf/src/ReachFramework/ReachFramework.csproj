@@ -55,6 +55,7 @@
     <Compile Include="$(WpfSharedDir)\MS\Internal\UriComparer.cs " />
     <Compile Include="$(WpfSharedDir)\MS\Utility\BindUriHelper.cs" />
     <Compile Include="GlobalUsings.cs" />
+    <Compile Include="MS\Internal\ReachAppContextSwitches.cs" />
     <Compile Include="Serialization\manager\IXpsSerializationManager.cs" />
     <Compile Include="Serialization\manager\IXpsSerializationManagerAsync.cs" />
     <Compile Include="Serialization\manager\XpsOMHierarchySimulator.cs" />

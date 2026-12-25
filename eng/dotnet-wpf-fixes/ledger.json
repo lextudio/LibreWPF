@@ -1,0 +1,497 @@
+{
+  "reviewedThrough": {
+    "main": "6bdc37ecaa75215588bf41ee80704df115756be8",
+    "release/11.0": "967bdae86308c3e2780e15f8a3de951d97609690"
+  },
+  "commits": {
+    "6ebec6211a69e7d86e24116b29b9e5d571f8f9e3": {
+      "state": "ported",
+      "title": "Fix potential issues in WPF Native Code  (#11797)",
+      "reason": "Security: stricter checks when loading restrictive XAML. The C++ files were updated too, but no OpenAvalon package is built from them."
+    },
+    "8218c1c1856f91ffe2b7a1b8a8137ec375a875d6": {
+      "state": "ported",
+      "title": "Fix potential issues in WPF Native Code (#11835)",
+      "reason": "Security: XPS content cannot leave its package, and default credentials go only to trusted zones. The credential code runs on Windows only, as before. The C++ files were updated too, but no OpenAvalon package is built from them."
+    },
+    "65d15adece1df9a73e3d1abc11f8bbf99e9fc7a9": {
+      "state": "ported",
+      "title": "Fix potential issues in WPF Native Code (#12033)",
+      "reason": "Security: navigation types in restrictive XAML, XPS signature coverage and XAML nesting depth. The C++ files were updated too, but no OpenAvalon package is built from them."
+    },
+    "1cfc37f708f91ff4556bd25af414546c446f3a16": {
+      "state": "ported",
+      "title": "Restoring autoConvert behavior in Clipboard APIs (#11837)",
+      "reason": "Clipboard reads honor autoConvert again."
+    },
+    "9e1f231eff9f4607f78e1cf307a7aeabd5853264": {
+      "state": "ported",
+      "title": "Try fix WriteableBitmap hangs when source bitmap is rendered on other thread (#4425)",
+      "reason": "Ported from the pull request."
+    },
+    "31e9c63a0c3417a7ed7a63fdd3318743d7c80cbd": {
+      "state": "ported",
+      "title": "[WriteableBitmap] Retain the _lockCount == 0 guard so subscription and notification occur only after the final unlock (#12139)",
+      "reason": "Ported from the pull request."
+    },
+    "e89a851c5792c8777a7115cc7a797fd0c045fdd4": {
+      "state": "ported",
+      "title": "Fix FatalExecutionEngineError on insert at start of soft-wrapped line in TextBox (#11481) (#11641)",
+      "reason": "Ported from the pull request."
+    },
+    "4d73ae12f0ff8ac03b2a6ad336f0b519f3a6a3c4": {
+      "state": "ported",
+      "title": "Fix touch Click not raised after a tap opens a modal dialog (#11999)",
+      "reason": "Ported from the pull request; the product code equals the merged version."
+    },
+    "62ea9841f28d49e0295d0a66c0d2c053a5e0b031": {
+      "state": "ported",
+      "title": "Fix ToolBarTray negative measure constraint (#11648)",
+      "reason": "ToolBarTray no longer measures with a negative size."
+    },
+    "08bcb8de333c73916f3eab86f92fd1d250c67e61": {
+      "state": "ported",
+      "title": "Fix completed WISP touch promotion across modal dialogs (#12034)",
+      "reason": "Touch promotion across modal dialogs; Windows only."
+    },
+    "6bdc37ecaa75215588bf41ee80704df115756be8": {
+      "state": "ported",
+      "title": "Fix temporary WPF assembly identity evaluation (#11995)",
+      "reason": "Assembly identity of the temporary markup compilation project."
+    },
+    "fe27e3bb3d411794e88827c1dfa48fb7567fced8": {
+      "state": "waiting",
+      "title": "Fix providing EnhancedMetafile to other applications through the clip… (#11988)",
+      "reason": "Needs AllowedTymeds in System.Private.Windows.Core (LibreWinForms) and enhanced metafiles in our own WpfOleServices."
+    },
+    "4d8df4924e8be3d2279e022346649e8f862166ab": {
+      "state": "waiting",
+      "title": "[main] Restore WPF clipboard text auto conversion for managed data objects (#12124)",
+      "reason": "Needs the matching change in System.Private.Windows.Core (LibreWinForms). It also calls user32 on every system, which would break Clipboard.ContainsText outside Windows."
+    },
+    "e447f1ddfb16317db0db8fd9b9ffb3291cfbe2c5": {
+      "state": "not-built",
+      "title": "Fix kern subsetting regression for fonts with >64KB kern tables (#11877)",
+      "reason": "TtfDelta is native code that OpenAvalon does not build."
+    },
+    "0e20ab52b574b83d81ec96f299093a22a6197b28": {
+      "state": "not-built",
+      "title": "Remove C4995 suppression (#11807)",
+      "reason": "A compiler setting of the native projects."
+    },
+    "2ca037562c207924e53cfcc99286e523d3694de3": {
+      "state": "not-needed",
+      "title": "Add CodeQL comments to clarify trusted input handling in ResourcesGen… (#11763)",
+      "reason": "Comments only."
+    },
+    "dbd3026982f09a279e4595666c07bb6136f579c3": {
+      "state": "not-needed",
+      "title": "Use Platforms dependency for runtime installation (#12057)",
+      "reason": "Build infrastructure of dotnet/wpf."
+    },
+    "1b52df69d2dbfd5f78600bd5c174566a4b872ec3": {
+      "state": "not-needed",
+      "title": "Add dotnet12 feeds to NuGet.config (#11893)",
+      "reason": "Build infrastructure of dotnet/wpf."
+    },
+    "49ae5cd6e0ba39eb9d54b93e35af6a0bfe0b7d51": {
+      "state": "not-needed",
+      "title": "Retarget WPF to .NET 12 (#12097)",
+      "reason": "Build infrastructure of dotnet/wpf."
+    },
+    "ae7ab9b222d2af2bfb33cef2ee008252b49b5a2f": {
+      "state": "ported",
+      "title": "[release/11.0] Restoring autoConvert behavior in Clipboard APIs (#11895)",
+      "reason": "The same change as on main."
+    },
+    "dde75d6eacd85ce92eee43cd71acd13ce28eeae3": {
+      "state": "waiting",
+      "title": "[release/11.0] Restore WPF clipboard text auto conversion for managed data objects (#12125)",
+      "reason": "The same change as on main (#12124)."
+    },
+    "ba0184a9c8b9f81b23f85c045c57bec478ff8242": {
+      "state": "waiting",
+      "title": "[release/11.0] Fix providing EnhancedMetafile to other applications through the clipboard (#12059)",
+      "reason": "The same change as on main (#11988)."
+    },
+    "117bc329377c4742a468f6e514cc3117a84e4bee": {
+      "state": "not-built",
+      "title": "[release/11.0] Remove C4995 suppression (#12209)",
+      "reason": "The same change as on main."
+    }
+  },
+  "pullRequests": {
+    "12195": {
+      "state": "not-selected",
+      "title": "Fix typos in documentation",
+      "reason": "Spelling in documentation.",
+      "head": "be127330ae822f610269cc4435d550a0c9fc7fb1",
+      "approvals": [
+        "amarinov-msft",
+        "lindexi",
+        "wnvko-msft"
+      ]
+    },
+    "12169": {
+      "state": "ported",
+      "title": "Fix MSB3030 when RestoreDoNotWriteDependencyGraphSpec is enabled",
+      "reason": "MSB3030 with RestoreDoNotWriteDependencyGraphSpec. Ported on 2026-12-10, before approval was required.",
+      "head": "f856fe020f7e21361d3a1d3c325ffa7e4fec00a5",
+      "approvals": []
+    },
+    "12166": {
+      "state": "not-selected",
+      "title": "Mark FileClassifier as MSBuild-multithreadable",
+      "reason": "Speeds up builds, fixes nothing. Wait for the merge.",
+      "head": "8f64e8d02ee18bc451eed06f3fbc4e6fbdf2422c",
+      "approvals": [
+        "AR-May",
+        "dipeshmsft"
+      ]
+    },
+    "12158": {
+      "state": "ported",
+      "title": "Do not activate the window when applying the new DPI scale",
+      "reason": "No activation when a window gets a new DPI scale.",
+      "head": "1d642c93cd5cb7ba3d9448504394fddd407a2495",
+      "approvals": [
+        "lindexi"
+      ]
+    },
+    "12148": {
+      "state": "not-selected",
+      "title": "Hide edges from IME during SetText",
+      "reason": "Changes how the text tree counts characters during an IME composition (over 500 lines). Too much risk before it is merged.",
+      "head": "b6a3d1b519ffdffce68ea9389093c6812f525d32",
+      "approvals": [
+        "amarinov-msft",
+        "dipeshmsft"
+      ]
+    },
+    "12092": {
+      "state": "not-selected",
+      "title": "Gate calibrated priority and daily private-board publication",
+      "reason": "Triage tooling of dotnet/wpf.",
+      "head": "8dff35d86c0850b4bf7cfd8ee31c159b54adb8bd",
+      "approvals": [
+        "himgoyalmicro",
+        "subhajitm"
+      ]
+    },
+    "11984": {
+      "state": "ported",
+      "title": "Fix culture invariance of ArcSegment's RotationAngle during XPS serialization",
+      "reason": "Culture of the arc angle in XPS output.",
+      "head": "4dc16692271066a110181eefb27b9b2066042936",
+      "approvals": [
+        "lindexi",
+        "miloush"
+      ]
+    },
+    "11958": {
+      "state": "ported",
+      "title": "Fix: TabPanel row count during arrange",
+      "reason": "Row count of TabPanel. Ported on 2026-12-10, before approval was required.",
+      "head": "ec4505f6abf76ef945eb975d44bb99aca23f74c1",
+      "approvals": []
+    },
+    "11949": {
+      "state": "ported",
+      "title": "Fix crash when input language LANGID exceeds Int16.MaxValue",
+      "reason": "Crash with a language identifier above Int16.MaxValue. Ported on 2026-12-10, before approval was required.",
+      "head": "84b56c13dbad2ec70f9418e5997a54d25c31ceb0",
+      "approvals": []
+    },
+    "11900": {
+      "state": "ported",
+      "title": "Fix GridSplitter runaway resize when a neighboring star definition is clamped",
+      "reason": "GridSplitter with a clamped star definition. Ported on 2026-12-10, before approval was required.",
+      "head": "7b54ddfaa4de405005b373bbbd7b7187c1ee3637",
+      "approvals": []
+    },
+    "11864": {
+      "state": "ported",
+      "title": "Fix Binding errors when Ribbon is outside of RibbonWindow",
+      "reason": "Binding errors of a Ribbon outside RibbonWindow. Ported on 2026-12-10, before approval was required.",
+      "head": "fa2859057a5d89fa19db23af3ebcd3a5530e2066",
+      "approvals": []
+    },
+    "11817": {
+      "state": "not-selected",
+      "title": "Fixing improper file format APIScan issue for DirectWriteForwarder",
+      "reason": "Native build setting.",
+      "head": "7329f4af8290c305b820a56df8a34443773b76ff",
+      "approvals": [
+        "himgoyalmicro",
+        "pranav-gupta-msft",
+        "subhajitm"
+      ]
+    },
+    "11735": {
+      "state": "not-selected",
+      "title": "Fix Popup/ContextMenu flicker caused by repositioning a fading out root",
+      "reason": "Creates a new window for every fading popup, which costs time on the systems where OpenAvalon hosts popups itself. Doubtful.",
+      "head": "fe18b91aefb1569112d660896ec434abe4b08537",
+      "approvals": [
+        "amarinov-msft",
+        "miloush"
+      ]
+    },
+    "11730": {
+      "state": "not-selected",
+      "title": "Delete dead item group",
+      "reason": "Cleanup.",
+      "head": "201806b9fb2cddf452fa1866615fc12189f5eb28",
+      "approvals": [
+        "mmanolova-msft"
+      ]
+    },
+    "11567": {
+      "state": "not-selected",
+      "title": "Fix DwmIsCompositionEnabled crash on Mono/wine-mono",
+      "reason": "For wine-mono only; a maintainer says it is not needed.",
+      "head": "ede832f809f2d26d2e1f46021ded028df54ade1c",
+      "approvals": [
+        "lindexi"
+      ]
+    },
+    "11485": {
+      "state": "ported",
+      "title": "Fix SplashScreen fade-out transparency regression after CsWin32 refactor (#11321)",
+      "reason": "The blend function was never stored, so the splash screen vanished instead of fading out.",
+      "head": "77f7770016eb490e0471cf3e9f23ccfa067c6354",
+      "approvals": [
+        "miloush"
+      ]
+    },
+    "11472": {
+      "state": "not-selected",
+      "title": "HwRender: fix ARM64 crash when GPU is suspended during Present (DXGI_ERROR_DEVICE_REMOVED)",
+      "reason": "Native renderer, which OpenAvalon does not build.",
+      "head": "3096b13472abb6e7f0146ac300eac62717fb5414",
+      "approvals": [
+        "lindexi"
+      ]
+    },
+    "11467": {
+      "state": "not-selected",
+      "title": "WpfGfx: Fix headless RenderTargetBitmap rendering",
+      "reason": "Native renderer, which OpenAvalon does not build.",
+      "head": "738042a06b004d0f0a7be788247b8c1f56f32801",
+      "approvals": [
+        "amarinov-msft"
+      ]
+    },
+    "11463": {
+      "state": "not-selected",
+      "title": "PresentationFramework: Safer tooltip handling",
+      "reason": "What the tooltip does after its source is gone is not tested, and a review comment is open.",
+      "head": "3534ed722a3c64b548e3b598d2d113728cf657f8",
+      "approvals": [
+        "amarinov-msft"
+      ]
+    },
+    "11457": {
+      "state": "not-selected",
+      "title": "TextStore: initialize callback state before RegisterTextStore",
+      "reason": "The change handler stays attached when the registration fails. Not tested. Doubtful.",
+      "head": "3ce3b251ebcd8f2a1c380bc069d82fd9f0f3aed9",
+      "approvals": [
+        "gpaskaleva-msft"
+      ]
+    },
+    "11420": {
+      "state": "ported",
+      "title": "Fix off-by-one in PriorityBinding.InitializeClone",
+      "reason": "The loop read one element past the end.",
+      "head": "a28203d82c4e9861a775767a1e330fd625281b5f",
+      "approvals": [
+        "lindexi"
+      ]
+    },
+    "11390": {
+      "state": "not-selected",
+      "title": "Fix text mapping for special characters",
+      "reason": "Changes text itemization in the C++ forwarder together with managed code; our portable text code is different.",
+      "head": "f5924d9120a866ee6e30fefc64d31c92500ea9ac",
+      "approvals": [
+        "mmanolova-msft"
+      ]
+    },
+    "11364": {
+      "state": "not-selected",
+      "title": "Stop preventing inlining of `Matrix.Identity` by making `Matrix.s_identity` readonly.",
+      "reason": "Performance only.",
+      "head": "49a4e25229392d40d6a16fc02d8d6ad3ec49c877",
+      "approvals": [
+        "lindexi"
+      ]
+    },
+    "11302": {
+      "state": "ported",
+      "title": "Fix incorrect registry path of StylusLogic (#11239)",
+      "reason": "The registry path contained its root twice, so the settings were never read.",
+      "head": "786fb91314d5a29ce1672c6fddc04cdd2b47d610",
+      "approvals": [
+        "lindexi"
+      ]
+    },
+    "11258": {
+      "state": "ported",
+      "title": "Fix post-sort index tracking in RBTree insertion sort",
+      "reason": "The index of a found node was relative to its subtree. Has tests.",
+      "head": "bd22dc0e9d921f6199475d9efe416feb855b4e3c",
+      "approvals": [
+        "h3xds1nz",
+        "lindexi"
+      ]
+    },
+    "11124": {
+      "state": "not-selected",
+      "title": "Pass the HwndSource parameters directly",
+      "reason": "Refactoring.",
+      "head": "6e23ef8c4d4a5c10d7cadeda53290dc2d0020148",
+      "approvals": [
+        "h3xds1nz",
+        "himgoyalmicro"
+      ]
+    },
+    "10711": {
+      "state": "not-selected",
+      "title": "Use BooleanBoxes for default values in DependencyProperty metadata",
+      "reason": "Performance only.",
+      "head": "52c25da21fa88ad1b6a7a7c7a4698aedad632bbf",
+      "approvals": [
+        "jizc"
+      ]
+    },
+    "10704": {
+      "state": "not-selected",
+      "title": "[StyleCleanUp] Specify StringComparison for correctness (CA1310)",
+      "reason": "Cleanup.",
+      "head": "df06cef0bed87ed5758f7d077fecdcea1920d742",
+      "approvals": [
+        "siagupta0202"
+      ]
+    },
+    "10691": {
+      "state": "not-selected",
+      "title": "Avoid unnecessary delegate/closure allocations in UIElementAutomationPeer",
+      "reason": "Performance only.",
+      "head": "3d5663b911359099243c9235b82e3fb518cd5a47",
+      "approvals": [
+        "harshit7962"
+      ]
+    },
+    "10680": {
+      "state": "not-selected",
+      "title": "Remove unused dead code in ElementUtil, make class static",
+      "reason": "Cleanup.",
+      "head": "beb37d9b5eb5d4211555ecd71c23087b0b67e760",
+      "approvals": [
+        "dipeshmsft"
+      ]
+    },
+    "10657": {
+      "state": "not-selected",
+      "title": "Fix measuring passes in AdornerLayer of the underlying Adorner elements",
+      "reason": "Changes when adorners are measured, without a test. Doubtful.",
+      "head": "e04f31c7dadf525c7bca6b8c3552170f19e8d845",
+      "approvals": [
+        "miloush"
+      ]
+    },
+    "10647": {
+      "state": "not-selected",
+      "title": "[StyleCleanUp] Simplify conditional expression (IDE0075)",
+      "reason": "Cleanup.",
+      "head": "6fda48b61cc5a7f69f911ead0e5f97380e9a26e1",
+      "approvals": [
+        "dipeshmsft"
+      ]
+    },
+    "10542": {
+      "state": "not-selected",
+      "title": "Remove double dictionary lookup for ctor params lookup in WpfKnownType",
+      "reason": "Performance only.",
+      "head": "1eb8048866b8b8c5a9998828e0da4ef2826c64c0",
+      "approvals": [
+        "siagupta0202"
+      ]
+    },
+    "10523": {
+      "state": "not-selected",
+      "title": "[Managed DWrite] Migrate FontFileEnumerator to managed",
+      "reason": "Moves C++ code to C#; OpenAvalon does not use that code.",
+      "head": "b28fdf8139ad7169c6c2547f321e11702e3950d6",
+      "approvals": [
+        "JeremyKuhne"
+      ]
+    },
+    "10477": {
+      "state": "ported",
+      "title": "Try fix DataGrid HTML clipboard data faulty",
+      "reason": "The byte offsets in the header did not match the text. Checked by a test here.",
+      "head": "6a1975b4ae4c558baa7d11189a3e185dd108f200",
+      "approvals": [
+        "halgab",
+        "miloush"
+      ]
+    },
+    "9993": {
+      "state": "not-selected",
+      "title": "Use Spans and ReadOnlyCollection.Empty in TextBlock/Line, reduce allocs",
+      "reason": "Performance only.",
+      "head": "aae70f829b044e6942da2e2d5755a54e54837a72",
+      "approvals": [
+        "amarinov-msft"
+      ]
+    },
+    "9975": {
+      "state": "not-selected",
+      "title": "Remove WLDP/UseLegacyDangerousClipboardDeserializationMode leftovers",
+      "reason": "Cleanup.",
+      "head": "23b8b44cb6768f1374c86786fc5f2421da6c083d",
+      "approvals": [
+        "mmanolova-msft"
+      ]
+    },
+    "8715": {
+      "state": "not-selected",
+      "title": "Fix ItemsControl Automation Again",
+      "reason": "Changes the automation tree, and the discussion about the right behavior is not settled.",
+      "head": "6ed12218d42b0e6a0aca0b28cec10863040d0af8",
+      "approvals": [
+        "lindexi"
+      ]
+    },
+    "8379": {
+      "state": "not-selected",
+      "title": "Simplify IncludePackageReferencesDuringMarkupCompilation",
+      "reason": "Simplification of the build targets.",
+      "head": "b4b9c9e3586cbddab7877b210e035c1743adbae3",
+      "approvals": [
+        "KirillOsenkov",
+        "Kuldeep-MS"
+      ]
+    },
+    "8201": {
+      "state": "not-selected",
+      "title": "Release COM object in TextStore",
+      "reason": "Releases COM references whose ownership is not tested. Doubtful.",
+      "head": "c0e2071f6836706657e1a21c2a7a6aa0f3c2df2a",
+      "approvals": [
+        "mmanolova-msft"
+      ]
+    },
+    "7665": {
+      "state": "not-selected",
+      "title": "Disable nullability warnings for ref projects",
+      "reason": "Build setting.",
+      "head": "639e7807f186f4dd6c996c967d99413f29a1d560",
+      "approvals": [
+        "dipeshmsft"
+      ]
+    }
+  }
+}

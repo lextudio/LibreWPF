@@ -156,7 +156,7 @@ public class ClipboardTests
     public void SetFileDropList_NullFilePaths_ThrowsArgumentNullException()
     {
         Action action = () => Clipboard.SetFileDropList(null!);
-        action.Should().Throw<ArgumentNullException>().WithParameterName("filePaths");
+        action.Should().Throw<ArgumentNullException>().WithParameterName("fileDropList");
     }
 
     [WpfFact]

@@ -277,7 +277,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
                 PortableWpfServiceKey.PresentationCore,
                 out var clipboardService))
         {
-            clipboardService.Register(GetPortableClipboardText, SetPortableClipboardText);
+            RegisterClipboard(clipboardService);
             return true;
         }
 
@@ -481,6 +481,15 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     {
         if (service.ServiceKey == PortableWpfServiceKey.PresentationCore ||
             service.ServiceKey == PortableWpfServiceKey.WinForms)
+        {
+            RegisterClipboard(service);
+        }
+    }
+
+    private static void RegisterClipboard(IPortableClipboardServiceRegistrar service)
+    {
+        if (!(OperatingSystem.IsMacOS() || OperatingSystem.IsLinux()) ||
+            !service.TryRegister(Platform.DesktopWpfClipboard.Instance))
         {
             service.Register(GetPortableClipboardText, SetPortableClipboardText);
         }

@@ -22,6 +22,8 @@ internal static class PortableClipboardService
     private static bool s_hasManagedClipboardState;
     private static Func<string?>? s_getText;
     private static Action<string?>? s_setText;
+    // The clipboard of a system that is asked every time; the fields above serve one that holds text alone.
+    private static IPortableClipboard? s_clipboard;
 
     internal static bool IsEnabled
     {
@@ -51,8 +53,26 @@ internal static class PortableClipboardService
         return new Registration(getText, setText);
     }
 
+    /// <param name="clipboard">Null goes back to the clipboard for text.</param>
+    internal static bool TryRegister(IPortableClipboard? clipboard)
+    {
+        if (s_isWindows)
+        {
+            return false;
+        }
+
+        Volatile.Write(ref s_clipboard, clipboard);
+        return true;
+    }
+
     internal static void Clear()
     {
+        if (Volatile.Read(ref s_clipboard) is { } clipboard)
+        {
+            clipboard.SetData(null);
+            return;
+        }
+
         lock (s_sync)
         {
             s_dataObject = null;
@@ -95,6 +115,17 @@ internal static class PortableClipboardService
         if (s_isWindows)
         {
             return false;
+        }
+
+        if (Volatile.Read(ref s_clipboard) is { } clipboard)
+        {
+            dataObject = clipboard.GetData() switch
+            {
+                null => null,
+                PortableClipboardData own => own.Source,
+                { } data => new PortableSystemDataObject(data),
+            };
+            return true;
         }
 
         lock (s_sync)
@@ -144,6 +175,12 @@ internal static class PortableClipboardService
         if (s_isWindows)
         {
             return false;
+        }
+
+        if (Volatile.Read(ref s_clipboard) is { } clipboard)
+        {
+            isCurrent = clipboard.GetData() is PortableClipboardData own && ReferenceEquals(own.Source, data);
+            return true;
         }
 
         lock (s_sync)
@@ -205,6 +242,12 @@ internal static class PortableClipboardService
         if (s_isWindows)
         {
             return false;
+        }
+
+        if (Volatile.Read(ref s_clipboard) is { } clipboard)
+        {
+            clipboard.SetData(new PortableClipboardData(dataObject));
+            return true;
         }
 
         bool hasUnicodeText = TryGetUnicodeText(dataObject, out string? text);
@@ -300,6 +343,11 @@ internal static class PortableClipboardService
         public IDisposable Register(Func<string?> getText, Action<string?> setText)
         {
             return PortableClipboardService.Register(getText, setText);
+        }
+
+        public bool TryRegister(IPortableClipboard clipboard)
+        {
+            return PortableClipboardService.TryRegister(clipboard);
         }
 
         public void Clear()

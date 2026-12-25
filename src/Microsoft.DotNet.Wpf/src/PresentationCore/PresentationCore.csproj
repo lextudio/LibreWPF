@@ -445,6 +445,7 @@
     <Compile Include="System\Windows\OleServicesContext.cs" />
     <Compile Include="System\Windows\Ole\DataObjectAdapter.cs" />
     <Compile Include="System\Windows\Ole\WpfOleServices.cs" />
+    <Compile Include="System\Windows\PortableClipboardData.cs" />
     <Compile Include="System\Windows\PortableClipboardService.cs" />
     <Compile Include="System\Windows\IPortablePresentationSourceHost.cs" />
     <Compile Include="System\Windows\IPortableWindowFrameLayout.cs" />

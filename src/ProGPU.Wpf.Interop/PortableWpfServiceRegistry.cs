@@ -13,7 +13,12 @@ public interface IPortableClipboardServiceRegistrar
 {
     PortableWpfServiceKey ServiceKey { get; }
 
+    /// <summary>A clipboard that holds text alone. What this process copied is remembered beside it.</summary>
     IDisposable Register(Func<string?> getText, Action<string?> setText);
+
+    /// <summary>A clipboard that holds everything; it goes before one for text.</summary>
+    /// <returns>False when the service uses text alone.</returns>
+    bool TryRegister(IPortableClipboard clipboard) => false;
 
     void Clear();
 

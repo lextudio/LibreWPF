@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading.Tasks;
 using NWayland;
 using NWayland.Protocols.Wayland;
+using OpenAvalon.Desktop;
 using ProGPU.Wpf.Interop;
 
 namespace System.Windows.Media.ProGPU.Platform.Wayland;
@@ -20,10 +21,18 @@ namespace System.Windows.Media.ProGPU.Platform.Wayland;
 internal sealed unsafe class WaylandDataDevice
 {
     private const string UriList = "text/uri-list";
-    // Says whose clipboard it is while WPF holds something there that has no text.
+    // Says whose clipboard it is, also when what was copied has no form for other applications.
     private const string Owned = "application/x-librewpf-clipboard";
     internal static readonly string[] s_textTypes =
         ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"];
+    private const string GnomeFiles = "x-special/gnome-copied-files";
+    // The other names under which applications ask for the same thing, the best first.
+    private static readonly (string Type, string Mime)[] s_aliases =
+    [
+        .. s_textTypes[1..].Select(type => (type, ClipboardFormats.Text)),
+        ("application/rtf", ClipboardFormats.Rtf), ("text/richtext", ClipboardFormats.Rtf),
+        ("audio/x-wav", ClipboardFormats.Wave), (GnomeFiles, ClipboardFormats.Files),
+    ];
     internal static readonly TimeSpan s_patience = TimeSpan.FromSeconds(2);
 
     private readonly WaylandConnection _connection;
@@ -43,35 +52,45 @@ internal sealed unsafe class WaylandDataDevice
         _device = manager.GetDataDevice(seat, new DeviceListener(this));
     }
 
-    /// <returns>False when the compositor would refuse: only the application the user works with may copy.</returns>
-    internal bool TrySetText(string? text)
+    /// <returns>False when the compositor refuses: only the application the user works with may copy.</returns>
+    internal bool TrySet(ClipboardCopy copy)
     {
         if (_connection.Input.KeyboardWindow == null || !_connection.Input.TryGetLastSerial(out uint serial))
         {
             return false;
         }
 
-        var listener = new SourceListener(this, text);
+        var listener = new SourceListener(this, copy);
         WlDataSource source = _manager.CreateDataSource(listener);
-        source.Offer(Owned);
-        if (!string.IsNullOrEmpty(text))
+        string mark = Owned + ";copy=" + Guid.NewGuid().ToString("N");
+        source.Offer(mark);
+        foreach (string type in copy.Types.Concat(s_aliases.Where(alias => copy.Data.ContainsKey(alias.Mime)).Select(alias => alias.Type)))
         {
-            foreach (string type in s_textTypes)
-            {
-                source.Offer(type);
-            }
+            source.Offer(type);
         }
 
         _device.SetSelection(source, serial);
+        // It refuses without a word when another application has copied since the event of that serial. What it takes it
+        // offers to the focused window, which is one of this process.
+        _connection.Display.Roundtrip();
+        if (_selection == null || !_offers[_selection.Handle].Types.Contains(mark))
+        {
+            source.Destroy();
+            _connection.Flush();
+            return false;
+        }
+
         _source = listener;
-        _connection.Flush();
+        WaylandClipboard.s_offered = copy;
         return true;
     }
 
     /// <returns>False when the compositor has not told this application what is on the clipboard.</returns>
-    internal bool TryGetText(out string? text)
+    internal bool TryGet(out IClipboardContents? contents)
     {
-        text = _source?.Text;
+        // Word of what another application has just copied may be on its way.
+        _connection.Display.Roundtrip();
+        contents = _source?.Copy;
         if (_source != null)
         {
             return true;
@@ -82,13 +101,52 @@ internal sealed unsafe class WaylandDataDevice
             return _connection.Input.KeyboardWindow != null;
         }
 
-        if (ChooseType(_offers[_selection.Handle].Types, s_textTypes) is { } type &&
-            Request(_selection, type) is { } descriptor)
+        contents = _offers[_selection.Handle].Contents ??= new OfferContents(this, _selection, _offers[_selection.Handle].Types);
+        return true;
+    }
+
+    private sealed class OfferContents : IClipboardContents
+    {
+        private readonly WaylandDataDevice _owner;
+        private readonly WlDataOffer _offer;
+        // What the other application calls each type.
+        private readonly Dictionary<string, string> _names = new();
+
+        internal OfferContents(WaylandDataDevice owner, WlDataOffer offer, HashSet<string> types)
         {
-            text = DecodeText(ReadToEnd(descriptor, s_patience));
+            _owner = owner;
+            _offer = offer;
+            foreach (string type in types)
+            {
+                _names[type] = type;
+            }
+
+            foreach ((string type, string mime) in s_aliases)
+            {
+                if (types.Contains(type))
+                {
+                    _names.TryAdd(mime, type);
+                }
+            }
         }
 
-        return true;
+        public IReadOnlyCollection<string> Types => _names.Keys;
+
+        public byte[]? Read(string type)
+        {
+            // The offer ends when something else is copied.
+            if (!ReferenceEquals(_owner._selection, _offer) || !_names.TryGetValue(type, out string? name) ||
+                _owner.Request(_offer, name) is not { } descriptor)
+            {
+                return null;
+            }
+
+            byte[]? data = ReadToEnd(descriptor, s_patience);
+            return data != null && name == GnomeFiles
+                // The first line says whether the files were copied or cut.
+                ? Encoding.UTF8.GetBytes(string.Join('\n', Encoding.UTF8.GetString(data).Split('\n').Skip(1)))
+                : data;
+        }
     }
 
     internal static string? ChooseType(IReadOnlyCollection<string> offered, params string[] wanted) =>
@@ -408,18 +466,6 @@ internal sealed unsafe class WaylandDataDevice
         }
 
         _selection = offer;
-        // While its own source lives, the offer is what this process copied.
-        if (_source == null)
-        {
-            _connection.Post(() =>
-            {
-                if (PortableWpfServiceRegistry.TryGetClipboardService(
-                    PortableWpfServiceKey.PresentationCore, out var clipboard))
-                {
-                    clipboard.PlatformClipboardChanged();
-                }
-            });
-        }
     }
 
     private void DestroyOffer(WlDataOffer offer)
@@ -584,6 +630,7 @@ internal sealed unsafe class WaylandDataDevice
     private sealed class OfferListener : WlDataOffer.Listener
     {
         internal HashSet<string> Types { get; } = new();
+        internal IClipboardContents? Contents { get; set; }
         internal WpfDragDropEffects Allowed { get; private set; } = WpfDragDropEffects.Copy;
         internal WlDataDeviceManager.DndActionEnum ChosenAction { get; private set; }
 
@@ -607,14 +654,20 @@ internal sealed unsafe class WaylandDataDevice
             ChosenAction = dndAction;
     }
 
-    private sealed class SourceListener(WaylandDataDevice owner, string? text) : WlDataSource.Listener
+    private sealed class SourceListener(WaylandDataDevice owner, ClipboardCopy copy) : WlDataSource.Listener
     {
-        internal string? Text => text;
+        internal ClipboardCopy Copy => copy;
 
         protected override void Send(WlDataSource eventSender, string mimeType, WaylandFd fd)
         {
             int descriptor = fd.Consume();
-            byte[] data = mimeType == Owned ? [] : Encoding.UTF8.GetBytes(text ?? string.Empty);
+            string type = s_aliases.FirstOrDefault(alias => alias.Type == mimeType).Mime ?? mimeType;
+            byte[] data = copy.Read(type) ?? [];
+            if (mimeType == GnomeFiles)
+            {
+                data = Encoding.UTF8.GetBytes("copy\n" + Encoding.UTF8.GetString(data).Replace("\r", string.Empty).TrimEnd('\n'));
+            }
+
             Task.Run(() => WriteAll(descriptor, data, TimeSpan.FromSeconds(30)));
         }
 
@@ -624,6 +677,7 @@ internal sealed unsafe class WaylandDataDevice
             if (ReferenceEquals(owner._source, this))
             {
                 owner._source = null;
+                WaylandClipboard.s_offered = null;
             }
         }
     }

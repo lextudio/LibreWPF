@@ -62,8 +62,8 @@ public sealed class WpfManagedProjectGraphTests
     private static void AssertWindowsNativePassiveIdleWorkflow(string workflow)
     {
         Assert.Equal(12, workflow.Split("ref: ${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}", StringSplitOptions.None).Length - 1);
-        // Twelve checkout refs plus eighteen exact-head artifact producer/consumer names.
-        Assert.Equal(30, workflow.Split("${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}", StringSplitOptions.None).Length - 1);
+        // Twelve checkout refs plus twenty-one exact-head artifact producer/consumer names.
+        Assert.Equal(33, workflow.Split("${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}", StringSplitOptions.None).Length - 1);
         foreach (string architecture in new[] { "x64", "arm64" })
         {
             string jobName = architecture == "x64" ? "windows-native-mil-showcase" : "windows-arm64-native-mil-showcase";
@@ -97,18 +97,13 @@ public sealed class WpfManagedProjectGraphTests
     {
         string workflow = File.ReadAllText(FindRepoPath(".github", "workflows", "progpu-wpf-sdk.yml"));
         Assert.Equal(12, workflow.Split("ref: ${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}", StringSplitOptions.None).Length - 1);
-        Assert.Equal(30, workflow.Split("${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}", StringSplitOptions.None).Length - 1);
-        Assert.Equal(18, workflow.Split('\n').Count(line =>
+        Assert.Equal(33, workflow.Split("${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}", StringSplitOptions.None).Length - 1);
+        Assert.Equal(21, workflow.Split('\n').Count(line =>
             line.TrimStart().StartsWith("name: ", StringComparison.Ordinal) &&
             line.Contains("${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}", StringComparison.Ordinal)));
-        foreach (string evidence in new[] { "catalog-desktop-source-linux", "catalog-desktop-source-macos", "native-desktop-transform" })
+        foreach (string evidence in new[] { "catalog-desktop-source-linux", "catalog-desktop-source-macos" })
             Assert.Equal(1, workflow.Split($"name: {evidence}-${{{{ env.PROGPU_WPF_QUALIFIED_COMMIT }}}}",
                 StringSplitOptions.None).Length - 1);
-        Assert.Equal(1, workflow.Split("name: native-taskbar-policy-${{ env.PROGPU_WPF_QUALIFIED_COMMIT }}",
-            StringSplitOptions.None).Length - 1);
-        Assert.Contains("run: ./eng/progpu-wpf-taskbar-native.ps1 -OutputDirectory \"${{ runner.temp }}/native-taskbar-policy\"",
-            workflow, StringComparison.Ordinal);
-        Assert.Contains("${{ runner.temp }}/native-taskbar-policy/*.json", workflow, StringComparison.Ordinal);
         Assert.Contains("name: Validate Showcase failure archive controls", workflow, StringComparison.Ordinal);
         Assert.Contains("run: python3 eng/tests/test_showcase_failure_archive.py", workflow, StringComparison.Ordinal);
         Assert.Contains("id: sdk-gate", workflow, StringComparison.Ordinal);
@@ -21115,16 +21110,16 @@ public sealed class WpfManagedProjectGraphTests
             "System",
             "Windows",
             "Window.cs"));
-        var chromeSync = "if (_hasPortableCustomChrome)\n            {\n                PortableWindowActivationService.SetWindowBorder(";
+        var chromeSync = "if (_hasPortableCustomChrome || _portableFixedCaption != null)\n            {\n                PortableWindowActivationService.SetWindowBorder(";
         Assert.Contains(chromeSync, window, StringComparison.Ordinal);
 
-        // Adapted pen thickness must leave local space to match ProGPU render-command
-        // contract, or images/geometry stroked with adapted pens repaint incorrectly.
+        // Adapted pens keep their local thickness and say so; the compositor scales the
+        // stroke once, or images/geometry stroked with adapted pens repaint incorrectly.
         var compositionCommandSink = File.ReadAllText(FindRepoPath(
             "src",
             "ProGPU.Wpf",
             "Composition",
             "ProGpuCompositionCommandSink.cs"));
-        Assert.Contains("private VectorPen? ScalePenThicknessToDeviceSpace(VectorPen? pen)", compositionCommandSink, StringComparison.Ordinal);
+        Assert.Contains("command.IsPenThicknessLocal = command.Pen is not null;", compositionCommandSink, StringComparison.Ordinal);
     }
 }

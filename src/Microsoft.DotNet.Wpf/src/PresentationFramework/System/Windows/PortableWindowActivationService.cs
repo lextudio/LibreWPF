@@ -379,8 +379,11 @@ namespace System.Windows
             var win32 = Volatile.Read(ref _setWin32TaskbarVisibility);
             win32?.Invoke(activation, visible);
             return win32 != null;
+        }
+
         /// <summary>The window's MinWidth, MinHeight, MaxWidth and MaxHeight, in device-independent units of the client area.</summary>
         internal static void SetSizeLimits(object activation, double minWidth, double minHeight, double maxWidth, double maxHeight)
+        {
             Volatile.Read(ref _setSizeLimits)?.Invoke(activation, minWidth, minHeight, maxWidth, maxHeight);
         }
 

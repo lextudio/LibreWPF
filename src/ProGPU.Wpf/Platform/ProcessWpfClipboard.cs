@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -220,8 +221,15 @@ public sealed class ProcessWpfClipboard : IWpfClipboard
 
         if (standardInput != null)
         {
-            await process.StandardInput.WriteAsync(standardInput.AsMemory(), cancellationToken).ConfigureAwait(false);
-            process.StandardInput.Close();
+            try
+            {
+                await process.StandardInput.WriteAsync(standardInput.AsMemory(), cancellationToken).ConfigureAwait(false);
+                process.StandardInput.Close();
+            }
+            catch (IOException)
+            {
+                // wl-copy without a compositor ends before it reads anything. Its exit code says so, and the next tool is tried.
+            }
         }
 
         await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);

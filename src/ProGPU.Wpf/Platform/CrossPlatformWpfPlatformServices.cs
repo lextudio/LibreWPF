@@ -21,7 +21,7 @@ public sealed class CrossPlatformWpfPlatformServices : IWpfPlatformServices
             launcher,
             monitors,
             OperatingSystem.IsLinux()
-                ? new Wayland.WaylandWpfClipboard(new ProcessWpfClipboard())
+                ? new Wayland.WaylandWpfClipboard(new X11WpfClipboard(new ProcessWpfClipboard()))
                 : new ProcessWpfClipboard(),
             new SilkNetWpfCursorService(),
             new QueuedWpfDispatcherService(),

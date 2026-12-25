@@ -127,6 +127,31 @@ public sealed class ProcessWpfClipboardTests
     }
 
     [Fact]
+    public async Task ACommandThatEndsWithoutReadingReportsItsExitCode()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // What wl-copy does without a Wayland compositor.
+        var startInfo = new ProcessStartInfo("/bin/sh")
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardError = true
+        };
+        startInfo.ArgumentList.Add("-c");
+        startInfo.ArgumentList.Add("echo no compositor >&2; exit 1");
+
+        var result = await ProcessWpfClipboard.RunProcessAsync(startInfo, new string('x', 1 << 20), CancellationToken.None)
+            .AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("no compositor", result.StandardError, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task UnsupportedPlatformThrowsPlatformNotSupported()
     {
         var clipboard = new ProcessWpfClipboard(

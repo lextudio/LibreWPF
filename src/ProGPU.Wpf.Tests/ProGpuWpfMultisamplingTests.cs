@@ -7,7 +7,7 @@ namespace ProGPU.Wpf.Tests;
 public sealed class ProGpuWpfMultisamplingTests
 {
     [Theory]
-    [InlineData(null, null, false)]
+    [InlineData(null, null, null)]
     [InlineData(null, true, true)]
     [InlineData(null, false, false)]
     [InlineData("1", null, true)]
@@ -15,10 +15,12 @@ public sealed class ProGpuWpfMultisamplingTests
     [InlineData("0", true, false)]
     [InlineData("false", true, false)]
     [InlineData("yes", true, true)]
-    [InlineData("", null, false)]
-    public void ReadPrefersAnExplicitEnvironmentValueOverTheSwitch(string? environment, bool? appContextSwitch, bool expected)
+    [InlineData("", null, null)]
+    public void ReadPrefersAnExplicitEnvironmentValueOverTheSwitch(string? environment, bool? appContextSwitch, bool? expected)
     {
-        Assert.Equal(expected, ProGpuWpfMultisampling.Read(environment, appContextSwitch));
+        // Null: the default decides.
+        Assert.Equal(expected ?? true, ProGpuWpfFeatureSwitch.Read(environment, appContextSwitch, defaultValue: true));
+        Assert.Equal(expected ?? false, ProGpuWpfFeatureSwitch.Read(environment, appContextSwitch, defaultValue: false));
     }
 
     [Fact]

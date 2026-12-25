@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Numerics;
+using ProGPU.Backend;
 using ProGPU.Wpf.Interop;
 using Silk.NET.WebGPU;
 using Silk.NET.Core.Contexts;
@@ -204,6 +205,11 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
                 context,
                 context.SwapChainFormat,
                 ProGpuWpfIncrementalScenePages.ApplyTo(compositorOptions) ?? ProGpuWpfMultisampling.DefaultOptions);
+            if (ProGpuWpfPartialRedraw.IsEnabled && compositor.Options.PrimarySampleCount == 1)
+            {
+                // The host configures the surface again before its first frame.
+                context.RequestSurfaceCopies();
+            }
             return new ProGpuWpfCompositionTarget(
                 context, compositor, ownsContext: true, ownsCompositor: true);
         }
@@ -709,6 +715,83 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             renderTargetViewport,
             dpiScale,
             targetView);
+    }
+
+    // The last frame of the window, when only what changed is drawn into it (ProGpuWpfPartialRedraw).
+    private GpuTexture? _keptFrame;
+
+    /// <summary>
+    /// Renders the frame a window presents. With <paramref name="keepFrame"/> the frame is drawn over the last one, only
+    /// where it differs, and copied to the surface texture, which must accept copies and have the size in pixels.
+    /// </summary>
+    internal void RenderForPresentation(
+        uint logicalWidth,
+        uint logicalHeight,
+        uint pixelWidth,
+        uint pixelHeight,
+        ProGpuRenderTargetViewport renderTargetViewport,
+        float dpiScale,
+        Texture* surfaceTexture,
+        TextureView* surfaceView,
+        bool keepFrame)
+    {
+        ThrowIfDisposed();
+        if (!keepFrame)
+        {
+            _keptFrame?.Dispose();
+            _keptFrame = null;
+            Render(logicalWidth, logicalHeight, pixelWidth, pixelHeight, renderTargetViewport, dpiScale, surfaceView);
+            return;
+        }
+
+        if (_keptFrame is null || _keptFrame.Width != pixelWidth || _keptFrame.Height != pixelHeight ||
+            _keptFrame.Format != Compositor.RenderFormat)
+        {
+            _keptFrame?.Dispose();
+            _keptFrame = null;
+            _keptFrame = new GpuTexture(
+                Context,
+                pixelWidth,
+                pixelHeight,
+                Compositor.RenderFormat,
+                TextureUsage.RenderAttachment | TextureUsage.CopySrc,
+                "Last window frame",
+                alphaMode: GpuTextureAlphaMode.Premultiplied);
+            Compositor.ForgetChangedArea();
+        }
+
+        // While everything changes, frame after frame, nothing is compared and the copy would be for nothing.
+        bool direct = Compositor.IsRestingFromChangedArea;
+        Compositor.DrawChangedAreaOnly = true;
+        try
+        {
+            Render(logicalWidth, logicalHeight, pixelWidth, pixelHeight, renderTargetViewport, dpiScale,
+                direct ? surfaceView : _keptFrame.ViewPtr);
+        }
+        finally
+        {
+            // A capture or a bitmap drawn by the same compositor has another target.
+            Compositor.DrawChangedAreaOnly = false;
+        }
+        if (!direct)
+        {
+            CopyToSurface(_keptFrame, surfaceTexture);
+        }
+    }
+
+    private void CopyToSurface(GpuTexture frame, Texture* surfaceTexture)
+    {
+        var encoderDescriptor = new CommandEncoderDescriptor();
+        CommandEncoder* encoder = Context.Api.DeviceCreateCommandEncoder(Context.Device, &encoderDescriptor);
+        var source = new ImageCopyTexture { Texture = frame.TexturePtr, Aspect = TextureAspect.All };
+        var destination = new ImageCopyTexture { Texture = surfaceTexture, Aspect = TextureAspect.All };
+        var size = new Extent3D { Width = frame.Width, Height = frame.Height, DepthOrArrayLayers = 1 };
+        Context.Api.CommandEncoderCopyTextureToTexture(encoder, &source, &destination, &size);
+        var commandsDescriptor = new CommandBufferDescriptor();
+        CommandBuffer* commands = Context.Api.CommandEncoderFinish(encoder, &commandsDescriptor);
+        Context.Submit(1, &commands);
+        Context.Api.CommandBufferRelease(commands);
+        Context.Api.CommandEncoderRelease(encoder);
     }
 
     public bool TryHitTestPoint(Vector2 logicalPoint, out ProGpuHitTestResult result)
@@ -1339,6 +1422,8 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
 
         Viewport3DTextureCache.Dispose();
         _shaderEffectSamplerTextureCache.Dispose();
+        _keptFrame?.Dispose();
+        _keptFrame = null;
 
         if (_ownsCompositor)
         {

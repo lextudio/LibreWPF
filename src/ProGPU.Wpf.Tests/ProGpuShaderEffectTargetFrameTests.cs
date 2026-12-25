@@ -30,9 +30,9 @@ public sealed partial class ProGpuShaderEffectTargetFrameTests
         Assert.True(adapterAt > captureAt);
         int replaySelectionAt = host.IndexOf("_target.ShouldReplayVisualSubtree(wpfRootVisual)", captureAt, StringComparison.Ordinal);
         Assert.True(replaySelectionAt > adapterAt, "A frame change must invalidate replay before deciding to skip it.");
-        Assert.Contains("_target.Render(logicalWidth,logicalHeight,pixelWidth,pixelHeight,newProGpuRenderTargetViewport(" +
+        Assert.Contains("_target.RenderForPresentation(logicalWidth,logicalHeight,pixelWidth,pixelHeight,newProGpuRenderTargetViewport(" +
             "viewportX,viewportY,ResolveGeometryViewportDimension(viewportWidth,pixelWidth)," +
-            "ResolveGeometryViewportDimension(viewportHeight,pixelHeight)),(float)dpiScale,targetView)", host,
+            "ResolveGeometryViewportDimension(viewportHeight,pixelHeight)),(float)dpiScale,surfaceTexture.Texture,targetView,keepFrame:", host,
             StringComparison.Ordinal);
     }
 

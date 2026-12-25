@@ -31,9 +31,10 @@ public static class ProGpuWpfMultisampling
     /// <summary>Environment variable that turns multisampling on (<c>1</c>/<c>true</c>) or off (<c>0</c>/<c>false</c>).</summary>
     public const string EnvironmentVariableName = "PROGPU_WPF_MULTISAMPLING";
 
-    private static readonly Lazy<bool> Configured = new(() => Read(
+    private static readonly Lazy<bool> Configured = new(() => ProGpuWpfFeatureSwitch.Read(
         Environment.GetEnvironmentVariable(EnvironmentVariableName),
-        AppContext.TryGetSwitch(SwitchName, out bool enabled) ? enabled : null));
+        AppContext.TryGetSwitch(SwitchName, out bool enabled) ? enabled : null,
+        defaultValue: false));
 
     /// <summary>True when this process draws its windows with four samples per pixel.</summary>
     public static bool IsEnabled => Configured.Value;
@@ -47,14 +48,4 @@ public static class ProGpuWpfMultisampling
     /// </summary>
     public static ProGpuCompositorOptions DefaultOptions =>
         ProGpuCompositorOptions.Default with { PrimarySampleCount = SampleCount };
-
-    internal static bool Read(string? environmentValue, bool? appContextSwitch) =>
-        environmentValue?.Trim() switch
-        {
-            "1" => true,
-            "0" => false,
-            { } value when value.Equals("true", StringComparison.OrdinalIgnoreCase) => true,
-            { } value when value.Equals("false", StringComparison.OrdinalIgnoreCase) => false,
-            _ => appContextSwitch ?? false
-        };
 }

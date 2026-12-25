@@ -4137,7 +4137,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 RequestPresentationRetryAndWakeNativeLoop();
                 return false;
             }
-            _target.Render(
+            _target.RenderForPresentation(
                 logicalWidth,
                 logicalHeight,
                 pixelWidth,
@@ -4148,7 +4148,10 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                     ResolveGeometryViewportDimension(viewportWidth, pixelWidth),
                     ResolveGeometryViewportDimension(viewportHeight, pixelHeight)),
                 (float)dpiScale,
-                targetView);
+                surfaceTexture.Texture,
+                targetView,
+                keepFrame: ProGpuWpfPartialRedraw.IsEnabled && _target.Compositor.Options.PrimarySampleCount == 1 &&
+                    _target.Context.SurfaceAcceptsCopies);
             (_window as WaylandWindow)?.OnPresenting();
             using (WpfCompositionEventSource.Begin(WpfCompositionEventSource.Stage.Present, _target))
             {

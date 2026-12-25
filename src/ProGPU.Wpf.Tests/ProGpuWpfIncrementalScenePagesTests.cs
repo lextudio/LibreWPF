@@ -71,6 +71,7 @@ public sealed class ProGpuWpfIncrementalScenePagesTests
             Assert.NotNull(fromDefault);
             Assert.False(fromDefault!.EnableGpuHitTesting);
             Assert.True(fromDefault.EnableIncrementalScenePages);
+            Assert.Equal(ProGpuWpfMultisampling.SampleCount, fromDefault.PrimarySampleCount);
             Assert.NotNull(fromOptions);
             Assert.False(fromOptions!.EnableGpuHitTesting);
             Assert.True(fromOptions.EnableIncrementalScenePages);

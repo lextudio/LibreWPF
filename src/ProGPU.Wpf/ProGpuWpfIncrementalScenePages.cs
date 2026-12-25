@@ -88,7 +88,7 @@ public static class ProGpuWpfIncrementalScenePages
         if (!IsEnabled)
             return options;
 
-        ProGpuCompositorOptions effective = options ?? ProGpuCompositorOptions.Default;
+        ProGpuCompositorOptions effective = options ?? ProGpuWpfMultisampling.DefaultOptions;
         return effective with
         {
             EnableGpuHitTesting = false,

@@ -88,7 +88,7 @@ internal sealed unsafe class WpfPortableVisualRasterizer : IPortableVisualRaster
     private static ProGpuWpfCompositionTarget CreateTarget()
     {
         var target = FindHostDevice() is { } host
-            ? new ProGpuWpfCompositionTarget(host, new global::ProGPU.Scene.Compositor(host, TextureFormat.Rgba8Unorm), ownsContext: false, ownsCompositor: true)
+            ? new ProGpuWpfCompositionTarget(host, new global::ProGPU.Scene.Compositor(host, TextureFormat.Rgba8Unorm, ProGpuWpfMultisampling.DefaultOptions), ownsContext: false, ownsCompositor: true)
             : ProGpuWpfCompositionTarget.CreateHeadless(TextureFormat.Rgba8Unorm);
         target.WpfImageSourceAdapter = new WpfBitmapSourceImageAdapter();
         return target;

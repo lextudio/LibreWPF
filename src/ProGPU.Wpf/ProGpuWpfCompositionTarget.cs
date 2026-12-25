@@ -168,7 +168,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
 
         return new ProGpuWpfCompositionTarget(
             context,
-            new ProGpuCompositor(context, renderFormat),
+            new ProGpuCompositor(context, renderFormat, ProGpuWpfMultisampling.DefaultOptions),
             ownsContext: true,
             ownsCompositor: true);
     }
@@ -203,7 +203,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             compositor = new ProGpuCompositor(
                 context,
                 context.SwapChainFormat,
-                ProGpuWpfIncrementalScenePages.ApplyTo(compositorOptions) ?? global::ProGPU.Scene.CompositorOptions.Default);
+                ProGpuWpfIncrementalScenePages.ApplyTo(compositorOptions) ?? ProGpuWpfMultisampling.DefaultOptions);
             return new ProGpuWpfCompositionTarget(
                 context, compositor, ownsContext: true, ownsCompositor: true);
         }
@@ -246,7 +246,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             compositor = new ProGpuCompositor(
                 dawn.Context,
                 dawn.Context.SwapChainFormat,
-                ProGpuWpfIncrementalScenePages.ApplyTo(compositorOptions) ?? global::ProGPU.Scene.CompositorOptions.Default);
+                ProGpuWpfIncrementalScenePages.ApplyTo(compositorOptions) ?? ProGpuWpfMultisampling.DefaultOptions);
             return new ProGpuWpfCompositionTarget(
                 dawn.Context, compositor, dawn, ownsContext: true, ownsCompositor: true);
         }

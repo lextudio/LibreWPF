@@ -170,7 +170,7 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
                 InitialIndexCount = 6144,
                 EnableGpuHitTesting = true,
                 EnableCompiledSceneCache = true,
-                PrimarySampleCount = 4
+                PrimarySampleCount = ProGpuWpfMultisampling.SampleCount
             }
         })
         {

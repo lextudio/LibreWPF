@@ -237,6 +237,38 @@ public sealed class WpfPortableTextFormattingTests
         }
     }
 
+    [Theory]
+    [InlineData(false, 31.3f)]
+    [InlineData(true, 31.3f)]
+    [InlineData(false, 32f)]
+    [InlineData(true, 32f)]
+    public void EveryTabOfALineReachesTheNextStop(bool measured, float tab)
+    {
+        byte[] data = ReadArabicFont();
+        var font = new PortableTextFont(data, 0, new TtfFont(data).UnitsPerEm);
+        var provider = new WpfPortableTextFormatting();
+        for (int before = 0; before < 9; before++)
+        {
+            for (int after = 0; after < 9; after++)
+            {
+                // As an editor with coloured words asks for a line.
+                string first = new string('\t', before) + "x" + new string('\t', after);
+                string source = first + "namespace Sample;";
+                PortableTextStyle[] styles = [new(0, first.Length, font, 13), new(first.Length, 9, font, 13), new(first.Length + 9, 8, font, 13)];
+                var request = new PortableTextParagraphRequest(source.AsMemory(), font, 13, 16, 0, false,
+                    PortableTextAlignment.Left, Styles: styles, IncrementalTab: tab);
+                IPortableTextParagraph paragraph = measured
+                    ? provider.FormatInline(in request, [new(12, 4), new(12, 4), new(12, 4)], [])
+                    : provider.Format(in request);
+                float word = paragraph.Glyphs.ToArray().Single(glyph => glyph.Cluster == first.Length).X;
+                if (after > 0)
+                {
+                    Assert.Equal((before + after) * tab, word, 0.01f); // the x takes less than one interval
+                }
+            }
+        }
+    }
+
     private static byte[] ReadArabicFont()
     {
         for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory != null; directory = directory.Parent)

@@ -31,6 +31,7 @@
     <Compile Include="System\Windows\Integration\ElementHost.cs" />
     <Compile Include="System\Windows\Integration\ElementHostAutomationPeer.cs" />
     <Compile Include="System\Windows\Integration\ElementHostPropertyMap.cs" />
+    <Compile Include="System\Windows\Integration\HostedDrawingConverter.cs" />
     <Compile Include="System\Windows\Integration\HostUtils.cs" />
     <Compile Include="System\Windows\Integration\IntegrationExceptionEventArgs.cs" />
     <Compile Include="System\Windows\Integration\LayoutExceptionEventArgs.cs" />
@@ -70,8 +71,18 @@
     <Reference Include="ProGPU.Backend" HintPath="$(ProGpuWpfCanonicalWinFormsAssemblyRoot)ProGPU.Backend.dll" Private="false" />
     <Reference Include="ProGPU.Scene" HintPath="$(ProGpuWpfCanonicalWinFormsAssemblyRoot)ProGPU.Scene.dll" Private="false" />
     <Reference Include="ProGPU.Text" HintPath="$(ProGpuWpfCanonicalWinFormsAssemblyRoot)ProGPU.Text.dll" Private="false" />
+    <!-- OpenAvalon's build has these types in OpenAvalon.Graphics. -->
+    <Reference Include="ProGPU.Vector" Condition="Exists('$(ProGpuWpfCanonicalWinFormsAssemblyRoot)ProGPU.Vector.dll')" HintPath="$(ProGpuWpfCanonicalWinFormsAssemblyRoot)ProGPU.Vector.dll" Private="false" />
     <Reference Include="ProGPU.Wpf.Interop" HintPath="$(ProGpuWpfCanonicalProGpuAssemblyRoot)ProGPU.Wpf.Interop.dll" Private="false" />
   </ItemGroup>
+  <!-- HostedDrawingConverter names ProGPU's vector types through this alias. -->
+  <Target Name="_NameProGpuGraphics" AfterTargets="FindReferenceAssembliesForReferences" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <ReferencePathWithRefAssemblies Condition="'%(Filename)' == 'ProGPU.Vector' Or '%(Filename)' == 'OpenAvalon.Graphics'">
+        <Aliases>global,ProGpuGraphics</Aliases>
+      </ReferencePathWithRefAssemblies>
+    </ItemGroup>
+  </Target>
   <Target Name="_ValidateCanonicalWinFormsAssemblyClosure"
           BeforeTargets="ResolveAssemblyReferences"
           Condition="'$(ProGpuWpfCanonicalWinFormsAssemblyRoot)' != ''">

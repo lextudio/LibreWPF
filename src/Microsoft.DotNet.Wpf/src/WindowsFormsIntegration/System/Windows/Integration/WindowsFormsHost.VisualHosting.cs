@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using LibreWinForms.Platform;
 using ProGPU.Wpf.Interop;
 
@@ -91,7 +92,14 @@ namespace System.Windows.Forms.Integration
             {
                 // The managed composition renderer has no live drawing context during layout: OnRender
                 // records WPF render data and the ProGPU scene is built from it afterwards, so there is
-                // nothing to paint into here. Paint the tree into an offscreen ProGPU texture instead and
+                // nothing to paint into here.
+                if (PortableWpfRuntime.GetMediaBackendAndFreeze() == PortableWpfMediaBackend.WindowsMil)
+                {
+                    PaintHostedTreeForWindows(drawingContext);
+                    return;
+                }
+
+                // Paint the tree into an offscreen ProGPU texture instead and
                 // draw that texture as an image - the hosted controls keep painting with WinForms
                 // Graphics, LibreWinForms records those calls as ProGPU commands, and the bitmap renders
                 // them into its own GPU texture without CPU pixels.
@@ -148,8 +156,70 @@ namespace System.Windows.Forms.Integration
             drawingContext.DrawImage(_paintedImage, new Rect(RenderSize));
         }
 
+        // The native Windows renderer knows nothing of ProGPU. What the controls paint is recorded and becomes WPF
+        // drawing, so it stays sharp at any scale; only a painting that WPF drawing cannot express is painted by
+        // ProGPU and copied into a bitmap.
+        private WriteableBitmap _paintedCopy;
+
+        private void PaintHostedTreeForWindows(DrawingContext drawingContext)
+        {
+            SD.Size size = _hostContainerInternal.Size;
+            if (size.Width <= 0 || size.Height <= 0)
+            {
+                return;
+            }
+
+            var painting = new ProGPU.Scene.DrawingContext();
+            DrawingGroup drawing;
+            try
+            {
+                using (SD.Graphics graphics = SD.Graphics.FromProGpuDrawingContext(painting, new SD.RectangleF(SD.PointF.Empty, size)))
+                {
+                    LibreControlHosting.Paint(_hostContainerInternal, graphics, new SD.Rectangle(SD.Point.Empty, size));
+                }
+
+                drawing = HostedDrawingConverter.TryConvert(painting);
+            }
+            finally
+            {
+                painting.Clear(); // it holds the textures of the pictures
+            }
+
+            if (drawing != null)
+            {
+                ReleasePaintedSurface();
+                drawingContext.PushTransform(new ScaleTransform(1d / VisualPixelsPerUnitX, 1d / VisualPixelsPerUnitY));
+                drawingContext.PushClip(new RectangleGeometry(new Rect(0, 0, size.Width, size.Height)));
+                drawingContext.DrawDrawing(drawing);
+                drawingContext.Pop();
+                drawingContext.Pop();
+                return;
+            }
+
+            if (_paintedCopy == null || _paintedSurface.Width != size.Width || _paintedSurface.Height != size.Height)
+            {
+                ReleasePaintedSurface();
+                _paintedSurface = new SD.Bitmap(size.Width, size.Height);
+                _paintedCopy = new WriteableBitmap(size.Width, size.Height, 96, 96, PixelFormats.Pbgra32, null);
+            }
+
+            using (SD.Graphics graphics = SD.Graphics.FromImage(_paintedSurface))
+            {
+                graphics.Clear(SD.Color.Transparent);
+                LibreControlHosting.Paint(_hostContainerInternal, graphics, new SD.Rectangle(SD.Point.Empty, size));
+            }
+
+            if (_paintedSurface.TryGetGpuTexture(out ProGPU.Backend.GpuTexture texture)
+                && HostedDrawingConverter.ReadPixels(texture) is { } pixels)
+            {
+                _paintedCopy.WritePixels(new Int32Rect(0, 0, size.Width, size.Height), pixels, size.Width * 4, 0);
+                drawingContext.DrawImage(_paintedCopy, new Rect(RenderSize));
+            }
+        }
+
         private void ReleasePaintedSurface()
         {
+            _paintedCopy = null;
             _paintedImage = null;
             _paintedImageProvider = null;
             _paintedSurface?.Dispose();

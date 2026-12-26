@@ -53,6 +53,16 @@
     <ProjectReference Include="$(WpfSourceDir)..\..\..\src\ProGPU.Wpf.Interop\ProGPU.Wpf.Interop.csproj" />
   </ItemGroup>
 
+  <!-- WindowsFormsIntegration has no test project: it is built only against finished Forms assemblies. What turns the
+       painting of hosted controls into WPF drawing needs none of them. -->
+  <ItemGroup>
+    <Compile Include="$(WpfSourceDir)WindowsFormsIntegration\System\Windows\Integration\HostedDrawingConverter.cs" Link="HostedDrawingConverter.cs" />
+    <ProjectReference Include="$(WpfSourceDir)..\..\..\external\ProGPU\src\ProGPU.Backend\ProGPU.Backend.csproj" />
+    <ProjectReference Include="$(WpfSourceDir)..\..\..\external\ProGPU\src\ProGPU.Scene\ProGPU.Scene.csproj" />
+    <ProjectReference Include="$(WpfSourceDir)..\..\..\external\ProGPU\src\ProGPU.Text\ProGPU.Text.csproj" />
+    <ProjectReference Include="$(WpfSourceDir)..\..\..\external\ProGPU\src\ProGPU.Vector\ProGPU.Vector.csproj" Aliases="global,ProGpuGraphics" />
+  </ItemGroup>
+
   <ItemGroup>
     <MicrosoftPrivateWinFormsReference Include="System.Private.Windows.Core" />
   </ItemGroup>

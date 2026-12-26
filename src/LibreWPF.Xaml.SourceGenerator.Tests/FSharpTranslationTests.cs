@@ -223,4 +223,33 @@ public class FSharpTranslationTests
         Assert.Contains("(fun o -> o.X)", fs);
         Assert.Contains("(fun o v -> o.X <- v)", fs);
     }
+
+    [Fact]
+    public void AMissingEventMethod_IsAWarning_AtItsPlaceInTheXaml()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "xsgfs-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var core = Microsoft.CodeAnalysis.MetadataReference.CreateFromFile(typeof(object).Assembly.Location);
+        var assembly = Path.Combine(dir, "App.dll");
+        var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("App",
+            [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(
+                "namespace A { public class B { private void InBase() { } protected void Shared() { } } public class Code : B { private void Mine() { } static void Fixed() { } } public class Other { void Elsewhere() { } } }")],
+            [core], new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        using (var stream = File.Create(assembly)) { Assert.True(compilation.Emit(stream).Success); }
+        string[] methods = ["InBase", "Shared", "Mine", "Fixed", "Elsewhere"];
+        File.WriteAllLines(Path.Combine(dir, "A_B.g.fs"),
+            ["namespace A", "    type B() as this =", .. methods.Select(m => $"            this.__wireEvent(this.b, \"Click\", \"{m}\")")]);
+        var xaml = Path.Combine(dir, "B.xaml");
+        File.WriteAllText(xaml, "<Window x:Class=\"A.B\">\n" + string.Join("\n", methods.Select(m => $"  <Button Click=\"{m}\" />")) + "\n</Window>");
+
+        var check = Type.GetType("LibreWPF.Xaml.FSharp.HandlerCheck, LibreWPF.Xaml.FSharp.Tool")!.GetMethod("Run", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var warnings = (List<string>)check.Invoke(null, [dir, assembly, new[] { typeof(object).Assembly.Location }, new[] { xaml }])!;
+
+        Assert.Equal(2, warnings.Count);
+        Assert.StartsWith($"{xaml}(5,11): warning LWXSG1004:", warnings[0]);
+        Assert.Contains("'Fixed'", warnings[0]);
+        Assert.StartsWith($"{xaml}(6,11): warning LWXSG1004:", warnings[1]);
+        Assert.Contains("'Elsewhere'", warnings[1]);
+        Directory.Delete(dir, true);
+    }
 }

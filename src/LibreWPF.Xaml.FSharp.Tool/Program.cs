@@ -12,6 +12,7 @@ namespace LibreWPF.Xaml.FSharp;
 //   LibreWPF.Xaml.FSharp.Tool --out <dir> --references <file with one assembly path per line> [--assembly <name>] [--project-dir <dir>] [--properties <file>] [--bootstrap] <file.xaml>...
 //   --bootstrap: the project is an executable with the SDK's F# bootstrap; generated classes call ProGpu.Wpf.Sdk.PortableBootstrap.ensure first.
 //   --properties: one name=value per line, forwarded as build_property.name to the generator (the SDK writes the XSG feature and theme properties).
+//   --check-handlers <compiled assembly>: a second run after the compiler; only warns about event methods the XAML names and no class has (HandlerCheck).
 //
 // One <full class name>.g.fs per x:Class (a type name two files share is an error); no XAML file is fine (only the support file); errors and warnings are written as MSBuild canonical lines. Exit code 1 when there is an error.
 internal static class Program
@@ -25,10 +26,11 @@ internal static class Program
         var assemblyName = "XsgFSharp";
         string? projectDirectory = null;
         string? propertiesFile = null;
+        string? compiledAssembly = null;
         var xaml = new List<string>();
         for (var i = 0; i < args.Length; i++)
         {
-            if ((args[i] is "--out" or "--references" or "--assembly" or "--project-dir" or "--properties") && i + 1 >= args.Length)
+            if ((args[i] is "--out" or "--references" or "--assembly" or "--project-dir" or "--properties" or "--check-handlers") && i + 1 >= args.Length)
             {
                 Console.Error.WriteLine($"{args[i]} needs a value");
                 return 2;
@@ -43,6 +45,7 @@ internal static class Program
                 case "--assembly": assemblyName = args[++i]; break;
                 case "--project-dir": projectDirectory = args[++i]; break;
                 case "--properties": propertiesFile = args[++i]; break;
+                case "--check-handlers": compiledAssembly = args[++i]; break;
                 default: xaml.Add(args[i]); break;
             }
         }
@@ -51,6 +54,16 @@ internal static class Program
         {
             Console.Error.WriteLine("usage: LibreWPF.Xaml.FSharp.Tool --out <dir> --references <file> [<file.xaml>...]");
             return 2;
+        }
+
+        if (compiledAssembly is not null)
+        {
+            foreach (var warning in HandlerCheck.Run(output, compiledAssembly, File.ReadAllLines(references).Select(l => l.Trim()).Where(l => l.Length > 0), xaml))
+            {
+                Console.Error.WriteLine(warning);
+            }
+
+            return 0;
         }
 
         Directory.CreateDirectory(output);

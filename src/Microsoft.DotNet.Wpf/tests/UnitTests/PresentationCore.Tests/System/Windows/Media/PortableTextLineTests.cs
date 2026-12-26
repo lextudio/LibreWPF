@@ -635,6 +635,55 @@ public class PortableTextLineTests
         Assert.Equal(lineFailure.Message, widthFailure.Message);
     }
 
+    // TextBlock measures at one width and arranges at another. The second line then comes from a continuation, whose
+    // paragraph has only the objects that are left.
+    [PortableMediaFact]
+    public void ChangedContinuationWidthKeepsTheOwnersOfTheRemainingObjects()
+    {
+        var p = new Properties(new FontFamily(
+            Path.Combine(AppContext.BaseDirectory, "LibreWPF", "Fonts", "Inter-Medium.ttf") + "#Inter"));
+        EmbeddedObject one = new(p), two = new(p);
+        var source = new DocumentSource([one, two]);
+        var properties = new ParagraphProperties(p, false, false);
+        using var registration = PortableWpfServiceRegistry.RegisterTextFormatting(new ObjectProvider());
+        using var formatter = new TextFormatterImp();
+        using var first = formatter.FormatLine(source, 0, 10, properties, null, new TextRunCache());
+        using var lineBreak = first.GetTextLineBreak();
+        using var second = formatter.FormatLine(source, 1, 12, properties, lineBreak, new TextRunCache());
+
+        Assert.Same(one, Assert.Single(Assert.Single(first.GetTextBounds(0, 1)).TextRunBounds).TextRun);
+        Assert.Same(two, Assert.Single(Assert.Single(second.GetTextBounds(1, 1)).TextRunBounds).TextRun);
+    }
+
+    /// <summary>One object on each line. As in the native engine, a reflow reports only the objects after its start.</summary>
+    private sealed class ObjectProvider : IPortableInlineTextFormatting
+    {
+        public IPortableTextParagraph Format(in PortableTextParagraphRequest request) => throw new NotSupportedException();
+        public IPortableInlineTextParagraph FormatInline(in PortableTextParagraphRequest request,
+            ReadOnlySpan<PortableTextStyleMetrics> styleMetrics, ReadOnlySpan<PortableTextInlineObject> inlineObjects) =>
+            new ObjectParagraph(0, inlineObjects.Length);
+    }
+
+    private sealed class ObjectParagraph(int start, int count) : IPortableInlineTextParagraph, IPortableReflowTextParagraph
+    {
+        public ReadOnlyMemory<PortableTextGlyph> Glyphs { get; } = Enumerable.Range(0, count - start).Select(i =>
+            new PortableTextGlyph(uint.MaxValue, start + i, start + i + 1, 0, 0, 8, 0) { IsInlineObject = true }).ToArray();
+        public ReadOnlyMemory<PortableTextLineInfo> Lines { get; } = Enumerable.Range(0, count - start).Select(i =>
+            new PortableTextLineInfo(i, 1, start + i, start + i + 1, 8, i * 12, 12)).ToArray();
+        public ReadOnlyMemory<PortableTextInlineObjectPlacement> InlineObjects { get; } = Enumerable.Range(0, count - start)
+            .Select(i => new PortableTextInlineObjectPlacement(start + i, i, i, 0, i * 12, 8, 12)).ToArray();
+        public float GetBaselineOffset(int lineIndex) => 9;
+        public IPortableTextParagraph Reflow(int inputStart, float maximumWidth) => new ObjectParagraph(inputStart, count);
+        public PortableTextHit HitTest(int lineIndex, float distance) => new(start + lineIndex, distance > 4);
+        public float GetCaretDistance(int lineIndex, PortableTextHit hit) => (hit.Position - start - lineIndex) * 8;
+        public int GetNextLogicalCaret(int lineIndex, int position, bool previous) => start + lineIndex + (previous ? 0 : 1);
+        public int GetSelection(int lineIndex, int start, int end, Span<PortableRect> rectangles)
+        {
+            rectangles[0] = new(0, 0, 8, 12);
+            return 1;
+        }
+    }
+
     [PortableMediaFact]
     public void ChangedContinuationWidthUsesCapturedParagraphAndKeepsOriginalSourceIndices()
     {

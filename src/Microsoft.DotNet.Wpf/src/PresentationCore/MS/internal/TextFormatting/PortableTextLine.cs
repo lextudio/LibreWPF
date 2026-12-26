@@ -1341,9 +1341,13 @@ internal sealed partial class PortableTextLine : TextLine
                 int lo = 0, hi = _objects.Length;
                 while (lo < hi) { int mid = lo + (hi - lo) / 2; if (_objects[mid].Position < item.Cluster) lo = mid + 1; else hi = mid; }
                 if (lo == _objects.Length || _objects[lo].Position != item.Cluster || item.ClusterEnd != item.Cluster + 1 ||
-                    _paragraph is not IPortableInlineTextParagraph measured || measured.InlineObjects.Length != _objects.Length)
+                    _paragraph is not IPortableInlineTextParagraph measured || measured.InlineObjects.Length > _objects.Length)
                     throw new InvalidOperationException("Native inline object has no retained source owner.");
-                var placement = measured.InlineObjects.Span[lo];
+                // A continuation at another width places only the objects from its first character on.
+                int placed = lo - (_objects.Length - measured.InlineObjects.Length);
+                if (placed < 0)
+                    throw new InvalidOperationException("Native inline object has no retained source owner.");
+                var placement = measured.InlineObjects.Span[placed];
                 if (placement.InputPosition != item.Cluster || placement.LineIndex != _lineIndex || placement.GlyphIndex != first)
                     throw new InvalidOperationException("Native inline placement changed source or line ownership.");
                 double shift = _objects[lo].Shift;

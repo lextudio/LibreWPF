@@ -9,6 +9,7 @@ using NWayland.Protocols.XdgActivationV1;
 using NWayland.Protocols.XdgDecorationUnstableV1;
 using NWayland.Protocols.XdgShell;
 using NWayland.Protocols.XdgToplevelIconV1;
+using LeXtudio.UI.Hosting;
 using ProGPU.Wpf.Interop;
 using Silk.NET.Core;
 using Silk.NET.Core.Contexts;
@@ -778,8 +779,8 @@ internal sealed class WaylandWindow : IWindow
     internal event Action<WpfDragDropEventArgs>? DragDropReceived;
 
     /// <summary>Carries a WPF drag beyond its window; see <see cref="WaylandDragSource"/>.</summary>
-    internal bool TryStartDrag(PortableDragPayload payload, int allowedEffects, Action<int> completed) =>
-        _connection.Data?.TryStartDrag(payload, allowedEffects, completed) == true;
+    internal bool TryStartDrag(ClipboardCopy copy, int allowedEffects, Action<int> completed) =>
+        _connection.Data?.TryStartDrag(copy, allowedEffects, completed) == true;
 
     internal void RaiseDragDrop(WpfDragDropEventArgs args)
     {

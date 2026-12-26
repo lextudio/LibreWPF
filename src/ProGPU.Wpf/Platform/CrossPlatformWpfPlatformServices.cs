@@ -146,7 +146,7 @@ public sealed class CrossPlatformWpfPlatformServices : IWpfPlatformServices
         IWpfInputService input,
         IWpfTimerService timers,
         IWpfWindowEventService windowEvents)
-        : this(launcher, monitors, clipboard, cursors, dispatcher, fileDialogs, input, new ProcessWpfMessageBoxService(), timers, windowEvents, new SilkNetWpfWindowDecorationService(), new SilkNetWpfDragDropService())
+        : this(launcher, monitors, clipboard, cursors, dispatcher, fileDialogs, input, new ProcessWpfMessageBoxService(), timers, windowEvents, new SilkNetWpfWindowDecorationService(), new SilkNetWpfDragDropService(dispatcher))
     {
     }
 
@@ -161,7 +161,7 @@ public sealed class CrossPlatformWpfPlatformServices : IWpfPlatformServices
         IWpfMessageBoxService messageBoxes,
         IWpfTimerService timers,
         IWpfWindowEventService windowEvents)
-        : this(launcher, monitors, clipboard, cursors, dispatcher, fileDialogs, input, messageBoxes, timers, windowEvents, new SilkNetWpfWindowDecorationService(), new SilkNetWpfDragDropService())
+        : this(launcher, monitors, clipboard, cursors, dispatcher, fileDialogs, input, messageBoxes, timers, windowEvents, new SilkNetWpfWindowDecorationService(), new SilkNetWpfDragDropService(dispatcher))
     {
     }
 

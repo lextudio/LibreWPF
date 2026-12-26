@@ -1,8 +1,10 @@
 using System;
 using System.Buffers;
 using System.Text;
+using System.Threading;
 using System.Windows;
 using System.Windows.Media.ProGPU.Platform;
+using LeXtudio.UI.Hosting;
 using ProGPU.Wpf.Interop;
 using ProGPU.Backend;
 
@@ -51,26 +53,24 @@ public sealed class WpfPortablePresentationSourceBridge : IDisposable, IPortable
             dragHost.DragSourceService = this;
     }
 
-    bool IPortableDragSourceService.TryStart(PortableDragPayload payload, int allowedEffects, Action<int> completed)
+    bool IPortableDragSourceService.TryStart(IPortableClipboardData data, int allowedEffects, Action<int> completed)
     {
         ThrowIfDisposed();
+        ClipboardCopy copy = ClipboardCopy.Create(data, Platform.DesktopWpfClipboard.ReadAll(data));
         if (_host.SilkWindow is Platform.Wayland.WaylandWindow wayland)
-            return wayland.TryStartDrag(payload, allowedEffects, completed);
-        if (OperatingSystem.IsMacOS() && TryGetNativeHandle(out nint window))
-        {
-            ProGpuWpfWindowHost host = _host;
-            return Platform.MacDragSource.TryStart(window, payload, allowedEffects, effect =>
-            {
-                // AppKit kept the release that ended the session.
-                host.ReleaseLeftButtonAfterSystemDrag();
-                completed(effect);
-            });
-        }
+            return wayland.TryStartDrag(copy, allowedEffects, completed);
 
-        if (OperatingSystem.IsLinux() && _host.SilkWindow is Silk.NET.Windowing.IView { Native.X11: { } x11 } && x11.Display != IntPtr.Zero)
-            return Platform.X11DragSource.TryStart(payload, allowedEffects, completed);
-
-        return false;
+        ProGpuWpfWindowHost host = _host;
+        return TryGetNativeHandle(out nint window) && SynchronizationContext.Current is { } context &&
+            DragDropHost.TryStart(window, copy, (DropEffects)allowedEffects & (DropEffects.Copy | DropEffects.Move | DropEffects.Link),
+                action => context.Post(static state => ((Action)state!)(), action),
+                effect =>
+                {
+                    // AppKit kept the release that ended the session.
+                    if (OperatingSystem.IsMacOS())
+                        host.ReleaseLeftButtonAfterSystemDrag();
+                    completed((int)effect);
+                });
     }
 
     public object Source => _source;

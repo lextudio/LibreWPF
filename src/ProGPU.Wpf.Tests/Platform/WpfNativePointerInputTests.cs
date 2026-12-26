@@ -114,7 +114,7 @@ public sealed class WpfNativePointerInputTests
         public bool TryProcessInputEvent(object window, PortableWindowInputEvent input) { LegacyCalls++; return true; }
         public bool TryProcessPresentationSourceInputEvent(object source, PortableWindowInputEvent input) { LegacyCalls++; return true; }
         public bool TryFlushDispatcherOperations(object window, string priority, TimeSpan? timeout) => false;
-        public bool TryProcessDragDropEvent(object window, int kind, string[] files, string? text, double x, double y,
+        public bool TryProcessDragDropEvent(object window, int kind, IPortableClipboardData data, double x, double y,
             int allowedEffects, int acceptedEffect, out int result) { result = 0; return false; }
         public void Clear() { }
     }

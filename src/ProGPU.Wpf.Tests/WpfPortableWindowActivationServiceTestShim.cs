@@ -73,26 +73,6 @@ internal static class PortableWindowActivationService
         }
     }
 
-    internal static int ProcessDragDrop(
-        IPortableWindowActivationServiceTestTarget window,
-        string[] files,
-        string text,
-        double x,
-        double y,
-        int allowedEffects,
-        int acceptedEffect)
-    {
-        return ProcessDragDropEvent(
-            window,
-            dragDropEventKind: 0,
-            files,
-            text,
-            x,
-            y,
-            allowedEffects,
-            acceptedEffect);
-    }
-
     internal static int ProcessDragDropEvent(
         IPortableWindowActivationServiceTestTarget window,
         int dragDropEventKind,

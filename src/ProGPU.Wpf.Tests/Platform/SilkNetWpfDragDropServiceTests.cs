@@ -13,8 +13,8 @@ public sealed class SilkNetWpfDragDropServiceTests
         Assert.Equal(WpfDragDropEventKind.Drop, args.Kind);
         Assert.Equal(WpfDragDropEffects.Copy, args.AllowedEffects);
         Assert.Equal(WpfDragDropEffects.Copy, args.AcceptedEffect);
-        Assert.True(args.Data.ContainsFiles);
-        Assert.Equal(new[] { "/tmp/a.txt", "/tmp/b.txt" }, args.Data.Files);
+        Assert.Equal(["FileDrop"], args.Data.Formats);
+        Assert.Equal(new[] { "/tmp/a.txt", "/tmp/b.txt" }, args.Data.GetData("FileDrop"));
     }
 
     [Fact]
@@ -23,8 +23,7 @@ public sealed class SilkNetWpfDragDropServiceTests
         var args = SilkNetWpfDragDropService.CreateFileDropEvent(null);
 
         Assert.Equal(WpfDragDropEventKind.Drop, args.Kind);
-        Assert.False(args.Data.ContainsFiles);
-        Assert.Empty(args.Data.Files);
+        Assert.Empty(args.Data.Formats);
     }
 
     [Fact]

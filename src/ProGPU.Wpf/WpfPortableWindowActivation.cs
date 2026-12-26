@@ -2210,8 +2210,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             activationService.TryProcessDragDropEvent(
                 window,
                 (int)e.Kind,
-                e.Data.Files.ToArray(),
-                e.Data.Text,
+                e.Data,
                 e.X,
                 e.Y,
                 (int)e.AllowedEffects,

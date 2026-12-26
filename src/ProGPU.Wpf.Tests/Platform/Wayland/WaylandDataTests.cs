@@ -9,17 +9,6 @@ namespace ProGPU.Wpf.Tests.Platform.Wayland;
 public sealed class WaylandDataTests
 {
     [Fact]
-    public void AUriListBecomesLocalFiles()
-    {
-        WpfDragDropData data = WaylandDataDevice.ParseUriList(
-            "# a comment\r\nfile:///tmp/a%20b%C3%A4.txt\r\nfile://host/home/u/%E4%BD%A0.png\r\nhttps://example.org/x\r\n");
-        Assert.Equal(["/tmp/a b\u00e4.txt", "/home/u/\u4f60.png"], data.Files);
-        Assert.Equal("https://example.org/x", data.Text);
-
-        Assert.False(WaylandDataDevice.ParseUriList("").ContainsFiles);
-    }
-
-    [Fact]
     public void TheFirstWantedTypeThatIsOfferedCounts()
     {
         Assert.Equal("UTF8_STRING", WaylandDataDevice.ChooseType(["STRING", "UTF8_STRING"], "text/plain;charset=utf-8", "UTF8_STRING", "STRING"));

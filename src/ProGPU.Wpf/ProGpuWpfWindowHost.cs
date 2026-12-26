@@ -6435,7 +6435,16 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             return;
         }
 
-        DragDropReceived?.Invoke(this, e);
+        // The system counts as it does for the pointer. Without a place it is where the pointer is.
+        WpfInputEventArgs where = NormalizeInputEventForCurrentRenderSurface(
+            SilkNetWpfInputService.CreateMouseMoveEvent(
+                double.IsNaN(e.X) ? default : new System.Numerics.Vector2((float)e.X, (float)e.Y), WpfInputModifiers.None),
+            isNativePlatformEvent: true);
+        var args = new WpfDragDropEventArgs(
+            e.Kind, e.Data, e.AllowedEffects, e.AcceptedEffect,
+            double.IsNaN(e.X) ? double.NaN : where.X, double.IsNaN(e.X) ? double.NaN : where.Y);
+        DragDropReceived?.Invoke(this, args);
+        e.AcceptedEffect = args.AcceptedEffect;
         RequestRenderAndWakeNativeLoop();
     }
 

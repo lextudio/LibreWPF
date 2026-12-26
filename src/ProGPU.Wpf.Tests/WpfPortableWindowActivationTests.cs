@@ -2354,8 +2354,8 @@ public sealed partial class WpfPortableWindowActivationTests
         Assert.Equal(1, service.DragDropCount);
         Assert.Same(window, service.LastDragDropWindow);
         Assert.Equal((int)WpfDragDropEventKind.Drop, service.LastDragDropKind);
-        Assert.Equal(new[] { "/tmp/typed.txt" }, service.LastDragDropFiles);
-        Assert.Equal("typed text", service.LastDragDropText);
+        Assert.Equal(new[] { "/tmp/typed.txt" }, service.LastDragDropData!.GetData("FileDrop"));
+        Assert.Equal("typed text", service.LastDragDropData!.GetData("UnicodeText"));
         Assert.Equal(42, service.LastDragDropX);
         Assert.Equal(84, service.LastDragDropY);
         Assert.Equal((int)(WpfDragDropEffects.Copy | WpfDragDropEffects.Move), service.LastDragDropAllowedEffects);
@@ -2418,8 +2418,8 @@ public sealed partial class WpfPortableWindowActivationTests
         Assert.Equal(0, System.Windows.PortableWindowActivationService.DropCount);
         Assert.Equal(1, service.DragDropCount);
         Assert.Equal((int)WpfDragDropEventKind.DragEnter, service.LastDragDropKind);
-        Assert.Equal(new[] { "/tmp/typed-enter.txt" }, service.LastDragDropFiles);
-        Assert.Equal("typed enter", service.LastDragDropText);
+        Assert.Equal(new[] { "/tmp/typed-enter.txt" }, service.LastDragDropData!.GetData("FileDrop"));
+        Assert.Equal("typed enter", service.LastDragDropData!.GetData("UnicodeText"));
         Assert.Equal(11, service.LastDragDropX);
         Assert.Equal(13, service.LastDragDropY);
         Assert.Equal(WpfDragDropEffects.Link, args.AcceptedEffect);
@@ -3335,9 +3335,7 @@ public sealed partial class WpfPortableWindowActivationTests
 
         public int LastDragDropKind { get; private set; }
 
-        public string[] LastDragDropFiles { get; private set; } = Array.Empty<string>();
-
-        public string? LastDragDropText { get; private set; }
+        public IPortableClipboardData? LastDragDropData { get; private set; }
 
         public double LastDragDropX { get; private set; }
 
@@ -3502,8 +3500,7 @@ public sealed partial class WpfPortableWindowActivationTests
         public bool TryProcessDragDropEvent(
             object window,
             int dragDropEventKind,
-            string[] files,
-            string? text,
+            IPortableClipboardData data,
             double x,
             double y,
             int allowedEffects,
@@ -3513,8 +3510,7 @@ public sealed partial class WpfPortableWindowActivationTests
             DragDropCount++;
             LastDragDropWindow = window;
             LastDragDropKind = dragDropEventKind;
-            LastDragDropFiles = files;
-            LastDragDropText = text;
+            LastDragDropData = data;
             LastDragDropX = x;
             LastDragDropY = y;
             LastDragDropAllowedEffects = allowedEffects;
@@ -3540,8 +3536,7 @@ public sealed partial class WpfPortableWindowActivationTests
             LastInput = null;
             LastFlushWindow = null;
             LastDragDropWindow = null;
-            LastDragDropFiles = Array.Empty<string>();
-            LastDragDropText = null;
+            LastDragDropData = null;
             FlushedPriorities.Clear();
             FlushTimeouts.Clear();
             InputDispatchLog.Clear();

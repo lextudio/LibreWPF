@@ -5,7 +5,7 @@ using System.Text;
 using System.Threading.Tasks;
 using NWayland;
 using NWayland.Protocols.Wayland;
-using ProGPU.Wpf.Interop;
+using LeXtudio.UI.Hosting;
 
 namespace System.Windows.Media.ProGPU.Platform.Wayland;
 
@@ -16,11 +16,7 @@ namespace System.Windows.Media.ProGPU.Platform.Wayland;
 /// </remarks>
 internal sealed class WaylandDragSource
 {
-    /// <summary>Marks a drag of this application, whose data its windows never ask the compositor for.</summary>
     internal const string DataType = "application/x-librewpf-drag";
-    private const string UriList = "text/uri-list";
-    private static readonly string[] s_textTypes = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"];
-
     private readonly WaylandConnection _connection;
     private readonly WlDataSource _source;
     private readonly Action<int> _completed;
@@ -28,16 +24,12 @@ internal sealed class WaylandDragSource
     private bool _isReleased;
     private bool _isEnded;
 
-    private WaylandDragSource(WaylandConnection connection, WlDataSource source, PortableDragPayload payload, Action<int> completed)
+    private WaylandDragSource(WaylandConnection connection, WlDataSource source, Action<int> completed)
     {
         _connection = connection;
         _source = source;
         _completed = completed;
-        Data = new WpfDragDropData(payload.Files, payload.Text);
     }
-
-    /// <summary>What the windows of this application are told is dragged over them.</summary>
-    internal WpfDragDropData Data { get; }
 
     internal static WaylandDragSource Start(
         WaylandConnection connection,
@@ -45,29 +37,24 @@ internal sealed class WaylandDragSource
         WlDataDevice device,
         WaylandWindow pressed,
         uint serial,
-        PortableDragPayload payload,
+        ClipboardCopy copy,
         int allowedEffects,
         Action<int> completed)
     {
-        var listener = new SourceListener(payload);
+        var listener = new SourceListener(copy);
         WlDataSource source = manager.CreateDataSource(listener);
+        // Data without any form for others can still go to another window of this application.
         source.Offer(DataType);
-        if (payload.Files.Count > 0)
+        foreach (string type in WaylandDataDevice.GetOfferedTypes(copy))
         {
-            source.Offer(UriList);
-        }
-
-        if (!string.IsNullOrEmpty(payload.Text))
-        {
-            foreach (string type in s_textTypes)
-            {
-                source.Offer(type);
-            }
+            source.Offer(type);
         }
 
         source.SetActions(ToActions(allowedEffects));
-        var drag = new WaylandDragSource(connection, source, payload, completed);
+        var drag = new WaylandDragSource(connection, source, completed);
         listener.Drag = drag;
+        // Its own windows get it from here, those of Windows Forms too, instead of waiting for this application's answer.
+        DragDropHost.Dragged = copy;
         device.StartDrag(source, pressed.Surface!, null!, serial);
         connection.Flush();
         return drag;
@@ -97,10 +84,6 @@ internal sealed class WaylandDragSource
         _ => (int)WpfDragDropEffects.None,
     };
 
-    /// <summary>The URIs of local files, as RFC 2483 lists them.</summary>
-    internal static string ToUriList(IReadOnlyList<string> files) =>
-        string.Concat(files.Select(file => new Uri(file).AbsoluteUri + "\r\n"));
-
     /// <summary>The button came up: the compositor keeps the release, so WPF is told here.</summary>
     private void Release()
     {
@@ -120,23 +103,22 @@ internal sealed class WaylandDragSource
 
         _isEnded = true;
         Release();
-        _source.Destroy();
+        // Where GLFW ends a drag too early, its target may still ask for the data.
+        Task.Delay(TimeSpan.FromSeconds(4)).ContinueWith(
+            _ => _connection.PostFromAnyThread(_source.Destroy), TaskScheduler.Default);
+        DragDropHost.Dragged = null;
         _connection.Data!.ForgetDragSource(this);
         _connection.Flush();
         _completed(effect);
     }
 
-    private sealed class SourceListener(PortableDragPayload payload) : WlDataSource.Listener
+    private sealed class SourceListener(ClipboardCopy copy) : WlDataSource.Listener
     {
         internal WaylandDragSource? Drag { get; set; }
 
         protected override void Send(WlDataSource eventSender, string mimeType, WaylandFd fd)
         {
-            int descriptor = fd.Consume();
-            byte[] data = mimeType == UriList ? Encoding.UTF8.GetBytes(ToUriList(payload.Files))
-                : s_textTypes.Contains(mimeType) ? Encoding.UTF8.GetBytes(payload.Text ?? string.Empty)
-                : [];
-            Task.Run(() => WaylandDataDevice.WriteAll(descriptor, data, TimeSpan.FromSeconds(30)));
+            WaylandDataDevice.Send(copy, mimeType, fd);
         }
 
         protected override void Action(WlDataSource eventSender, WlDataDeviceManager.DndActionEnum dndAction)
@@ -149,7 +131,14 @@ internal sealed class WaylandDragSource
 
         protected override void DndDropPerformed(WlDataSource eventSender) => Drag?.Release();
 
-        protected override void DndFinished(WlDataSource eventSender) => Drag?.End(ToEffect(Drag._action));
+        protected override void DndFinished(WlDataSource eventSender)
+        {
+            // sway says so too when a window of GLFW lets go of a drag that goes on.
+            if (Drag is { _isReleased: true } drag)
+            {
+                drag.End(ToEffect(drag._action));
+            }
+        }
 
         // Also when it was dropped where nobody takes it.
         protected override void Cancelled(WlDataSource eventSender) => Drag?.End((int)WpfDragDropEffects.None);

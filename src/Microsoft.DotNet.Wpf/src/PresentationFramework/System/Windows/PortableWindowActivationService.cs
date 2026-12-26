@@ -624,48 +624,24 @@ namespace System.Windows
             return unchecked((int)(uint)(milliseconds % 4294967296d));
         }
 
-        internal static int ProcessDragDrop(
-            Window window,
-            string[] files,
-            string text,
-            double x,
-            double y,
-            int allowedEffects,
-            int acceptedEffect)
-        {
-            return ProcessDragDropEvent(
-                window,
-                dragDropEventKind: 0,
-                files,
-                text,
-                x,
-                y,
-                allowedEffects,
-                acceptedEffect);
-        }
-
         internal static int ProcessDragDropEvent(
             Window window,
             int dragDropEventKind,
-            string[] files,
-            string text,
+            IPortableClipboardData data,
             double x,
             double y,
             int allowedEffects,
             int acceptedEffect)
         {
-            if (window == null || !PortableModalInputScope.AllowsInput(window))
+            if (window == null || data == null || !PortableModalInputScope.AllowsInput(window))
             {
                 return (int)DragDropEffects.None;
             }
 
             // A drag that this application handed to the system comes back as one from outside: its windows get
             // the data itself, all of its formats, as they do on Windows.
-            DataObject dataObject = PortableDragDropOperation.OutboundDataObject ?? CreatePortableDragDropDataObject(files, text);
-            if (dataObject == null)
-            {
-                return (int)DragDropEffects.None;
-            }
+            IDataObject source = data is PortableClipboardData own ? own.Source : new PortableSystemDataObject(data);
+            DataObject dataObject = source as DataObject ?? new DataObject(source);
 
             DragDropEffects mappedAllowedEffects = ToDragDropEffects(allowedEffects, DragDropEffects.Copy);
             DragDropEffects mappedAcceptedEffect = ToDragDropEffects(acceptedEffect, DragDropEffects.None);
@@ -1128,28 +1104,6 @@ namespace System.Windows
             };
 
             return inputManager.ProcessInput(input);
-        }
-
-        private static DataObject CreatePortableDragDropDataObject(string[] files, string text)
-        {
-            var dataObject = new DataObject();
-            bool hasData = false;
-
-            if (files != null && files.Length > 0)
-            {
-                var fileDropList = new StringCollection();
-                fileDropList.AddRange(files);
-                dataObject.SetFileDropList(fileDropList);
-                hasData = true;
-            }
-
-            if (text != null)
-            {
-                dataObject.SetText(text);
-                hasData = true;
-            }
-
-            return hasData ? dataObject : null;
         }
 
         private static DragDropEffects ToDragDropEffects(int value, DragDropEffects fallback)
@@ -1862,8 +1816,7 @@ namespace System.Windows
             public bool TryProcessDragDropEvent(
                 object window,
                 int dragDropEventKind,
-                string[] files,
-                string text,
+                IPortableClipboardData data,
                 double x,
                 double y,
                 int allowedEffects,
@@ -1879,8 +1832,7 @@ namespace System.Windows
                 result = PortableWindowActivationService.ProcessDragDropEvent(
                     typedWindow,
                     dragDropEventKind,
-                    files,
-                    text,
+                    data,
                     x,
                     y,
                     allowedEffects,

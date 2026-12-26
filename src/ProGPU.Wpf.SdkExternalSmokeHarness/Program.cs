@@ -11135,10 +11135,6 @@ internal static class Program
                 private static void ValidatePortableDragDrop(MainWindow window)
                 {
                     Type serviceType = typeof(Window).Assembly.GetType("System.Windows.PortableWindowActivationService", throwOnError: true)!;
-                    MethodInfo processDragDrop = serviceType.GetMethod(
-                        "ProcessDragDrop",
-                        BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
-                        ?? throw new InvalidOperationException("Expected portable window activation service to expose ProcessDragDrop.");
                     MethodInfo processDragDropEvent = serviceType.GetMethod(
                         "ProcessDragDropEvent",
                         BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
@@ -11175,35 +11171,32 @@ internal static class Program
                         y: 26.0,
                         allowedEffects,
                         DragDropEffects.Copy);
-                    object? result = processDragDropEvent.Invoke(
-                        null,
-                        [
-                            window,
-                            0,
-                            new[] { "/tmp/external-sdk-drop.txt" },
-                            "external SDK drop text",
-                            14.0,
-                            28.0,
-                            (int)allowedEffects,
-                            (int)DragDropEffects.Copy
-                        ]);
-                    object? wrapperResult = processDragDrop.Invoke(
-                        null,
-                        [
-                            window,
-                            new[] { "/tmp/external-sdk-wrapper-drop.txt" },
-                            "external SDK wrapper drop text",
-                            16.0,
-                            32.0,
-                            (int)allowedEffects,
-                            (int)DragDropEffects.Copy
-                        ]);
+                    int dropResult = InvokePortableDragDrop(
+                        processDragDropEvent,
+                        window,
+                        dragDropEventKind: 0,
+                        file: "/tmp/external-sdk-drop.txt",
+                        text: "external SDK drop text",
+                        x: 14.0,
+                        y: 28.0,
+                        allowedEffects,
+                        DragDropEffects.Copy);
+                    int secondDropResult = InvokePortableDragDrop(
+                        processDragDropEvent,
+                        window,
+                        dragDropEventKind: 0,
+                        file: "/tmp/external-sdk-second-drop.txt",
+                        text: "external SDK second drop text",
+                        x: 16.0,
+                        y: 32.0,
+                        allowedEffects,
+                        DragDropEffects.Copy);
 
                     AssertEqual((int)DragDropEffects.Move, enterResult, "external SDK portable drag-enter accepted effect");
                     AssertEqual((int)DragDropEffects.Move, overResult, "external SDK portable drag-over accepted effect");
                     AssertEqual((int)DragDropEffects.Copy, leaveResult, "external SDK portable drag-leave fallback effect");
-                    AssertEqual((int)DragDropEffects.Move, (int)result!, "external SDK portable drag/drop accepted effect");
-                    AssertEqual((int)DragDropEffects.Move, (int)wrapperResult!, "external SDK portable drag/drop wrapper accepted effect");
+                    AssertEqual((int)DragDropEffects.Move, dropResult, "external SDK portable drag/drop accepted effect");
+                    AssertEqual((int)DragDropEffects.Move, secondDropResult, "external SDK portable second drag/drop accepted effect");
                     AssertEqual(1, window.ExternalPreviewDragEnterCount, "external SDK portable drag-enter preview count");
                     AssertEqual(1, window.ExternalDragEnterCount, "external SDK portable drag-enter count");
                     AssertEqual(1, window.ExternalPreviewDragOverCount, "external SDK portable drag-over preview count");
@@ -11220,9 +11213,9 @@ internal static class Program
                     AssertEqual("DragLeave", window.LastExternalDragLeaveRoutedEventName, "external SDK portable drag-leave event");
                     AssertEqual("PreviewDrop", window.LastExternalPreviewDropRoutedEventName, "external SDK portable drag/drop preview event");
                     AssertEqual("Drop", window.LastExternalDropRoutedEventName, "external SDK portable drag/drop event");
-                    AssertEqual("external SDK wrapper drop text", window.LastExternalDropText, "external SDK portable drag/drop text");
+                    AssertEqual("external SDK second drop text", window.LastExternalDropText, "external SDK portable drag/drop text");
                     AssertEqual(1, window.LastExternalDropFileCount, "external SDK portable drag/drop file count");
-                    AssertEqual("/tmp/external-sdk-wrapper-drop.txt", window.LastExternalDropFirstFile, "external SDK portable drag/drop first file");
+                    AssertEqual("/tmp/external-sdk-second-drop.txt", window.LastExternalDropFirstFile, "external SDK portable drag/drop first file");
                     AssertEqual(allowedEffects.ToString(), window.LastExternalDragEnterAllowedEffects, "external SDK portable drag-enter allowed effects");
                     AssertEqual(allowedEffects.ToString(), window.LastExternalDragOverAllowedEffects, "external SDK portable drag-over allowed effects");
                     AssertEqual(allowedEffects.ToString(), window.LastExternalDropAllowedEffects, "external SDK portable drag/drop allowed effects");
@@ -11243,13 +11236,13 @@ internal static class Program
                         DragDropEffects allowedEffects,
                         DragDropEffects acceptedEffect)
                     {
+                        Type dataType = Assembly.Load("ProGPU.Wpf").GetType("System.Windows.Media.ProGPU.Platform.WpfDragDropData", throwOnError: true)!;
                         object? result = method.Invoke(
                             null,
                             [
                                 window,
                                 dragDropEventKind,
-                                new[] { file },
-                                text,
+                                Activator.CreateInstance(dataType, new[] { file }, text),
                                 x,
                                 y,
                                 (int)allowedEffects,

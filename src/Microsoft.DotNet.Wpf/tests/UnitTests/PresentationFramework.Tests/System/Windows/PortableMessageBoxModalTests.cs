@@ -412,7 +412,14 @@ public class PortableMessageBoxModalTests
     }
 
     private static int DeliverDrop(Window window) => PortableWindowActivationService.ProcessDragDropEvent(
-        window, 0, Array.Empty<string>(), "source drag text", 100, 100, 1, 1);
+        window, 0, new DraggedText("source drag text"), 100, 100, 1, 1);
+
+    private sealed class DraggedText(string text) : IPortableClipboardData
+    {
+        public IReadOnlyList<string> Formats => ["UnicodeText"];
+
+        public object? GetData(string format) => format == "UnicodeText" ? text : null;
+    }
 
     private sealed class HiddenWindowOwner : IDisposable
     {

@@ -1,12 +1,19 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Windows.Media.ProGPU.Platform.Wayland;
+using LeXtudio.UI.Hosting;
 using Silk.NET.Windowing;
 
 namespace System.Windows.Media.ProGPU.Platform;
 
 public sealed class SilkNetWpfDragDropService : IWpfDragDropService
 {
+    private readonly IWpfDispatcherService? _dispatcher;
+
+    /// <param name="dispatcher">Brings what X11 tells to the windows' thread. Without it they learn there of dropped files only.</param>
+    public SilkNetWpfDragDropService(IWpfDispatcherService? dispatcher = null) => _dispatcher = dispatcher;
+
     public event EventHandler<WpfDragDropEventArgs>? DragDropReceived;
 
     public IDisposable Attach(object window)
@@ -28,17 +35,70 @@ public sealed class SilkNetWpfDragDropService : IWpfDragDropService
             return new WaylandSubscription(this, waylandWindow);
         }
 
-        // On macOS the window's view takes every step of a drag, and text as well as files.
-        if (OperatingSystem.IsMacOS() && window.Native?.Cocoa is { } cocoa && cocoa != 0 &&
-            MacDragDestination.TryAttach(cocoa, args => OnDragDropReceived(window, args)) is { } macSubscription)
+        IDisposable? steps = AttachToSystem(window);
+        if (steps != null)
         {
-            return macSubscription;
+            return steps;
         }
 
+        // What is left tells of dropped files only.
         Action<string[]> fileDrop = files => OnDragDropReceived(window, CreateFileDropEvent(files));
         window.FileDrop += fileDrop;
 
-        return new DragDropSubscription(window, fileDrop);
+        return new DragDropSubscription(window, fileDrop, steps);
+    }
+
+    private IDisposable? AttachToSystem(IWindow window)
+    {
+        nint native = 0;
+        nint display = 0;
+        if (window.Native?.Cocoa is { } cocoa)
+        {
+            native = cocoa;
+        }
+        else if (window.Native?.Win32 is { } win32)
+        {
+            native = win32.Hwnd;
+        }
+        else if (window.Native?.X11 is { } x11 && _dispatcher != null)
+        {
+            ClipboardHost.UseX11Windows();
+            (native, display) = ((nint)x11.Window, x11.Display);
+        }
+
+        return DragDropHost.Attach(native, Post, step => OnSystemDrop(window, step), display);
+    }
+
+    private void Post(Action action) => _dispatcher!.Post(() =>
+    {
+        // A drop may open a dialog, during which this queue stands still, and WPF's does not.
+        if (SynchronizationContext.Current is { } context)
+        {
+            context.Post(static state => ((Action)state!)(), action);
+        }
+        else
+        {
+            action();
+        }
+    });
+
+    private void OnSystemDrop(IWindow window, DropEventArgs step)
+    {
+        var args = new WpfDragDropEventArgs(
+            step.Step switch
+            {
+                DropStep.Enter => WpfDragDropEventKind.DragEnter,
+                DropStep.Over => WpfDragDropEventKind.DragOver,
+                DropStep.Leave => WpfDragDropEventKind.DragLeave,
+                _ => WpfDragDropEventKind.Drop,
+            },
+            DesktopWpfClipboard.ToPortable(step.Data),
+            (WpfDragDropEffects)step.Allowed,
+            WpfDragDropEffects.None,
+            step.X,
+            step.Y);
+        OnDragDropReceived(window, args);
+        step.Effect = (DropEffects)args.AcceptedEffect;
     }
 
     public static WpfDragDropEventArgs CreateFileDropEvent(IReadOnlyList<string>? files)
@@ -79,10 +139,12 @@ public sealed class SilkNetWpfDragDropService : IWpfDragDropService
     {
         private readonly IWindow _window;
         private readonly Action<string[]> _fileDrop;
+        private readonly IDisposable? _steps;
         private bool _isDisposed;
 
-        public DragDropSubscription(IWindow window, Action<string[]> fileDrop)
+        public DragDropSubscription(IWindow window, Action<string[]> fileDrop, IDisposable? steps)
         {
+            _steps = steps;
             _window = window;
             _fileDrop = fileDrop;
         }
@@ -94,6 +156,7 @@ public sealed class SilkNetWpfDragDropService : IWpfDragDropService
                 return;
             }
 
+            _steps?.Dispose();
             _window.FileDrop -= _fileDrop;
             _isDisposed = true;
         }

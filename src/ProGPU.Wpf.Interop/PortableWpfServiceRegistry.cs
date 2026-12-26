@@ -872,8 +872,7 @@ public interface IPortableWindowActivationServiceRegistrar
     bool TryProcessDragDropEvent(
         object window,
         int dragDropEventKind,
-        string[] files,
-        string? text,
+        IPortableClipboardData data,
         double x,
         double y,
         int allowedEffects,

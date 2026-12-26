@@ -67,7 +67,7 @@ internal sealed unsafe class WaylandDataDevice
         WlDataSource source = _manager.CreateDataSource(listener);
         string mark = Owned + ";copy=" + Guid.NewGuid().ToString("N");
         source.Offer(mark);
-        foreach (string type in copy.Types.Concat(s_aliases.Where(alias => copy.Data.ContainsKey(alias.Mime)).Select(alias => alias.Type)))
+        foreach (string type in GetOfferedTypes(copy))
         {
             source.Offer(type);
         }
@@ -86,6 +86,22 @@ internal sealed unsafe class WaylandDataDevice
         _source = listener;
         WaylandClipboard.s_offered = copy;
         return true;
+    }
+
+    internal static IEnumerable<string> GetOfferedTypes(ClipboardCopy copy) =>
+        copy.Types.Concat(s_aliases.Where(alias => copy.Data.ContainsKey(alias.Mime)).Select(alias => alias.Type));
+
+    internal static void Send(ClipboardCopy copy, string mimeType, WaylandFd fd)
+    {
+        int descriptor = fd.Consume();
+        string type = s_aliases.FirstOrDefault(alias => alias.Type == mimeType).Mime ?? mimeType;
+        byte[] data = copy.Read(type) ?? [];
+        if (mimeType == GnomeFiles)
+        {
+            data = Encoding.UTF8.GetBytes("copy\n" + Encoding.UTF8.GetString(data).Replace("\r", string.Empty).TrimEnd('\n'));
+        }
+
+        Task.Run(() => WriteAll(descriptor, data, TimeSpan.FromSeconds(30)));
     }
 
     /// <returns>False when the compositor has not told this application what is on the clipboard.</returns>
@@ -146,8 +162,9 @@ internal sealed unsafe class WaylandDataDevice
 
         private int? Request(string type, out string name)
         {
-            // The offer ends when something else is copied.
-            if (_names.TryGetValue(type, out string? known) && ReferenceEquals(_owner._selection, _offer))
+            // The offer ends when something else is copied, or the drag is over.
+            if (_names.TryGetValue(type, out string? known) && _owner._offers.TryGetValue(_offer.Handle, out OfferListener? listener) &&
+                ReferenceEquals(listener.Contents, this))
             {
                 name = known;
                 return _owner.Request(_offer, name);
@@ -173,32 +190,6 @@ internal sealed unsafe class WaylandDataDevice
     internal static string? DecodeText(byte[]? data) =>
         data == null ? null : Encoding.UTF8.GetString(data).TrimEnd('\0');
 
-    /// <summary>The local files of a text/uri-list (RFC 2483), and the rest of it as text.</summary>
-    internal static WpfDragDropData ParseUriList(string list)
-    {
-        var files = new List<string>();
-        var others = new List<string>();
-        foreach (string line in list.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (line[0] == '#')
-            {
-                continue;
-            }
-
-            // The host in file://host/path names this computer.
-            if (Uri.TryCreate(line, UriKind.Absolute, out Uri? uri) && uri.IsFile)
-            {
-                files.Add(Uri.UnescapeDataString(uri.AbsolutePath));
-            }
-            else
-            {
-                others.Add(line);
-            }
-        }
-
-        return new WpfDragDropData(files, others.Count > 0 ? string.Join(Environment.NewLine, others) : null);
-    }
-
     // ---- Dragging ----
 
     internal bool IsWindowDragged => _windowDrag != null;
@@ -217,17 +208,17 @@ internal sealed unsafe class WaylandDataDevice
     }
 
     /// <summary>Hands a WPF drag to the compositor, while the button that started it is still down.</summary>
-    internal bool TryStartDrag(PortableDragPayload payload, int allowedEffects, Action<int> completed)
+    internal bool TryStartDrag(ClipboardCopy copy, int allowedEffects, Action<int> completed)
     {
         // Older ones do not tell the source how a drag ended.
-        if (_windowDrag != null || _dragSource != null || _manager.Version < 3 ||
+        if (_windowDrag != null || DragDropHost.Dragged != null || _manager.Version < 3 ||
             _connection.Input.PressedWindow is not { Surface: not null } pressed ||
             !_connection.Input.TryGetPressSerial(out uint serial))
         {
             return false;
         }
 
-        _dragSource = WaylandDragSource.Start(_connection, _manager, _device, pressed, serial, payload, allowedEffects, completed);
+        _dragSource = WaylandDragSource.Start(_connection, _manager, _device, pressed, serial, copy, allowedEffects, completed);
         return true;
     }
 
@@ -265,68 +256,27 @@ internal sealed unsafe class WaylandDataDevice
             return;
         }
 
-        if (_dragSource is { } source && listener.Types.Contains(WaylandDragSource.DataType))
-        {
-            // To ask for the data would be to wait for this application's own answer; WPF has it anyway.
-            var own = new Drag(offer, listener, serial, _connection.FindWindow(surface), WaylandDragSource.DataType)
-            {
-                X = x,
-                Y = y,
-                Data = source.Data,
-            };
-            _drag = own;
-            if (own.Window == null)
-            {
-                Accept(own, WpfDragDropEffects.None);
-                return;
-            }
-
-            Accept(own, listener.Allowed);
-            _connection.Post(() =>
-            {
-                if (!own.IsOver)
-                {
-                    Raise(own, WpfDragDropEventKind.DragEnter);
-                }
-            });
-            return;
-        }
-
-        string? type = ChooseType(listener.Types, [UriList, .. s_textTypes]);
-        var drag = new Drag(offer, listener, serial, _connection.FindWindow(surface), type) { X = x, Y = y };
+        WaylandWindow? window = _connection.FindWindow(surface);
+        var drag = new Drag(offer, listener, serial, window, listener.Types.FirstOrDefault()) { X = x, Y = y };
         _drag = drag;
-        if (drag.Window == null || type == null)
+        if (window == null || drag.Type == null)
         {
             Accept(drag, WpfDragDropEffects.None);
             return;
         }
 
-        // Accepted until WPF has seen the data: it may be dropped before that.
-        Accept(drag, WpfDragDropEffects.Copy);
-        if (Request(offer, type) is { } descriptor)
+        // What is dragged from here never comes back through the compositor: the application would wait for its own answer.
+        drag.Data = DesktopWpfClipboard.ToPortable(DragDropHost.ToData(
+            DragDropHost.Dragged ?? (listener.Contents ??= new OfferContents(this, offer, listener.Types))));
+        // Accepted until WPF has answered: it may be dropped before that.
+        Accept(drag, listener.Allowed);
+        _connection.Post(() =>
         {
-            // The other application may take its time, and the windows of this one go on meanwhile.
-            Task.Run(() =>
+            if (!drag.IsOver)
             {
-                string text = DecodeText(ReadToEnd(descriptor, s_patience)) ?? string.Empty;
-                _connection.PostFromAnyThread(() => DragDataArrived(drag, text));
-            });
-        }
-    }
-
-    private void DragDataArrived(Drag drag, string text)
-    {
-        if (drag.IsOver)
-        {
-            return;
-        }
-
-        drag.Data = drag.Type == UriList ? ParseUriList(text) : new WpfDragDropData(text: text);
-        Raise(drag, WpfDragDropEventKind.DragEnter);
-        if (drag.IsDropped)
-        {
-            FinishDrop(drag);
-        }
+                Raise(drag, WpfDragDropEventKind.DragEnter);
+            }
+        });
     }
 
     private void DragMoved(double x, double y)
@@ -617,7 +567,7 @@ internal sealed unsafe class WaylandDataDevice
         internal string? Type => type;
         internal double X { get; set; }
         internal double Y { get; set; }
-        internal WpfDragDropData? Data { get; set; }
+        internal IPortableClipboardData? Data { get; set; }
         internal WpfDragDropEffects? Effect { get; set; }
         internal bool IsMoveQueued { get; set; }
         internal bool IsDropped { get; set; }
@@ -679,15 +629,7 @@ internal sealed unsafe class WaylandDataDevice
 
         protected override void Send(WlDataSource eventSender, string mimeType, WaylandFd fd)
         {
-            int descriptor = fd.Consume();
-            string type = s_aliases.FirstOrDefault(alias => alias.Type == mimeType).Mime ?? mimeType;
-            byte[] data = copy.Read(type) ?? [];
-            if (mimeType == GnomeFiles)
-            {
-                data = Encoding.UTF8.GetBytes("copy\n" + Encoding.UTF8.GetString(data).Replace("\r", string.Empty).TrimEnd('\n'));
-            }
-
-            Task.Run(() => WriteAll(descriptor, data, TimeSpan.FromSeconds(30)));
+            WaylandDataDevice.Send(copy, mimeType, fd);
         }
 
         protected override void Cancelled(WlDataSource eventSender)

@@ -2124,7 +2124,6 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("public static DragDropEffects ProcessPortableDragDrop", dragDrop, StringComparison.Ordinal);
         Assert.Contains("public static System.Windows.DragDropEffects ProcessPortableDragDrop(", presentationCoreRef, StringComparison.Ordinal);
         Assert.Contains("ProcessPortableDragDrop(\n                target,\n                DropEvent", dragDrop, StringComparison.Ordinal);
-        Assert.Contains("internal static int ProcessDragDrop(", activationService, StringComparison.Ordinal);
         Assert.Contains("internal static int ProcessDragDropEvent(", activationService, StringComparison.Ordinal);
         Assert.Contains("ToDragDropRoutedEvent(dragDropEventKind)", activationService, StringComparison.Ordinal);
         Assert.Contains("DragDrop.ProcessPortableWindowDragDrop(", activationService, StringComparison.Ordinal);
@@ -19277,7 +19276,6 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("ValidatePortableDragDrop(window)", externalSdkHarnessProgram, StringComparison.Ordinal);
         Assert.Contains("System.Windows.PortableWindowActivationService", externalSdkHarnessProgram, StringComparison.Ordinal);
         Assert.Contains("\"ProcessDragDropEvent\"", externalSdkHarnessProgram, StringComparison.Ordinal);
-        Assert.Contains("\"ProcessDragDrop\"", externalSdkHarnessProgram, StringComparison.Ordinal);
         Assert.Contains("ExternalPreviewDragEnterCount", externalSdkHarnessProgram, StringComparison.Ordinal);
         Assert.Contains("ExternalDragOverCount", externalSdkHarnessProgram, StringComparison.Ordinal);
         Assert.Contains("ExternalDragLeaveCount", externalSdkHarnessProgram, StringComparison.Ordinal);
@@ -19287,7 +19285,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("external SDK portable drag-over accepted effect", externalSdkHarnessProgram, StringComparison.Ordinal);
         Assert.Contains("external SDK portable drag-leave fallback effect", externalSdkHarnessProgram, StringComparison.Ordinal);
         Assert.Contains("external SDK portable drag/drop accepted effect", externalSdkHarnessProgram, StringComparison.Ordinal);
-        Assert.Contains("external SDK portable drag/drop wrapper accepted effect", externalSdkHarnessProgram, StringComparison.Ordinal);
+        Assert.Contains("external SDK portable second drag/drop accepted effect", externalSdkHarnessProgram, StringComparison.Ordinal);
         Assert.Contains("external SDK portable drag/drop first file", externalSdkHarnessProgram, StringComparison.Ordinal);
         Assert.Contains("ValidateBindingGroup(window)", externalSdkHarnessProgram, StringComparison.Ordinal);
         Assert.Contains("ValidateRoutedEvents(window)", externalSdkHarnessProgram, StringComparison.Ordinal);

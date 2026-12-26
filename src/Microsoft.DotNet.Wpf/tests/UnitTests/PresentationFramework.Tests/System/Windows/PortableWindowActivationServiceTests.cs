@@ -1627,13 +1627,20 @@ public partial class PortableWindowActivationServiceTests
                     owner.IsEnabled = true; // Application intent does not remove the modal restriction.
                     PortableWindowActivationService.IsModalInputAllowed(owner).Should().BeFalse();
                     PortableWindowActivationService.ProcessDragDropEvent(owner, 0,
-                        Array.Empty<string>(), "blocked", 10, 10, 1, 1).Should().Be(0);
+                        new DraggedText("blocked"), 10, 10, 1, 1).Should().Be(0);
                 }
                 owner.IsEnabled.Should().BeTrue();
                 PortableWindowActivationService.IsModalInputAllowed(owner).Should().BeTrue();
             }
             finally { ownerHost.RootVisual = null; owner.Close(); dialog.Close(); }
         });
+    }
+
+    private sealed class DraggedText(string text) : IPortableClipboardData
+    {
+        public IReadOnlyList<string> Formats => ["UnicodeText"];
+
+        public object? GetData(string format) => format == "UnicodeText" ? text : null;
     }
 
     [PortableInputFact]

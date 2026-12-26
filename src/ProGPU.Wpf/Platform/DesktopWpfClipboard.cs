@@ -31,9 +31,17 @@ internal sealed class DesktopWpfClipboard : IWpfClipboard, IPortableClipboard
     public IPortableClipboardData? GetData() => ClipboardHost.Get() switch
     {
         null => null,
-        { Source: IPortableClipboardData own } => own,
-        { } data => new Contents(data),
+        { } data => ToPortable(data),
     };
+
+    /// <returns>The very object when it comes from this process.</returns>
+    internal static IPortableClipboardData ToPortable(ClipboardData data) => data.Source as IPortableClipboardData ?? new Contents(data);
+
+    internal static IEnumerable<KeyValuePair<string, object>> ReadAll(IPortableClipboardData data) =>
+        data.Formats
+            .Select(format => (Format: format, Value: data.GetData(format)))
+            .Where(entry => entry.Value != null)
+            .Select(entry => new KeyValuePair<string, object>(entry.Format, entry.Value!));
 
     public void SetData(IPortableClipboardData? data)
     {
@@ -43,12 +51,7 @@ internal sealed class DesktopWpfClipboard : IWpfClipboard, IPortableClipboard
             return;
         }
 
-        ClipboardHost.Set(
-            data,
-            data.Formats
-                .Select(format => (Format: format, Value: data.GetData(format)))
-                .Where(entry => entry.Value != null)
-                .Select(entry => new KeyValuePair<string, object>(entry.Format, entry.Value!)));
+        ClipboardHost.Set(data, ReadAll(data));
     }
 
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default) =>

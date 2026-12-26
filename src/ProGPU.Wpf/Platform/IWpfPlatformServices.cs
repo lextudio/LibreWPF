@@ -387,7 +387,8 @@ public enum WpfDragDropEventKind
     DragLeave = 3
 }
 
-public sealed class WpfDragDropData
+/// <summary>Files and text, from a system that tells of nothing else.</summary>
+public sealed class WpfDragDropData : IPortableClipboardData
 {
     public WpfDragDropData(IReadOnlyList<string>? files = null, string? text = null)
     {
@@ -402,13 +403,23 @@ public sealed class WpfDragDropData
     public bool ContainsFiles => Files.Count > 0;
 
     public bool ContainsText => !string.IsNullOrEmpty(Text);
+
+    IReadOnlyList<string> IPortableClipboardData.Formats =>
+        [.. ContainsFiles ? ["FileDrop"] : Array.Empty<string>(), .. ContainsText ? ["UnicodeText"] : Array.Empty<string>()];
+
+    object? IPortableClipboardData.GetData(string format) => format switch
+    {
+        "FileDrop" when ContainsFiles => Files.ToArray(),
+        "UnicodeText" when ContainsText => Text,
+        _ => null,
+    };
 }
 
 public sealed class WpfDragDropEventArgs : EventArgs
 {
     public WpfDragDropEventArgs(
         WpfDragDropEventKind kind,
-        WpfDragDropData data,
+        IPortableClipboardData data,
         WpfDragDropEffects allowedEffects = WpfDragDropEffects.Copy,
         WpfDragDropEffects acceptedEffect = WpfDragDropEffects.None,
         double x = 0,
@@ -426,7 +437,7 @@ public sealed class WpfDragDropEventArgs : EventArgs
 
     public WpfDragDropEventKind Kind { get; }
 
-    public WpfDragDropData Data { get; }
+    public IPortableClipboardData Data { get; }
 
     public WpfDragDropEffects AllowedEffects { get; }
 

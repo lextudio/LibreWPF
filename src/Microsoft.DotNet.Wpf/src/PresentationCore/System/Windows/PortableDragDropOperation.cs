@@ -69,16 +69,6 @@ namespace System.Windows
         [ThreadStatic]
         private static bool s_isRunning;
 
-        /// <summary>
-        /// The data of a drag that this thread handed to the system and that still runs. The windows of this
-        /// application learn of it as of a drag from another one; they get this object, as a drop between the
-        /// windows of one application gets on Windows, instead of what the system could carry of it.
-        /// </summary>
-        [ThreadStatic]
-        private static DataObject s_outboundDataObject;
-
-        internal static DataObject OutboundDataObject => s_outboundDataObject;
-
         internal static DragDropEffects Run(DependencyObject dragSource, DataObject dataObject, DragDropEffects allowedEffects)
         {
             if (dragSource is not UIElement dragElement)
@@ -169,9 +159,6 @@ namespace System.Windows
 
                 if (ReferenceEquals(Mouse.Captured, _dragSource))
                     Mouse.Capture(null);
-
-                if (_isExternal)
-                    s_outboundDataObject = null;
 
                 if (_currentTarget != null && !_dropped)
                 {
@@ -288,32 +275,7 @@ namespace System.Windows
             if (_isRefusedBySystem || _source.DragSourceService is not { } service || Mouse.LeftButton != MouseButtonState.Pressed)
                 return false;
 
-            PortableDragPayload payload = CreatePayload(_dataObject);
-            s_outboundDataObject = _dataObject;
-            bool started;
-            try
-            {
-                started = service.TryStart(payload, (int)_allowedEffects, effects =>
-                {
-                    _lastEffects = (DragDropEffects)effects & _allowedEffects;
-                    _dropped = _lastEffects != DragDropEffects.None;
-                    frame.Continue = false;
-                });
-            }
-            catch
-            {
-                s_outboundDataObject = null;
-                throw;
-            }
-
-            if (!started)
-            {
-                // Asked once per drag: a system that cannot take it now will not on the next move either.
-                _isRefusedBySystem = true;
-                s_outboundDataObject = null;
-                return false;
-            }
-
+            // All before the call: on Windows the drag is over when it returns.
             _isExternal = true;
             if (_currentTarget != null)
             {
@@ -326,29 +288,22 @@ namespace System.Windows
             _lastEffects = DragDropEffects.None;
             if (ReferenceEquals(Mouse.Captured, _dragSource))
                 Mouse.Capture(null);
+
+            if (!service.TryStart(new PortableClipboardData(_dataObject), (int)_allowedEffects, effects =>
+                {
+                    _lastEffects = (DragDropEffects)effects & _allowedEffects;
+                    _dropped = _lastEffects != DragDropEffects.None;
+                    frame.Continue = false;
+                }))
+            {
+                // Asked once per drag: a system that cannot take it now will not on the next move either.
+                _isRefusedBySystem = true;
+                _isExternal = false;
+                Mouse.Capture(_dragSource, CaptureMode.SubTree);
+                return false;
+            }
+
             return true;
-        }
-
-        /// <summary>The forms of <paramref name="dataObject"/> that another application can take.</summary>
-        internal static PortableDragPayload CreatePayload(IDataObject dataObject)
-        {
-            string text = null;
-            List<string> files = null;
-            try
-            {
-                if (dataObject.GetDataPresent(DataFormats.FileDrop, autoConvert: true) &&
-                    dataObject.GetData(DataFormats.FileDrop, autoConvert: true) is string[] paths)
-                    // Other applications are told of files by URI, which a relative path has none of.
-                    files = new List<string>(Array.FindAll(paths, path => path != null && IO.Path.IsPathFullyQualified(path)));
-                if (dataObject.GetDataPresent(DataFormats.UnicodeText, autoConvert: true))
-                    text = dataObject.GetData(DataFormats.UnicodeText, autoConvert: true) as string;
-            }
-            catch (Exception e) when (e is System.Runtime.InteropServices.COMException or NotSupportedException or InvalidOperationException)
-            {
-                // A format the data says it has but cannot give is not offered.
-            }
-
-            return new PortableDragPayload(files, text);
         }
 
         // Mirrors DragDrop.GetCurrentTarget's single-hit check (no ancestor walk) so a portable

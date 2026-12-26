@@ -126,6 +126,73 @@ public sealed class WpfPortableTextFormattingTests
         }
     }
 
+    [Theory]
+    [InlineData("Text with some words, and-more", false, PortableTextAlignment.Left)]
+    [InlineData("Text with some words, and-more", false, PortableTextAlignment.Center)]
+    [InlineData("A \u0628\u062A\u062B 123 \u062B\u062C more", false, PortableTextAlignment.Right)]
+    [InlineData("\u0628\u062A\u062B \u062B\u062C\u062D one two \u062E\u062F", true, PortableTextAlignment.Left)]
+    [InlineData("\u0628\u062A\u062B \u062B\u062C\u062D one two \u062E\u062F", true, PortableTextAlignment.Right)]
+    public void AMeasuredLineIsCollapsedLikeALineOfTheEngine(string source, bool rightToLeft, PortableTextAlignment alignment)
+    {
+        byte[] data = ReadArabicFont();
+        var font = new PortableTextFont(data, 0, new TtfFont(data).UnitsPerEm);
+        var provider = new WpfPortableTextFormatting();
+        var request = new PortableTextParagraphRequest(source.AsMemory(), font, 24, 30, 2000, rightToLeft, alignment,
+            Styles: new PortableTextStyle[] { new(0, source.Length, font, 24) });
+        var plain = provider.Format(in request);
+        var measured = provider.FormatInline(in request, [new(22, 8)], []);
+        foreach (var trimming in Enum.GetValues<PortableTextTrimming>())
+            for (float width = 0; width < plain.Lines.Span[0].Width; width += 23)
+            {
+                var collapse = new PortableTextCollapseRequest(0, width, 20, trimming);
+                var expected = plain.Collapse(in collapse);
+                var actual = measured.Collapse(in collapse);
+                Assert.Equal(expected.CollapsedRange, actual.CollapsedRange);
+                Assert.Equal(expected.Lines.Span[0].Width, actual.Lines.Span[0].Width, 2);
+                Assert.Equal(expected.Glyphs.Length, actual.Glyphs.Length);
+                for (int i = 0; i < expected.Glyphs.Length; i++)
+                {
+                    var one = expected.Glyphs.Span[i];
+                    var other = actual.Glyphs.Span[i];
+                    Assert.Equal((one.Cluster, one.ClusterEnd, one.BidiLevel, one.IsCollapseSymbol),
+                        (other.Cluster, other.ClusterEnd, other.BidiLevel, other.IsCollapseSymbol));
+                    Assert.Equal(one.X, other.X, 2);
+                }
+                for (int position = 0; position <= source.Length; position++)
+                    Assert.Equal(expected.GetCaretDistance(0, new(position, false)), actual.GetCaretDistance(0, new(position, false)), 2);
+            }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACollapsedLineKeepsTheObjectsBeforeTheSymbol(bool rightToLeft)
+    {
+        byte[] data = ReadArabicFont();
+        var font = new PortableTextFont(data, 0, new TtfFont(data).UnitsPerEm);
+        var provider = new WpfPortableTextFormatting();
+        const string source = "AA \uFFFC BB \uFFFC CC";
+        var request = new PortableTextParagraphRequest(source.AsMemory(), font, 24, 0, 2000, rightToLeft, PortableTextAlignment.Left,
+            Styles: new PortableTextStyle[] { new(0, source.Length, font, 24) });
+        var paragraph = provider.FormatInline(in request, [new(22, 8)], [new(3, 40, 50, 0), new(8, 40, 10, 0)]);
+        var original = paragraph.Lines.Span[0];
+
+        var collapsed = (IPortableInlineTextParagraph)paragraph.Collapse(new(0, original.Width - 30, 20, PortableTextTrimming.Character));
+        var placement = Assert.Single(collapsed.InlineObjects.ToArray());
+        var glyph = collapsed.Glyphs.Span[placement.GlyphIndex];
+        Assert.True(glyph.IsInlineObject);
+        Assert.Equal((3, 3, glyph.X), (placement.InputPosition, glyph.Cluster, placement.X));
+        Assert.Equal(8, collapsed.CollapsedRange!.Value.Start);
+        Assert.Equal(source.Length, collapsed.CollapsedRange.Value.End);
+        Assert.Equal(original.Height, collapsed.Lines.Span[0].Height);
+        Assert.Equal(paragraph.GetBaselineOffset(0), collapsed.GetBaselineOffset(0));
+
+        // Nothing fits: the symbol stands alone.
+        var empty = (IPortableInlineTextParagraph)paragraph.Collapse(new(0, 5, 20, PortableTextTrimming.Word));
+        Assert.True(Assert.Single(empty.Glyphs.ToArray()).IsCollapseSymbol);
+        Assert.Empty(empty.InlineObjects.ToArray());
+    }
+
     [Fact]
     public void DigitContextAdapterPreservesNativeStrongContextAndGraphemeBoundaries()
     {

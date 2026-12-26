@@ -257,6 +257,9 @@ internal sealed partial class WpfPortableTextFormatting : IPortableFloatingTextF
         public ReadOnlyMemory<PortableTextInlineObjectPlacement> InlineObjects { get; }
         public float GetBaselineOffset(int lineIndex) => _native.Lines.Span[lineIndex].BaselineY - Lines.Span[lineIndex].Y;
 
+        internal InlineParagraph(InlineParagraph original, WpfMeasuredLineCollapse collapse) : base(original, collapse)
+            => InlineObjects = collapse.InlineObjects;
+
         internal InlineParagraph(WpfPortableTextFormatting owner, PortableTextParagraphRequest request,
             NativeTextParagraphSnapshot native, TtfFont[] fonts) : base(owner, request, native, fonts)
         {
@@ -367,18 +370,22 @@ internal sealed partial class WpfPortableTextFormatting : IPortableFloatingTextF
             _reflowCache = new(inputStart, maximumWidth, result);
             return result;
         }
-        public PortableTextCollapsedRange? CollapsedRange => _native.CollapsedRange is { } c ?
-            new(c.LineIndex, c.Start, c.End, c.SymbolGlyphIndex) : null;
+        public PortableTextCollapsedRange? CollapsedRange { get; }
         public IPortableTextParagraph Collapse(in PortableTextCollapseRequest request)
         {
-            if (_native.HasMeasuredLines) throw new NotSupportedException("Measured paragraph collapse requires an explicit sign-metric contract.");
+            if (_native.FragmentLayout.HasValue)
+                throw new NotSupportedException("Excluded and floating paragraphs require their own collapse contract.");
             if (CollapsedRange != null) throw new InvalidOperationException("Collapse the original paragraph, not a collapsed view.");
             var cached = _collapseCache;
             if (cached?.Key == request) return cached.Paragraph;
-            var result = _owner.FormatCore(in _request, this, request);
+            var result = this is InlineParagraph inline
+                ? new InlineParagraph(inline, new WpfMeasuredLineCollapse(_native, in _request, in request))
+                : _owner.FormatCore(in _request, this, request);
             _collapseCache = new(request, result);
             return result;
         }
+        private readonly ReadOnlyMemory<NativeTextClusterBox> _boxes;
+        private readonly ReadOnlyMemory<NativeTextCaretStop> _carets;
         private readonly NativeTextLineIndex _lineIndex;
         private readonly int[][] _logicalCarets;
         public ReadOnlyMemory<PortableTextGlyph> Glyphs { get; }
@@ -390,40 +397,57 @@ internal sealed partial class WpfPortableTextFormatting : IPortableFloatingTextF
         public object GetNativeFont(uint fontIndex) => _fonts[checked((int)fontIndex)];
 
         internal Paragraph(WpfPortableTextFormatting owner, PortableTextParagraphRequest request, NativeTextParagraphSnapshot native, TtfFont[] fonts)
+            : this(owner, request, native, fonts, native.Glyphs.Span, native.Lines.Span, native.ClusterEnds.Span, native.BidiLevels.Span,
+                native.Boxes, native.Carets, native.CollapsedRange is { } c ? new(c.LineIndex, c.Start, c.End, c.SymbolGlyphIndex) : null)
+        {
+        }
+
+        protected Paragraph(Paragraph original, WpfMeasuredLineCollapse collapse)
+            : this(original._owner, original._request, original._native, original._fonts, collapse.Glyphs, collapse.Lines,
+                collapse.ClusterEnds, collapse.BidiLevels, collapse.Boxes, collapse.Carets, collapse.Range)
+        {
+        }
+
+        private Paragraph(WpfPortableTextFormatting owner, PortableTextParagraphRequest request, NativeTextParagraphSnapshot native, TtfFont[] fonts,
+            ReadOnlySpan<NativePositionedTextGlyph> nativeGlyphs, ReadOnlySpan<NativePositionedTextLine> nativeLines,
+            ReadOnlySpan<int> clusterEnds, ReadOnlySpan<sbyte> bidiLevels, ReadOnlyMemory<NativeTextClusterBox> boxes,
+            ReadOnlyMemory<NativeTextCaretStop> carets, PortableTextCollapsedRange? collapsedRange)
         {
             _owner = owner; _request = request;
             _fonts = fonts;
             _native = native;
-            var glyphs = new PortableTextGlyph[native.Glyphs.Length];
+            _boxes = boxes; _carets = carets;
+            CollapsedRange = collapsedRange;
+            var glyphs = new PortableTextGlyph[nativeGlyphs.Length];
             for (int i = 0; i < glyphs.Length; i++)
             {
-                var g = native.Glyphs.Span[i];
+                var g = nativeGlyphs[i];
                 bool isObject = native.HasMeasuredLines && g.GlyphId == NativeTextParagraphSnapshot.InlineObjectGlyphId;
                 if (!isObject && g.FontIndex >= fonts.Length) throw new NotSupportedException("The source font map must include native fallback faces.");
-                glyphs[i] = new(g.GlyphId, g.Cluster, native.ClusterEnds.Span[i], g.X, g.Y, g.AdvanceX,
-                    native.BidiLevels.Span[i], g.FontIndex, g.GlyphId == NativeTextParagraphSnapshot.TabGlyphId,
-                    native.CollapsedRange?.SymbolGlyphIndex == i) { IsInlineObject = isObject };
+                glyphs[i] = new(g.GlyphId, g.Cluster, clusterEnds[i], g.X, g.Y, g.AdvanceX,
+                    bidiLevels[i], g.FontIndex, g.GlyphId == NativeTextParagraphSnapshot.TabGlyphId,
+                    collapsedRange?.SymbolGlyphIndex == i) { IsInlineObject = isObject };
             }
             Glyphs = glyphs;
-            var lines = new PortableTextLineInfo[native.Lines.Length];
-            _lineIndex = new(lines.Length, native.Boxes.Span, native.Carets.Span);
+            var lines = new PortableTextLineInfo[nativeLines.Length];
+            _lineIndex = new(lines.Length, boxes.Span, carets.Span);
             _logicalCarets = new int[lines.Length][];
             double lineTop = 0;
             for (int i = 0; i < lines.Length; i++)
             {
-                var l = native.Lines.Span[i];
+                var l = nativeLines[i];
                 lines[i] = new(checked((int)l.GlyphStart), checked((int)l.GlyphCount),
                     l.InputStart, l.InputEnd, l.Width, native.FragmentLayout.HasValue ? (float)native.Fragments.Span[i].Top :
                         native.HasMeasuredLines ? (float)lineTop : l.BaselineY, l.Height);
                 if (!native.FragmentLayout.HasValue) lineTop += l.Height;
-                _logicalCarets[i] = WpfLogicalCaretStops.Create(native.Carets.Span[_lineIndex.GetCarets(i)], l.InputStart, l.InputEnd);
+                _logicalCarets[i] = WpfLogicalCaretStops.Create(carets.Span[_lineIndex.GetCarets(i)], l.InputStart, l.InputEnd);
             }
             Lines = lines;
         }
 
         public PortableTextHit HitTest(int lineIndex, float distance)
         {
-            var boxes = _native.Boxes.Span[_lineIndex.GetBoxes(lineIndex)];
+            var boxes = _boxes.Span[_lineIndex.GetBoxes(lineIndex)];
             if (boxes.IsEmpty) return new(Lines.Span[lineIndex].InputStart, false);
             Check(NativeTextInteractionInterop.HitTest(boxes,
                 distance, Lines.Span[lineIndex].Y, out var result));
@@ -432,7 +456,7 @@ internal sealed partial class WpfPortableTextFormatting : IPortableFloatingTextF
 
         public float GetCaretDistance(int lineIndex, PortableTextHit hit)
         {
-            var carets = _native.Carets.Span[_lineIndex.GetCarets(lineIndex)];
+            var carets = _carets.Span[_lineIndex.GetCarets(lineIndex)];
             if (carets.IsEmpty) return 0;
             Check(NativeTextInteractionInterop.GetCaret(carets,
                 hit.Position, hit.Trailing, out var result));
@@ -444,7 +468,7 @@ internal sealed partial class WpfPortableTextFormatting : IPortableFloatingTextF
 
         public int GetSelection(int lineIndex, int start, int end, Span<PortableRect> rectangles)
         {
-            var boxes = _native.Boxes.Span[_lineIndex.GetBoxes(lineIndex)];
+            var boxes = _boxes.Span[_lineIndex.GetBoxes(lineIndex)];
             var output = ArrayPool<NativeTextRectangle>.Shared.Rent(rectangles.Length);
             try
             {

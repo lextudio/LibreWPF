@@ -1342,13 +1342,20 @@ internal sealed partial class PortableTextLine : TextLine
                 int lo = 0, hi = _objects.Length;
                 while (lo < hi) { int mid = lo + (hi - lo) / 2; if (_objects[mid].Position < item.Cluster) lo = mid + 1; else hi = mid; }
                 if (lo == _objects.Length || _objects[lo].Position != item.Cluster || item.ClusterEnd != item.Cluster + 1 ||
-                    _paragraph is not IPortableInlineTextParagraph measured || measured.InlineObjects.Length > _objects.Length)
+                    _paragraph is not IPortableInlineTextParagraph measured)
                     throw new InvalidOperationException("Native inline object has no retained source owner.");
-                // A continuation at another width places only the objects from its first character on.
-                int placed = lo - (_objects.Length - measured.InlineObjects.Length);
-                if (placed < 0)
+                // A continuation at another width places only the objects from its first character on, and a collapsed line
+                // only those before the symbol.
+                var placements = measured.InlineObjects.Span;
+                int placed = 0, placedEnd = placements.Length;
+                while (placed < placedEnd)
+                {
+                    int mid = placed + (placedEnd - placed) / 2;
+                    if (placements[mid].InputPosition < item.Cluster) placed = mid + 1; else placedEnd = mid;
+                }
+                if (placed == placements.Length)
                     throw new InvalidOperationException("Native inline object has no retained source owner.");
-                var placement = measured.InlineObjects.Span[placed];
+                var placement = placements[placed];
                 if (placement.InputPosition != item.Cluster || placement.LineIndex != _lineIndex || placement.GlyphIndex != first)
                     throw new InvalidOperationException("Native inline placement changed source or line ownership.");
                 double shift = _objects[lo].Shift;
@@ -1589,7 +1596,7 @@ internal sealed partial class PortableTextLine : TextLine
             throw new InvalidOperationException("The provider returned invalid collapsed source ranges.");
         return new PortableTextLine(collapsed, _text, _properties, _face, _paragraphStart, _lineIndex, _newlines, _endsParagraph,
             _paragraphWidth, _indent, _baseline, _height, _rightToLeft, _runs, _generationPixelsPerDip, _alignment,
-            _styles, _fixedHeight, _sourceMap, _endScope, _formatter, _service, symbol, this);
+            _styles, _fixedHeight, _sourceMap, _endScope, _formatter, _service, symbol, this, objects: _objects);
     }
 
     public override IList<TextCollapsedRange> GetTextCollapsedRanges()

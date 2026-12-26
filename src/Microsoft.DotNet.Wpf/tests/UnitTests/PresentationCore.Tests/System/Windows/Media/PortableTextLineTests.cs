@@ -655,13 +655,34 @@ public class PortableTextLineTests
         Assert.Same(two, Assert.Single(Assert.Single(second.GetTextBounds(1, 1)).TextRunBounds).TextRun);
     }
 
+    // A TextBlock cut by MaxHeight keeps the baseline of its last line, which is below its own bottom.
+    [PortableMediaFact]
+    public void ObjectWithTheBaselineBelowItsBottomIsLaidOut()
+    {
+        var p = new Properties(new FontFamily(
+            Path.Combine(AppContext.BaseDirectory, "LibreWPF", "Fonts", "Inter-Medium.ttf") + "#Inter"));
+        var provider = new ObjectProvider();
+        using var registration = PortableWpfServiceRegistry.RegisterTextFormatting(provider);
+        using var formatter = new TextFormatterImp();
+        using var line = formatter.FormatLine(new DocumentSource([new EmbeddedObject(p, baseline: 30)]), 0, 10,
+            new ParagraphProperties(p, false, false), null, new TextRunCache());
+
+        PortableTextInlineObject metrics = Assert.Single(provider.Objects);
+        Assert.Equal(30, metrics.Ascent);
+        Assert.Equal(0, metrics.Descent);
+    }
+
     /// <summary>One object on each line. As in the native engine, a reflow reports only the objects after its start.</summary>
     private sealed class ObjectProvider : IPortableInlineTextFormatting
     {
         public IPortableTextParagraph Format(in PortableTextParagraphRequest request) => throw new NotSupportedException();
         public IPortableInlineTextParagraph FormatInline(in PortableTextParagraphRequest request,
-            ReadOnlySpan<PortableTextStyleMetrics> styleMetrics, ReadOnlySpan<PortableTextInlineObject> inlineObjects) =>
-            new ObjectParagraph(0, inlineObjects.Length);
+            ReadOnlySpan<PortableTextStyleMetrics> styleMetrics, ReadOnlySpan<PortableTextInlineObject> inlineObjects)
+        {
+            Objects = inlineObjects.ToArray();
+            return new ObjectParagraph(0, inlineObjects.Length);
+        }
+        internal PortableTextInlineObject[] Objects { get; private set; } = [];
     }
 
     private sealed class ObjectParagraph(int start, int count) : IPortableInlineTextParagraph, IPortableReflowTextParagraph
@@ -1543,7 +1564,7 @@ public class PortableTextLineTests
         public override FlowDirection FlowDirection => FlowDirection.RightToLeft;
     }
 
-    private sealed class EmbeddedObject(TextRunProperties properties) : TextEmbeddedObject
+    private sealed class EmbeddedObject(TextRunProperties properties, double baseline = 9) : TextEmbeddedObject
     {
         public override int Length => 1;
         public override CharacterBufferReference CharacterBufferReference => default;
@@ -1551,7 +1572,7 @@ public class PortableTextLineTests
         public override LineBreakCondition BreakBefore => LineBreakCondition.BreakDesired;
         public override LineBreakCondition BreakAfter => LineBreakCondition.BreakDesired;
         public override bool HasFixedSize => true;
-        public override TextEmbeddedObjectMetrics Format(double remainingParagraphWidth) => new(8, 12, 9);
+        public override TextEmbeddedObjectMetrics Format(double remainingParagraphWidth) => new(8, 12, baseline);
         public override Rect ComputeBoundingBox(bool rightToLeft, bool sideways) => new(0, -9, 8, 12);
         public override void Draw(DrawingContext drawingContext, Point origin, bool rightToLeft, bool sideways)
         {

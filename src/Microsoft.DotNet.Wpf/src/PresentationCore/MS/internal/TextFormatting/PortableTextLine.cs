@@ -449,15 +449,16 @@ internal sealed partial class PortableTextLine : TextLine
                 var metrics = embedded.Format(pap.Wrap && width > 0 ? Math.Max(0, width - indent) : double.PositiveInfinity);
                 if (metrics == null || !double.IsFinite(metrics.Width) || !double.IsFinite(metrics.Height) ||
                     !double.IsFinite(metrics.Baseline) || metrics.Width < 0 || metrics.Height < 0 ||
-                    metrics.Baseline < 0 || metrics.Baseline > metrics.Height ||
+                    metrics.Baseline < 0 || metrics.Baseline > float.MaxValue ||
                     metrics.Width > float.MaxValue || metrics.Height > float.MaxValue)
                     throw new InvalidOperationException("The source embedded object returned invalid native metrics.");
+                // A TextBlock cut by MaxHeight keeps the baseline of its last line, which is below its own bottom.
                 styleRequests.Add(new(start, start + 1, p, run, language, null, 0, false,
                     NumberSubstitutionMethod.European));
                 builder.Append('\uFFFC');
                 sourceRanges.Add(new(cp - first, start, 1));
                 (objects ??= new()).Add(new(start, embedded,
-                    new(start, (float)metrics.Width, (float)metrics.Baseline, (float)(metrics.Height - metrics.Baseline)),
+                    new(start, (float)metrics.Width, (float)metrics.Baseline, (float)Math.Max(0, metrics.Height - metrics.Baseline)),
                     metrics.Baseline, metrics.Height));
                 runs.Add(new(1, run)); cp = checked(cp + 1); sourceLength = cp - first;
                 continue;

@@ -5,10 +5,11 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using LeXtudio.UI.Hosting;
 using NWayland;
 using NWayland.Protocols.Wayland;
-using OpenAvalon.Desktop;
 using ProGPU.Wpf.Interop;
 
 namespace System.Windows.Media.ProGPU.Platform.Wayland;
@@ -23,15 +24,17 @@ internal sealed unsafe class WaylandDataDevice
     private const string UriList = "text/uri-list";
     // Says whose clipboard it is, also when what was copied has no form for other applications.
     private const string Owned = "application/x-librewpf-clipboard";
+    private const string Text = "text/plain;charset=utf-8";
+    private const string Rtf = "text/rtf";
     internal static readonly string[] s_textTypes =
         ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"];
     private const string GnomeFiles = "x-special/gnome-copied-files";
     // The other names under which applications ask for the same thing, the best first.
     private static readonly (string Type, string Mime)[] s_aliases =
     [
-        .. s_textTypes[1..].Select(type => (type, ClipboardFormats.Text)),
-        ("application/rtf", ClipboardFormats.Rtf), ("text/richtext", ClipboardFormats.Rtf),
-        ("audio/x-wav", ClipboardFormats.Wave), (GnomeFiles, ClipboardFormats.Files),
+        .. s_textTypes[1..].Select(type => (type, Text)),
+        ("application/rtf", Rtf), ("text/richtext", Rtf),
+        ("audio/x-wav", "audio/wav"), (GnomeFiles, UriList),
     ];
     internal static readonly TimeSpan s_patience = TimeSpan.FromSeconds(2);
 
@@ -132,15 +135,30 @@ internal sealed unsafe class WaylandDataDevice
 
         public IReadOnlyCollection<string> Types => _names.Keys;
 
-        public byte[]? Read(string type)
+        public byte[]? Read(string type) =>
+            Request(type, out string name) is { } descriptor ? Receive(descriptor, name) : null;
+
+        /// <summary>The request belongs to the thread of the windows; the answer can take its time.</summary>
+        public ValueTask<byte[]?> ReadAsync(string type, CancellationToken cancellationToken) =>
+            WaylandConnection.Current == _owner._connection && Request(type, out string name) is { } descriptor
+                ? new(Task.Run(() => Receive(descriptor, name), CancellationToken.None).WaitAsync(cancellationToken))
+                : default;
+
+        private int? Request(string type, out string name)
         {
             // The offer ends when something else is copied.
-            if (!ReferenceEquals(_owner._selection, _offer) || !_names.TryGetValue(type, out string? name) ||
-                _owner.Request(_offer, name) is not { } descriptor)
+            if (_names.TryGetValue(type, out string? known) && ReferenceEquals(_owner._selection, _offer))
             {
-                return null;
+                name = known;
+                return _owner.Request(_offer, name);
             }
 
+            name = string.Empty;
+            return null;
+        }
+
+        private static byte[]? Receive(int descriptor, string name)
+        {
             byte[]? data = ReadToEnd(descriptor, s_patience);
             return data != null && name == GnomeFiles
                 // The first line says whether the files were copied or cut.
@@ -466,6 +484,7 @@ internal sealed unsafe class WaylandDataDevice
         }
 
         _selection = offer;
+        ClipboardHost.NotifyChanged();
     }
 
     private void DestroyOffer(WlDataOffer offer)

@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using OpenAvalon.Desktop;
+using LeXtudio.UI.Hosting;
 using ProGPU.Wpf.Interop;
 
 namespace System.Windows.Media.ProGPU.Platform;
 
-/// <summary>The clipboard of macOS and Linux, which Windows Forms uses too.</summary>
+/// <summary>The clipboard of the system, which Windows Forms uses too.</summary>
 internal sealed class DesktopWpfClipboard : IWpfClipboard, IPortableClipboard
 {
     internal static DesktopWpfClipboard Instance { get; } = new();
@@ -17,18 +17,18 @@ internal sealed class DesktopWpfClipboard : IWpfClipboard, IPortableClipboard
     {
         if (OperatingSystem.IsLinux())
         {
-            DesktopClipboard.UseWayland(new Wayland.WaylandClipboard());
-            var tools = new ProcessWpfClipboard();
-            DesktopClipboard.UseTools(
-                new TextClipboard(
-                    () => tools.GetTextAsync().AsTask().GetAwaiter().GetResult(),
-                    text => tools.SetTextAsync(text).AsTask().GetAwaiter().GetResult(),
-                    static exception => exception is InvalidOperationException or PlatformNotSupportedException or
-                        System.ComponentModel.Win32Exception));
+            if (string.Equals(
+                Environment.GetEnvironmentVariable(SilkNetGlfwPlatformSelector.LinuxWindowingEnvironmentVariable), "x11",
+                StringComparison.OrdinalIgnoreCase))
+            {
+                ClipboardHost.UseX11Windows();
+            }
+
+            ClipboardHost.UseWayland(new Wayland.WaylandClipboard());
         }
     }
 
-    public IPortableClipboardData? GetData() => DesktopClipboard.Get() switch
+    public IPortableClipboardData? GetData() => ClipboardHost.Get() switch
     {
         null => null,
         { Source: IPortableClipboardData own } => own,
@@ -39,11 +39,11 @@ internal sealed class DesktopWpfClipboard : IWpfClipboard, IPortableClipboard
     {
         if (data == null)
         {
-            DesktopClipboard.Clear();
+            ClipboardHost.Clear();
             return;
         }
 
-        DesktopClipboard.Set(
+        ClipboardHost.Set(
             data,
             data.Formats
                 .Select(format => (Format: format, Value: data.GetData(format)))
@@ -52,7 +52,7 @@ internal sealed class DesktopWpfClipboard : IWpfClipboard, IPortableClipboard
     }
 
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult(DesktopClipboard.Get()?.Read("UnicodeText") as string);
+        ValueTask.FromResult(ClipboardHost.Get()?.Read("UnicodeText") as string);
 
     public ValueTask SetTextAsync(string? text, CancellationToken cancellationToken = default)
     {
@@ -62,11 +62,11 @@ internal sealed class DesktopWpfClipboard : IWpfClipboard, IPortableClipboard
             data["UnicodeText"] = text;
         }
 
-        DesktopClipboard.Set(source: null, data);
+        ClipboardHost.Set(source: null, data);
         return ValueTask.CompletedTask;
     }
 
-    private sealed class Contents(DesktopClipboardData data) : IPortableClipboardData
+    private sealed class Contents(ClipboardData data) : IPortableClipboardData
     {
         public IReadOnlyList<string> Formats => data.Formats;
 

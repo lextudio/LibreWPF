@@ -663,7 +663,7 @@ public sealed partial class ProGpuWpfWindowHostTests
         using var host = new ProGpuWpfWindowHost();
 
         var services = Assert.IsType<CrossPlatformWpfPlatformServices>(host.PlatformServices);
-        Assert.Equal(OperatingSystem.IsWindows(), services.Clipboard is ProcessWpfClipboard);
+        Assert.Same(DesktopWpfClipboard.Instance, services.Clipboard);
         Assert.IsType<SilkNetWpfCursorService>(services.Cursors);
         Assert.IsType<QueuedWpfDispatcherService>(services.Dispatcher);
         Assert.IsType<SilkNetWpfDragDropService>(services.DragDrop);
@@ -4404,7 +4404,7 @@ public sealed partial class ProGpuWpfWindowHostTests
         return new CrossPlatformWpfPlatformServices(
             new ProcessWpfLauncher(),
             new SilkNetWpfMonitorService(),
-            new ProcessWpfClipboard(),
+            DesktopWpfClipboard.Instance,
             new SilkNetWpfCursorService(),
             dispatcher,
             new ProcessWpfFileDialogService());

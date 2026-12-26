@@ -15,7 +15,7 @@ internal static class SilkNetGlfwPlatformSelector
     private const int GlfwPlatformHint = 0x00050003;
     private const int GlfwPlatformWayland = 0x00060003;
     private const int GlfwPlatformX11 = 0x00060004;
-    private const string LinuxWindowingEnvironmentVariable = "PROGPU_WPF_LINUX_WINDOWING";
+    internal const string LinuxWindowingEnvironmentVariable = "PROGPU_WPF_LINUX_WINDOWING";
     private static readonly object s_gate = new();
     private static bool s_configurationAttempted;
 

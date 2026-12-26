@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
-using OpenAvalon.Desktop;
+using LeXtudio.UI.Hosting;
 using ProGPU.Wpf.Interop;
 
 namespace System.Windows.Media.ProGPU.Platform;
 
 /// <summary>
-/// The clipboard of a phone or a page, which its head knows. The data is bytes under MIME types: UTF-8 for
+/// A clipboard that a head knows, such as that of a page. The data is bytes under MIME types: UTF-8 for
 /// text/plain;charset=utf-8, text/html, text/rtf and text/csv, and a PNG file for image/png.
 /// </summary>
 public interface IWpfHostClipboard
@@ -28,14 +28,20 @@ public static class WpfHostClipboard
     public static void Use(IWpfHostClipboard clipboard)
     {
         ArgumentNullException.ThrowIfNull(clipboard);
-        DesktopClipboard.UseHost(new SystemClipboard(clipboard));
+        ClipboardHost.UseHost(new Backend(clipboard));
+        UseSystem();
+    }
+
+    /// <summary>Puts the clipboard that LeXtudio.UI.Clipboard has for this system behind <c>System.Windows.Clipboard</c>.</summary>
+    public static void UseSystem()
+    {
         if (PortableWpfServiceRegistry.TryGetClipboardService(PortableWpfServiceKey.PresentationCore, out var service))
         {
             service.TryRegister(DesktopWpfClipboard.Instance);
         }
     }
 
-    private sealed class SystemClipboard(IWpfHostClipboard host) : ISystemClipboard
+    private sealed class Backend(IWpfHostClipboard host) : IClipboardBackend
     {
         private ClipboardCopy? _copy;
         private long _copyVersion;

@@ -99,6 +99,61 @@ public unsafe class PortableOpenTypeShapingTests
         Assert.True(clusterMap[0] > clusterMap[2]);
     }
 
+    // Line Services measures with these advances and the drawn glyph run rounds each one to a device pixel, so
+    // fractional Display advances drew the end of a long word over the text that follows it.
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(1.5f)]
+    [InlineData(2f)]
+    public void DisplayAdvancesAreWholeDevicePixelsSoTheMeasuredWidthIsTheDrawnWidth(float pixelsPerDip)
+    {
+        GlyphTypeface face = Load("Inter-Medium.ttf");
+        const string text = "schemas.microsoft.com/winfx/2006/xaml/presentation";
+        const double emSize = 13;
+        const double toIdeal = 300;
+        var props = new ItemProps(CultureInfo.InvariantCulture, new ProGPU.Text.Shaping.OpenTypeTag("latn"), false);
+        var analyzer = new TextAnalyzer();
+
+        int[] Shape(TextFormattingMode mode, out ushort[] clusterMap, out ushort[] glyphs)
+        {
+            fixed (char* p = text)
+            {
+                analyzer.GetGlyphsAndTheirPlacements(
+                    p, (uint)text.Length, face.FontDWrite, 0, false, false, CultureInfo.InvariantCulture,
+                    null, null, emSize, toIdeal, pixelsPerDip, mode, props,
+                    out clusterMap, out glyphs, out int[] advances, out _);
+                return advances;
+            }
+        }
+
+        double Drawn(int ideal) => Math.Round(ideal / toIdeal * pixelsPerDip) / pixelsPerDip;
+
+        int[] ideal = Shape(TextFormattingMode.Ideal, out _, out _);
+        int[] display = Shape(TextFormattingMode.Display, out ushort[] clusters, out ushort[] glyphs);
+
+        // The face really has fractional advances at this size; Ideal keeps them.
+        Assert.Contains(ideal, a => Math.Abs(a / toIdeal - Drawn(a)) > 0.01);
+        Assert.All(display, a => Assert.Equal(Drawn(a), a / toIdeal, 0.005));
+        Assert.Equal(ideal.Select(Drawn).Sum(), display.Sum() / toIdeal, 0.1);
+
+        // The second entry point, which Line Services uses, gives the same advances.
+        int[] placed = new int[glyphs.Length];
+        ushort* textProps = stackalloc ushort[text.Length];
+        uint* glyphProps = stackalloc uint[glyphs.Length];
+        fixed (char* p = text)
+        fixed (ushort* pClusters = clusters)
+        fixed (ushort* pGlyphs = glyphs)
+        fixed (int* pPlaced = placed)
+        {
+            analyzer.GetGlyphPlacements(
+                p, pClusters, textProps, (uint)text.Length, pGlyphs, glyphProps, (uint)glyphs.Length,
+                face.FontDWrite, emSize, toIdeal, false, false, CultureInfo.InvariantCulture,
+                null, null, TextFormattingMode.Display, props, pixelsPerDip, pPlaced, out _);
+        }
+
+        Assert.Equal(display, placed);
+    }
+
     [Fact]
     public void TwoPhaseShapingMatchesTheSinglePassResult()
     {

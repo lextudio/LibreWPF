@@ -2860,6 +2860,11 @@ namespace MS.Internal.Text.TextInterface
                 glyphIndices = shaped.GlyphIndices;
                 glyphAdvances = shaped.Advances;
                 glyphOffsets = shaped.Offsets;
+                if (textFormattingMode == TextFormattingMode.Display)
+                {
+                    RoundPlacementsForDisplay(glyphAdvances, glyphOffsets, scalingFactor, pixelsPerDip);
+                }
+
                 return;
             }
 
@@ -2885,6 +2890,10 @@ namespace MS.Internal.Text.TextInterface
                 isSideways,
                 glyphAdvances,
                 glyphOffsets);
+            if (textFormattingMode == TextFormattingMode.Display)
+            {
+                RoundPlacementsForDisplay(glyphAdvances, glyphOffsets, scalingFactor, pixelsPerDip);
+            }
         }
 
         internal void GetGlyphs(
@@ -3046,6 +3055,12 @@ namespace MS.Internal.Text.TextInterface
                     }
 
                     glyphOffsets = shaped.Offsets;
+                    if (textFormattingMode == TextFormattingMode.Display)
+                    {
+                        RoundPlacementsForDisplay(
+                            new Span<int>(glyphAdvances, checked((int)glyphCount)), glyphOffsets, scalingFactor, pixelsPerDip);
+                    }
+
                     return;
                 }
             }
@@ -3063,7 +3078,39 @@ namespace MS.Internal.Text.TextInterface
                 isSideways,
                 glyphAdvances,
                 glyphOffsets);
+            if (textFormattingMode == TextFormattingMode.Display)
+            {
+                RoundPlacementsForDisplay(
+                    new Span<int>(glyphAdvances, checked((int)glyphCount)), glyphOffsets, scalingFactor, pixelsPerDip);
+            }
         }
+
+        /// <summary>
+        /// Puts placements on whole device pixels, as DirectWrite's GetGdiCompatibleGlyphPlacements does for Display
+        /// text. Line Services measures the line with these advances and the glyph run rounds each of them again
+        /// (TextFormatterImp.IdealToReal), so fractions kept here make a run wider or narrower than its measured place.
+        /// </summary>
+        private static void RoundPlacementsForDisplay(
+            Span<int> glyphAdvances,
+            Span<GlyphOffset> glyphOffsets,
+            double scalingFactor,
+            double pixelsPerDip)
+        {
+            for (int i = 0; i < glyphAdvances.Length; i++)
+            {
+                glyphAdvances[i] = RoundForDisplay(glyphAdvances[i], scalingFactor, pixelsPerDip);
+            }
+
+            for (int i = 0; i < glyphOffsets.Length; i++)
+            {
+                glyphOffsets[i].du = RoundForDisplay(glyphOffsets[i].du, scalingFactor, pixelsPerDip);
+                glyphOffsets[i].dv = RoundForDisplay(glyphOffsets[i].dv, scalingFactor, pixelsPerDip);
+            }
+        }
+
+        private static int RoundForDisplay(int value, double scalingFactor, double pixelsPerDip) =>
+            (int)Math.Round(MS.Internal.TextFormatting.TextFormatterImp.RoundDipForDisplayMode(
+                value / scalingFactor, pixelsPerDip) * scalingFactor);
 
         private static void FillGlyphPlacements(
             char* textString,

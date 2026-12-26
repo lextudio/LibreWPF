@@ -115,8 +115,58 @@ public partial class PortablePopupOwnershipTests
         });
     }
 
+    [PortablePopupFact]
+    public void OwnerlessPopupTakesAShownWindowWhileNoneIsActive()
+    {
+        RunInUiApartment(() =>
+        {
+            using var hiddenSource = PortablePresentationSourceHost.Create();
+            using var shownSource = PortablePresentationSourceHost.Create();
+            using var blockedSource = PortablePresentationSourceHost.Create();
+            var hidden = new Window();
+            var shown = new Window();
+            var blocked = new Window();
+            PortableWindowActivationService.Register(activate: value => value, getHandle: _ => shownSource.Handle);
+            var service = new PopupService(shownSource);
+            using var registration = PortableWpfServiceRegistry.RegisterPopupService(service);
+            var helper = new Popup.PopupSecurityHelper();
+            try
+            {
+                shown.Show();
+                blocked.Show();
+                shownSource.RootVisual = shown;
+                hiddenSource.RootVisual = hidden;
+                blockedSource.RootVisual = blocked;
+                foreach (Window window in new[] { hidden, shown, blocked })
+                {
+                    PortableWindowActivationService.SetActivationState(window, false);
+                }
+
+                // It has the same window as its root, and no popup host takes it for an owner.
+                System.Windows.Interop.HwndSource.FromHwnd(shownSource.Handle).RootVisual.Should().BeSameAs(shown);
+                using (PortableModalInputScope.Enter(shown))
+                {
+                    helper.BuildWindow(400, 300, null!, true, null!, null!, null!);
+                }
+
+                service.Request!.PlacementTarget.Should().BeNull();
+                service.Request.OwnerPresentationSource.Should().BeSameAs(shownSource);
+            }
+            finally
+            {
+                helper.DestroyWindow(null!, null!, null!);
+                hiddenSource.RootVisual = null;
+                shownSource.RootVisual = null;
+                blockedSource.RootVisual = null;
+                hidden.Close();
+                shown.Close();
+                blocked.Close();
+                PortableWindowActivationService.Clear();
+            }
+        });
+    }
+
     [PortablePopupTheory]
-    [InlineData("inactive")]
     [InlineData("hidden")]
     [InlineData("modal-blocked")]
     [InlineData("detached")]
@@ -138,7 +188,7 @@ public partial class PortablePopupOwnershipTests
                 window.Show();
                 owner.RootVisual = window;
                 owner.SetClientSize(200, 100);
-                PortableWindowActivationService.SetActivationState(window, state != "inactive");
+                PortableWindowActivationService.SetActivationState(window, true);
                 switch (state)
                 {
                     case "hidden": window.Hide(); break;

@@ -4153,6 +4153,34 @@ namespace System.Windows.Controls.Primitives
                 }
             }
 
+            // A program may open a menu while the user works with another one: from a tray icon or a timer, or before its
+            // window has been activated. Windows needs no owner for that, so any window that takes input will do.
+            private static PresentationSource GetInactiveWindowSource()
+            {
+                PresentationSource found = null;
+                foreach (PresentationSource source in PresentationSource.CriticalCurrentSources)
+                {
+                    if (source == null || !source.Dispatcher.CheckAccess() || source.IsDisposed ||
+                        // The HwndSource that a program asks for by a window's handle only stands for the source of that window.
+                        source is not PortablePresentationSource ||
+                        source.RootVisual is not Window { IsVisible: true, IsDisposed: false } window ||
+                        !PortableWindowActivationService.IsModalInputAllowed(window))
+                    {
+                        continue;
+                    }
+
+                    if (window == Application.Current?.MainWindow)
+                    {
+                        return source;
+                    }
+
+                    // The newest one: it is most likely in front.
+                    found = source;
+                }
+
+                return found;
+            }
+
             private bool TryCreatePortablePopupSource(
                 int x,
                 int y,
@@ -4175,7 +4203,7 @@ namespace System.Windows.Controls.Primitives
                 // visible, modal-allowed and unambiguous), without substituting a placement
                 // target. A supplied target remains authoritative even if it has no source.
                 PresentationSource ownerPresentationSource = placementTarget == null
-                    ? AccessKeyManager.GetActivePresentationSource()
+                    ? AccessKeyManager.GetActivePresentationSource() ?? GetInactiveWindowSource()
                     : GetPresentationSource(mainTreeVisual);
                 if (ownerPresentationSource == null || ownerPresentationSource.IsDisposed ||
                     !PointUtil.IsPortablePresentationSource(ownerPresentationSource))

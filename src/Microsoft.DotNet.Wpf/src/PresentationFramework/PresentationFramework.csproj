@@ -1325,6 +1325,7 @@
     <Compile Include="System\Windows\Platform\MacOS\MacMenu.cs" />
     <Compile Include="System\Windows\Platform\MacOS\MacMenuMapper.cs" />
     <Compile Include="System\Windows\Platform\MacOS\MacWindow.cs" />
+    <Compile Include="System\Windows\Platform\WindowTitleBar.cs" />
     <Compile Include="System\Windows\Shell\JumpItem.cs" />
     <Compile Include="System\Windows\Shell\JumpList.cs" />
     <Compile Include="System\Windows\Shell\JumpPath.cs" />

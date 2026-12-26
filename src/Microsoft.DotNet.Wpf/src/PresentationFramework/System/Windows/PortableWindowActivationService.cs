@@ -46,6 +46,7 @@ namespace System.Windows
         private static Func<object, bool> _requiresSourceFixedCaption;
         private static Func<object, bool, bool> _setCloseButtonEnabled;
         private static Func<object, PortableMacWindowRequest, PortableMacWindowResult?> _applyMacWindow;
+        private static Action<object, PortableTitleBarColors> _setTitleBarColors;
         private static Func<object, int> _getPointerClickCount;
         private static Func<PortableApplicationMenu, PortableMenuItem[], PortableMenuCallbacks, bool> _installMenuBar;
         private static Func<Func<Action<bool>, bool>, bool> _setQuitHandler;
@@ -129,7 +130,8 @@ namespace System.Windows
             Func<PortableApplicationMenu, PortableMenuItem[], PortableMenuCallbacks, bool> installMenuBar = null,
             Func<object, IPortableAccessibilitySource, IDisposable> attachAccessibility = null,
             Action<object, double, double, double, double> setSizeLimits = null,
-            Func<Func<Action<bool>, bool>, bool> setQuitHandler = null)
+            Func<Func<Action<bool>, bool>, bool> setQuitHandler = null,
+            Action<object, PortableTitleBarColors> setTitleBarColors = null)
         {
             RegisterCallbacks(new PortableWindowActivationCallbacks(activate, show, hide,
                 setWindowState, setTitle, setClientSize, setPosition, setTopmost,
@@ -144,7 +146,8 @@ namespace System.Windows
                 InstallMenuBar = installMenuBar,
                 AttachAccessibility = attachAccessibility,
                 SetSizeLimits = setSizeLimits,
-                SetQuitHandler = setQuitHandler
+                SetQuitHandler = setQuitHandler,
+                SetTitleBarColors = setTitleBarColors
             });
         }
 
@@ -179,6 +182,7 @@ namespace System.Windows
             Volatile.Write(ref _requiresSourceFixedCaption, callbacks.RequiresSourceFixedCaption);
             Volatile.Write(ref _setCloseButtonEnabled, callbacks.SetCloseButtonEnabled);
             Volatile.Write(ref _applyMacWindow, callbacks.ApplyMacWindow);
+            Volatile.Write(ref _setTitleBarColors, callbacks.SetTitleBarColors);
             Volatile.Write(ref _getPointerClickCount, callbacks.GetPointerClickCount);
             Volatile.Write(ref _installMenuBar, callbacks.InstallMenuBar);
             Volatile.Write(ref _attachAccessibility, callbacks.AttachAccessibility);
@@ -196,6 +200,7 @@ namespace System.Windows
             Volatile.Write(ref _requiresSourceFixedCaption, null);
             Volatile.Write(ref _setCloseButtonEnabled, null);
             Volatile.Write(ref _applyMacWindow, null);
+            Volatile.Write(ref _setTitleBarColors, null);
             Volatile.Write(ref _getPointerClickCount, null);
             Volatile.Write(ref _installMenuBar, null);
             Volatile.Write(ref _attachAccessibility, null);
@@ -331,6 +336,11 @@ namespace System.Windows
         internal static int GetPointerClickCount(object activation)
         {
             return activation == null ? 0 : Math.Max(0, Volatile.Read(ref _getPointerClickCount)?.Invoke(activation) ?? 0);
+        }
+
+        internal static void SetTitleBarColors(object activation, PortableTitleBarColors colors)
+        {
+            Volatile.Read(ref _setTitleBarColors)?.Invoke(activation, colors);
         }
 
         internal static bool TryApplyMacWindow(object activation, PortableMacWindowRequest request, out PortableMacWindowResult result)

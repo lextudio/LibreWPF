@@ -19,6 +19,7 @@ using MS.Internal.Interop;
 using MS.Internal.KnownBoxes;
 using MS.Win32;
 using ProGPU.Wpf.Interop;
+using System.Windows.Platform;
 using System.Windows.Platform.MacOS;
 using System.Diagnostics.CodeAnalysis;
 
@@ -7608,6 +7609,19 @@ namespace System.Windows
             }
         }
 
+        internal void UpdatePortableTitleBarColors()
+        {
+            if (_portableWindowActivation != null)
+            {
+                PortableWindowActivationService.SetTitleBarColors(
+                    _portableWindowActivation,
+                    new PortableTitleBarColors(ToArgb(WindowTitleBar.GetBackground(this)), ToArgb(WindowTitleBar.GetForeground(this))));
+            }
+
+            static uint? ToArgb(Color? color) =>
+                color is { } c ? 0xff000000 | (uint)(c.R << 16) | (uint)(c.G << 8) | c.B : null;
+        }
+
         internal void SetPortableCustomChrome(bool enabled)
         {
             if (_hasPortableCustomChrome == enabled)
@@ -8012,6 +8026,10 @@ namespace System.Windows
             }
 
             UpdatePortableMacWindow();
+            if (WindowTitleBar.GetBackground(this) != null || WindowTitleBar.GetForeground(this) != null)
+            {
+                UpdatePortableTitleBarColors();
+            }
 
             OnSourceInitialized(EventArgs.Empty);
             return true;

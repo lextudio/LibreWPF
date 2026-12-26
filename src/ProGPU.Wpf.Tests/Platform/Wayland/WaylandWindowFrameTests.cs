@@ -2,6 +2,7 @@ using System.Linq;
 using System.Numerics;
 using System.Windows.Media.ProGPU.Platform.Wayland;
 using NWayland.Protocols.CursorShapeV1;
+using ProGPU.Wpf.Interop;
 using Silk.NET.Maths;
 using Xunit;
 
@@ -77,6 +78,39 @@ public sealed class WaylandWindowFrameTests
 
         uint At(int x, int y) => picture.Pixels[(y - place.Origin.Y) * scale * picture.Width + (x - place.Origin.X) * scale];
     }
+
+    [Fact]
+    public void AWindowColorsItsTitle()
+    {
+        WaylandFrameStyle dark = s_style with { Colors = new PortableTitleBarColors(0x00202020, null) };
+        Assert.Equal(0xff202020u, Ground(dark));
+        Assert.Equal(0xff181818u, Ground(dark with { IsActive = false }));
+        Assert.Equal(0xffebebebu, Ground(s_style));
+        Assert.Equal(0xfffafafau, Ground(s_style with { IsActive = false }));
+
+        // Without a color of its own the writing can be read, and the buttons stand out more the more they are used.
+        WaylandFrameColors colors = WaylandFrameColors.Get(dark);
+        Assert.Equal(0xfffafafau, colors.Ink);
+        Assert.True(colors.Ground < colors.Button && colors.Button < colors.HoveredButton && colors.HoveredButton < colors.PressedButton);
+        Assert.Equal(0xff2e3436u, WaylandFrameColors.Get(s_style with { Colors = new(0xffffe000, null) }).Ink);
+        Assert.Equal(0xff0000ffu, WaylandFrameColors.Get(s_style with { Colors = new(null, 0xff0000ff) }).Ink);
+
+        static uint Ground(WaylandFrameStyle style)
+        {
+            Rectangle<int> place = WaylandWindowFrame.GetSides(s_size, style)[0];
+            var picture = new WaylandPicture(place.Size.X, place.Size.Y);
+            WaylandWindowFrame.Paint(picture, place, s_size, style, 1);
+            return picture.Pixels[(-18 - place.Origin.Y) * picture.Width + 200 - place.Origin.X];
+        }
+    }
+
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData(0xff202020, null, true)]
+    [InlineData(0xffebebeb, 0xffffffff, false)]
+    [InlineData(null, 0xffffffff, true)]
+    public void TheVariantFollowsTheColors(uint? background, uint? foreground, bool? isDark) =>
+        Assert.Equal(isDark, new PortableTitleBarColors(background, foreground).IsDark);
 
     [Fact]
     public void PolygonsCoverPixelsByTheirArea()

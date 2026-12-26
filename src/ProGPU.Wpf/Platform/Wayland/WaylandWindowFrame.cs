@@ -6,6 +6,7 @@ using NWayland.Protocols.Viewporter;
 using NWayland.Protocols.Wayland;
 using NWayland.Protocols.XdgShell;
 using ProGPU.Text;
+using ProGPU.Wpf.Interop;
 using Silk.NET.Maths;
 using Shape = NWayland.Protocols.CursorShapeV1.WpCursorShapeDeviceV1.ShapeEnum;
 
@@ -13,7 +14,46 @@ namespace System.Windows.Media.ProGPU.Platform.Wayland;
 
 /// <summary>What a frame shows and allows.</summary>
 internal readonly record struct WaylandFrameStyle(
-    bool HasTitle, bool CanResize, bool CanMinimize, bool CanMaximize, bool IsMaximized, bool IsActive);
+    bool HasTitle, bool CanResize, bool CanMinimize, bool CanMaximize, bool IsMaximized, bool IsActive,
+    PortableTitleBarColors Colors = default);
+
+/// <summary>The colors of a drawn title bar: its ground, what is written on it, and the discs of the buttons.</summary>
+internal readonly record struct WaylandFrameColors(uint Ground, uint Ink, uint Button, uint HoveredButton, uint PressedButton)
+{
+    private const uint LightInk = 0xfffafafa;
+    private const uint DarkInk = 0xff2e3436;
+
+    internal static WaylandFrameColors Get(WaylandFrameStyle style)
+    {
+        if (style.Colors == default)
+        {
+            return new(
+                style.IsActive ? 0xffebebeb : 0xfffafafa, style.IsActive ? DarkInk : 0xff9a9996, 0xffdcdcdc, 0xffcdcdcd, 0xffb5b5b5);
+        }
+
+        uint ground = 0xff000000 | (style.Colors.Background ?? 0xffebebeb);
+        uint ink = 0xff000000 | (style.Colors.Foreground ?? (PortableTitleBarColors.IsLight(ground) ? DarkInk : LightInk));
+        if (!style.IsActive)
+        {
+            // Away from the writing, which fades.
+            ground = Mix(ground, PortableTitleBarColors.IsLight(ink) ? 0xff000000 : 0xffffffff, 0.25);
+        }
+
+        return new(
+            ground, style.IsActive ? ink : Mix(ink, ground, 0.5), Mix(ground, ink, 0.08), Mix(ground, ink, 0.16), Mix(ground, ink, 0.28));
+    }
+
+    private static uint Mix(uint from, uint to, double part)
+    {
+        return 0xff000000 | Channel(16) | Channel(8) | Channel(0);
+
+        uint Channel(int shift)
+        {
+            double a = (from >> shift) & 0xff, b = (to >> shift) & 0xff;
+            return (uint)Math.Round(a + (b - a) * part) << shift;
+        }
+    }
+}
 
 /// <summary>What is under the pointer.</summary>
 internal enum WaylandFramePart
@@ -145,7 +185,7 @@ internal sealed class WaylandWindowFrame : IDisposable
     internal static void Paint(
         WaylandPicture picture, Rectangle<int> place, Vector2D<int> size, WaylandFrameStyle style, double scale)
     {
-        uint ground = style.IsActive ? 0xffebebeb : 0xfffafafa;
+        uint ground = WaylandFrameColors.Get(style).Ground;
         float title = GetTitleHeight(style);
         float radius = style.HasTitle && !style.IsMaximized ? Radius : 0;
         float shadow = style.IsActive ? 0.28f : 0.16f;
@@ -200,13 +240,15 @@ internal sealed class WaylandWindowFrame : IDisposable
 
     private void DrawTitle(WaylandPicture picture, Rectangle<int> place, float scale)
     {
-        uint ink = _style.IsActive ? 0xff2e3436 : 0xff9a9996;
+        WaylandFrameColors colors = WaylandFrameColors.Get(_style);
+        uint ink = colors.Ink;
         float buttonsStart = _size.X;
         foreach (var (part, left) in GetButtons(_size.X, _style))
         {
             buttonsStart = left;
             var center = new Vector2(left + ButtonWidth / 2f - place.Origin.X, -TitleHeight / 2f - place.Origin.Y) * scale;
-            uint disc = part == _pressed && part == _hovered ? 0xffb5b5b5 : part == _hovered ? 0xffcdcdcd : 0xffdcdcdc;
+            uint disc = part == _pressed && part == _hovered ? colors.PressedButton
+                : part == _hovered ? colors.HoveredButton : colors.Button;
             picture.Fill([WaylandPicture.Circle(center, 12 * scale)], disc);
             DrawIcon(picture, part, center, scale, ink);
         }

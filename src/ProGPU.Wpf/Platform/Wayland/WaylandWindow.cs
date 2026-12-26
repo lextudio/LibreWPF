@@ -381,7 +381,20 @@ internal sealed class WaylandWindow : IWindow
         CanMinimize: _canMinimize && _compositorMinimizes,
         CanMaximize: _canMaximize && _compositorMaximizes && _border == WindowBorder.Resizable,
         IsMaximized: _state is WindowState.Maximized or WindowState.Fullscreen,
-        IsActive: _pending.Activated);
+        IsActive: _pending.Activated,
+        Colors: _titleBarColors);
+
+    private PortableTitleBarColors _titleBarColors;
+
+    internal void SetTitleBarColors(PortableTitleBarColors colors)
+    {
+        _titleBarColors = colors;
+        if (_frame != null)
+        {
+            UpdateFrame();
+            CommitFrame();
+        }
+    }
 
     internal void SetFrameOptions(bool canResizeBorderless, bool canMinimize, bool canMaximize)
     {

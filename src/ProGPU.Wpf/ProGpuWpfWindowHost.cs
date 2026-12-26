@@ -2130,6 +2130,30 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         }
     }
 
+    private PortableTitleBarColors _titleBarColors;
+
+    /// <summary>The colors of the title bar on Wayland, if this host draws it, and whether it is a dark or a light one on X11.</summary>
+    public void SetTitleBarColors(PortableTitleBarColors colors)
+    {
+        ThrowIfDisposed();
+        if (_titleBarColors == colors)
+        {
+            return;
+        }
+
+        _titleBarColors = colors;
+        (_window as WaylandWindow)?.SetTitleBarColors(colors);
+        ApplyX11ThemeVariant();
+    }
+
+    private void ApplyX11ThemeVariant()
+    {
+        if (_windowController?.Handle is { Kind: NativeWindowKind.X11 } handle)
+        {
+            X11ThemeVariant.Set(handle.Display, handle.Handle, _titleBarColors.IsDark);
+        }
+    }
+
     public void SetTopmost(bool topmost)
     {
         ThrowIfDisposed();
@@ -3165,6 +3189,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             windowOptions, _options.IsPopupSurface ? popupOwner?._window : null);
         waylandWindow?.SetFrameOptions(
             _windowBorder == ProGpuWpfWindowBorder.HiddenResizable, _canMinimize, _canMaximize);
+        waylandWindow?.SetTitleBarColors(_titleBarColors);
         if (waylandWindow != null)
         {
             waylandWindow.TouchReceived += OnWaylandTouch;
@@ -3233,6 +3258,12 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     {
         AttachNativeDpiService();
         _windowController?.Attach();
+        if (_titleBarColors.IsDark != null)
+        {
+            // Before the window is mapped, so that it does not first appear in the other one.
+            ApplyX11ThemeVariant();
+        }
+
         if (OperatingSystem.IsWindows() && _options.Win32ShowInTaskbar is bool taskbarVisible)
         {
             if (_windowController?.Handle.Kind != NativeWindowKind.Win32)

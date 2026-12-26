@@ -612,6 +612,9 @@ public sealed class PortableWindowActivationCallbacks
     /// </summary>
     public Func<object, PortableMacWindowRequest, PortableMacWindowResult?>? ApplyMacWindow { get; init; }
 
+    /// <summary>Gives the title bar the colors the window asks for, as far as the host or the desktop can.</summary>
+    public Action<object, PortableTitleBarColors>? SetTitleBarColors { get; init; }
+
     /// <summary>
     /// The click count of the pointer press being dispatched, as the native window system counts it
     /// (system double-click interval and distance, never counting a drag). Zero or null means the

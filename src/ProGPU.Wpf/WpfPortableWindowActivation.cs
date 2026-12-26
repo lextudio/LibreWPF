@@ -226,6 +226,9 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
                 ? (activation, visible) => ((WpfPortableWindowActivation)activation).Host.SetX11TaskbarVisibility(visible)
                 : null,
             ApplyMacWindow = (activation, request) => ((WpfPortableWindowActivation)activation).Host.ApplyMacWindow(request),
+            SetTitleBarColors = OperatingSystem.IsLinux()
+                ? (activation, colors) => ((WpfPortableWindowActivation)activation).Host.SetTitleBarColors(colors)
+                : null,
             GetPointerClickCount = activation => WpfMacWindowIntegration.GetCurrentClickCount(),
             InstallMenuBar = WpfMacMenuHost.Install,
             SetQuitHandler = global::ProGPU.Backend.NativeApplicationQuit.TrySetHandler,

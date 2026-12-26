@@ -12475,6 +12475,18 @@ namespace System.Windows.Shapes
         protected override void OnRender(System.Windows.Media.DrawingContext drawingContext) { }
     }
 }
+namespace System.Windows.Platform
+{
+    public static partial class WindowTitleBar
+    {
+        public static readonly System.Windows.DependencyProperty BackgroundProperty;
+        public static readonly System.Windows.DependencyProperty ForegroundProperty;
+        public static System.Windows.Media.Color? GetBackground(System.Windows.Window window) { throw null; }
+        public static System.Windows.Media.Color? GetForeground(System.Windows.Window window) { throw null; }
+        public static void SetBackground(System.Windows.Window window, System.Windows.Media.Color? value) { }
+        public static void SetForeground(System.Windows.Window window, System.Windows.Media.Color? value) { }
+    }
+}
 namespace System.Windows.Platform.MacOS
 {
     public enum MacAppearance

@@ -1335,6 +1335,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             return false;
         }
 
+        using var currentContext = ProGpuWgpuContext.PushCurrent(Context);
         using var stage = WpfCompositionEventSource.Begin(WpfCompositionEventSource.Stage.ProcessQueue, this);
         IWpfImageSourceAdapter? activeImageSourceAdapter = imageSourceAdapter ?? WpfImageSourceAdapter;
         var replayResult = default(WpfVisualReplayResult);
@@ -1477,6 +1478,8 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         bool trackInvalidationRoot = true,
         bool includePortablePopupRoots = false)
     {
+        // Pictures belong to the context that draws them, not to that of the window opened last: they go with their context.
+        using var currentContext = ProGpuWgpuContext.PushCurrent(Context);
         using var stage = WpfCompositionEventSource.Begin(WpfCompositionEventSource.Stage.ProcessQueue, this);
         if (trackInvalidationRoot)
         {

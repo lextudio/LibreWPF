@@ -53,6 +53,21 @@ public sealed class WpfPortableVisualRasterizerTests
         Assert.Same(first.ObservedContext, third.ObservedContext);
     }
 
+    // A picture recorded in the context of the window opened last would vanish when that window closes.
+    [Fact]
+    public void AWindowRecordsInItsOwnContextWhateverWindowOpenedLast()
+    {
+        using var window = ProGpuWpfCompositionTarget.CreateHeadless();
+        using var openedLater = ProGpuWpfCompositionTarget.CreateHeadless();
+        using var scope = WgpuContext.PushCurrent(openedLater.Context);
+        var visual = new CapturingVisual();
+
+        window.ReplayVisualSubtree(visual, 4, 4);
+
+        Assert.Same(window.Context, visual.ObservedContext);
+        Assert.Same(openedLater.Context, WgpuContext.Current);
+    }
+
     private sealed class CapturingVisual : IPortableVisualStateSource
     {
         public WgpuContext? ObservedContext { get; private set; }

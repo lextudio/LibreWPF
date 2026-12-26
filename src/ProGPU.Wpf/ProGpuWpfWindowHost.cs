@@ -3882,6 +3882,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 return;
             }
 
+            // Also for what the handlers of Draw and Render record: the window opened last left its own context current.
+            using var currentContext = WgpuContext.PushCurrent(_target.Context);
             object? wpfRootVisual = _wpfRootVisual;
             var shaderTargetFrame = new WpfShaderEffectTargetFrame(logicalWidth, logicalHeight,
                 pixelWidth, pixelHeight, new ProGpuRenderTargetViewport(

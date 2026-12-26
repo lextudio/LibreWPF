@@ -90,7 +90,8 @@ internal sealed class TextCoreTextInput : IDesktopTextInputClient, IDisposable
 
     private static CoreTextInputScope GetScope(PortableTextInputPurpose purpose) => purpose switch
     {
-        PortableTextInputPurpose.Digits or PortableTextInputPurpose.Number => CoreTextInputScope.Number,
+        PortableTextInputPurpose.Digits => CoreTextInputScope.Digits,
+        PortableTextInputPurpose.Number => CoreTextInputScope.Number,
         PortableTextInputPurpose.Phone => CoreTextInputScope.TelephoneNumber,
         PortableTextInputPurpose.Email => CoreTextInputScope.EmailAddress,
         PortableTextInputPurpose.Url => CoreTextInputScope.Url,

@@ -35,12 +35,27 @@ namespace System.Windows.Forms.Integration
 
             _visualHostInitialized = true;
             _hostContainerInternal.CreateControl();
-            _hostContainerInternal.Invalidated += (_, _) => Dispatcher.BeginInvoke(new Action(InvalidateVisual));
+            LibreControlHosting.SetInvalidated(_hostContainerInternal, OnHostedTreeInvalidated);
             // The painted surface is one GPU texture and is recreated on the next render, so an unloaded
             // host does not keep it alive (the pane can be closed and reopened).
             Unloaded += (_, _) => ReleasePaintedSurface();
             Loaded += ApplyAllProperties;
             _propertyMap.ApplyAll();
+        }
+
+        private int _repaintPending;
+
+        // One change invalidates many controls, also from a worker thread; they are painted together, once.
+        private void OnHostedTreeInvalidated()
+        {
+            if (System.Threading.Interlocked.Exchange(ref _repaintPending, 1) == 0)
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    System.Threading.Volatile.Write(ref _repaintPending, 0);
+                    InvalidateVisual();
+                }));
+            }
         }
 
         protected override void OnInitialized(EventArgs e)

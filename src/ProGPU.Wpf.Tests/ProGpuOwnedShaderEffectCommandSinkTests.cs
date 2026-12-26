@@ -44,12 +44,14 @@ public sealed class ProGpuOwnedShaderEffectCommandSinkTests
         Assert.Equal((float)bounds.Y, child.Commands[1].Rect.Y);
         Assert.Equal(RenderCommandType.PopOpacity, child.Commands[2].Type);
         sink.Pop();
-        Assert.Same(parent, sink.NativeContext);
+        // Still in the opacity, which is recorded apart until it is popped.
+        Assert.NotSame(child, sink.NativeContext);
         sink.DrawRectangle(Brushes.Blue, null, new Rect(9, 10, 3, 4));
         sink.Pop();
         sink.Pop();
         sink.Pop();
 
+        Assert.Same(parent, sink.NativeContext);
         Assert.Equal(7, parent.Commands.Count);
         Assert.Equal(RenderCommandType.PushClip, parent.Commands[0].Type);
         Assert.Equal(RenderCommandType.PushOpacity, parent.Commands[1].Type);
@@ -242,7 +244,7 @@ public sealed class ProGpuOwnedShaderEffectCommandSinkTests
         var command = Assert.Single(parent.Commands);
         Assert.Equal(RenderCommandType.DrawVisual, command.Type);
         Assert.Equal(transform, command.Transform);
-        var visual = Assert.IsType<global::ProGPU.Scene.DrawingVisual>(command.Visual);
+        var visual = Assert.IsAssignableFrom<ProGpuRetainedDrawingVisual>(command.Visual);
         Assert.Same(effect, visual.Effect);
         Assert.Equal(new SceneRect((float)Bounds().X, (float)Bounds().Y, 32, 24), visual.EffectContentBounds);
         Assert.Equal(RenderCommandType.DrawPicture, Assert.Single(visual.Context.Commands).Type);

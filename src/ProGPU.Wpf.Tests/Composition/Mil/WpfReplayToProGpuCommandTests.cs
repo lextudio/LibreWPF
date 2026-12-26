@@ -2015,7 +2015,7 @@ public sealed partial class WpfReplayToProGpuCommandTests
     [Fact]
     public void DecodeOpacityMaskThroughProGpuSinkEmitsMatchingPushAndPopCommands()
     {
-        var resolver = WpfResourceResolver.FromDependentResources(new object?[] { Brushes.White });
+        var resolver = WpfResourceResolver.FromDependentResources(new object?[] { new LinearGradientBrush(Colors.White, Colors.Black, 0) });
         var nativeContext = new ProGpuDrawingContext();
         using var sink = new ProGpuCompositionCommandSink(new MediaDrawingContext(nativeContext));
 
@@ -2047,7 +2047,7 @@ public sealed partial class WpfReplayToProGpuCommandTests
     public void DecodeTransformedOpacityMaskThroughProGpuSinkStoresMaskTransform()
     {
         var transform = new FakeMatrixTransform(new FakeMatrix(1, 0, 0, 1, 7, 9));
-        var resolver = WpfResourceResolver.FromDependentResources(new object?[] { transform, Brushes.White });
+        var resolver = WpfResourceResolver.FromDependentResources(new object?[] { transform, new LinearGradientBrush(Colors.White, Colors.Black, 0) });
         var nativeContext = new ProGpuDrawingContext();
         using var sink = new ProGpuCompositionCommandSink(new MediaDrawingContext(nativeContext));
 
@@ -2078,7 +2078,7 @@ public sealed partial class WpfReplayToProGpuCommandTests
     }
 
     [Fact]
-    public void DecodeDrawDrawingOpacityMaskThroughProGpuSinkEmitsMaskScope()
+    public void DecodeDrawDrawingSolidOpacityMaskThroughProGpuSinkEmitsOpacityScope()
     {
         var group = new FakeDrawingGroup(
             new FakeGeometryDrawing(
@@ -2104,13 +2104,12 @@ public sealed partial class WpfReplayToProGpuCommandTests
         Assert.Equal(new WpfMilDecodeResult(1, 1, 0, 0), result);
         Assert.Equal(new[]
         {
-            RenderCommandType.PushOpacityMask,
+            RenderCommandType.PushOpacity,
             RenderCommandType.DrawPath,
-            RenderCommandType.PopOpacityMask
+            RenderCommandType.PopOpacity
         }, nativeContext.Commands.Select(command => command.Type).ToArray());
-        Assert.NotNull(nativeContext.Commands[0].Brush);
-        Assert.Equal(1, nativeContext.Commands[0].Rect.X);
-        Assert.Equal(2, nativeContext.Commands[0].Rect.Y);
+        // A mask of one color is an opacity.
+        Assert.Equal(128f / 255f, nativeContext.Commands[0].FontSize, 3);
         Assert.NotNull(nativeContext.Commands[1].Path);
     }
 

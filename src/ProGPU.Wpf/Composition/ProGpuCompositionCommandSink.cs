@@ -235,6 +235,7 @@ public sealed partial class ProGpuCompositionCommandSink :
         using var lease = WpfBitmapCacheBrushSourceLookup.Acquire(source, _context, _viewport3DTextureCache, imageSourceAdapter);
         NativeContext.PushCachedPictureOpacityMask(lease, nativeBounds, mapping, (float)brush.Opacity, _transformStack.Peek());
         _pushStack.Push(PushKind.OpacityMask);
+        BeginOpacityGroup();
         return true;
     }
 
@@ -1311,6 +1312,7 @@ public sealed partial class ProGpuCompositionCommandSink :
 
         NativeContext.PushOpacity((float)opacity, affectsHitTesting: false);
         _pushStack.Push(PushKind.Opacity);
+        BeginOpacityGroup();
     }
 
     public void PushOpacityMask(MediaBrush? opacityMask, Rect bounds)
@@ -1337,14 +1339,22 @@ public sealed partial class ProGpuCompositionCommandSink :
             (float)bounds.Width,
             (float)bounds.Height);
 
+        var mask = AdaptNativeBrush(opacityMask, bounds, count => UnsupportedStateCount += count);
+        if (ProGpuOpacityGroup.TryGetUniformMask(mask, out float alpha))
+        {
+            PushOpacity(alpha);
+            return;
+        }
+
         AddNativeCommand(new global::ProGPU.Scene.RenderCommand
         {
             Type = global::ProGPU.Scene.RenderCommandType.PushOpacityMask,
-            Brush = AdaptNativeBrush(opacityMask, bounds, count => UnsupportedStateCount += count),
+            Brush = mask,
             Rect = nativeBounds,
             Transform = _transformStack.Peek()
         });
         _pushStack.Push(PushKind.OpacityMask);
+        BeginOpacityGroup();
     }
 
     public void PushTransform(MediaTransform transform)
@@ -1618,14 +1628,22 @@ public sealed partial class ProGpuCompositionCommandSink :
             return;
         }
 
+        var mask = ToNativeBrush(opacityMask, bounds);
+        if (ProGpuOpacityGroup.TryGetUniformMask(mask, out float alpha))
+        {
+            PushOpacity(alpha);
+            return;
+        }
+
         AddNativeCommand(new global::ProGPU.Scene.RenderCommand
         {
             Type = global::ProGPU.Scene.RenderCommandType.PushOpacityMask,
-            Brush = ToNativeBrush(opacityMask, bounds),
+            Brush = mask,
             Rect = ToNativeRect(bounds),
             Transform = _transformStack.Peek()
         });
         _pushStack.Push(PushKind.OpacityMask);
+        BeginOpacityGroup();
     }
 
     public void PushNoOpScope()
@@ -1777,12 +1795,14 @@ public sealed partial class ProGpuCompositionCommandSink :
 
         if (pushKind == PushKind.OpacityMask)
         {
+            EndOpacityGroup();
             NativeContext.PopOpacityMask();
             return;
         }
 
         if (pushKind == PushKind.Opacity)
         {
+            EndOpacityGroup();
             NativeContext.PopOpacity();
             return;
         }
@@ -1862,7 +1882,11 @@ public sealed partial class ProGpuCompositionCommandSink :
         }
 
         Exception? failure = null;
-        try { AbortOwnedShaderEffects(); }
+        try
+        {
+            AbortOpacityGroups();
+            AbortOwnedShaderEffects();
+        }
         catch (Exception error) { failure = error; }
         try
         {
@@ -1881,6 +1905,7 @@ public sealed partial class ProGpuCompositionCommandSink :
             _textRenderingModeStack.Dispose();
             _textHintingModeStack.Dispose();
             _ownedEffectScopes.Dispose();
+            _opacityGroups.Dispose();
             _isClosed = true;
         }
         if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();

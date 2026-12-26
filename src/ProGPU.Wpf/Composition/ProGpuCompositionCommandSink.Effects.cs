@@ -100,26 +100,32 @@ public sealed partial class ProGpuCompositionCommandSink
         if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
     }
 
-    private static void DrawOwnedVisualEffect(in OwnedEffectScope scope, GpuPicture content)
+    private static void DrawOwnedVisualEffect(in OwnedEffectScope scope, GpuPicture content) =>
+        DrawEffectVisual(scope.Parent, content, scope.Effect!,
+            new global::ProGPU.Scene.Rect((float)scope.Bounds.X, (float)scope.Bounds.Y,
+                (float)scope.Bounds.Width, (float)scope.Bounds.Height), scope.ParentTransform);
+
+    private static void DrawEffectVisual(global::ProGPU.Scene.DrawingContext target, GpuPicture content, EffectBase effect,
+        global::ProGPU.Scene.Rect bounds, Matrix4x4 transform)
     {
-        var visual = new global::ProGPU.Scene.DrawingVisual
+        // This type gives its commands to the hit test, so input meets what is drawn in it and not its bounds.
+        var visual = new ProGpuRetainedDrawingVisual
         {
-            Effect = scope.Effect,
-            EffectContentBounds = new global::ProGPU.Scene.Rect((float)scope.Bounds.X, (float)scope.Bounds.Y,
-                (float)scope.Bounds.Width, (float)scope.Bounds.Height),
-            Size = new Vector2((float)scope.Bounds.Width, (float)scope.Bounds.Height)
+            Effect = effect,
+            EffectContentBounds = bounds,
+            Size = bounds.Size
         };
         var owner = new OwnedEffectVisual(visual);
         try
         {
             visual.Context.DrawPicture(content);
-            scope.Parent.RetainResource(owner);
+            target.RetainResource(owner);
         }
         catch { owner.Dispose(); throw; }
-        scope.Parent.DrawVisual(visual, scope.ParentTransform);
+        target.DrawVisual(visual, transform);
     }
 
-    private sealed class OwnedEffectVisual(global::ProGPU.Scene.DrawingVisual visual) : IDisposable
+    private sealed class OwnedEffectVisual(ProGpuRetainedDrawingVisual visual) : IDisposable
     {
         public void Dispose() => visual.Context.Clear();
     }

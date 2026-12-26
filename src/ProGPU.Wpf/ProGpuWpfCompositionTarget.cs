@@ -1370,6 +1370,15 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
                 replayResult = AddReplayResults(replayResult, branchReplayResult);
             }
 
+            // What changed may now overlap in a half transparent group around it, or no longer.
+            for (var i = 0; i < targets.Count; i++)
+            {
+                for (var visual = targets[i].Visual; visual != null; visual = visual.Parent)
+                {
+                    (visual as ProGpuRetainedDrawingVisual)?.UpdateOpacityGroup(drawingFrame.DpiScaleX);
+                }
+            }
+
             WpfInvalidationTracker.ConsumeDirty();
             RootVisual.Invalidate();
             result = replayResult;
@@ -1565,7 +1574,9 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         visual.RenderTransformOrigin = new Vector2(0.5f, 0.5f);
         visual.ClipBounds = null;
         visual.OuterClipBounds = null;
+        visual.HasSourceLayer = false;
         visual.Effect = null;
+        visual.EffectContentBounds = null;
     }
 
     internal IWpfImageSourceAdapter? CreateFrameImageSourceAdapter(IWpfImageSourceAdapter? imageSourceAdapter, float dpiScale = 1f)

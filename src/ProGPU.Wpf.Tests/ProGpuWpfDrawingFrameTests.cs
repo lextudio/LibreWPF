@@ -664,7 +664,7 @@ public sealed class ProGpuWpfDrawingFrameTests
             Matrix4x4.Identity,
             1f,
             clipBounds: null,
-            opacityMask: Brushes.White,
+            opacityMask: new LinearGradientBrush(Colors.White, Colors.Black, 0),
             opacityMaskBounds: new WpfReplayRect(1, 2, 30, 40)));
         branchSink.PopVisualOwner();
 

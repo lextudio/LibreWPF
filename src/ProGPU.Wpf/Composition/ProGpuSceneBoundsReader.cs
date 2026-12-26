@@ -25,6 +25,18 @@ internal static class ProGpuSceneBoundsReader
         return accumulator.TryGetBounds(out bounds);
     }
 
+    /// <summary>The bounds of one draw, with half of its pen.</summary>
+    internal static bool TryGetCommandBounds(
+        in ProGpuRenderCommand command,
+        ProGpuRenderDataProvider provider,
+        Matrix4x4 transform,
+        out ProGpuRect bounds)
+    {
+        var accumulator = new BoundsAccumulator();
+        ReadCommand(command, provider, transform, ref accumulator);
+        return accumulator.TryGetBounds(out bounds);
+    }
+
     private static void ReadVisual(
         ProGpuVisual visual,
         Matrix4x4 parentTransform,

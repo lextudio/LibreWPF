@@ -298,6 +298,8 @@ internal sealed class ProGpuRetainedCompositionCommandSink :
         }
 
         PopVisualScope();
+        // Everything below it has been recorded.
+        current.Visual.UpdateOpacityGroup(_drawingFrame.DpiScaleX);
     }
 
     bool IWpfHitTestOwnerScopeCommandSink.PushHitTestOwner(object sourceVisual)
@@ -344,8 +346,16 @@ internal sealed class ProGpuRetainedCompositionCommandSink :
         visual.OpacityMaskBounds = state.OpacityMask != null && state.OpacityMaskBounds.HasValue
             ? ToNativeRect(state.OpacityMaskBounds.Value)
             : null;
+        if (ProGpuOpacityGroup.TryGetUniformMask(visual.OpacityMask, out float alpha))
+        {
+            visual.Opacity *= alpha;
+            visual.OpacityMask = null;
+            visual.OpacityMaskBounds = null;
+        }
+
         visual.Effect = state.Effect;
         visual.EffectSourceTranslation = sourceTranslation;
+        visual.HasSourceLayer = state.Effect != null || state.CacheAsLayer;
         visual.CacheAsLayer = state.CacheAsLayer;
         ApplyLayerCache(visual, state.CacheAsLayer ? state.LayerCache : null);
     }
@@ -887,7 +897,11 @@ internal sealed class ProGpuRetainedCompositionCommandSink :
                 context,
                 viewport3DTextureCache,
                 hitTestId: hitTestId,
-                hitTestOwnerMap: drawingFrame.HitTestOwnerMap);
+                hitTestOwnerMap: drawingFrame.HitTestOwnerMap)
+            {
+                OwnerVisual = visual,
+                DpiScale = drawingFrame.DpiScaleX
+            };
         }
 
         public ProGpuRetainedDrawingVisual Visual { get; }
@@ -932,6 +946,28 @@ internal class ProGpuRetainedDrawingVisual : ProGpuContainerVisual,
     public ProGpuDrawingContext Context { get; } = new();
 
     public ProGpuDrawingContext SourceHitTestCommands => Context;
+
+    // The effect that stands for the layer of a half transparent group. It stays with the visual, whose texture is kept
+    // from frame to frame while only the opacity changes.
+    private global::ProGPU.Scene.EffectBase? _opacityGroup;
+
+    /// <summary>The source has an effect or a cache of its own, which is a layer already.</summary>
+    internal bool HasSourceLayer { get; set; }
+
+    /// <summary>Gives the visual a layer when it is half transparent and draws in it overlap, or takes it away.</summary>
+    internal void UpdateOpacityGroup(double dpiScale)
+    {
+        if (HasSourceLayer)
+        {
+            return;
+        }
+
+        global::ProGPU.Scene.Rect? layer = IsVisible && (Opacity is > 0f and < 1f || OpacityMask != null || OpacityMaskPicture != null)
+            ? ProGpuOpacityGroup.FindLayer(this, dpiScale)
+            : null;
+        Effect = layer.HasValue ? _opacityGroup ??= ProGpuOpacityGroup.CreateLayerEffect() : null;
+        EffectContentBounds = layer;
+    }
 
     // Original Visual point/region traversal ignores opacity masks, while
     // retaining geometry clips and effect mapping. This implements the shared

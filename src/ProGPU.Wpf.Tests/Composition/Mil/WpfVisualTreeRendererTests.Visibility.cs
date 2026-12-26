@@ -27,7 +27,7 @@ public sealed partial class WpfVisualTreeRendererTests
         var state = new PortableVisualState { HasVisibility = true, HasOpacity = true };
         var root = new FakePortableVisualStateDrawingVisual(null, state);
         var maskedChild = new FakePortableVisualStateDrawingVisual(CreateRenderData(Brushes.Red),
-            CreatePortableOpacityMaskState(Brushes.White)) { Bounds = new FakeRect(0, 0, 30, 20) };
+            CreatePortableOpacityMaskState(new LinearGradientBrush(Colors.White, Colors.Black, 0))) { Bounds = new FakeRect(0, 0, 30, 20) };
         root.Children.Add(maskedChild);
         var sceneRoot = new ProGPU.Scene.ContainerVisual();
         var retainedRoot = new ProGPU.Scene.ContainerVisual();

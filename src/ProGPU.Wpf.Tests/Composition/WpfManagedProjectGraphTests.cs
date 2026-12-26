@@ -2072,10 +2072,10 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("options.TransparentFramebuffer = state.AllowsTransparency;", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("target.Compositor.ClearColor = System.Numerics.Vector4.Zero;", proGpuHost, StringComparison.Ordinal);
         Assert.Contains("ResolveWindowBorder(state, options.WindowBorder)", proGpuActivation, StringComparison.Ordinal);
-        Assert.Contains("bool canMinimize = Host.CanMinimize;", proGpuActivation, StringComparison.Ordinal);
+        Assert.Contains("_resizeModeCanMinimize = capabilities.CanMinimize;", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("bool canMaximize = Host.CanMaximize;", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("if (state.HasResizeMode && TryMapResizeCapabilities(state.ResizeMode, out WindowResizeCapabilities capabilities))", proGpuActivation, StringComparison.Ordinal);
-        Assert.Contains("Host.SetWindowBorder(ResolveWindowBorder(state, Host.WindowBorder), canMinimize, canMaximize)", proGpuActivation, StringComparison.Ordinal);
+        Assert.Contains("Host.SetWindowBorder(ResolveWindowBorder(state, Host.WindowBorder), OffersMinimize, canMaximize)", proGpuActivation, StringComparison.Ordinal);
         Assert.DoesNotContain("TryReadStringProperty", proGpuActivation, StringComparison.Ordinal);
         Assert.DoesNotContain("TryReadPositiveDimension", proGpuActivation, StringComparison.Ordinal);
         Assert.DoesNotContain("TryReadFiniteDimension", proGpuActivation, StringComparison.Ordinal);
@@ -2097,7 +2097,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.DoesNotContain("typeof(Action<object, object, object>)", proGpuActivation, StringComparison.Ordinal);
         Assert.DoesNotContain("typeof(Func<object, IntPtr>)", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("public void SetWindowBorder(object? resizeMode, object? windowStyle)", proGpuActivation, StringComparison.Ordinal);
-        Assert.Contains("Host.SetWindowBorder(ResolveWindowBorder(resizeMode, windowStyle, Host.WindowBorder), canMinimize, canMaximize)", proGpuActivation, StringComparison.Ordinal);
+        Assert.Contains("Host.SetWindowBorder(ResolveWindowBorder(resizeMode, windowStyle, Host.WindowBorder), OffersMinimize, canMaximize)", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("TryMapResizeModeToWindowBorder", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("WindowStyle", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("ApplicationIdleFlushTimeout = TimeSpan.FromMilliseconds(250)", proGpuActivation, StringComparison.Ordinal);

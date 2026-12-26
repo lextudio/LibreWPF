@@ -71,6 +71,9 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     private bool _isRegisteredNonActivatingOwnedWindow;
     private object? _ownerWindow;
     private object? _nativeOwnerWindow;
+    private bool _isShownAsDialog;
+    // What the window's ResizeMode allows, whether or not the window has an owner.
+    private bool _resizeModeCanMinimize;
     private bool _isSettingNativeOwner;
     private readonly Dictionary<WpfMouseButton, ulong> _pressedMouseButtons = new();
     private ulong _pointerPressGeneration;
@@ -102,6 +105,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         Window = window;
         RootVisual = rootVisual;
         PortablePresentationSource = portablePresentationSource;
+        _resizeModeCanMinimize = host.CanMinimize;
         Host.Closing += OnHostClosing;
         Host.InputReceived += OnHostInputReceived;
         Host.WindowEventReceived += OnHostWindowEventReceived;
@@ -604,15 +608,32 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
                 // semantics and leave the window unowned natively.
                 _ownerWindow = owner;
                 UpdateNonActivatingOwnedWindowRegistration();
+                UpdateMinimize();
                 return;
             }
             _nativeOwnerWindow = owner;
             _ownerWindow = owner;
             UpdateNonActivatingOwnedWindowRegistration();
+            UpdateMinimize();
         }
         finally
         {
             _isSettingNativeOwner = false;
+        }
+    }
+
+    /// <summary>
+    /// Whether the title bar offers Minimize. macOS and the Linux desktops do not offer it on a dialog or another window with an
+    /// owner: such a window would be gone while its owner still waits for it. Windows leaves it to the window's ResizeMode.
+    /// </summary>
+    private bool OffersMinimize => _resizeModeCanMinimize &&
+        (OperatingSystem.IsWindows() || _ownerWindow == null && !_isShownAsDialog);
+
+    private void UpdateMinimize()
+    {
+        if (Host.CanMinimize != OffersMinimize)
+        {
+            Host.SetWindowBorder(Host.WindowBorder, OffersMinimize, Host.CanMaximize);
         }
     }
 
@@ -730,12 +751,11 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     {
         ThrowIfDisposed();
 
-        bool canMinimize = Host.CanMinimize;
         bool canMaximize = Host.CanMaximize;
         if (TryReadResizeMode(resizeMode, out int value) &&
             TryMapResizeCapabilities(value, out WindowResizeCapabilities capabilities))
         {
-            canMinimize = capabilities.CanMinimize;
+            _resizeModeCanMinimize = capabilities.CanMinimize;
             canMaximize = capabilities.CanMaximize;
         }
 
@@ -743,7 +763,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         // A maximized or minimized window has no size of its own to keep.
         bool isNormal = Host.WindowState == ProGpuWpfWindowState.Normal;
         PortableWindowFrameInsets? oldFrame = Host.GetLogicalNativeFrameInsets();
-        Host.SetWindowBorder(ResolveWindowBorder(resizeMode, windowStyle, Host.WindowBorder), canMinimize, canMaximize);
+        Host.SetWindowBorder(ResolveWindowBorder(resizeMode, windowStyle, Host.WindowBorder), OffersMinimize, canMaximize);
         if (isNormal &&
             TryKeepOuterSize(
                 Host.Width, Host.Height, oldFrame, Host.GetLogicalNativeFrameInsets(), out int width, out int height))
@@ -1421,14 +1441,13 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             Host.SetTopmost(state.Topmost);
         }
 
-        bool canMinimize = Host.CanMinimize;
         bool canMaximize = Host.CanMaximize;
         if (state.HasResizeMode && TryMapResizeCapabilities(state.ResizeMode, out WindowResizeCapabilities capabilities))
         {
-            canMinimize = capabilities.CanMinimize;
+            _resizeModeCanMinimize = capabilities.CanMinimize;
             canMaximize = capabilities.CanMaximize;
         }
-        Host.SetWindowBorder(ResolveWindowBorder(state, Host.WindowBorder), canMinimize, canMaximize);
+        Host.SetWindowBorder(ResolveWindowBorder(state, Host.WindowBorder), OffersMinimize, canMaximize);
 
         var hasWidth =
             TryGetPositiveDimension(state.HasWidth, state.Width, out var width) ||
@@ -1463,6 +1482,8 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     {
         _showActivated = !state.HasShowActivated || state.ShowActivated;
         _ownerWindow = state.HasOwner ? state.Owner : null;
+        // ShowDialog enters the modal scope of its window before it shows it.
+        _isShownAsDialog = PortableModalInputScope.IsActive && PortableModalInputScope.AllowsInput(Window);
         UpdateNonActivatingOwnedWindowRegistration();
     }
 

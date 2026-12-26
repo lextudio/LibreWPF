@@ -261,6 +261,39 @@ public sealed partial class WpfPortableWindowActivationTests
     }
 
     [Fact]
+    public void DialogsAndOwnedWindowsOfferNoMinimizeOutsideWindows()
+    {
+        bool offered = OperatingSystem.IsWindows();
+        using var ownerHost = new ProGpuWpfWindowHost { WpfRenderScheduler = new TestRenderScheduler() };
+        using var childHost = new ProGpuWpfWindowHost { WpfRenderScheduler = new TestRenderScheduler() };
+        using var dialogHost = new ProGpuWpfWindowHost { WpfRenderScheduler = new TestRenderScheduler() };
+        childHost.NativeOwnerSetterOverride = _ => true;
+        var owner = new FakeWindow();
+        Assert.True(WpfPortableWindowActivation.TryAttach(ownerHost, owner, new FakePortablePresentationSource(), out var ownerActivation));
+        Assert.True(WpfPortableWindowActivation.TryAttach(childHost, new FakeWindow(), new FakePortablePresentationSource(), out var childActivation));
+        using var ownerLease = ownerActivation;
+        using var childLease = childActivation;
+        Assert.True(childHost.CanMinimize);
+
+        childActivation!.SetOwner(owner);
+        Assert.Equal(offered, childHost.CanMinimize);
+        Assert.True(childHost.CanMaximize);
+        childActivation.SetWindowBorder(FakeResizeMode.CanResize, FakeWindowStyle.SingleBorderWindow);
+        Assert.Equal(offered, childHost.CanMinimize);
+        childActivation.SetOwner(null);
+        Assert.True(childHost.CanMinimize);
+
+        var dialog = new FakeWindow();
+        using (PortableModalInputScope.Enter(dialog))
+        {
+            Assert.True(WpfPortableWindowActivation.TryAttach(dialogHost, dialog, new FakePortablePresentationSource(), out var dialogActivation));
+            using var dialogLease = dialogActivation;
+            Assert.Equal(offered, dialogHost.CanMinimize);
+        }
+        Assert.True(ownerHost.CanMinimize);
+    }
+
+    [Fact]
     public void OwnedShowRejectsMissingOwnerBeforeCreatingOrShowingNativeWindow()
     {
         using var host = new ProGpuWpfWindowHost { WpfRenderScheduler = new TestRenderScheduler() };

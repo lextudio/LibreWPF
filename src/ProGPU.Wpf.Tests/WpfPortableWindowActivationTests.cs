@@ -129,6 +129,21 @@ public sealed partial class WpfPortableWindowActivationTests
         Assert.Null(host.SilkWindow);
     }
 
+    [Theory]
+    [InlineData(true, 1.5)] // Windows and X11: the desktop is in pixels.
+    [InlineData(false, 1)] // macOS: in points.
+    public void StartupSizeFollowsTheUnitsOfTheDesktop(bool desktopIsInPixels, double expected)
+    {
+        WpfMonitorInfo[] monitors =
+        [
+            new("Left", 0, 0, 1920, 1080, 1, true) { WorkAreaWidth = 1920, WorkAreaHeight = 1040 },
+            new("Right", 1920, 0, 2880, 1620, 1.5, false) { WorkAreaX = 1920, WorkAreaWidth = 2880, WorkAreaHeight = 1580 }
+        ];
+
+        Assert.Equal(expected, WpfPortableWindowActivation.ResolveStartupDesktopScale(
+            monitors, new PortableRect(1920, 0, 2880, 1580), desktopIsInPixels));
+    }
+
     [Fact]
     public void DeferredFirstShowCentersOnPointerMonitor()
     {

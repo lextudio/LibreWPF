@@ -1238,7 +1238,11 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             TryGetActiveHost(state.Owner, out var ownerHost) &&
             ownerHost?.Left is int ownerLeft && ownerHost.Top is int ownerTop)
         {
-            ownerBounds = new PortableRect(ownerLeft, ownerTop, ownerHost.Width, ownerHost.Height);
+            // The position is in units of the desktop, the size in device-independent ones.
+            PortableDesktopTransform desktop = ownerHost.PortablePresentationSourceBridge?.DesktopTransform ?? default;
+            ownerBounds = new PortableRect(ownerLeft, ownerTop,
+                ownerHost.Width * (desktop.IsValid ? desktop.ScaleX : 1),
+                ownerHost.Height * (desktop.IsValid ? desktop.ScaleY : 1));
         }
 
         if (state.StartupLocation == 2 && ownerBounds == null)
@@ -1256,13 +1260,17 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         if (workArea == null)
             return;
 
+        double scale = ResolveStartupDesktopScale(
+            monitors, workArea.Value, OperatingSystem.IsWindows() || OperatingSystem.IsLinux());
+        double width = Host.Width * scale;
+        double height = Host.Height * scale;
         double left;
         double top;
         bool positioned = centerOverOwner
             ? PortableWindowStartupPlacement.TryCenterOwner(
-                ownerBounds!.Value, workArea.Value, Host.Width, Host.Height, out left, out top)
+                ownerBounds!.Value, workArea.Value, width, height, out left, out top)
             : PortableWindowStartupPlacement.TryCenterScreen(
-                workArea.Value, Host.Width, Host.Height, out left, out top);
+                workArea.Value, width, height, out left, out top);
         if (positioned)
         {
             int nativeLeft = ToLogicalPositionDimension(left);
@@ -1292,6 +1300,26 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The desktop units in a device-independent one, for a window that does not exist yet. Windows and X11 measure
+    /// the desktop in pixels, macOS in points; a Wayland compositor ignores the position, whatever its units.
+    /// </summary>
+    internal static double ResolveStartupDesktopScale(
+        IReadOnlyList<WpfMonitorInfo> monitors, PortableRect workArea, bool desktopIsInPixels)
+    {
+        if (!desktopIsInPixels) return 1;
+        foreach (WpfMonitorInfo monitor in monitors)
+        {
+            if (monitor.WorkAreaX == workArea.X && monitor.WorkAreaY == workArea.Y &&
+                monitor.WorkAreaWidth == workArea.Width && monitor.WorkAreaHeight == workArea.Height)
+            {
+                return double.IsFinite(monitor.DpiScale) && monitor.DpiScale > 0 ? monitor.DpiScale : 1;
+            }
+        }
+
+        return 1;
     }
 
     internal static PortableRect? SelectStartupWorkArea(

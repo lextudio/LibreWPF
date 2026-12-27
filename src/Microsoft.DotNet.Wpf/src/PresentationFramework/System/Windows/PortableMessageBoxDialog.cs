@@ -191,7 +191,7 @@ namespace System.Windows
                 }
                 else
                 {
-                    Point position = GetDialogPosition(_owner, _size.Width, _size.Height + CaptionHeight);
+                    Point position = GetDialogPosition(_owner, _window, _size.Width, _size.Height + CaptionHeight);
                     _window.Left = position.X;
                     _window.Top = position.Y;
                 }
@@ -207,7 +207,7 @@ namespace System.Windows
             private void MoveToOwner()
             {
                 if (_window.PortableWindowActivation == null) return;
-                Point position = GetDialogPosition(_owner, _window.ActualWidth, _window.ActualHeight);
+                Point position = GetDialogPosition(_owner, _window, _window.ActualWidth, _window.ActualHeight);
                 PortableWindowActivationService.SetPosition(_window.PortableWindowActivation, position.X, position.Y);
             }
 
@@ -323,34 +323,40 @@ namespace System.Windows
             return null;
         }
 
-        private static Point GetDialogPosition(Window owner, double width, double height)
+        // A position is in the units of the desktop: pixels on Windows and X11, points on macOS. The DPI of a
+        // window does not tell which; the transform of its presentation source does.
+        private static Point GetDialogPosition(Window owner, Window dialog, double width, double height)
         {
+            (double scaleX, double scaleY) = PresentationSource.FromVisual(owner ?? dialog) is IPortableDesktopGeometryHost
+            {
+                DesktopTransform: { IsValid: true } desktop
+            }
+                ? (desktop.ScaleX, desktop.ScaleY) : (1, 1);
             if (owner != null)
             {
-                DpiScale dpi = VisualTreeHelper.GetDpi(owner);
                 Point origin = GetOwnerScreenOrigin(owner);
                 if (IsFinite(origin.X) && IsFinite(origin.Y))
                 {
-                    double ownerWidth = GetOwnerDimension(owner, useWidth: true, width) * dpi.DpiScaleX;
-                    double ownerHeight = GetOwnerDimension(owner, useWidth: false, height) * dpi.DpiScaleY;
+                    double ownerWidth = GetOwnerDimension(owner, useWidth: true, width) * scaleX;
+                    double ownerHeight = GetOwnerDimension(owner, useWidth: false, height) * scaleY;
                     return GetCenteredPosition(
                         origin.X,
                         origin.Y,
                         ownerWidth,
                         ownerHeight,
-                        width * dpi.DpiScaleX,
-                        height * dpi.DpiScaleY);
+                        width * scaleX,
+                        height * scaleY);
                 }
             }
 
             Rect workArea = SystemParameters.WorkArea;
             return GetCenteredPosition(
-                workArea.Left,
-                workArea.Top,
-                workArea.Width,
-                workArea.Height,
-                width,
-                height);
+                workArea.Left * scaleX,
+                workArea.Top * scaleY,
+                workArea.Width * scaleX,
+                workArea.Height * scaleY,
+                width * scaleX,
+                height * scaleY);
         }
 
         private static Point GetOwnerScreenOrigin(Window owner)
@@ -375,8 +381,7 @@ namespace System.Windows
 
             if (IsFinite(owner.Left) && IsFinite(owner.Top))
             {
-                DpiScale dpi = VisualTreeHelper.GetDpi(owner);
-                return new Point(owner.Left * dpi.DpiScaleX, owner.Top * dpi.DpiScaleY);
+                return new Point(owner.Left, owner.Top);
             }
 
             return new Point(double.NaN, double.NaN);

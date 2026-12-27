@@ -176,6 +176,8 @@ public class PortableMessageBoxModalTests
                         Assert.True(owner.IsEnabled); // Modality must not overwrite application intent.
                         Assert.Equal(ResizeMode.NoResize, dialog.ResizeMode);
                         Assert.False(dialog.ShowInTaskbar);
+                        // In the middle of the owner: 300x150 and the caption of 32.
+                        Assert.Equal((350d, 239d), (dialog.Left, dialog.Top));
 
                         int activations = ownerActivationRequests, mouseReports = ownerMouseReports, drops = ownerDrops;
                         Assert.False(PortableWindowActivationService.TryActivateInputOwner((PresentationSource)sources[owner]));
@@ -257,6 +259,9 @@ public class PortableMessageBoxModalTests
         {
             owner.Show();
             sources[owner].SetClientSize(800, 500);
+            // As on a Retina screen: two pixels in a point, and the desktop is measured in points.
+            sources[owner].SetClientOrigin(100, 80);
+            sources[owner].SetDeviceScale(2, 2);
             PortableWindowActivationService.SetActivationState(owner, true);
             Assert.True(MessageBox.UsesPortableBackend(owner));
             Assert.True(MessageBox.UsesPortableBackend());

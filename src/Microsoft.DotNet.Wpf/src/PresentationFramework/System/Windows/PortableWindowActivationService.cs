@@ -96,6 +96,7 @@ namespace System.Windows
 
         private static void ApplyNativeInputPump()
         {
+            Dispatcher.NativeInputWait = PortableWpfServiceRegistry.NativeInputWait;
             Dispatcher.NativeInputPump = PortableWpfServiceRegistry.NativeInputPump;
         }
 
@@ -1860,6 +1861,11 @@ namespace System.Windows
                     _hooks = hooks;
                     _workPosted = workPosted;
                     hooks.OperationPosted += OnOperationPosted;
+                    if (anyPriority)
+                    {
+                        // An operation that is raised from Inactive is new work too.
+                        hooks.OperationPriorityChanged += OnOperationPosted;
+                    }
                 }
 
                 public void Dispose()
@@ -1869,6 +1875,10 @@ namespace System.Windows
                     if (hooks != null)
                     {
                         hooks.OperationPosted -= OnOperationPosted;
+                        if (_anyPriority)
+                        {
+                            hooks.OperationPriorityChanged -= OnOperationPosted;
+                        }
                     }
                 }
 

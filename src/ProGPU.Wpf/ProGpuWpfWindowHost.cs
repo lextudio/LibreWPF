@@ -1118,6 +1118,63 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
 
     internal void ClearNativeLoopWakeup() => _nativeLoopSignal.Reset();
 
+    // A nested dispatcher frame cleared a wakeup of the loop around it, which then takes one more turn before it waits.
+    private bool _hasNestedFrameTakenWakeup;
+
+    /// <summary>
+    /// The window whose wait a nested dispatcher frame of this thread uses: the one whose loop turns, or, when no loop runs
+    /// yet or any more, any window that hears of the dispatcher's work.
+    /// </summary>
+    private static ProGpuWpfWindowHost? FindWaitingHost()
+    {
+        if (s_turningLoopHost is { DispatcherWaitTime: not null } turning && turning.ShouldKeepPortableNativeRunLoopAlive())
+        {
+            return turning;
+        }
+
+        return s_threadWindows?.Find(static host =>
+            host.DispatcherWaitTime != null && host.ShouldKeepPortableNativeRunLoopAlive());
+    }
+
+    /// <summary>
+    /// Before a nested frame turns the windows. A wakeup that arrives from here on ends the wait after the turn.
+    /// </summary>
+    internal static void BeginNestedTurn()
+    {
+        if (FindWaitingHost() is { } host && host._nativeLoopSignal.IsSet)
+        {
+            host._hasNestedFrameTakenWakeup = true;
+            host.ClearNativeLoopWakeup();
+        }
+    }
+
+    /// <summary>
+    /// The wait of a nested dispatcher frame with an empty queue, which is the one of the thread's window loop. False when
+    /// the thread has no window to wait with.
+    /// </summary>
+    internal static bool WaitInNestedFrame()
+    {
+        if (FindWaitingHost() is not { } host)
+        {
+            return false;
+        }
+
+        long start = Stopwatch.GetTimestamp();
+        host.WaitForNextTurn(host.WpfRenderScheduler.HasPendingRenderRequest);
+        if (!host._nativeLoopSignal.IsSet && Stopwatch.GetElapsedTime(start) < PortableNativeLoopActiveDelay)
+        {
+            // A frame that runs inside a native callback cannot take the events that end the wait.
+            Thread.Sleep(1);
+        }
+
+        return true;
+    }
+
+    private static long s_unannouncedWorkCount;
+
+    /// <summary>How often a wait lasted to its upper bound although the dispatcher had work. It has to stay 0.</summary>
+    internal static long UnannouncedWorkCount => Interlocked.Read(ref s_unannouncedWorkCount);
+
     // While the loop waits in the platform's event queue, setting the signal alone does not wake it.
     private volatile bool _isWaitingForNativeEvents;
 
@@ -1131,6 +1188,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     internal void OnDispatcherWorkPosted()
     {
         // The loop asks for the work of its own turn before it waits. While it waits, AppKit runs callbacks on its thread.
+        // A nested frame waits here as well, with or without a loop around it.
         if (_isWaitingForNativeEvents || Environment.CurrentManagedThreadId != _nativeLoopThreadId)
         {
             WakeRunningNativeLoop();
@@ -1140,7 +1198,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     /// <summary>Ends the wait of the window's loop, if it runs one. Any thread may call this.</summary>
     internal void WakeRunningNativeLoop()
     {
-        if (!_isNativeLoopRunning)
+        if (!_isNativeLoopRunning && !_isWaitingForNativeEvents)
         {
             return;
         }
@@ -1169,16 +1227,19 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
 
         bool isMac = OperatingSystem.IsMacOS();
         TimeSpan longest = isMac || _window is WaylandWindow ? PortableNativeLoopRestDelay : PortableNativeLoopIdleDelay;
-        TimeSpan timeout = TimeSpan.FromMilliseconds(waitTime((int)longest.TotalMilliseconds));
-        if (timeout <= TimeSpan.Zero)
-        {
-            return;
-        }
-
         _isWaitingForNativeEvents = true;
         try
         {
+            // Before the question: work that is posted after it finds that this waits.
             Interlocked.MemoryBarrier();
+            int nextWork = waitTime(int.MaxValue);
+            TimeSpan timeout = TimeSpan.FromMilliseconds(Math.Min(nextWork, longest.TotalMilliseconds));
+            if (timeout <= TimeSpan.Zero)
+            {
+                return;
+            }
+
+            long start = Stopwatch.GetTimestamp();
             if (!isMac)
             {
                 WaitForNativeLoopWakeup(timeout);
@@ -1186,6 +1247,17 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             else if (!_nativeLoopSignal.IsSet)
             {
                 MacEventWait.Wait(timeout);
+            }
+
+            // The upper bound is only a net. Work in the queue when it ends the wait was not announced, unless the announcement
+            // is on its way: work is in the queue a moment earlier.
+            TimeSpan waited = Stopwatch.GetElapsedTime(start);
+            if (timeout == longest && waited >= longest && !_nativeLoopSignal.IsSet &&
+                nextWork - waited.TotalMilliseconds > 2 * PortableNativeLoopIdleDelay.TotalMilliseconds &&
+                waitTime(int.MaxValue) <= PortableNativeLoopIdleDelay.TotalMilliseconds &&
+                !_nativeLoopSignal.Wait(PortableNativeLoopRestDelay))
+            {
+                Interlocked.Increment(ref s_unannouncedWorkCount);
             }
         }
         finally
@@ -1282,21 +1354,33 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             // when the next animation tick was due sooner, which capped an animated app at about
             // 40 frames a second (measured 39.6 against 99 renders a second with the wait).
             // A frame held for the next refresh needs no polling either: the display's clock signals the wait.
-            if (hadPendingRender || WpfRenderScheduler.HasPendingRenderRequest)
+            if (_hasNestedFrameTakenWakeup)
             {
-                WaitForNativeLoopWakeup(GetFrameHold() == null ? PortableNativeLoopActiveDelay : PortableNativeLoopIdleDelay);
+                _hasNestedFrameTakenWakeup = false;
+                continue;
             }
-            else if (ShouldPumpNativeRender())
-            {
-                WaitForNativeLoopWakeup(PortableNativeLoopIdleDelay);
-            }
-            else
-            {
-                WaitAtRest();
-            }
+
+            WaitForNextTurn(hadPendingRender || WpfRenderScheduler.HasPendingRenderRequest);
         }
 
         TraceNativeLoop("owner loop leaving: " + CreateNativeLoopTraceState());
+    }
+
+    /// <summary>The one wait of a UI thread, for the window loop and for a nested dispatcher frame.</summary>
+    private void WaitForNextTurn(bool hasPendingRender)
+    {
+        if (hasPendingRender)
+        {
+            WaitForNativeLoopWakeup(GetFrameHold() == null ? PortableNativeLoopActiveDelay : PortableNativeLoopIdleDelay);
+        }
+        else if (ShouldPumpNativeRender())
+        {
+            WaitForNativeLoopWakeup(PortableNativeLoopIdleDelay);
+        }
+        else
+        {
+            WaitAtRest();
+        }
     }
 
     private bool ShouldKeepPortableNativeRunLoopAlive()

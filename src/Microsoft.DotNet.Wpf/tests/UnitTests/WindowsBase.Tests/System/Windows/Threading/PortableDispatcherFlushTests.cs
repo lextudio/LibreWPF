@@ -71,6 +71,47 @@ public class PortableDispatcherFlushTests
     });
 
     [Fact]
+    public void AFrameWithNothingToDoWaitsWhereTheWindowLoopWaitsAndEndsWithWorkFromAnotherThread() => Run(dispatcher =>
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Action pump = Dispatcher.NativeInputPump;
+        Func<bool> wait = Dispatcher.NativeInputWait;
+        using var work = new AutoResetEvent(false);
+        DispatcherHookEventHandler posted = (_, _) => work.Set();
+        var frame = new DispatcherFrame();
+        int turns = 0;
+        Thread other = null;
+        dispatcher.Hooks.OperationPosted += posted;
+        try
+        {
+            Dispatcher.NativeInputPump = () => turns++;
+            Dispatcher.NativeInputWait = () =>
+            {
+                // From another thread, while the frame waits.
+                if (other == null)
+                {
+                    other = new Thread(() => { Thread.Sleep(100); frame.Continue = false; });
+                    other.Start();
+                }
+
+                Assert.True(work.WaitOne(10_000));
+                return true;
+            };
+            Dispatcher.PushFrame(frame);
+            other.Join();
+        }
+        finally
+        {
+            Dispatcher.NativeInputPump = pump;
+            Dispatcher.NativeInputWait = wait;
+            dispatcher.Hooks.OperationPosted -= posted;
+        }
+
+        // Turning every millisecond would have been about a hundred.
+        Assert.InRange(turns, 1, 3);
+    });
+
+    [Fact]
     public void AFrameThatOnlyDrainsTheQueueNeverPumpsThePlatform() => Run(dispatcher =>
     {
         if (OperatingSystem.IsWindows()) return;

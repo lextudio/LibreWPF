@@ -158,6 +158,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         {
             s_displayMetricsRegistration ??=
                 PortableWpfServiceRegistry.RegisterDisplayMetricsSource(s_displayMetricsSource);
+            PortableWpfServiceRegistry.NativeInputWait ??= ProGpuWpfWindowHost.WaitInNestedFrame;
             PortableWpfServiceRegistry.NativeInputPump ??= PumpActiveHostNativeEvents;
             activationService.Register(CreateWindowActivationCallbacks(hostFactory));
             TryRegisterPresentationFrameworkLauncherService();
@@ -345,6 +346,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     /// </summary>
     private static void PumpActiveHostNativeEvents()
     {
+        ProGpuWpfWindowHost.BeginNestedTurn();
         foreach (var host in GetActiveHosts())
         {
             try

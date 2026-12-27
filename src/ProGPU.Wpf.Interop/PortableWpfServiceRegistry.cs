@@ -928,6 +928,12 @@ public static partial class PortableWpfServiceRegistry
     private static Action? s_nativeInputPump;
 
     /// <summary>
+    /// Waits, after <see cref="NativeInputPump"/>, until the calling thread's windows or dispatcher have work. False when
+    /// the thread has no window to wait with. Set before <see cref="NativeInputPump"/>, whose change announces both.
+    /// </summary>
+    public static Func<bool>? NativeInputWait { get; set; }
+
+    /// <summary>
     /// Pumps every active native window's event queue once. Set by the portable windowing layer
     /// (ProGPU.Wpf), consumed by whoever owns the real WPF Dispatcher (PresentationFramework wires
     /// it into System.Windows.Threading.Dispatcher.NativeInputPump) - neither can reference the

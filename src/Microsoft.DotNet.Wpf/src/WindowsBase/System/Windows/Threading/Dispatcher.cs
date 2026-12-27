@@ -39,6 +39,11 @@ namespace System.Windows.Threading
         /// </summary>
         public static Action NativeInputPump { get; set; }
 
+        /// <summary>
+        /// Waits until the windows of this thread or its queue have work. False when the thread has no window to wait with.
+        /// </summary>
+        internal static Func<bool> NativeInputWait { get; set; }
+
         static Dispatcher()
         {
             _useWin32MessagePump = OperatingSystem.IsWindows();
@@ -2171,7 +2176,8 @@ namespace System.Windows.Threading
                             // pump is actually registered, so a caller that never opted in keeps
                             // the exact original (non-blocking) behavior.
                             NativeInputPump();
-                            if (!HasPendingManagedOperation())
+                            // The pump runs code, which may end the frame. Whatever ends it later posts an operation.
+                            if (frame.Continue && !HasPendingManagedOperation() && NativeInputWait?.Invoke() != true)
                                 Thread.Sleep(1);
                             platformTurn?.Abort();
                             platformTurn = null;

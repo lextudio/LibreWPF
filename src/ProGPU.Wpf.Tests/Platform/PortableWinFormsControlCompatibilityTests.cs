@@ -520,14 +520,17 @@ public sealed class PortableWinFormsControlCompatibilityTests
             Forms.DrawItemState.Selected | Forms.DrawItemState.Focus);
 
         args.DrawBackground();
-        int background = System.Drawing.SystemColors.Highlight.ToArgb();
+        // Outside Windows .NET names the old value; what is drawn is that of today's Windows.
+        System.Drawing.Color backgroundColor = OperatingSystem.IsWindows()
+            ? System.Drawing.SystemColors.Highlight
+            : System.Drawing.Color.FromArgb(0x00, 0x78, 0xD7);
+        int background = backgroundColor.ToArgb();
         Assert.Equal(background, bitmap.GetPixel(4, 4).ToArgb());
         args.DrawFocusRectangle();
 
         Assert.Equal(background, bitmap.GetPixel(4, 4).ToArgb());
         System.Drawing.Color focusPixel = bitmap.GetPixel(1, 1);
         System.Drawing.Color foreground = System.Drawing.SystemColors.WindowText;
-        System.Drawing.Color backgroundColor = System.Drawing.SystemColors.Highlight;
         Assert.NotEqual(background, focusPixel.ToArgb());
         Assert.Equal(255, focusPixel.A);
         Assert.InRange(focusPixel.R, Math.Min(foreground.R, backgroundColor.R), Math.Max(foreground.R, backgroundColor.R));

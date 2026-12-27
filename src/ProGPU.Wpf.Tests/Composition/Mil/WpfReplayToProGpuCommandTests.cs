@@ -2449,7 +2449,7 @@ public sealed partial class WpfReplayToProGpuCommandTests
             second =>
             {
                 Assert.Equal(RenderCommandType.DrawGlyphRun, second.Type);
-                Assert.Equal(global::ProGPU.Scene.TextRenderingMode.Grayscale, second.TextRenderingMode);
+                Assert.Equal(WpfTextRenderingModeMapper.Unspecified, second.TextRenderingMode);
                 Assert.False(second.IsTextAliased);
             });
     }
@@ -2488,7 +2488,7 @@ public sealed partial class WpfReplayToProGpuCommandTests
             second =>
             {
                 Assert.Equal(RenderCommandType.DrawGlyphRun, second.Type);
-                Assert.Equal(global::ProGPU.Scene.TextRenderingMode.Grayscale, second.TextRenderingMode);
+                Assert.Equal(WpfTextRenderingModeMapper.Unspecified, second.TextRenderingMode);
                 Assert.False(second.IsTextAliased);
             });
     }

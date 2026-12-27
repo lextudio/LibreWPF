@@ -22,7 +22,7 @@ public sealed class ProGpuWpfTextRenderingTests
             Assert.True(ProGpuWpfTextRendering.UseNativeGlyphRasterization);
             using var linux = FreeTypeGlyphMaskProvider.TryCreate();
             Assert.Equal(
-                OperatingSystem.IsMacOS() || linux != null,
+                OperatingSystem.IsMacOS() || DirectWriteGlyphMaskProvider.IsSupported || linux != null,
                 ProGpuWpfTextRendering.IsNativeGlyphRasterizationActive);
 
             GlyphAtlas.ForceBuiltInRasterizer = true;

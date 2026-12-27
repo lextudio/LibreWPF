@@ -155,7 +155,7 @@ public sealed partial class ProGpuCompositionCommandSink :
         _guidelineTransformStack.Push(Matrix4x4.Identity);
         _bitmapScalingModeStack.Push(global::ProGPU.Scene.TextureSamplingMode.Linear);
         _edgeModeStack.Push(false);
-        _textRenderingModeStack.Push(global::ProGPU.Scene.TextRenderingMode.Grayscale);
+        _textRenderingModeStack.Push(WpfTextRenderingModeMapper.Unspecified);
         _textHintingModeStack.Push(global::ProGPU.Scene.TextHintingMode.Auto);
     }
 
@@ -1570,7 +1570,10 @@ public sealed partial class ProGpuCompositionCommandSink :
                 var paint = ToNativeGlyphRunBrush(foregroundBrush, bounds);
                 if (paint == null) return;
                 NativeContext.DrawHintedGlyphs(hinted.Geometry, hinted.Origin, ToNativeRect(bounds), paint,
-                    transform: _transformStack.Peek(), textRenderingMode: _textRenderingModeStack.Peek(), hitTestId: _activeHitTestId);
+                    transform: _transformStack.Peek(),
+                    textRenderingMode: _textRenderingModeStack.Peek() == global::ProGPU.Scene.TextRenderingMode.Auto
+                        ? global::ProGPU.Scene.TextRenderingMode.Grayscale : _textRenderingModeStack.Peek(),
+                    hitTestId: _activeHitTestId);
             }
             return;
         }

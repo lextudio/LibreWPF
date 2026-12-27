@@ -4,6 +4,12 @@ namespace System.Windows.Media.ProGPU.Composition;
 
 internal static class WpfTextRenderingModeMapper
 {
+    // Text without a mode of its own. Only DirectWrite makes a difference between that and grayscale.
+    internal static global::ProGPU.Scene.TextRenderingMode Unspecified { get; } =
+        global::ProGPU.Text.DirectWriteGlyphMaskProvider.IsSupported
+            ? global::ProGPU.Scene.TextRenderingMode.Auto
+            : global::ProGPU.Scene.TextRenderingMode.Grayscale;
+
     public static bool HasExplicitValue(object? value)
     {
         var text = value?.ToString();
@@ -84,6 +90,7 @@ internal static class WpfTextRenderingModeMapper
             || string.Equals(text, "Auto", StringComparison.OrdinalIgnoreCase)
             || string.Equals(text, "0", StringComparison.OrdinalIgnoreCase))
         {
+            mode = Unspecified;
             return true;
         }
 

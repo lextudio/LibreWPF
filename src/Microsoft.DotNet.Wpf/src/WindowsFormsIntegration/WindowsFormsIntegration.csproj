@@ -32,12 +32,15 @@
     <Compile Include="System\Windows\Integration\ElementHostAutomationPeer.cs" />
     <Compile Include="System\Windows\Integration\ElementHostPropertyMap.cs" />
     <Compile Include="System\Windows\Integration\HostedDrawingConverter.cs" />
+    <Compile Include="System\Windows\Integration\HostedTreePainter.cs" />
     <Compile Include="System\Windows\Integration\HostUtils.cs" />
     <Compile Include="System\Windows\Integration\IntegrationExceptionEventArgs.cs" />
     <Compile Include="System\Windows\Integration\LayoutExceptionEventArgs.cs" />
     <Compile Include="System\Windows\Integration\PropertyMap.cs" />
     <Compile Include="System\Windows\Integration\PropertyMappingExceptionEventArgs.cs" />
     <Compile Include="System\Windows\Integration\WindowsFormsHost.cs" />
+    <Compile Include="System\Windows\Integration\WindowsFormsHost.Menus.cs" />
+    <Compile Include="System\Windows\Integration\WindowsFormsHost.TitleBarClicks.cs" />
     <Compile Include="System\Windows\Integration\WindowsFormsHost.VisualHosting.cs" />
     <Compile Include="System\Windows\Integration\WindowsFormsHostPropertyMap.cs" />
   </ItemGroup>

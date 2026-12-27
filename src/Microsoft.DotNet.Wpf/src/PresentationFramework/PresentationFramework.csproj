@@ -1277,6 +1277,7 @@
     <Compile Include="System\Windows\Media\TextOptions.cs" />
     <Compile Include="System\Windows\MessageBox.cs" />
     <Compile Include="System\Windows\PortableDialogPanel.cs" />
+    <Compile Include="System\Windows\PortableDialogViews.cs" />
     <Compile Include="System\Windows\PortableLauncherService.cs" />
     <Compile Include="System\Windows\PortableMessageBoxDialog.cs" />
     <Compile Include="System\Windows\PortableMessageBoxService.cs" />

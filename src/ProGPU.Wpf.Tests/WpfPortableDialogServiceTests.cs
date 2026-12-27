@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Windows.Media.ProGPU;
+using OpenAvalon.Dialogs;
 using ProGPU.Text;
 using ProGPU.Wpf.Interop;
 using Xunit;
@@ -83,6 +84,40 @@ public sealed class WpfPortableDialogServiceTests
             Assert.Equal(glyphs.Indices.Length, glyphs.Positions.Length);
         });
         Assert.Equal(icon != 0, canvas.Shapes > 0);
+    }
+
+    [Fact]
+    public void APageOfTheProgramGetsAWindowOfItsOwner()
+    {
+        WpfPortableDialogService.EnsureRegistered();
+        var page = new DialogPage { Heading = "Heading", Buttons = { new DialogButton("Go") }, AllowCancel = true };
+        var view = new View(dialog =>
+        {
+            page.Heading = "Other heading";
+            Assert.True(dialog.KeyDown(PortableDialogKey.Enter, 0, false));
+        });
+        var views = new Views(view);
+        using IDisposable registration = PortableWpfServiceRegistry.RegisterDialogViews(views);
+
+        Assert.Same(page.Buttons[0], page.Show(views));
+
+        Assert.Same(views, views.Owner);
+        Assert.Equal(["Heading", "Go"], view.First.Select(static node => node.Name));
+        Assert.Equal(["attach", "update  True", "run", "update  True", "close", "close"], view.Calls);
+    }
+
+    private sealed class Views(View view) : IPortableDialogViewFactory
+    {
+        public object? Owner { get; private set; }
+        public bool HasActiveWindow => false;
+        public bool IsOwner(object owner) => ReferenceEquals(owner, this);
+        public PortableDialogLook GetLook() => new() { IsDark = true };
+
+        public IPortableDialogView Create(object? owner)
+        {
+            Owner = owner;
+            return view;
+        }
     }
 
     private static int Show(View view, PortableMessageBoxPage page)

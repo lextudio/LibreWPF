@@ -18,6 +18,12 @@ public sealed record PortableMessageBoxPage(string Text, string Caption)
 
     public bool RightAlign { get; init; }
 
+    public PortableDialogLook Look { get; init; } = new();
+}
+
+/// <summary>How dialogs look, from the theme of the application and the system.</summary>
+public sealed record PortableDialogLook
+{
     public double FontSize { get; init; } = 12;
 
     /// <summary>Light text on a dark background.</summary>
@@ -37,6 +43,21 @@ public interface IPortableDialogService
     /// <summary>Shows a message box and returns when it is closed.</summary>
     /// <returns>The number of the pressed button from 0, or -1 if the window or the thread ended without an answer.</returns>
     int ShowMessageBox(PortableMessageBoxPage page, IPortableDialogView view);
+}
+
+/// <summary>Gives windows of the presentation framework to the dialogs that a program shows itself.</summary>
+public interface IPortableDialogViewFactory
+{
+    /// <summary>True for a window of the presentation framework.</summary>
+    bool IsOwner(object owner);
+
+    /// <summary>True while a window of the application is the active one.</summary>
+    bool HasActiveWindow { get; }
+
+    PortableDialogLook GetLook();
+
+    /// <param name="owner">A window that is not visible counts as null, and null as the active window.</param>
+    IPortableDialogView Create(object? owner);
 }
 
 /// <summary>The window of a dialog, in device-independent units.</summary>
@@ -193,4 +214,14 @@ public static partial class PortableWpfServiceRegistry
 
     /// <summary>Installs the default without replacing an explicit service.</summary>
     public static void EnsureDialogService(IPortableDialogService service) => s_dialogs.EnsureDefault(service);
+
+    private static readonly PortableDefaultServiceSlot<IPortableDialogViewFactory> s_dialogViews = new();
+
+    /// <summary>Null when the presentation framework is not loaded.</summary>
+    public static IPortableDialogViewFactory? DialogViews => s_dialogViews.Current;
+
+    public static IDisposable RegisterDialogViews(IPortableDialogViewFactory views) => s_dialogViews.Register(views);
+
+    /// <summary>Installs the default without replacing explicit views.</summary>
+    public static void EnsureDialogViews(IPortableDialogViewFactory views) => s_dialogViews.EnsureDefault(views);
 }

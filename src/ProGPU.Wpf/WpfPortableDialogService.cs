@@ -2,7 +2,8 @@ using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
-using ProGPU.Dialogs;
+using OpenAvalon.Dialogs;
+using OpenAvalon.Dialogs.Hosting;
 using ProGPU.Scene;
 using ProGPU.Text;
 using ProGPU.Wpf.Interop;
@@ -11,17 +12,33 @@ using V = global::ProGPU.Vector;
 namespace System.Windows.Media.ProGPU;
 
 /// <summary>
-/// Message boxes of WPF with ProGPU.Dialogs, which has their contents and behavior. The window, the modal loop and the
-/// drawing belong to WPF: what the dialog paints is handed over as a few operations that WPF can draw.
+/// Message boxes of WPF, and the pages that a program shows itself, with OpenAvalon.Dialogs, which has their contents and
+/// behavior. The window, the modal loop and the drawing belong to WPF: what the dialog paints is handed over as a few
+/// operations that WPF can draw, whatever renderer it has.
 /// </summary>
-internal sealed class WpfPortableDialogService : IPortableDialogService
+internal sealed class WpfPortableDialogService : IPortableDialogService, IDialogPresenter
 {
     private static readonly WpfPortableDialogService s_default = new();
     private static readonly ConditionalWeakTable<PortableTextFont, TtfFont> s_fonts = new();
     // The way back, for the font of a glyph run.
     private static readonly ConditionalWeakTable<TtfFont, PortableTextFont> s_sources = new();
 
-    internal static void EnsureRegistered() => PortableWpfServiceRegistry.EnsureDialogService(s_default);
+    internal static void EnsureRegistered()
+    {
+        PortableWpfServiceRegistry.EnsureDialogService(s_default);
+        DialogPresenters.Register(s_default);
+    }
+
+    public bool IsOwner(object owner) => PortableWpfServiceRegistry.DialogViews?.IsOwner(owner) == true;
+
+    public bool HasActiveWindow => PortableWpfServiceRegistry.DialogViews?.HasActiveWindow == true;
+
+    public DialogButton? ShowModal(DialogPage page, object? owner, Action<DialogSession> opening)
+    {
+        IPortableDialogViewFactory views = PortableWpfServiceRegistry.DialogViews
+            ?? throw new InvalidOperationException("WPF has not been started.");
+        return Show(page, views.Create(owner), views.GetLook(), opening);
+    }
 
     public int ShowMessageBox(PortableMessageBoxPage page, IPortableDialogView view)
     {
@@ -43,42 +60,71 @@ internal sealed class WpfPortableDialogService : IPortableDialogService
             showHelp: false,
             page.RightToLeft,
             page.RightAlign);
-        DialogStrings strings = DialogStrings.ForCulture(CultureInfo.CurrentUICulture);
-        string shown = string.Concat(dialog.Buttons.Select(button => strings.GetCommandText(button.Command)).Prepend(page.Text));
-        var host = new Host(view);
-        DialogButton? answer = Dialog.ShowModal(host, dialog, CreateTheme(page, GetFont(view, shown)), null, strings, host.Attach);
+        DialogButton? answer = Show(dialog, view, page.Look, opening: null);
         return answer is null ? -1 : dialog.Buttons.IndexOf(answer);
     }
 
-    private static DialogTheme CreateTheme(PortableMessageBoxPage page, TtfFont font)
+    private static DialogButton? Show(DialogPage page, IPortableDialogView view, PortableDialogLook look, Action<DialogSession>? opening)
     {
-        DialogTheme theme = page.HighContrast is { } colors
+        DialogStrings strings = DialogStrings.ForCulture(CultureInfo.CurrentUICulture);
+        TtfFont font = GetFont(view.GetFonts("x")[0]);
+        AddFallbackFonts(view, font, GetTexts(page, strings));
+        var host = new Host(view, font, strings);
+        return Dialog.ShowModal(host, page, CreateTheme(look, font), null, strings, session =>
+        {
+            host.Attach(session);
+            opening?.Invoke(session);
+        });
+    }
+
+    private static DialogTheme CreateTheme(PortableDialogLook look, TtfFont font)
+    {
+        DialogTheme theme = look.HighContrast is { } colors
             ? DialogTheme.CreateHighContrast(
                 font, colors.Window, colors.Text, colors.Highlight, colors.HighlightText, colors.DisabledText, colors.Link)
-            : page.IsDark ? DialogTheme.CreateDark(font) : DialogTheme.CreateLight(font);
-        return theme with { FontSize = (float)page.FontSize };
+            : look.IsDark ? DialogTheme.CreateDark(font) : DialogTheme.CreateLight(font);
+        return theme with { FontSize = (float)look.FontSize };
     }
 
     /// <summary>
-    /// The font of message boxes. On a phone and in a browser the text layout does not know the fonts of the application,
-    /// so those for characters that it cannot show are made known to it.
+    /// On a phone and in a browser the text layout does not know the fonts of the application, so those for characters that
+    /// it cannot show are made known to it.
     /// </summary>
-    private static TtfFont GetFont(IPortableDialogView view, string text)
+    /// <returns>True if a font was added: texts that have been laid out may look different now.</returns>
+    private static bool AddFallbackFonts(IPortableDialogView view, TtfFont font, string text)
     {
-        TtfFont font = GetFont(view.GetFonts("x")[0]);
         string missing = string.Concat(text.EnumerateRunes()
             .Where(rune => !Rune.IsControl(rune) && !Rune.IsWhiteSpace(rune) && font.GetGlyphIndex((uint)rune.Value) == 0)
             .Distinct());
-        if (missing.Length != 0 && new TextLayout(missing, font, 12).Glyphs.Any(static glyph => glyph.GlyphIndex == 0))
+        if (missing.Length == 0 || !new TextLayout(missing, font, 12).Glyphs.Any(static glyph => glyph.GlyphIndex == 0)) return false;
+        bool added = false;
+        foreach (PortableTextFont other in view.GetFonts(missing))
         {
-            foreach (PortableTextFont other in view.GetFonts(missing))
-            {
-                TtfFont fallback = GetFont(other);
-                if (!ReferenceEquals(fallback, font) && s_registered.TryAdd(fallback, fallback))
-                    FontManager.Default.RegisterFont(fallback, isFallback: true);
-            }
+            TtfFont fallback = GetFont(other);
+            if (ReferenceEquals(fallback, font) || !s_registered.TryAdd(fallback, fallback)) continue;
+            FontManager.Default.RegisterFont(fallback, isFallback: true);
+            added = true;
         }
-        return font;
+        return added;
+    }
+
+    private static string GetTexts(DialogPage page, DialogStrings strings)
+    {
+        IEnumerable<string?> texts =
+        [
+            page.Heading, page.Text, page.Verification?.Text, page.Footnote?.Text,
+            .. page.RadioButtons.Select(static button => button.Text),
+            .. page.Buttons.SelectMany(button => new[]
+            {
+                button.Command == DialogCommand.Custom ? button.Text : strings.GetCommandText(button.Command), button.Description,
+            }),
+        ];
+        if (page.Expander is { } expander)
+        {
+            texts = [.. texts, expander.Text, expander.ExpandedButtonText, expander.CollapsedButtonText,
+                strings.ShowDetails, strings.HideDetails];
+        }
+        return string.Concat(texts);
     }
 
     private static readonly ConditionalWeakTable<TtfFont, TtfFont> s_registered = new();
@@ -94,7 +140,7 @@ internal sealed class WpfPortableDialogService : IPortableDialogService
 
     private static Vector2 ToVector(PortableSize size) => new((float)size.Width, (float)size.Height);
 
-    private sealed class Host(IPortableDialogView view) : IDialogHost, IDialogWindow, IPortableDialogContent
+    private sealed class Host(IPortableDialogView view, TtfFont font, DialogStrings strings) : IDialogHost, IDialogWindow, IPortableDialogContent
     {
         private IDialogWindowEvents _events = null!;
 
@@ -115,8 +161,12 @@ internal sealed class WpfPortableDialogService : IPortableDialogService
             return this;
         }
 
-        public void Update(DialogWindowRequest request) =>
-            view.Update(request.Caption, new PortableSize(request.Size.X, request.Size.Y), request.CanClose);
+        public void Update(DialogWindowRequest request)
+        {
+            // A program can change the texts, or show another page.
+            if (AddFallbackFonts(view, font, GetTexts(Session.Page, strings))) Session.Theme = Session.Theme with { }; // comes back here
+            else view.Update(request.Caption, new PortableSize(request.Size.X, request.Size.Y), request.CanClose);
+        }
 
         // Dialog publishes the parts together with each change; both arrive there at once.
         public void Invalidate()

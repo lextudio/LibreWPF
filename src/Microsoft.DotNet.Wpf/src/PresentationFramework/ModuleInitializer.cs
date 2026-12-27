@@ -15,6 +15,7 @@ internal static class ModuleInitializer
         PortableWindowActivationService.RegisterPortableInteropService();
         PortableLauncherService.RegisterPortableInteropService();
         PortableMessageBoxService.RegisterPortableInteropService();
+        PortableDialogViews.RegisterPortableInteropService();
         PortableFileDialogService.RegisterPortableInteropService();
         StartVisualBasicApplication();
     }

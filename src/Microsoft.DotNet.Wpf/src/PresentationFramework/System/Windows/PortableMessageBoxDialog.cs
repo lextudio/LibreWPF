@@ -64,14 +64,19 @@ namespace System.Windows
                     DefaultButton = Array.IndexOf(buttonResults, GetDefaultResult(buttonResults, defaultResult)),
                     RightToLeft = (options & MessageBoxOptions.RtlReading) != 0,
                     RightAlign = (options & MessageBoxOptions.RightAlign) != 0,
-                    FontSize = SystemFonts.MessageFontSize,
-                    IsDark = GetBrightness(GetColor(SystemColors.WindowBrushKey, SystemColors.WindowColor)) < 0.5,
-                    HighContrast = SystemParameters.HighContrast ? GetContrastColors() : null
+                    Look = GetLook()
                 },
                 view);
             result = (uint)answer < (uint)buttonResults.Length ? buttonResults[answer] : GetCloseResult(buttonResults);
             return true;
         }
+
+        internal static PortableDialogLook GetLook() => new PortableDialogLook
+        {
+            FontSize = SystemFonts.MessageFontSize,
+            IsDark = GetBrightness(GetColor(SystemColors.WindowBrushKey, SystemColors.WindowColor)) < 0.5,
+            HighContrast = SystemParameters.HighContrast ? GetContrastColors() : null
+        };
 
         // An application or a theme can replace the colors of the system.
         private static Color GetColor(ResourceKey key, Color systemColor)
@@ -93,7 +98,7 @@ namespace System.Windows
         }
 
         /// <summary>The window: its owner, modality and place, and on a phone or a page the card, are those of any WPF dialog.</summary>
-        private sealed class View : IPortableDialogView
+        internal sealed class View : IPortableDialogView
         {
             private const double CaptionHeight = 32;
             private const double ScreenMargin = 40;
@@ -166,12 +171,34 @@ namespace System.Windows
                     _panel.FocusCurrentPart();
                     if (!SharesOneSurface) MoveToOwner();
                 };
+                _window.SourceInitialized += (_, _) => UseDialogFrame();
             }
 
             // One surface shows all windows there, and its host takes a window with a position for one the
             // application places itself. A message box is a dialog: a card over the dimmed page.
             private static bool SharesOneSurface
                 => OperatingSystem.IsAndroid() || OperatingSystem.IsIOS() || OperatingSystem.IsBrowser();
+
+            // A window of Windows itself, which shows no message boxes here but the pages of OpenAvalon.Dialogs.
+            private void UseDialogFrame()
+            {
+                if (!OperatingSystem.IsWindows() || _window.PortableWindowActivation != null) return;
+                IntPtr handle = _window.Handle;
+                if (handle == IntPtr.Zero) return;
+                _window.SetImmersiveDarkMode(GetLook().IsDark);
+                // The icon of the program is not for a dialog. WTA_NONCLIENT; WTNCA_NODRAWICON | WTNCA_NOSYSMENU.
+                var noIcon = new ThemeAttributeOptions { Flags = 0x6, Mask = 0x6 };
+                _ = SetWindowThemeAttribute(handle, 1, in noIcon, (uint)Marshal.SizeOf<ThemeAttributeOptions>());
+            }
+
+            private struct ThemeAttributeOptions
+            {
+                public uint Flags;
+                public uint Mask;
+            }
+
+            [DllImport("uxtheme.dll")]
+            private static extern int SetWindowThemeAttribute(IntPtr window, int attribute, in ThemeAttributeOptions options, uint size);
 
             public void Update(string caption, PortableSize size, bool canClose)
             {
@@ -188,6 +215,11 @@ namespace System.Windows
                 if (SharesOneSurface)
                 {
                     _window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                }
+                else if (!MessageBox.UsesPortableBackend(_owner))
+                {
+                    _window.WindowStartupLocation = _owner != null
+                        ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
                 }
                 else
                 {

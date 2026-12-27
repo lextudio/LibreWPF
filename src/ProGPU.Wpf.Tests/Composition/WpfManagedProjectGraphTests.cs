@@ -13494,7 +13494,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("public unsafe sealed class GpuTextureReadbackBuffer", proGpuTextureReadbackBuffer, StringComparison.Ordinal);
         Assert.Contains("public const int DefaultMapTimeoutMilliseconds = 30000;", proGpuTextureReadbackBuffer, StringComparison.Ordinal);
         Assert.Contains("public static uint AlignBytesPerRow", proGpuTextureReadbackBuffer, StringComparison.Ordinal);
-        Assert.Contains("_context.PollDevice(wait: false)", proGpuTextureReadbackBuffer, StringComparison.Ordinal);
+        Assert.Contains("_context.WaitForDeviceProgress()", proGpuTextureReadbackBuffer, StringComparison.Ordinal);
         Assert.Contains("uint sourceWidth = GetMipDimension(texture.Width, mipLevel);", proGpuTextureReadbackBuffer, StringComparison.Ordinal);
         Assert.Contains("width = width == 0 ? sourceWidth : width;", proGpuTextureReadbackBuffer, StringComparison.Ordinal);
         Assert.Contains("originDepthOrArrayLayer", proGpuTextureReadbackBuffer, StringComparison.Ordinal);
@@ -13546,7 +13546,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("QueuePipelinesForDisposal();", proGpuTexture, StringComparison.Ordinal);
         Assert.DoesNotContain("wgpuDevicePoll", proGpuTexture, StringComparison.Ordinal);
         Assert.DoesNotContain("foreach (var pipeline in _pipelines.Values)", proGpuTexture, StringComparison.Ordinal);
-        Assert.Contains("_context.PollDevice(wait: false)", proGpuBuffer, StringComparison.Ordinal);
+        Assert.Contains("_context.WaitForDeviceProgress()", proGpuBuffer, StringComparison.Ordinal);
         Assert.Contains("QueueTemporaryReadbackBufferDisposal(readbackBuffer)", proGpuBuffer, StringComparison.Ordinal);
         Assert.Contains("_context.QueueBufferDisposal((IntPtr)buffer)", proGpuBuffer, StringComparison.Ordinal);
         Assert.Contains("_context.CleanupPendingResources();", proGpuBuffer, StringComparison.Ordinal);

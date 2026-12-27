@@ -2,24 +2,22 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Generic;
+using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Shapes;
+using ProGPU.Wpf.Interop;
 
 namespace System.Windows
 {
     /// <summary>
-    /// Provides a WPF-rendered message box for portable window hosts. Process-backed
+    /// Shows message boxes for portable window hosts in a WPF window. Their contents and behavior
+    /// come from <see cref="IPortableDialogService"/>, the same as in Windows Forms. Process-backed
     /// dialogs remain the fallback when no WPF application or portable host exists.
     /// </summary>
     internal static class PortableMessageBoxDialog
     {
-        private const double DialogWidth = 520;
-        private const double MinimumDialogHeight = 190;
-        private const double MaximumDialogHeight = 460;
-        private const double EstimatedLineHeight = 22;
-        private const int EstimatedCharactersPerLine = 58;
-
         internal static bool TryShow(
             object owner,
             string messageBoxText,
@@ -49,84 +47,189 @@ namespace System.Windows
                 return false;
             }
 
-            Window ownerWindow = ResolveOwner(owner);
-            MessageBoxResult[] buttonResults = GetButtonResults(button);
-            MessageBoxResult effectiveDefault = GetDefaultResult(buttonResults, defaultResult);
-            MessageBoxResult closeResult = GetCloseResult(buttonResults);
-            MessageBoxResult selectedResult = closeResult;
-            bool responseSelected = false;
-
-            double dialogHeight = EstimateDialogHeight(messageBoxText);
-            var dialog = new Window
+            IPortableDialogService service = PortableWpfServiceRegistry.DialogService;
+            if (service == null)
             {
-                Title = caption ?? string.Empty,
-                Width = DialogWidth,
-                Height = dialogHeight,
-                MinWidth = DialogWidth,
-                MaxWidth = DialogWidth,
-                MinHeight = MinimumDialogHeight,
-                MaxHeight = MaximumDialogHeight,
-                ResizeMode = ResizeMode.NoResize,
-                ShowInTaskbar = false,
-                WindowStartupLocation = WindowStartupLocation.Manual,
-                Owner = ownerWindow
-            };
-
-            dialog.SetResourceReference(Control.BackgroundProperty, SystemColors.WindowBrushKey);
-            dialog.SetResourceReference(Control.ForegroundProperty, SystemColors.WindowTextBrushKey);
-            dialog.IsPortableCaptionCloseEnabled = closeResult != MessageBoxResult.None;
-            dialog.Closing += (_, args) =>
-            {
-                // A close request must never become the default affirmative
-                // response. Yes/No and Abort/Retry/Ignore require a real choice.
-                if (!responseSelected && closeResult == MessageBoxResult.None)
-                    args.Cancel = true;
-            };
-
-            if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS() || OperatingSystem.IsBrowser())
-            {
-                // One surface shows all windows there, and its host takes a window with a position for one the
-                // application places itself. A message box is a dialog: a card over the dimmed page.
-                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                return false;
             }
-            else
-            {
-                Point position = GetDialogPosition(ownerWindow, DialogWidth, dialogHeight);
-                dialog.Left = position.X;
-                dialog.Top = position.Y;
-                dialog.Loaded += delegate
+
+            MessageBoxResult[] buttonResults = GetButtonResults(button);
+            var view = new View(ResolveOwner(owner), GetCloseResult(buttonResults) != MessageBoxResult.None);
+            int answer = service.ShowMessageBox(
+                new PortableMessageBoxPage(messageBoxText ?? string.Empty, caption ?? string.Empty)
                 {
-                    // Some portable window managers apply their own initial placement while
-                    // creating the native surface. Reapply owner centering once that surface
-                    // exists so the explicit WPF position wins on X11 and Wayland alike.
-                    Point loadedPosition = GetDialogPosition(ownerWindow, DialogWidth, dialogHeight);
-                    if (dialog.PortableWindowActivation != null)
+                    // Both have the numbers of Windows.
+                    Buttons = (int)button,
+                    Icon = (int)icon,
+                    DefaultButton = Array.IndexOf(buttonResults, GetDefaultResult(buttonResults, defaultResult)),
+                    RightToLeft = (options & MessageBoxOptions.RtlReading) != 0,
+                    RightAlign = (options & MessageBoxOptions.RightAlign) != 0,
+                    FontSize = SystemFonts.MessageFontSize,
+                    IsDark = GetBrightness(GetColor(SystemColors.WindowBrushKey, SystemColors.WindowColor)) < 0.5,
+                    HighContrast = SystemParameters.HighContrast ? GetContrastColors() : null
+                },
+                view);
+            result = (uint)answer < (uint)buttonResults.Length ? buttonResults[answer] : GetCloseResult(buttonResults);
+            return true;
+        }
+
+        // An application or a theme can replace the colors of the system.
+        private static Color GetColor(ResourceKey key, Color systemColor)
+            => Application.Current?.TryFindResource(key) is SolidColorBrush brush ? brush.Color : systemColor;
+
+        private static double GetBrightness(Color color) => ((0.299 * color.R) + (0.587 * color.G) + (0.114 * color.B)) / 255;
+
+        private static PortableDialogContrastColors GetContrastColors()
+        {
+            return new PortableDialogContrastColors(
+                ToVector(GetColor(SystemColors.WindowBrushKey, SystemColors.WindowColor)),
+                ToVector(GetColor(SystemColors.WindowTextBrushKey, SystemColors.WindowTextColor)),
+                ToVector(GetColor(SystemColors.HighlightBrushKey, SystemColors.HighlightColor)),
+                ToVector(GetColor(SystemColors.HighlightTextBrushKey, SystemColors.HighlightTextColor)),
+                ToVector(GetColor(SystemColors.GrayTextBrushKey, SystemColors.GrayTextColor)),
+                ToVector(GetColor(SystemColors.HotTrackBrushKey, SystemColors.HotTrackColor)));
+
+            static Vector4 ToVector(Color color) => new Vector4(color.R, color.G, color.B, color.A) / 255;
+        }
+
+        /// <summary>The window: its owner, modality and place, and on a phone or a page the card, are those of any WPF dialog.</summary>
+        private sealed class View : IPortableDialogView
+        {
+            private const double CaptionHeight = 32;
+            private const double ScreenMargin = 40;
+            private readonly Window _owner;
+            private readonly Window _window;
+            private readonly PortableDialogFonts _fonts;
+            private IPortableDialogContent _dialog;
+            private PortableDialogPanel _panel;
+            private Size _size;
+            private bool _closing;
+            private bool _closed;
+
+            internal View(Window owner, bool canClose)
+            {
+                _owner = owner;
+                _window = new Window
+                {
+                    ResizeMode = ResizeMode.NoResize,
+                    SizeToContent = SizeToContent.WidthAndHeight,
+                    ShowInTaskbar = false,
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Owner = owner
+                };
+                _window.SetResourceReference(Control.BackgroundProperty, SystemColors.WindowBrushKey);
+                _window.IsPortableCaptionCloseEnabled = canClose;
+                _fonts = new PortableDialogFonts(
+                    new Typeface(SystemFonts.MessageFontFamily, SystemFonts.MessageFontStyle, SystemFonts.MessageFontWeight, FontStretches.Normal),
+                    VisualTreeHelper.GetDpi(_window).PixelsPerDip);
+            }
+
+            public PortableSize MaximumSize
+            {
+                get
+                {
+                    Rect workArea = SystemParameters.WorkArea;
+                    return new PortableSize(
+                        Math.Max(1, workArea.Width - ScreenMargin), Math.Max(1, workArea.Height - ScreenMargin - CaptionHeight));
+                }
+            }
+
+            public IReadOnlyList<PortableTextFont> GetFonts(string text) => _fonts.GetFonts(text);
+
+            public void Attach(IPortableDialogContent content)
+            {
+                _dialog = content;
+                _panel = new PortableDialogPanel(content, _fonts, MaximumSize);
+                _window.Content = _panel;
+                _window.Closing += (_, args) =>
+                {
+                    // A close request must never become the default affirmative
+                    // response. Yes/No and Abort/Retry/Ignore require a real choice.
+                    _closing = true;
+                    try
                     {
-                        PortableWindowActivationService.SetPosition(
-                            dialog.PortableWindowActivation,
-                            loadedPosition.X,
-                            loadedPosition.Y);
+                        args.Cancel = !_dialog.Closing();
                     }
+                    finally
+                    {
+                        _closing = false;
+                    }
+                };
+                _window.Closed += (_, _) =>
+                {
+                    _closed = true;
+                    _dialog.Closed();
+                };
+                _window.Activated += (_, _) => _panel.FocusCurrentPart();
+                _window.Loaded += (_, _) =>
+                {
+                    _panel.FocusCurrentPart();
+                    if (!SharesOneSurface) MoveToOwner();
                 };
             }
 
-            var content = CreateContent(
-                dialog,
-                messageBoxText,
-                buttonResults,
-                icon,
-                effectiveDefault,
-                options,
-                buttonResult =>
-                {
-                    selectedResult = buttonResult;
-                    responseSelected = true;
-                });
-            dialog.Content = content;
+            // One surface shows all windows there, and its host takes a window with a position for one the
+            // application places itself. A message box is a dialog: a card over the dimmed page.
+            private static bool SharesOneSurface
+                => OperatingSystem.IsAndroid() || OperatingSystem.IsIOS() || OperatingSystem.IsBrowser();
 
-            dialog.ShowDialog();
-            result = selectedResult;
-            return true;
+            public void Update(string caption, PortableSize size, bool canClose)
+            {
+                _window.Title = caption;
+                _window.IsPortableCaptionCloseEnabled = canClose;
+                _size = new Size(size.Width, size.Height);
+                _panel.SetSize(size);
+            }
+
+            public void Invalidate(IReadOnlyList<PortableDialogNode> nodes) => _panel.SetNodes(nodes);
+
+            public void RunModal()
+            {
+                if (SharesOneSurface)
+                {
+                    _window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                }
+                else
+                {
+                    Point position = GetDialogPosition(_owner, _size.Width, _size.Height + CaptionHeight);
+                    _window.Left = position.X;
+                    _window.Top = position.Y;
+                }
+
+                // The window gives the keyboard to this part when it becomes active.
+                _panel.FocusCurrentPart();
+                _window.ShowDialog();
+            }
+
+            // Some portable window managers apply their own initial placement while
+            // creating the native surface. Reapply owner centering once that surface
+            // exists so the explicit WPF position wins on X11 and Wayland alike.
+            private void MoveToOwner()
+            {
+                if (_window.PortableWindowActivation == null) return;
+                Point position = GetDialogPosition(_owner, _window.ActualWidth, _window.ActualHeight);
+                PortableWindowActivationService.SetPosition(_window.PortableWindowActivation, position.X, position.Y);
+            }
+
+            public void Close()
+            {
+                // The answer can come from the close request itself; the window then goes on closing.
+                if (!_closing && !_closed) _window.Close();
+            }
+
+            public bool SetClipboardText(string text)
+            {
+                try
+                {
+                    Clipboard.SetText(text);
+                    return true;
+                }
+                catch (Exception failure) when (failure is ExternalException or InvalidOperationException or PlatformNotSupportedException)
+                {
+                    // Another program can hold the clipboard; that is no reason to end the message box.
+                    return false;
+                }
+            }
         }
 
         internal static MessageBoxResult[] GetButtonResults(MessageBoxButton button)
@@ -181,171 +284,6 @@ namespace System.Windows
             return new Point(
                 ownerLeft + Math.Max(0, (ownerWidth - dialogWidth) / 2),
                 ownerTop + Math.Max(0, (ownerHeight - dialogHeight) / 2));
-        }
-
-        private static Grid CreateContent(
-            Window dialog,
-            string messageBoxText,
-            MessageBoxResult[] buttonResults,
-            MessageBoxImage icon,
-            MessageBoxResult defaultResult,
-            MessageBoxOptions options,
-            Action<MessageBoxResult> setResult)
-        {
-            bool rightToLeft = (options & MessageBoxOptions.RtlReading) != 0;
-            bool rightAlign = (options & MessageBoxOptions.RightAlign) != 0;
-
-            var root = new Grid
-            {
-                Margin = new Thickness(24, 22, 24, 18),
-                FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight
-            };
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-            var messageArea = new Grid();
-            if (icon != MessageBoxImage.None)
-            {
-                messageArea.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(58) });
-            }
-            messageArea.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            int textColumn = 0;
-            if (icon != MessageBoxImage.None)
-            {
-                FrameworkElement iconElement = CreateIcon(icon);
-                iconElement.HorizontalAlignment = HorizontalAlignment.Center;
-                iconElement.VerticalAlignment = VerticalAlignment.Top;
-                Grid.SetColumn(iconElement, 0);
-                messageArea.Children.Add(iconElement);
-                textColumn = 1;
-            }
-
-            var text = new TextBlock
-            {
-                Text = messageBoxText ?? string.Empty,
-                TextWrapping = TextWrapping.Wrap,
-                VerticalAlignment = VerticalAlignment.Center,
-                TextAlignment = rightAlign ? TextAlignment.Right : TextAlignment.Left,
-                Margin = icon == MessageBoxImage.None
-                    ? new Thickness(0, 4, 0, 16)
-                    : new Thickness(14, 4, 0, 16)
-            };
-            Grid.SetColumn(text, textColumn);
-            messageArea.Children.Add(text);
-            // The dialog height is bounded. Scroll only its message area so the
-            // complete source text remains reachable and action buttons stay put.
-            var messageViewport = new ScrollViewer
-            {
-                Content = messageArea,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                VerticalContentAlignment = VerticalAlignment.Stretch,
-                CanContentScroll = false
-            };
-            Grid.SetRow(messageViewport, 0);
-            root.Children.Add(messageViewport);
-
-            var buttons = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                FlowDirection = FlowDirection.LeftToRight
-            };
-
-            for (int i = 0; i < buttonResults.Length; i++)
-            {
-                MessageBoxResult buttonResult = buttonResults[i];
-                var buttonControl = new Button
-                {
-                    Content = GetButtonText(buttonResult),
-                    MinWidth = 88,
-                    MinHeight = 30,
-                    Margin = new Thickness(i == 0 ? 0 : 8, 0, 0, 0),
-                    Padding = new Thickness(12, 3, 12, 3),
-                    IsDefault = buttonResult == defaultResult,
-                    IsCancel = buttonResult == MessageBoxResult.Cancel ||
-                        (buttonResults.Length == 1 && buttonResult == MessageBoxResult.OK)
-                };
-                buttonControl.Click += delegate
-                {
-                    setResult(buttonResult);
-                    dialog.DialogResult = true;
-                };
-                buttons.Children.Add(buttonControl);
-            }
-
-            Grid.SetRow(buttons, 1);
-            root.Children.Add(buttons);
-            return root;
-        }
-
-        private static FrameworkElement CreateIcon(MessageBoxImage icon)
-        {
-            var canvas = new Canvas { Width = 44, Height = 44 };
-            Brush background;
-            string symbol;
-            Brush foreground = Brushes.White;
-
-            switch (icon)
-            {
-                case MessageBoxImage.Error:
-                    background = Brushes.Firebrick;
-                    symbol = "×";
-                    break;
-                case MessageBoxImage.Question:
-                    background = Brushes.RoyalBlue;
-                    symbol = "?";
-                    break;
-                case MessageBoxImage.Warning:
-                    background = Brushes.Goldenrod;
-                    foreground = Brushes.Black;
-                    symbol = "!";
-                    break;
-                default:
-                    background = Brushes.RoyalBlue;
-                    symbol = "i";
-                    break;
-            }
-
-            if (icon == MessageBoxImage.Warning)
-            {
-                var triangle = new Polygon
-                {
-                    Fill = background,
-                    Points = new PointCollection
-                    {
-                        new Point(22, 1),
-                        new Point(43, 41),
-                        new Point(1, 41)
-                    }
-                };
-                canvas.Children.Add(triangle);
-            }
-            else
-            {
-                canvas.Children.Add(new Ellipse
-                {
-                    Width = 42,
-                    Height = 42,
-                    Fill = background
-                });
-            }
-
-            var symbolText = new TextBlock
-            {
-                Text = symbol,
-                Foreground = foreground,
-                FontSize = icon == MessageBoxImage.Information ? 28 : 30,
-                FontWeight = FontWeights.Bold,
-                Width = 42,
-                Height = 42,
-                TextAlignment = TextAlignment.Center
-            };
-            Canvas.SetTop(symbolText, icon == MessageBoxImage.Warning ? 6 : 1);
-            canvas.Children.Add(symbolText);
-            return canvas;
         }
 
         internal static Window ResolveOwner(object owner)
@@ -444,29 +382,6 @@ namespace System.Windows
             return new Point(double.NaN, double.NaN);
         }
 
-        private static double EstimateDialogHeight(string messageBoxText)
-        {
-            int estimatedLines = 1;
-            int lineLength = 0;
-            string text = messageBoxText ?? string.Empty;
-            for (int i = 0; i < text.Length; i++)
-            {
-                if (text[i] == '\n')
-                {
-                    estimatedLines += Math.Max(1, (lineLength + EstimatedCharactersPerLine - 1) / EstimatedCharactersPerLine);
-                    lineLength = 0;
-                }
-                else
-                {
-                    lineLength++;
-                }
-            }
-
-            estimatedLines += Math.Max(0, (lineLength - 1) / EstimatedCharactersPerLine);
-            double estimatedHeight = 142 + (estimatedLines * EstimatedLineHeight);
-            return Math.Max(MinimumDialogHeight, Math.Min(MaximumDialogHeight, estimatedHeight));
-        }
-
         private static MessageBoxResult GetCloseResult(MessageBoxResult[] buttonResults)
         {
             for (int i = 0; i < buttonResults.Length; i++)
@@ -479,33 +394,6 @@ namespace System.Windows
 
             return buttonResults.Length == 1 && buttonResults[0] == MessageBoxResult.OK
                 ? MessageBoxResult.OK : MessageBoxResult.None;
-        }
-
-        private static string GetButtonText(MessageBoxResult result)
-        {
-            switch (result)
-            {
-                case MessageBoxResult.OK:
-                    return "_OK";
-                case MessageBoxResult.Cancel:
-                    return "_Cancel";
-                case MessageBoxResult.Abort:
-                    return "_Abort";
-                case MessageBoxResult.Retry:
-                    return "_Retry";
-                case MessageBoxResult.Ignore:
-                    return "_Ignore";
-                case MessageBoxResult.Yes:
-                    return "_Yes";
-                case MessageBoxResult.No:
-                    return "_No";
-                case MessageBoxResult.TryAgain:
-                    return "_Try Again";
-                case MessageBoxResult.Continue:
-                    return "_Continue";
-                default:
-                    return result.ToString();
-            }
         }
 
         private static double GetOwnerDimension(Window owner, bool useWidth, double fallback)

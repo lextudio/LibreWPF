@@ -336,7 +336,7 @@ public sealed class WpfPortableTextFormattingTests
         }
     }
 
-    private static byte[] ReadArabicFont()
+    internal static byte[] ReadArabicFont()
     {
         for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
         {

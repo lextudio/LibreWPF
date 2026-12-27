@@ -4,9 +4,12 @@
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Threading;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -103,6 +106,7 @@ public class PortableMessageBoxModalTests
         application.MainWindow = owner;
         var sources = new Dictionary<Window, IPortablePresentationSourceHost>();
         int ownerActivationRequests = 0, ownerMouseReports = 0, ownerDrops = 0;
+        var dialogs = new TestDialogs();
         int dialogRuns = 0, dialogCloses = 0, dialogDisposals = 0;
         string expectedMessage = string.Empty;
         (bool CanClose, string? Response)? closeContract = null;
@@ -191,9 +195,6 @@ public class PortableMessageBoxModalTests
                                 .OfType<PortableFixedWindowCaption>().Single();
                             Button captionClose = Assert.Single(caption.Children.OfType<Button>());
                             Assert.Equal(contract.CanClose, captionClose.IsEnabled);
-                            var responseButtons = ((StackPanel)((Grid)dialog.Content).Children[1])
-                                .Children.OfType<Button>().ToArray();
-                            Assert.Equal(contract.CanClose, responseButtons.Any(button => button.IsCancel));
                             dialog.Close();
                             if (contract.CanClose)
                             {
@@ -206,68 +207,43 @@ public class PortableMessageBoxModalTests
                                 Assert.False(ownerInputAllowed);
                                 SystemCommands.CloseWindow(dialog);
                                 Assert.False(dialog.IsDisposed);
-                                Button response = responseButtons.Single(button => Equals(button.Content, contract.Response));
-                                response.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, response));
+                                Press(dialog, contract.Response!);
                                 Assert.True(dialog.IsDisposed);
                             }
                             Assert.False(shouldContinue());
                             return;
                         }
 
-                        // Click the real generated button. This runs the production
-                        // selected-result callback and Window.DialogResult close path.
-                        Grid content = Assert.IsType<Grid>(dialog.Content);
-                        ScrollViewer messageViewport = Assert.IsType<ScrollViewer>(content.Children[0]);
-                        Assert.Equal(0, Grid.GetRow(messageViewport));
-                        Assert.Equal(ScrollBarVisibility.Auto, messageViewport.VerticalScrollBarVisibility);
-                        Assert.Equal(ScrollBarVisibility.Disabled, messageViewport.HorizontalScrollBarVisibility);
-                        Assert.False(messageViewport.CanContentScroll);
-                        Grid messageArea = Assert.IsType<Grid>(messageViewport.Content);
-                        TextBlock message = Assert.IsType<TextBlock>(Assert.Single(messageArea.Children.Cast<UIElement>()));
-                        Assert.Equal(expectedMessage, message.Text);
-                        Assert.Equal(TextWrapping.Wrap, message.TextWrapping);
-                        StackPanel buttons = Assert.IsType<StackPanel>(content.Children[1]);
-                        Assert.Equal(1, Grid.GetRow(buttons));
-                        Assert.True(content.RowDefinitions[1].Height.IsAuto);
-                        Assert.Equal(3, buttons.Children.Count);
-                        Button selected = Assert.IsType<Button>(buttons.Children[1]);
-                        Assert.Equal("_No", selected.Content);
-                        Assert.True(selected.IsDefault);
+                        // The panel shows the parts of the dialog service, in the size that they need.
+                        PortableDialogPanel panel = Assert.IsType<PortableDialogPanel>(dialog.Content);
+                        Assert.Equal(SizeToContent.WidthAndHeight, dialog.SizeToContent);
+                        panel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                        Assert.Equal(new Size(300, 150), panel.DesiredSize);
+                        PortableDialogPart[] parts = panel.Children.Cast<PortableDialogPart>().ToArray();
+                        Assert.Equal([expectedMessage, "Yes", "No", "Cancel"], parts.Select(part => part.Node.Name));
+                        Assert.Same(parts[2], FocusManager.GetFocusedElement(dialog)); // the default button
+                        panel.Arrange(new Rect(panel.DesiredSize));
+                        Assert.Equal(new Size(80, 30), parts[2].RenderSize);
 
-                        // This source-only host has no native window theme. Lay
-                        // out the actual dialog content at its bounded size;
-                        // ScrollViewer keeps its real default control template.
-                        content.Measure(new Size(dialog.Width, dialog.Height));
-                        content.Arrange(new Rect(0, 0, dialog.Width, dialog.Height));
-                        content.UpdateLayout();
-                        Assert.True(messageViewport.ViewportHeight > 0);
-                        Assert.True(selected.ActualHeight > 0);
-                        Point buttonPosition = selected.TranslatePoint(new Point(), content);
-                        Assert.InRange(buttonPosition.Y, 0, content.ActualHeight - selected.ActualHeight);
-                        if (expectedMessage.Contains('\n'))
-                        {
-                            Assert.True(messageViewport.ScrollableHeight > 0);
-                            messageViewport.ScrollToBottom();
-                            content.UpdateLayout();
-                            Assert.Equal(messageViewport.ScrollableHeight, messageViewport.VerticalOffset);
-                            Assert.Equal(buttonPosition, selected.TranslatePoint(new Point(), content));
-                        }
-                        else
-                        {
-                            Assert.Equal(0, messageViewport.ScrollableHeight);
-                        }
-                        selected.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, selected));
+                        // A screen reader reads the text and the buttons, and presses them.
+                        AutomationPeer text = UIElementAutomationPeer.CreatePeerForElement(parts[0]);
+                        Assert.Equal(AutomationControlType.Text, text.GetAutomationControlType());
+                        Assert.Equal(expectedMessage, text.GetName());
+                        Assert.Null(text.GetPattern(PatternInterface.Invoke));
+                        Assert.Equal(AutomationControlType.Button,
+                            UIElementAutomationPeer.CreatePeerForElement(parts[2]).GetAutomationControlType());
+
+                        // Less room than the screen, as for the card on a phone.
+                        panel.Measure(new Size(200, 100));
+                        Assert.Equal(new Size(200, 100), panel.DesiredSize);
+                        Press(dialog, "No");
                         Assert.False(shouldContinue());
                         Assert.True(dialog.IsDisposed);
                     }
                     catch (Exception exception) { callbackFailure = exception; }
                     finally
                     {
-                        if (!dialog.IsDisposed && closeContract is not null)
-                        {
-                            var response = ((StackPanel)((Grid)dialog.Content).Children[1]).Children.OfType<Button>().First();
-                            response.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, response));
-                        }
+                        if (!dialog.IsDisposed) dialogs.Answer(0);
                         if (!dialog.IsDisposed) dialog.Close();
                         frame.Continue = false;
                     }
@@ -276,6 +252,7 @@ public class PortableMessageBoxModalTests
                 if (callbackFailure is not null) ExceptionDispatchInfo.Capture(callbackFailure).Throw();
                 Assert.False(shouldContinue());
             });
+        using IDisposable registration = PortableWpfServiceRegistry.RegisterDialogService(dialogs);
         try
         {
             owner.Show();
@@ -382,9 +359,9 @@ public class PortableMessageBoxModalTests
             {
                 (MessageBoxButton.OK, true, (string?)null, MessageBoxResult.OK),
                 (MessageBoxButton.OKCancel, true, (string?)null, MessageBoxResult.Cancel),
-                (MessageBoxButton.YesNo, false, "_No", MessageBoxResult.No),
+                (MessageBoxButton.YesNo, false, "No", MessageBoxResult.No),
                 (MessageBoxButton.YesNoCancel, true, (string?)null, MessageBoxResult.Cancel),
-                (MessageBoxButton.AbortRetryIgnore, false, "_Ignore", MessageBoxResult.Ignore),
+                (MessageBoxButton.AbortRetryIgnore, false, "Ignore", MessageBoxResult.Ignore),
                 (MessageBoxButton.RetryCancel, true, (string?)null, MessageBoxResult.Cancel),
                 (MessageBoxButton.CancelTryContinue, true, (string?)null, MessageBoxResult.Cancel)
             })
@@ -409,6 +386,89 @@ public class PortableMessageBoxModalTests
             PortableWindowActivationService.Clear();
             application.Shutdown();
         }
+    }
+
+    private static void Press(Window dialog, string button)
+    {
+        PortableDialogPart part = ((PortableDialogPanel)dialog.Content).Children.Cast<PortableDialogPart>()
+            .Single(part => part.Node.Name == button);
+        var peer = UIElementAutomationPeer.CreatePeerForElement(part);
+        Assert.IsAssignableFrom<IInvokeProvider>(peer.GetPattern(PatternInterface.Invoke)).Invoke();
+        // UI Automation presses a button after the call has returned.
+        dialog.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+    }
+
+    /// <summary>A dialog service without a renderer: the parts of a message box and its answers.</summary>
+    private sealed class TestDialogs : IPortableDialogService, IPortableDialogContent
+    {
+        private static readonly string[][] s_buttons =
+        [
+            ["OK"], ["OK", "Cancel"], ["Abort", "Retry", "Ignore"], ["Yes", "No", "Cancel"], ["Yes", "No"],
+            ["Retry", "Cancel"], ["Cancel", "Try Again", "Continue"]
+        ];
+
+        private IPortableDialogView _view = null!;
+        private PortableSize _size;
+        private int _answer;
+        private int _close;
+
+        public int ShowMessageBox(PortableMessageBoxPage page, IPortableDialogView view)
+        {
+            string[] buttons = s_buttons[page.Buttons];
+            _view = view;
+            _answer = -1;
+            _close = buttons.Length == 1 ? 0 : Array.IndexOf(buttons, "Cancel");
+            _size = new PortableSize(300, 150);
+            Assert.True(view.MaximumSize.Width > 0 && view.MaximumSize.Height > 0);
+            view.Attach(this);
+            view.Update(page.Caption, _size, _close >= 0);
+            view.Invalidate([
+                new PortableDialogNode(-1, PortableDialogNodeKind.Text, page.Text, new PortableRect(10, 10, 280, 80), true, false),
+                .. buttons.Select((name, index) => new PortableDialogNode(index, PortableDialogNodeKind.Button, name,
+                    new PortableRect(10 + index * 90, 110, 80, 30), true, index == page.DefaultButton))
+            ]);
+            view.RunModal();
+            view.Close();
+            return _answer;
+        }
+
+        internal void Answer(int button)
+        {
+            _answer = button;
+            _view.Close();
+        }
+
+        public bool Invoke(int nodeId)
+        {
+            Answer(nodeId);
+            return true;
+        }
+
+        public bool Closing()
+        {
+            if (_answer < 0 && _close >= 0) _answer = _close;
+            return _answer >= 0;
+        }
+
+        public void SetMaximumSize(PortableSize size)
+        {
+            _size = new PortableSize(Math.Min(_size.Width, size.Width), Math.Min(_size.Height, size.Height));
+            _view.Update("Smaller", _size, _close >= 0);
+        }
+
+        public void Draw(IPortableDialogCanvas canvas) => canvas.DrawRectangle(Vector4.One, null, new PortableRect(0, 0, 300, 150), 0);
+        public bool KeyDown(PortableDialogKey key, PortableDialogModifiers modifiers, bool isRepeat) => false;
+        public void KeyUp(PortableDialogKey key) { }
+        public bool CharacterDown(char character, PortableDialogModifiers modifiers, bool isRepeat) => false;
+        public void PointerDown(PortablePoint point, bool isTouch) { }
+        public void PointerMove(PortablePoint point) { }
+        public void PointerUp(PortablePoint point) { }
+        public void PointerLeave() { }
+        public bool Wheel(double steps) => false;
+        public void CancelInput() { }
+        public void Copy() { }
+        public void Closed() { }
+        public bool SetFocus(int nodeId) => true;
     }
 
     private static int DeliverDrop(Window window) => PortableWindowActivationService.ProcessDragDropEvent(

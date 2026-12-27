@@ -54,6 +54,7 @@
     <ProjectReference Include="$(ProGpuSourceRoot)/src\ProGPU.Backend\ProGPU.Backend.csproj" />
     <ProjectReference Include="$(ProGpuSourceRoot)/src\ProGPU.Backend.Native\ProGPU.Backend.Native.csproj" />
     <ProjectReference Include="$(ProGpuSourceRoot)/src\ProGPU.DirectX\ProGPU.DirectX.csproj" />
+    <ProjectReference Include="$(ProGpuSourceRoot)/src\ProGPU.Dialogs\ProGPU.Dialogs.csproj" />
     <ProjectReference Include="$(ProGpuSourceRoot)/src\ProGPU.Scene\ProGPU.Scene.csproj" />
     <ProjectReference Include="$(ProGpuSourceRoot)/src\ProGPU.Scene.Native\ProGPU.Scene.Native.csproj" />
     <ProjectReference Include="$(ProGpuSourceRoot)/src\ProGPU.Text\ProGPU.Text.csproj" />
@@ -83,6 +84,7 @@
         Condition="'%(_ProjectReferencesWithVersions.Filename)' == 'ProGPU.Backend'
           Or '%(_ProjectReferencesWithVersions.Filename)' == 'ProGPU.Backend.Native'
           Or '%(_ProjectReferencesWithVersions.Filename)' == 'ProGPU.DirectX'
+          Or '%(_ProjectReferencesWithVersions.Filename)' == 'ProGPU.Dialogs'
           Or '%(_ProjectReferencesWithVersions.Filename)' == 'ProGPU.Scene'
           Or '%(_ProjectReferencesWithVersions.Filename)' == 'ProGPU.Scene.Native'
           Or '%(_ProjectReferencesWithVersions.Filename)' == 'ProGPU.Text'

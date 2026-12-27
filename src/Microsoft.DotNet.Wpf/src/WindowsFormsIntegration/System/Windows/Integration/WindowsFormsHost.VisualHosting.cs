@@ -381,10 +381,11 @@ namespace System.Windows.Forms.Integration
             return Enum.TryParse(key.ToString(), out LibreKey libreKey) ? libreKey : LibreKey.Unknown;
         }
 
-        private void ForwardKey(LibreInputEventKind kind, System.Windows.Input.KeyEventArgs e)
+        // Whether a hosted control used the key. The others go on to the WPF window and its shortcuts.
+        private bool ForwardKey(LibreInputEventKind kind, System.Windows.Input.KeyEventArgs e)
         {
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-            LibreControlHosting.DispatchInput(
+            return LibreControlHosting.DispatchInput(
                 _hostContainerInternal,
                 new LibreInputEvent(kind, Environment.TickCount64, CurrentModifiers(), ToLibreKey(key), null, default, default, LibrePointerButton.None));
         }
@@ -450,8 +451,7 @@ namespace System.Windows.Forms.Integration
                 return;
             }
 
-            ForwardKey(LibreInputEventKind.KeyDown, e);
-            e.Handled = true;
+            e.Handled = ForwardKey(LibreInputEventKind.KeyDown, e);
         }
 
         protected override void OnKeyUp(System.Windows.Input.KeyEventArgs e)
@@ -462,8 +462,7 @@ namespace System.Windows.Forms.Integration
                 return;
             }
 
-            ForwardKey(LibreInputEventKind.KeyUp, e);
-            e.Handled = true;
+            e.Handled = ForwardKey(LibreInputEventKind.KeyUp, e);
         }
 
         protected override void OnTextInput(TextCompositionEventArgs e)

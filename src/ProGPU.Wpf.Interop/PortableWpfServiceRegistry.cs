@@ -630,11 +630,12 @@ public sealed class PortableWindowActivationCallbacks
     public Func<PortableApplicationMenu, PortableMenuItem[], PortableMenuCallbacks, bool>? InstallMenuBar { get; init; }
 
     /// <summary>
-    /// Sets who answers the desktop's request to quit the application (macOS: the Dock's Quit, log out).
+    /// Sets who answers the desktop's request to quit the application (macOS: the Dock's Quit, log out;
+    /// Linux: SIGTERM). The second argument runs an action on the thread of the windows.
     /// The handler queues the closing of windows and returns true, then reports once whether every window
     /// agreed; returning false leaves the request to the host. Called once a window exists.
     /// </summary>
-    public Func<Func<Action<bool>, bool>, bool>? SetQuitHandler { get; init; }
+    public Func<Func<Action<bool>, bool>, Action<Action>, bool>? SetQuitHandler { get; init; }
 
     public Action<object, double, double>? SetPosition { get; }
 

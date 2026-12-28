@@ -49,7 +49,7 @@ namespace System.Windows
         private static Action<object, PortableTitleBarColors> _setTitleBarColors;
         private static Func<object, int> _getPointerClickCount;
         private static Func<PortableApplicationMenu, PortableMenuItem[], PortableMenuCallbacks, bool> _installMenuBar;
-        private static Func<Func<Action<bool>, bool>, bool> _setQuitHandler;
+        private static Func<Func<Action<bool>, bool>, Action<Action>, bool> _setQuitHandler;
         private static Func<object, IPortableAccessibilitySource, IDisposable> _attachAccessibility;
         private static Action<object, double, double, double, double> _setSizeLimits;
 
@@ -131,7 +131,7 @@ namespace System.Windows
             Func<PortableApplicationMenu, PortableMenuItem[], PortableMenuCallbacks, bool> installMenuBar = null,
             Func<object, IPortableAccessibilitySource, IDisposable> attachAccessibility = null,
             Action<object, double, double, double, double> setSizeLimits = null,
-            Func<Func<Action<bool>, bool>, bool> setQuitHandler = null,
+            Func<Func<Action<bool>, bool>, Action<Action>, bool> setQuitHandler = null,
             Action<object, PortableTitleBarColors> setTitleBarColors = null)
         {
             RegisterCallbacks(new PortableWindowActivationCallbacks(activate, show, hide,
@@ -260,7 +260,9 @@ namespace System.Windows
                 "The registered portable window host could not activate this Window. Falling back to Windows MIL is not permitted.");
 
             // The host needs a window before it can listen, and needs to be told only once.
-            Interlocked.Exchange(ref _setQuitHandler, null)?.Invoke(Platform.MacOS.MacMenu.OnQuitRequested);
+            Threading.Dispatcher dispatcher = window.Dispatcher;
+            Interlocked.Exchange(ref _setQuitHandler, null)?.Invoke(
+                Platform.MacOS.MacMenu.OnQuitRequested, action => dispatcher.BeginInvoke(action));
             return true;
         }
 

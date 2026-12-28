@@ -2206,6 +2206,18 @@ namespace System.Windows
             WmActivateApp(isActivated ? 1 : 0);
         }
 
+        /// <summary>
+        /// Raises SessionEnding for a request to end the program that does not say why. Unlike on Windows the
+        /// windows are closed afterwards as by Quit, so each of them can still object.
+        /// </summary>
+        /// <returns>False when the application cancelled it.</returns>
+        internal bool RaisePortableSessionEnding()
+        {
+            SessionEndingCancelEventArgs e = new SessionEndingCancelEventArgs(ReasonSessionEnding.Logoff);
+            OnSessionEnding(e);
+            return !e.Cancel;
+        }
+
         private bool WmQueryEndSession(IntPtr lParam, ref IntPtr refInt)
         {
             int reason = NativeMethods.IntPtrToInt32(lParam);

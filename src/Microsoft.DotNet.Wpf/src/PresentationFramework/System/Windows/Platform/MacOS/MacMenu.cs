@@ -452,8 +452,8 @@ namespace System.Windows.Platform.MacOS
         }
 
         /// <summary>
-        /// The desktop asks the application to quit (the Dock's Quit, log out, shut down). Runs inside
-        /// native event dispatch, so the windows close in a later dispatcher turn.
+        /// The desktop asks the application to quit (the Dock's Quit, log out, shut down; SIGTERM on Linux).
+        /// Runs inside native event dispatch or on another thread, so the windows close in a later dispatcher turn.
         /// </summary>
         internal static bool OnQuitRequested(Action<bool> complete)
         {
@@ -468,7 +468,7 @@ namespace System.Windows.Platform.MacOS
                 bool accepted = false;
                 try
                 {
-                    accepted = Quit();
+                    accepted = (!OperatingSystem.IsLinux() || app.RaisePortableSessionEnding()) && Quit();
                 }
                 finally
                 {

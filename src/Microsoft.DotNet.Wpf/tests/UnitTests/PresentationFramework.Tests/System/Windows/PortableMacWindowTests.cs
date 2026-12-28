@@ -214,6 +214,49 @@ public class PortableMacWindowTests
     }
 
     [PortableInputFact]
+    public void DoubleClickInTheCaptionOfAWindowChromeMaximizesAndRestores()
+    {
+        RunInUiApartment(() =>
+        {
+            using IPortablePresentationSourceHost host = PortablePresentationSourceHost.Create();
+            int drags = 0;
+            PortableWindowActivationService.Register(
+                activate: value => value,
+                getHandle: value => host.Handle,
+                dragMove: activation => { drags++; return true; });
+            try
+            {
+                var window = new Window { Width = 400, Height = 300 };
+                System.Windows.Shell.WindowChrome.SetWindowChrome(
+                    window, new System.Windows.Shell.WindowChrome { CaptionHeight = 32 });
+                window.Show();
+                host.RootVisual = window;
+                host.SetClientSize(400, 300);
+
+                Assert.True(window.TryBeginPortableChromeDrag(new Point(200, 20)));
+                Assert.Equal(1, drags);
+                Assert.True(window.TryBeginPortableChromeDrag(new Point(201, 20)));
+                Assert.Equal(WindowState.Maximized, window.WindowState);
+                Assert.False(window.TryBeginPortableChromeDrag(new Point(200, 20)));
+                Assert.True(window.TryBeginPortableChromeDrag(new Point(200, 20)));
+                Assert.Equal(WindowState.Normal, window.WindowState);
+                Assert.Equal(1, drags);
+                Assert.False(window.TryBeginPortableChromeDrag(new Point(200, 200), clickCount: 2));
+
+                // Without a maximize box it only drags.
+                window.ResizeMode = ResizeMode.CanMinimize;
+                Assert.True(window.TryBeginPortableChromeDrag(new Point(200, 20), clickCount: 2));
+                Assert.Equal(WindowState.Normal, window.WindowState);
+                Assert.Equal(2, drags);
+            }
+            finally
+            {
+                PortableWindowActivationService.Clear();
+            }
+        });
+    }
+
+    [PortableInputFact]
     public void PressInTheFusedBarStartsAWindowDragOnlyInsideTheBar()
     {
         RunInUiApartment(() =>

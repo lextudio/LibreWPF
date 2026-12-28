@@ -583,7 +583,17 @@ internal sealed class WpfPortablePopupBridge : IDisposable
             EnsureRootLayout(rootVisual);
             _nativeHost?.SetSize(Width, Height);
         }
-        _nativeHost?.Show();
+        try
+        {
+            _nativeHost?.Show();
+        }
+        catch
+        {
+            // Nothing is on the screen: closing the popup has nothing to hide, and it must take no input.
+            IsVisible = false;
+            throw;
+        }
+
         Trace($"show width={Width} height={Height} root={(RootVisual is null ? "<null>" : "set")}");
         RequestRender();
         return true;

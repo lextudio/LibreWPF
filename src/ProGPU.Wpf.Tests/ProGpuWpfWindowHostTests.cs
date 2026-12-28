@@ -3107,6 +3107,44 @@ public sealed partial class ProGpuWpfWindowHostTests
     }
 
     [Fact]
+    public void PopupThatCouldNotBeShownCanStillBeMovedAndClosed()
+    {
+        var previousSourceFactory = WpfPortablePopupBridge.PortablePresentationSourceFactory;
+        var previousNativeHostFactory = WpfPortablePopupBridge.NativePopupHostFactory;
+        var failure = new InvalidOperationException("The Wayland compositor did not configure the window.");
+        var native = new FakePortableNativePopupHost { ShowFailure = failure };
+        WpfPortablePopupBridge.PortablePresentationSourceFactory = (_, _) => new FakePortablePresentationSource();
+        WpfPortablePopupBridge.NativePopupHostFactory = (_, _, _, _, _) => native;
+        try
+        {
+            using var host = new ProGpuWpfWindowHost();
+            var owner = new FakePortablePresentationSource { RootVisual = new object() };
+            Assert.True(host.TryBindPortablePresentationSource(owner));
+            var request = new PortablePopupCreateRequest(null, owner, owner.Handle, 0, 0, 0, 0, false, false);
+            Assert.True(host.TryCreatePortablePopup(request, out var popup));
+
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => host.TryShowPortablePopup(popup!)));
+            host.TryHidePortablePopup(popup!);
+            Assert.Equal(0, native.HideCount);
+            Assert.True(host.TryDestroyPortablePopup(popup!));
+
+            // The real host has disposed itself by then; WPF may still place the popup before it closes it.
+            var disposed = new WpfPortableNativePopupHost(host, new FakePortablePresentationSource(), request, 1, 1);
+            disposed.Dispose();
+            disposed.SetOwnerTransportScale(2, 2);
+            disposed.SetPosition(10, 20);
+            disposed.SetSize(30, 40);
+            disposed.Hide();
+            Assert.Throws<ObjectDisposedException>(disposed.Show);
+        }
+        finally
+        {
+            WpfPortablePopupBridge.PortablePresentationSourceFactory = previousSourceFactory;
+            WpfPortablePopupBridge.NativePopupHostFactory = previousNativeHostFactory;
+        }
+    }
+
+    [Fact]
     public void PopupPlacementWithoutAnyDisplayEverSeenStaysWithinTheOwnerWindow()
     {
         var previousSourceFactory = WpfPortablePopupBridge.PortablePresentationSourceFactory;
@@ -4717,7 +4755,13 @@ public sealed partial class ProGpuWpfWindowHostTests
 
         public void SetSize(int width, int height) => Size = (width, height);
 
-        public void Show() => ShowCount++;
+        public Exception? ShowFailure { get; init; }
+
+        public void Show()
+        {
+            ShowCount++;
+            if (ShowFailure != null) throw ShowFailure;
+        }
 
         public void Hide() => HideCount++;
 

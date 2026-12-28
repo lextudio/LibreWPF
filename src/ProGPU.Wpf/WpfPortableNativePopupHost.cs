@@ -258,16 +258,20 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
         _popupHost.RaiseInputForDiagnostics(input);
     }
 
+    // A failed Show disposes this host while WPF still has the popup open, so what WPF does to an open popup until it
+    // closes it (scale, position, size, hide) must be harmless afterwards. Only showing it again is an error.
     public void SetOwnerTransportScale(double dpiScaleX, double dpiScaleY)
     {
-        ObjectDisposedException.ThrowIf(_isDisposed, this);
+        if (_isDisposed)
+            return;
         _ownerTransportScaleX = NormalizeDeviceScale(dpiScaleX);
         _ownerTransportScaleY = NormalizeDeviceScale(dpiScaleY);
     }
 
     public void SetPosition(int x, int y)
     {
-        ObjectDisposedException.ThrowIf(_isDisposed, this);
+        if (_isDisposed)
+            return;
         _nativeLogicalX = ToNativeLogicalScreenCoordinate(x, _ownerTransportScaleX);
         _nativeLogicalY = ToNativeLogicalScreenCoordinate(y, _ownerTransportScaleY);
         _popupHost.SetPosition(_nativeLogicalX, _nativeLogicalY);
@@ -320,7 +324,8 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
 
     public void SetSize(int width, int height)
     {
-        ObjectDisposedException.ThrowIf(_isDisposed, this);
+        if (_isDisposed)
+            return;
         _popupHost.SetClientSize(Math.Max(1, width), Math.Max(1, height));
     }
 
@@ -350,7 +355,8 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
 
     public void Hide()
     {
-        ObjectDisposedException.ThrowIf(_isDisposed, this);
+        if (_isDisposed)
+            return;
         _isVisible = false;
         _popupHost.Hide();
     }

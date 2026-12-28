@@ -576,6 +576,7 @@ public class ThemeDictionaryTests
 
         Assert.DoesNotContain(diagnostics, d => d.Id == "LWXSG0008");
         Assert.Contains(".Name = \"presenter\";", code);
+        Assert.Contains(".SetValue(global::System.Windows.FrameworkElement.NameProperty, \"presenter\");", code);
         Assert.Contains(".AppendChild(", code);
         Assert.DoesNotContain(".SetInitializer(", code);
     }
@@ -601,6 +602,7 @@ public class ThemeDictionaryTests
         Assert.DoesNotContain(diagnostics, d => d.Id == "LWXSG0008");
         Assert.Equal(2, code.Split([".ColumnDefinitions.Add((global::System.Windows.Controls.ColumnDefinition)__c)"], StringSplitOptions.None).Length - 1);
         Assert.Contains(".Name = \"c0\";", code);
+        Assert.Contains(".SetValue(global::System.Windows.FrameworkContentElement.NameProperty, \"c0\");", code);
     }
 
     [Fact]

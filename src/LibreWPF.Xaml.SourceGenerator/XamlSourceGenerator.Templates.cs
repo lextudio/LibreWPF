@@ -1050,6 +1050,14 @@ namespace LibreWPF.Xaml.SourceGenerator
                     if (local == "Name")
                     {
                         sb.AppendLine($"{pad}{f}.Name = \"{EscapeString(attr.Value)}\";");
+                        // The factory's Name only serves the template (triggers, FindName). The XAML reader also gives it to the
+                        // element, where an application finds a part by it and UI Automation takes it as the AutomationId.
+                        if (TypeSymbol(type) is { } named
+                            && (DerivesFrom(named, "System.Windows.FrameworkElement") ? "FrameworkElement"
+                                : DerivesFrom(named, "System.Windows.FrameworkContentElement") ? "FrameworkContentElement" : null) is { } owner)
+                        {
+                            sb.AppendLine($"{pad}{f}.SetValue(global::System.Windows.{owner}.NameProperty, \"{EscapeString(attr.Value)}\");");
+                        }
                     }
                     continue;
                 }

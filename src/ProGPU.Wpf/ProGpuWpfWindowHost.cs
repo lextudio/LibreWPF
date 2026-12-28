@@ -341,6 +341,9 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         _textCoreInput?.Update(_textInputSource);
     }
 
+    /// <summary>The input method of this window, for an editor that borrows its context.</summary>
+    internal TextCoreTextInput? TextCoreInput => _textCoreInput;
+
     /// <summary>For every window of the thread with text: one host's loop pumps them all.</summary>
     private static void UpdateAllTextCoreInputs()
     {

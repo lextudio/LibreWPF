@@ -60,6 +60,12 @@ internal sealed class TextCoreTextInput : IDesktopTextInputClient, IDisposable
     /// <summary>Connects to the input method now rather than when text first takes the keyboard focus.</summary>
     internal void Attach() => _input?.Attach();
 
+    /// <inheritdoc cref="DesktopTextInput.Lend"/>
+    internal CoreTextEditContext? Lend(object borrower, Action loanEnded) => _input?.Lend(borrower, loanEnded);
+
+    /// <inheritdoc cref="DesktopTextInput.TakeBack"/>
+    internal void TakeBack(object borrower) => _input?.TakeBack(borrower);
+
     /// <summary>
     /// Passes a key to the input method before the window handles it (X11 only).
     /// </summary>

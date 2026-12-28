@@ -1,4 +1,5 @@
 using System.Reflection;
+using LeXtudio.UI.Text.Core;
 using OpenAvalon.Desktop;
 using Silk.NET.Core.Contexts;
 using Silk.NET.Windowing;
@@ -24,6 +25,44 @@ public sealed class DesktopTextInputTests
         Assert.Equal(["\u660E"], client.Committed);
     }
 
+    [Fact]
+    public void ABorrowedContextTypesOnlyIntoTheEditorThatHasIt()
+    {
+        var window = new Client { HasCaret = true };
+        DesktopTextInput input = CreateInput(window);
+        var context = new CoreTextEditContext();
+        typeof(DesktopTextInput).GetField("_context", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(input, context);
+        typeof(DesktopTextInput).GetMethod("Listen", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(input, [context, true]);
+        List<string> first = [], second = [];
+        object editor1 = new(), editor2 = new();
+        void Type(string text) => context.RaiseTextUpdating(new CoreTextTextUpdatingEventArgs(text, default, new(1, 1)));
+        CoreTextEditContext? Borrow(object editor, List<string> typed)
+        {
+            void OnTextUpdating(CoreTextEditContext sender, CoreTextTextUpdatingEventArgs e) => typed.Add(e.NewText);
+            CoreTextEditContext? lent = input.Lend(editor, () => context.TextUpdating -= OnTextUpdating);
+            context.TextUpdating += OnTextUpdating;
+            return lent;
+        }
+
+        input.Update();
+        Type("a");
+        Assert.Same(context, Borrow(editor1, first));
+        input.Update();
+        Type("b");
+        Assert.Same(context, Borrow(editor2, second));
+        Type("c");
+        input.TakeBack(editor1);
+        Type("d");
+        input.TakeBack(editor2);
+        input.Update();
+        Type("e");
+
+        Assert.Equal(["a", "e"], window.Committed);
+        Assert.Equal(["b"], first);
+        Assert.Equal(["c", "d"], second);
+    }
+
     private static DesktopTextInput CreateInput(Client client)
     {
         IWindow window = DispatchProxy.Create<IWindow, WaylandWindowProxy>();
@@ -35,12 +74,14 @@ public sealed class DesktopTextInputTests
     {
         internal List<string> Committed { get; } = [];
 
+        internal bool HasCaret { get; init; }
+
         public double CaretScale => 1;
 
         public bool TryGetCaret(out DesktopTextCaret caret)
         {
-            caret = default;
-            return false;
+            caret = new DesktopTextCaret(this, 0, 0, 1, 16);
+            return HasCaret;
         }
 
         public void SetComposition(string text, int caret)

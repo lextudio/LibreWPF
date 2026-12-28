@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Runtime.CompilerServices;
+using LeXtudio.UI.Text.Core;
 using ProGPU.Backend;
 using ProGPU.Wpf.Interop;
 using System.Windows.Media.ProGPU.Platform;
@@ -394,6 +395,46 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         }
 
         return bridge.TryGetNativeHandle(out handle);
+    }
+
+    /// <summary>
+    /// Lends the text edit context of a window to an editor that edits its own document through it, such as a code editor.
+    /// It is for native Wayland, where a window can have only one: the compositor has one state for the whole program.
+    /// </summary>
+    /// <remarks>
+    /// Call it on the thread of the window when the editor has got the keyboard focus. The context is attached already; the
+    /// editor must neither attach nor dispose it. It adds its handlers, reports its selection, then calls
+    /// <see cref="CoreTextEditContext.NotifyFocusEnter"/>. Positions of the caret are relative to the window, in logical
+    /// units. Meanwhile WPF leaves the context alone.
+    /// </remarks>
+    /// <param name="window">The WPF <see cref="Window"/>.</param>
+    /// <param name="borrower">The editor. When another one borrows, the loan of the first ends.</param>
+    /// <param name="loanEnded">
+    /// Called once when the loan ends: by <see cref="ReturnTextEditContext"/>, by the loan of another editor or because the
+    /// window closes. The editor takes its handlers off the context here and uses it no more.
+    /// </param>
+    /// <returns>
+    /// Null on macOS, X11 and Windows, where an editor attaches a context of its own to the window's handle, and where the
+    /// compositor offers no input method.
+    /// </returns>
+    public static CoreTextEditContext? BorrowTextEditContext(object? window, object borrower, Action loanEnded)
+    {
+        ArgumentNullException.ThrowIfNull(borrower);
+        ArgumentNullException.ThrowIfNull(loanEnded);
+        return TryGetActiveHost(window, out var host) ? host!.TextCoreInput?.Lend(borrower, loanEnded) : null;
+    }
+
+    /// <summary>
+    /// Ends the loan of <see cref="BorrowTextEditContext"/>: call it when the editor loses the keyboard focus or leaves the
+    /// window. Does nothing when the context is not lent to this editor any more.
+    /// </summary>
+    public static void ReturnTextEditContext(object? window, object borrower)
+    {
+        ArgumentNullException.ThrowIfNull(borrower);
+        if (TryGetActiveHost(window, out var host))
+        {
+            host!.TextCoreInput?.TakeBack(borrower);
+        }
     }
 
     public static bool TryRegisterPresentationFrameworkLauncherService()

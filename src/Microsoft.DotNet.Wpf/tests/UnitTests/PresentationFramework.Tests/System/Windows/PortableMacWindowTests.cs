@@ -261,6 +261,32 @@ public class PortableMacWindowTests
     }
 
     [PortableInputFact]
+    public void QuitLeavesOwnedAndHiddenWindowsToTheMainWindow()
+    {
+        RunInUiApartment(() =>
+        {
+            using IPortablePresentationSourceHost host = PortablePresentationSourceHost.Create();
+            PortableWindowActivationService.Register(activate: value => value, getHandle: value => host.Handle);
+            try
+            {
+                var main = new Window();
+                var other = new Window();
+                var hidden = new Window();
+                main.Show();
+                other.Show();
+                var owned = new Window { Owner = main };
+                owned.Show();
+
+                Assert.Equal(new[] { other, main }, MacMenu.GetQuitOrder(new[] { main, owned, hidden, other }, main));
+            }
+            finally
+            {
+                PortableWindowActivationService.Clear();
+            }
+        });
+    }
+
+    [PortableInputFact]
     public void PressInTheFusedBarStartsAWindowDragOnlyInsideTheBar()
     {
         RunInUiApartment(() =>

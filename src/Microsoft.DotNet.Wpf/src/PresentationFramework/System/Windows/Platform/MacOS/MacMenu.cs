@@ -411,8 +411,8 @@ namespace System.Windows.Platform.MacOS
         }
 
         /// <summary>
-        /// Closes the non-main windows first and the main window last, stopping at the first window
-        /// that cancels, then shuts the application down; independent of ShutdownMode.
+        /// Closes the windows of <see cref="GetQuitOrder"/>, stopping at the first one that cancels, then
+        /// shuts the application down, which closes the rest; independent of ShutdownMode.
         /// </summary>
         /// <returns>False when a window refused to close.</returns>
         internal static bool Quit()
@@ -423,22 +423,7 @@ namespace System.Windows.Platform.MacOS
                 return false;
             }
 
-            var order = new List<Window>();
-            Window main = app.MainWindow;
-            foreach (Window window in app.Windows)
-            {
-                if (!ReferenceEquals(window, main))
-                {
-                    order.Add(window);
-                }
-            }
-
-            if (main != null)
-            {
-                order.Add(main);
-            }
-
-            foreach (Window window in order)
+            foreach (Window window in GetQuitOrder(app.Windows, app.MainWindow))
             {
                 window.Close();
                 if (IsOpen(app, window))
@@ -449,6 +434,37 @@ namespace System.Windows.Platform.MacOS
 
             app.Shutdown();
             return true;
+        }
+
+        /// <summary>
+        /// The windows to close one by one when the application quits, the main window last. Hidden windows and
+        /// those that close with their owner are left out: closed on their own, they would be gone although
+        /// the main window then refuses and the application goes on. An open dialog is still asked itself.
+        /// </summary>
+        internal static List<Window> GetQuitOrder(IEnumerable windows, Window main)
+        {
+            var order = new List<Window>();
+            foreach (Window window in windows)
+            {
+                if (ReferenceEquals(window, main) || window.Visibility != Visibility.Visible)
+                {
+                    continue;
+                }
+
+                Window owner = window.Owner;
+                bool closesWithOwner = owner != null && (ReferenceEquals(owner, main) || owner.Visibility == Visibility.Visible);
+                if (!closesWithOwner || window.IsShowingAsDialog)
+                {
+                    order.Add(window);
+                }
+            }
+
+            if (main != null)
+            {
+                order.Add(main);
+            }
+
+            return order;
         }
 
         /// <summary>

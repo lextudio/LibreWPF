@@ -163,6 +163,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             PortableWpfServiceRegistry.NativeInputWait ??= ProGpuWpfWindowHost.WaitInNestedFrame;
             PortableWpfServiceRegistry.NativeInputPump ??= PumpActiveHostNativeEvents;
             activationService.Register(CreateWindowActivationCallbacks(hostFactory));
+            LinuxSystemTheme.EnsureRegistered();
             TryRegisterPresentationFrameworkLauncherService();
             TryRegisterPresentationFrameworkMessageBoxService();
             TryRegisterPresentationFrameworkFileDialogService();

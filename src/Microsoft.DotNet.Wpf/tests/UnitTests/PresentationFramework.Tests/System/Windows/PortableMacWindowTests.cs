@@ -237,17 +237,21 @@ public class PortableMacWindowTests
                 Assert.Equal(1, drags);
                 Assert.True(window.TryBeginPortableChromeDrag(new Point(201, 20)));
                 Assert.Equal(WindowState.Maximized, window.WindowState);
-                Assert.False(window.TryBeginPortableChromeDrag(new Point(200, 20)));
+                // The window managers of Linux restore a maximized window by dragging it.
+                bool dragsMaximized = OperatingSystem.IsLinux();
+                Assert.Equal(dragsMaximized, window.TryBeginPortableChromeDrag(new Point(200, 20)));
+                int before = dragsMaximized ? 2 : 1;
+                Assert.Equal(before, drags);
                 Assert.True(window.TryBeginPortableChromeDrag(new Point(200, 20)));
                 Assert.Equal(WindowState.Normal, window.WindowState);
-                Assert.Equal(1, drags);
+                Assert.Equal(before, drags);
                 Assert.False(window.TryBeginPortableChromeDrag(new Point(200, 200), clickCount: 2));
 
                 // Without a maximize box it only drags.
                 window.ResizeMode = ResizeMode.CanMinimize;
                 Assert.True(window.TryBeginPortableChromeDrag(new Point(200, 20), clickCount: 2));
                 Assert.Equal(WindowState.Normal, window.WindowState);
-                Assert.Equal(2, drags);
+                Assert.Equal(before + 1, drags);
             }
             finally
             {

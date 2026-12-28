@@ -144,8 +144,8 @@ namespace System.Windows.Documents
                 // If the user previously raised the ContextMenu with the keyboard,
                 // we've left h/v offsets non-zero, and they need to be cleared now
                 // for mouse placement to work.
-                contextMenu.HorizontalOffset = 0;
-                contextMenu.VerticalOffset = 0;
+                contextMenu.ClearValue(ContextMenu.HorizontalOffsetProperty);
+                contextMenu.ClearValue(ContextMenu.VerticalOffsetProperty);
 
                 // Since ContextMenuService doesn't open the menu, it won't fire a ContextMenuClosing event.
                 // We need to listen to the Closed event of the ContextMenu itself so we can clear the
@@ -202,15 +202,13 @@ namespace System.Windows.Documents
 
                 GetClippedPositionOffsets(This, position, direction, out horizontalOffset, out verticalOffset);
 
-                contextMenu.HorizontalOffset = horizontalOffset;
-                contextMenu.VerticalOffset = verticalOffset;
+                SetPosition(contextMenu, horizontalOffset, verticalOffset);
             }
             else
             {
                 Point uiScopeMouseDownPoint = Mouse.GetPosition(This.UiScope);
 
-                contextMenu.HorizontalOffset = uiScopeMouseDownPoint.X;
-                contextMenu.VerticalOffset = uiScopeMouseDownPoint.Y;
+                SetPosition(contextMenu, uiScopeMouseDownPoint.X, uiScopeMouseDownPoint.Y);
             }
 
             // Since ContextMenuService doesn't open the menu, it won't fire a ContextMenuClosing event.
@@ -249,6 +247,23 @@ namespace System.Windows.Documents
                     This.Selection.UpdateCaretAndHighlight();
                     ((ContextMenu)sender).Closed -= new RoutedEventHandler(OnContextMenuClosed);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Our own menu gets the point as its placement rectangle: a local offset would hide the one of the theme's
+        /// style, which moves the menu by the room its template keeps for the shadow.
+        /// </summary>
+        internal static void SetPosition(ContextMenu contextMenu, double x, double y)
+        {
+            if (contextMenu is EditorContextMenu)
+            {
+                contextMenu.PlacementRectangle = new Rect(x, y, 0, 0);
+            }
+            else
+            {
+                contextMenu.HorizontalOffset = x;
+                contextMenu.VerticalOffset = y;
             }
         }
 
@@ -457,7 +472,7 @@ namespace System.Windows.Documents
         #region Private Types
 
         // Default ContextMenu for TextBox and RichTextBox.
-        private class EditorContextMenu : ContextMenu
+        internal class EditorContextMenu : ContextMenu
         {
             public EditorContextMenu() : base()
             {

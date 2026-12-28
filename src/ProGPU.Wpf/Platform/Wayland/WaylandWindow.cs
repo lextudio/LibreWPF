@@ -33,9 +33,9 @@ internal sealed class WaylandWindow : IWindow
 {
     private const int MinimumFramedWidth = 160;
     private static readonly TimeSpan ConfigureLimit = TimeSpan.FromSeconds(5);
-    // An answer takes a few milliseconds. GNOME gives it with its next picture, and while this thread waits, the program
-    // changes nothing on the screen: waiting longer only stops the program.
-    private static readonly TimeSpan PopupConfigureLimit = TimeSpan.FromSeconds(1);
+    // GNOME answers most popups within a few milliseconds and some not at all, so a popup without an answer is asked for
+    // again. The waits grow for a compositor that is only slow.
+    private static readonly int[] s_popupConfigureLimits = [50, 100, 250, 600];
 
     private readonly WaylandConnection _connection;
     private readonly bool _isPopup;
@@ -182,14 +182,25 @@ internal sealed class WaylandWindow : IWindow
     /// </summary>
     private void Map()
     {
-        if (!TryMap())
+        foreach (int milliseconds in s_popupConfigureLimits)
         {
-            _visible = false;
+            if (TryMap(TimeSpan.FromMilliseconds(milliseconds)))
+            {
+                return;
+            }
+
+            bool unanswered = _popup != null && !_popupDone;
             Unmap();
+            if (!unanswered)
+            {
+                break;
+            }
         }
+
+        _visible = false;
     }
 
-    private bool TryMap()
+    private bool TryMap(TimeSpan popupLimit)
     {
         // A surface must have no content when it gets its role; a renderer may have drawn while it was hidden.
         _surface!.Attach(null!, 0, 0);
@@ -252,7 +263,7 @@ internal sealed class WaylandWindow : IWindow
 
         _surface.Commit();
         // The compositor may close a popup at once, without a configure.
-        if (!_connection.WaitFor(() => _configured || _popupDone, _popup != null ? PopupConfigureLimit : ConfigureLimit) || !_configured)
+        if (!_connection.WaitFor(() => _configured || _popupDone, _popup != null ? popupLimit : ConfigureLimit) || !_configured)
         {
             if (_popup != null)
             {

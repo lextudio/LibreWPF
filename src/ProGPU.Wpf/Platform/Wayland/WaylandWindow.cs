@@ -33,6 +33,9 @@ internal sealed class WaylandWindow : IWindow
 {
     private const int MinimumFramedWidth = 160;
     private static readonly TimeSpan ConfigureLimit = TimeSpan.FromSeconds(5);
+    // An answer takes a few milliseconds. GNOME gives it with its next picture, and while this thread waits, the program
+    // changes nothing on the screen: waiting longer only stops the program.
+    private static readonly TimeSpan PopupConfigureLimit = TimeSpan.FromSeconds(1);
 
     private readonly WaylandConnection _connection;
     private readonly bool _isPopup;
@@ -75,6 +78,7 @@ internal sealed class WaylandWindow : IWindow
     private WindowBorder _border;
     private bool _visible;
     private bool _configured;
+    private bool _popupDone;
     private bool _initialized;
     private bool _closing;
     private bool _disposed;
@@ -174,14 +178,23 @@ internal sealed class WaylandWindow : IWindow
 
     /// <summary>
     /// Gives the surface its role and waits for the compositor's first configure: drawing into it earlier is a
-    /// protocol error.
+    /// protocol error. A popup that the compositor does not show counts as one that it closed: the program goes on.
     /// </summary>
     private void Map()
+    {
+        if (!TryMap())
+        {
+            _visible = false;
+            Unmap();
+        }
+    }
+
+    private bool TryMap()
     {
         // A surface must have no content when it gets its role; a renderer may have drawn while it was hidden.
         _surface!.Attach(null!, 0, 0);
         _surface.Commit();
-        _configured = false;
+        _configured = _popupDone = false;
         _xdgSurface = _connection.WmBase!.GetXdgSurface(_surface, new XdgSurfaceListener(this));
         if (!_isPopup)
         {
@@ -206,9 +219,8 @@ internal sealed class WaylandWindow : IWindow
         {
             if (_popupParent._xdgSurface == null)
             {
-                _xdgSurface.Destroy();
-                _xdgSurface = null;
-                throw new InvalidOperationException("A Wayland popup needs a visible owner.");
+                // The owner was hidden, or it is a popup that the compositor closed or did not show.
+                return false;
             }
 
             XdgPositioner positioner = CreatePositioner();
@@ -239,8 +251,14 @@ internal sealed class WaylandWindow : IWindow
         }
 
         _surface.Commit();
-        if (!_connection.WaitFor(() => _configured, ConfigureLimit))
+        // The compositor may close a popup at once, without a configure.
+        if (!_connection.WaitFor(() => _configured || _popupDone, _popup != null ? PopupConfigureLimit : ConfigureLimit) || !_configured)
         {
+            if (_popup != null)
+            {
+                return false;
+            }
+
             throw new InvalidOperationException("The Wayland compositor did not configure the window.");
         }
 
@@ -255,6 +273,8 @@ internal sealed class WaylandWindow : IWindow
             _renderMissed = false;
             _connection.Post(DoRender);
         }
+
+        return true;
     }
 
     private void Unmap()
@@ -1314,7 +1334,9 @@ internal sealed class WaylandWindow : IWindow
         protected override void Configure(XdgPopup eventSender, int x, int y, int width, int height) =>
             window._pendingPopupPosition = (x, y);
 
-        protected override void PopupDone(XdgPopup eventSender) =>
+        protected override void PopupDone(XdgPopup eventSender)
+        {
+            window._popupDone |= ReferenceEquals(eventSender, window._popup);
             window._connection.Post(() =>
             {
                 if (ReferenceEquals(eventSender, window._popup))
@@ -1323,6 +1345,7 @@ internal sealed class WaylandWindow : IWindow
                     window.Unmap();
                 }
             });
+        }
     }
 
     private sealed class ActivationListener(WaylandWindow window) : XdgActivationTokenV1.Listener

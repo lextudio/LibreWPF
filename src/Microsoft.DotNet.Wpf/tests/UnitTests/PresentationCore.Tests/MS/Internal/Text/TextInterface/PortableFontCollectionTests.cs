@@ -43,6 +43,17 @@ public sealed class PortableFontCollectionTests
         Assert.Same(portableScript, collection[index]);
     }
 
+    [Fact]
+    public void AnInstalledFamilyIsFoundWithoutTheStandInsOfItsName()
+    {
+        FontFamily arial = CreateFamily("Arial");
+        FontCollection collection = new(new[] { arial });
+
+        Assert.True(FontCollection.HasStandIn("Segoe UI Semibold"));
+        Assert.Null(collection.FindInstalledFamily("Segoe UI Semibold"));
+        Assert.Same(arial, collection.FindInstalledFamily("arial"));
+    }
+
     // A browser has only the fonts the application registered: text whose family is missing must not end up in
     // the symbol font, which has no letters.
     [Fact]

@@ -344,6 +344,21 @@ namespace MS.Internal.FontCache
                 }
             }
 
+            // "Segoe UI Semibold" is a face of the family "Segoe UI". Where that family is installed the face comes before the
+            // stand-in the collection has for the name.
+            int faceSeparator = familyName.LastIndexOf(' ');
+            if (faceSeparator > 0
+                && Text.TextInterface.FontCollection.HasStandIn(familyName)
+                && _fontCollection.FindInstalledFamily(familyName) == null
+                && _fontCollection.FindInstalledFamily(familyName.Substring(0, faceSeparator)) is { } installedFamily
+                && GetFontFromFamily(installedFamily, familyName.AsSpan(faceSeparator + 1)) is { } installedFace)
+            {
+                fontStyle = new FontStyle((int)installedFace.Style);
+                fontWeight = new FontWeight((int)installedFace.Weight);
+                fontStretch = new FontStretch((int)installedFace.Stretch);
+                return new PhysicalFontFamily(installedFamily);
+            }
+
             Text.TextInterface.FontFamily fontFamilyDWrite = _fontCollection[familyName];
 
             // "Arial" is the last resort (FontFamily.NullFontFamilyCanonicalName), and the text code asserts that it

@@ -753,6 +753,24 @@ namespace MS.Internal.Text.TextInterface
             }
         }
 
+        /// <summary>The family of exactly this name, without the stand-ins for a family that is not installed.</summary>
+        internal FontFamily FindInstalledFamily(string familyName)
+        {
+            return TryFindFamilyName(familyName, out uint index) ? this[index] : null;
+        }
+
+        internal static bool HasStandIn(string familyName)
+        {
+            foreach ((string aliasName, _) in s_portableFamilyAliases)
+            {
+                if (string.Equals(aliasName, familyName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         internal bool FindFamilyName(string familyName, out uint index)
         {
             if (TryFindFamilyName(familyName, out index))

@@ -7757,7 +7757,8 @@ namespace System.Windows
                 return true;
             }
 
-            return WindowState == WindowState.Normal &&
+            // The window managers of Linux restore a maximized window that is dragged, as Windows does.
+            return (WindowState == WindowState.Normal || (WindowState == WindowState.Maximized && OperatingSystem.IsLinux())) &&
                 PortableWindowActivationService.TryDragMove(_portableWindowActivation);
         }
 

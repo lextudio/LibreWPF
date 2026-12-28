@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
+using OpenAvalon.Desktop;
 
 namespace System.Windows.Media.ProGPU.Platform;
 
@@ -553,9 +554,9 @@ public static class ProGpuPortableFolderPicker
     {
         return kind switch
         {
-            WpfFileDialogKind.OpenFile => "Open File",
-            WpfFileDialogKind.SaveFile => "Save File",
-            WpfFileDialogKind.PickFolder => "Select Folder",
+            WpfFileDialogKind.OpenFile => DesktopTexts.Current.OpenFile,
+            WpfFileDialogKind.SaveFile => DesktopTexts.Current.SaveFile,
+            WpfFileDialogKind.PickFolder => DesktopTexts.Current.SelectFolder,
             _ => string.Empty
         };
     }

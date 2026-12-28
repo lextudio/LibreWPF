@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using ProGPU.Wpf.Interop;
+using OpenAvalon.Desktop;
 
 namespace System.Windows.Media.ProGPU.Platform;
 
@@ -183,8 +184,9 @@ internal static unsafe partial class WpfMacMenuHost
     private static void AddApplicationMenu(nint menu, PortableApplicationMenu application, nint target)
     {
         string appName = application.ApplicationName;
+        DesktopTexts texts = DesktopTexts.Current;
         // About always targets us: the app's command (reported as AboutId) or the host's standard panel.
-        AddItem(menu, "About " + appName, "menuAction:", string.Empty, 0, AboutId, target);
+        AddItem(menu, Named(texts.About), "menuAction:", string.Empty, 0, AboutId, target);
         if (application.ApplicationItems.Length > 0)
         {
             AddSeparator(menu);
@@ -193,19 +195,21 @@ internal static unsafe partial class WpfMacMenuHost
 
         AddSeparator(menu);
 
-        nint services = NewMenu("Services");
-        AddSubmenuItem(menu, services, "Services");
+        nint services = NewMenu(texts.Services);
+        AddSubmenuItem(menu, services, texts.Services);
         nint shared = SendObject(GetClass("NSApplication"), Selector("sharedApplication"));
         SendVoidObject(shared, Selector("setServicesMenu:"), services);
         AddSeparator(menu);
 
-        AddItem(menu, "Hide " + appName, "hide:", "h", MaskCommand, 0, null);
-        AddItem(menu, "Hide Others", "hideOtherApplications:", "h", MaskCommand | MaskOption, 0, null);
-        AddItem(menu, "Show All", "unhideAllApplications:", string.Empty, 0, 0, null);
+        AddItem(menu, Named(texts.Hide), "hide:", "h", MaskCommand, 0, null);
+        AddItem(menu, texts.HideOthers, "hideOtherApplications:", "h", MaskCommand | MaskOption, 0, null);
+        AddItem(menu, texts.ShowAll, "unhideAllApplications:", string.Empty, 0, 0, null);
         AddSeparator(menu);
 
         // Quit reports through the target so the WPF layer closes windows (cancellably) first.
-        AddItem(menu, "Quit " + appName, "menuAction:", "q", MaskCommand, QuitId, target);
+        AddItem(menu, Named(texts.Quit), "menuAction:", "q", MaskCommand, QuitId, target);
+
+        string Named(string text) => text.Replace("{0}", appName, StringComparison.Ordinal);
     }
 
     private static void AddChildren(nint menu, PortableMenuItem[] children, nint target)

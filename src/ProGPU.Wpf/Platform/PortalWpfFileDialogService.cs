@@ -73,9 +73,9 @@ internal sealed class PortalWpfFileDialogService : IWpfFileDialogService
             ParentWindow: string.Empty,
             options.Title ?? kind switch
             {
-                WpfFileDialogKind.SaveFile => "Save File",
-                WpfFileDialogKind.PickFolder => "Select Folder",
-                _ => "Open File",
+                WpfFileDialogKind.SaveFile => DesktopTexts.Current.SaveFile,
+                WpfFileDialogKind.PickFolder => DesktopTexts.Current.SelectFolder,
+                _ => DesktopTexts.Current.OpenFile,
             },
             directory,
             hasName ? [options.SuggestedFileName!] : [],

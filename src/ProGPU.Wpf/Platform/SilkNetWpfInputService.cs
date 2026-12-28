@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.ExceptionServices;
+using OpenAvalon.Desktop;
 using ProGPU.Backend;
 using ProGPU.Wpf.Interop;
 using Silk.NET.Windowing;
@@ -268,10 +269,12 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
                 return;
             }
 
-            Action<SilkInput.IKeyboard, SilkInput.Key, int> keyDown = (_, key, scanCode) =>
-                OnInputReceived(eventSource, CreateKeyEvent(WpfInputEventKind.KeyDown, key, scanCode, ReadModifiers(inputContext)));
-            Action<SilkInput.IKeyboard, SilkInput.Key, int> keyUp = (_, key, scanCode) =>
-                OnInputReceived(eventSource, CreateKeyEvent(WpfInputEventKind.KeyUp, key, scanCode, ReadModifiers(inputContext)));
+            Action<SilkInput.IKeyboard, SilkInput.Key, int> keyDown = (source, key, scanCode) =>
+                OnInputReceived(eventSource, CreateKeyEvent(WpfInputEventKind.KeyDown,
+                    DesktopKeyboardLayout.Translate(source, key, scanCode), scanCode, ReadModifiers(inputContext)));
+            Action<SilkInput.IKeyboard, SilkInput.Key, int> keyUp = (source, key, scanCode) =>
+                OnInputReceived(eventSource, CreateKeyEvent(WpfInputEventKind.KeyUp,
+                    DesktopKeyboardLayout.Translate(source, key, scanCode), scanCode, ReadModifiers(inputContext)));
             Action<SilkInput.IKeyboard, char> keyChar = (_, character) =>
                 OnInputReceived(eventSource, CreateTextInputEvent(character, ReadModifiers(inputContext)));
 

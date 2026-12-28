@@ -99,6 +99,51 @@ public partial class PortableWindowActivationServiceTests
         });
     }
 
+    // As when a tree with the focus is filled again: shortcuts must go on, also when no key was pressed before.
+    [PortableInputFact]
+    public void TheWindowGetsTheKeyboardFocusOfARemovedElement()
+    {
+        RunInUiApartment(() =>
+        {
+            using IPortablePresentationSourceHost host = PortablePresentationSourceHost.Create();
+            var template = new System.Windows.Controls.ControlTemplate(typeof(Window))
+            {
+                VisualTree = new FrameworkElementFactory(typeof(System.Windows.Controls.ContentPresenter))
+            };
+            var row = new HitTestElement { Focusable = true };
+            var rows = new StackPanel { Children = { row } };
+            var window = new Window { Width = 200, Height = 100, Content = rows, Template = template };
+            PortableWindowActivationService.Register(activate: value => value, getHandle: _ => host.Handle);
+            try
+            {
+                window.Show();
+                host.RootVisual = window; host.SetClientSize(200, 100);
+                window.UpdateLayout();
+                Keyboard.ClearFocus();
+                PortableWindowActivationService.SetActivationState(window, true);
+                Keyboard.Focus(row).Should().BeSameAs(row);
+
+                rows.Children.Clear();
+                rows.Children.Add(new HitTestElement { Focusable = true });
+                window.UpdateLayout();
+                Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+                Keyboard.FocusedElement.Should().BeSameAs(window);
+
+                int keys = 0;
+                window.PreviewKeyDown += (_, _) => keys++;
+                PortableWindowActivationService.ProcessInput((PresentationSource)host,
+                    new PortableInputEventArgs(PortableInputEventKind.KeyDown, key: "S", modifiers: PortableInputModifiers.Control));
+                keys.Should().Be(1);
+            }
+            finally
+            {
+                Keyboard.ClearFocus();
+                host.RootVisual = null;
+                if (!window.IsDisposed) window.Close();
+            }
+        });
+    }
+
     [PortableInputFact]
     public void MenuEntryWithoutFocusUsesActiveVisibleUnblockedPortableWindow()
     {

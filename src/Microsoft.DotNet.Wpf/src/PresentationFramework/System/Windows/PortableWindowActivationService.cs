@@ -464,10 +464,38 @@ namespace System.Windows
 
             bool wasActive = window.IsActive;
             window.HandleActivate(isActive);
+            if (isActive)
+            {
+                ReportKeyboardActivation(window);
+            }
+
             if (isActive && !wasActive)
             {
                 FocusActivatedWindow(window);
             }
+        }
+
+        // The first thing WM_SETFOCUS does: the keyboard device learns which window is active. It gives the focus of an
+        // element that goes away to that window. Without this report it would know the window only after the first key.
+        private static void ReportKeyboardActivation(Window window)
+        {
+            // An Activated handler may have closed the window.
+            PresentationSource source = window.IsDisposed || !window.IsActive ? null : PresentationSource.CriticalFromVisual(window);
+            if (source == null)
+            {
+                return;
+            }
+
+            ProcessInputReport(InputManager.UnsecureCurrent, new RawKeyboardInputReport(
+                source,
+                InputMode.Foreground,
+                Environment.TickCount,
+                RawKeyboardActions.Activate,
+                scanCode: 0,
+                isExtendedKey: false,
+                isSystemKey: false,
+                virtualKey: 0,
+                IntPtr.Zero));
         }
 
         // What WM_SETFOCUS does after WM_ACTIVATE (HwndKeyboardInputProvider.OnSetFocus): the focus goes back to the element of

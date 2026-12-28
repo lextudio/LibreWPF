@@ -45,6 +45,8 @@ internal sealed class WaylandSeatInput
     private Vector2? _pressOrigin;
     private WaylandWindow? _pressedWindow;
     private bool _isWindowDragged;
+    // The window dragged by its caption: Win32's move loop keeps the end of that drag from the window pressed in.
+    private WaylandWindow? _captionDraggedWindow;
     private (WaylandWindow Window, Vector2 Grip, Vector2 Pointer, Vector2 Origin)? _follower;
     private bool _isFollowerChecked;
     private Vector2 _scroll;
@@ -285,7 +287,13 @@ internal sealed class WaylandSeatInput
         // Without the compositor's help the window stays where it is, but the program still hears where the pointer
         // goes, over all of its windows, and can show where the window would go.
         Vector2 origin = PositionOf(window);
-        return StartWindowDrag(window, pressed, serial, origin, PointerOnScreen - origin);
+        if (!StartWindowDrag(window, pressed, serial, origin, PointerOnScreen - origin))
+        {
+            return false;
+        }
+
+        _captionDraggedWindow = window;
+        return true;
     }
 
     private bool StartWindowDrag(WaylandWindow window, WaylandWindow pressed, uint serial, Vector2 origin, Vector2 grip)
@@ -307,12 +315,21 @@ internal sealed class WaylandSeatInput
     {
         _isWindowDragged = false;
         WaylandWindow? window = _pressedWindow;
+        if (_captionDraggedWindow is { } dragged && _contexts.ContainsKey(dragged))
+        {
+            // Only on Wayland, where the drag is the compositor's: in the window pressed in, the release would click what
+            // lies there, which then takes the keyboard back.
+            window = dragged;
+            DeliverMove(dragged);
+        }
+
         ForgetPress();
         ReleaseButtons(window);
     }
 
     private void ForgetPress()
     {
+        _captionDraggedWindow = null;
         _pressedWindow = null;
         _pressOrigin = null;
         _follower = null;

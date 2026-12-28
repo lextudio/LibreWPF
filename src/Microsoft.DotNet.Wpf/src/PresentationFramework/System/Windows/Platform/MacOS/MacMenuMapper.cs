@@ -224,16 +224,16 @@ namespace System.Windows.Platform.MacOS
             }
         }
 
-        private static readonly (string Title, RoutedCommand Command, string Key, int Modifiers)[] s_editItems =
+        private static readonly (RoutedUICommand Command, string Key, int Modifiers)[] s_editItems =
         {
-            ("Undo", ApplicationCommands.Undo, "z", ModifierCommand),
-            ("Redo", ApplicationCommands.Redo, "z", ModifierCommand | ModifierShift),
-            (null, null, null, 0),
-            ("Cut", ApplicationCommands.Cut, "x", ModifierCommand),
-            ("Copy", ApplicationCommands.Copy, "c", ModifierCommand),
-            ("Paste", ApplicationCommands.Paste, "v", ModifierCommand),
-            (null, null, null, 0),
-            ("Select All", ApplicationCommands.SelectAll, "a", ModifierCommand),
+            (ApplicationCommands.Undo, "z", ModifierCommand),
+            (ApplicationCommands.Redo, "z", ModifierCommand | ModifierShift),
+            (null, null, 0),
+            (ApplicationCommands.Cut, "x", ModifierCommand),
+            (ApplicationCommands.Copy, "c", ModifierCommand),
+            (ApplicationCommands.Paste, "v", ModifierCommand),
+            (null, null, 0),
+            (ApplicationCommands.SelectAll, "a", ModifierCommand),
         };
 
         /// <summary>
@@ -244,7 +244,7 @@ namespace System.Windows.Platform.MacOS
         private PortableMenuItem[] EditItems()
         {
             var result = new List<PortableMenuItem>();
-            foreach ((string title, RoutedCommand command, string key, int modifiers) in s_editItems)
+            foreach ((RoutedUICommand command, string key, int modifiers) in s_editItems)
             {
                 int id = _nextId++;
                 if (command == null)
@@ -254,7 +254,7 @@ namespace System.Windows.Platform.MacOS
                 }
 
                 _commands[id] = command;
-                result.Add(new PortableMenuItem(id, title, key, modifiers, false, false, false, 0, Array.Empty<PortableMenuItem>()));
+                result.Add(new PortableMenuItem(id, command.Text, key, modifiers, false, false, false, 0, Array.Empty<PortableMenuItem>()));
             }
 
             return result.ToArray();

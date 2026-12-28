@@ -457,6 +457,11 @@
         <target state="translated">Кнопка "Далее"</target>
         <note />
       </trans-unit>
+      <trans-unit id="Calendar_NextName">
+        <source>Next</source>
+        <target state="translated">Далее</target>
+        <note />
+      </trans-unit>
       <trans-unit id="Calendar_OnDisplayModePropertyChanged_InvalidValue">
         <source>DisplayMode value is not valid.</source>
         <target state="translated">Недопустимое значение DisplayMode.</target>
@@ -485,6 +490,11 @@
       <trans-unit id="Calendar_PreviousButtonName">
         <source>Previous button</source>
         <target state="translated">Кнопка "Назад"</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Calendar_PreviousName">
+        <source>Previous</source>
+        <target state="translated">Назад</target>
         <note />
       </trans-unit>
       <trans-unit id="Calendar_UnSelectableDates">
@@ -4468,6 +4478,136 @@ Do you want to replace it?</source>
         <target state="translated">Ноль не является допустимым значением для данного свойства.</target>
         <note />
       </trans-unit>
+      <trans-unit id="PrintDialog_All">
+        <source>_All</source>
+        <target state="translated">_Все</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Cancel">
+        <source>Cancel</source>
+        <target state="translated">Отмена</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Color">
+        <source>_Color:</source>
+        <target state="translated">_Цвет:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Copies">
+        <source>Cop_ies:</source>
+        <target state="translated">_Число копий:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_CurrentPage">
+        <source>C_urrent page</source>
+        <target state="translated">_Текущая страница</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Grayscale">
+        <source>Grayscale</source>
+        <target state="translated">Оттенки серого</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_InColor">
+        <source>Color</source>
+        <target state="translated">Цвет</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Landscape">
+        <source>Landscape</source>
+        <target state="translated">Альбомная</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_LongEdge">
+        <source>Flip on the long edge</source>
+        <target state="translated">Переворот по длинному краю</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Monochrome">
+        <source>Black and white</source>
+        <target state="translated">Чёрно-белая</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_NoPrinters">
+        <source>There are no printers. Add one in the system settings, then print again.</source>
+        <target state="translated">Принтеров нет. Добавьте принтер в параметрах системы и повторите печать.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Offline">
+        <source>{0} (offline)</source>
+        <target state="translated">{0} (не в сети)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_OneSided">
+        <source>No</source>
+        <target state="translated">Нет</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Orientation">
+        <source>_Orientation:</source>
+        <target state="translated">_Ориентация:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_PageRange">
+        <source>Pa_ges:</source>
+        <target state="translated">_Страницы:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_PageRangeName">
+        <source>Page range</source>
+        <target state="translated">Диапазон страниц</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Pages">
+        <source>Pages:</source>
+        <target state="translated">Страницы:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_PaperSize">
+        <source>Paper si_ze:</source>
+        <target state="translated">Раз_мер бумаги:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Portrait">
+        <source>Portrait</source>
+        <target state="translated">Книжная</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Print">
+        <source>_Print</source>
+        <target state="translated">_Печать</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Printer">
+        <source>P_rinter:</source>
+        <target state="translated">П_ринтер:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_PrintersUnreadable">
+        <source>The printers could not be read. {0}</source>
+        <target state="translated">Не удалось прочитать список принтеров. {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Selection">
+        <source>_Selection</source>
+        <target state="translated">В_ыделение</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_ShortEdge">
+        <source>Flip on the short edge</source>
+        <target state="translated">Переворот по короткому краю</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Title">
+        <source>Print</source>
+        <target state="translated">Печать</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_TwoSided">
+        <source>_Two-sided:</source>
+        <target state="translated">_Двусторонняя:</target>
+        <note />
+      </trans-unit>
       <trans-unit id="PrintJobDescription">
         <source>{0} - {1}</source>
         <target state="translated">{0} - {1}</target>
@@ -6311,6 +6451,11 @@ Do you want to replace it?</source>
       <trans-unit id="WebBrowserOverlap">
         <source>Frames hosting HTML content cannot overlap each other in partial trust.</source>
         <target state="translated">Рамки с содержимым HTML не могут пересекаться по частично доверительным отношениям.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="WebBrowser_MessageTitle">
+        <source>Message from webpage</source>
+        <target state="translated">Сообщение с веб-страницы</target>
         <note />
       </trans-unit>
       <trans-unit id="WebRequestCreationFailed">

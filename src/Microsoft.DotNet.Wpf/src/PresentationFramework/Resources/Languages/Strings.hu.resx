@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the texts that a user sees. A missing one falls back to the parent language, then to English. -->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="CalendarAutomationPeer_BlackoutDayHelpText" xml:space="preserve">
+    <value>Letiltott nap – {0}</value>
+  </data>
+  <data name="CalendarAutomationPeer_CalendarButtonLocalizedControlType" xml:space="preserve">
+    <value>Naptár gomb</value>
+  </data>
+  <data name="CalendarAutomationPeer_DayButtonLocalizedControlType" xml:space="preserve">
+    <value>Nap gomb</value>
+  </data>
+  <data name="CalendarAutomationPeer_DecadeMode" xml:space="preserve">
+    <value>Évtized</value>
+  </data>
+  <data name="CalendarAutomationPeer_MonthMode" xml:space="preserve">
+    <value>Hónap</value>
+  </data>
+  <data name="CalendarAutomationPeer_YearMode" xml:space="preserve">
+    <value>Év</value>
+  </data>
+  <data name="Calendar_NextButtonName" xml:space="preserve">
+    <value>Következő gomb</value>
+  </data>
+  <data name="Calendar_NextName" xml:space="preserve">
+    <value>Következő</value>
+  </data>
+  <data name="Calendar_PreviousButtonName" xml:space="preserve">
+    <value>Előző gomb</value>
+  </data>
+  <data name="Calendar_PreviousName" xml:space="preserve">
+    <value>Előző</value>
+  </data>
+  <data name="DataGridCellItemAutomationPeer_LocalizedControlType" xml:space="preserve">
+    <value>adatrácscella</value>
+  </data>
+  <data name="DataGridCellItemAutomationPeer_NameCoreFormat" xml:space="preserve">
+    <value>Elem: {0}, oszlop megjelenítési indexe: {1}</value>
+  </data>
+  <data name="DataGridColumnHeaderItemAutomationPeer_NameCoreFormat" xml:space="preserve">
+    <value>Oszlopfejléc: megjelenítési index: {0}</value>
+  </data>
+  <data name="DatePickerAutomationPeer_LocalizedControlType" xml:space="preserve">
+    <value>dátumválasztó</value>
+  </data>
+  <data name="DatePickerTextBox_DefaultWatermarkText" xml:space="preserve">
+    <value>&lt;Írja ide a szöveget&gt;</value>
+  </data>
+  <data name="DatePicker_DropDownButtonName" xml:space="preserve">
+    <value>Naptár megjelenítése</value>
+  </data>
+  <data name="DatePicker_WatermarkText" xml:space="preserve">
+    <value>Válasszon dátumot</value>
+  </data>
+  <data name="DocumentViewerSearchCompleteTitle" xml:space="preserve">
+    <value>Keresés</value>
+  </data>
+  <data name="DocumentViewerSearchDownCompleteLabel" xml:space="preserve">
+    <value>A keresés elérte a dokumentum végét. A(z) {0} nem található.</value>
+  </data>
+  <data name="DocumentViewerSearchUpCompleteLabel" xml:space="preserve">
+    <value>A keresés elérte a dokumentum elejét. A(z) {0} nem található.</value>
+  </data>
+  <data name="DocumentViewerViewFitToHeightCommandText" xml:space="preserve">
+    <value>Oldalmagasság</value>
+  </data>
+  <data name="DocumentViewerViewFitToMaxPagesAcrossCommandText" xml:space="preserve">
+    <value>Oldalak igazítása</value>
+  </data>
+  <data name="DocumentViewerViewFitToWidthCommandText" xml:space="preserve">
+    <value>Oldalszélesség</value>
+  </data>
+  <data name="DocumentViewerViewThumbnailsCommandText" xml:space="preserve">
+    <value>Miniatűrök megjelenítése</value>
+  </data>
+  <data name="FileDialogCreatePrompt" xml:space="preserve">
+    <value>A(z) {0} nem létezik.
+Létrehozza?</value>
+  </data>
+  <data name="FileDialogFileNotFound" xml:space="preserve">
+    <value>A(z) {0} nem létezik.
+Ellenőrizze, hogy helyes-e a fájlnév.</value>
+  </data>
+  <data name="FileDialogOverwritePrompt" xml:space="preserve">
+    <value>A(z) {0} már létezik.
+Lecseréli?</value>
+  </data>
+  <data name="FlowDocumentReader_MultipleViewProvider_PageViewName" xml:space="preserve">
+    <value>Oldal</value>
+  </data>
+  <data name="FlowDocumentReader_MultipleViewProvider_ScrollViewName" xml:space="preserve">
+    <value>Görgetés</value>
+  </data>
+  <data name="FlowDocumentReader_MultipleViewProvider_TwoPageViewName" xml:space="preserve">
+    <value>Két oldal</value>
+  </data>
+  <data name="PrintDialog_All" xml:space="preserve">
+    <value>Öss_zes</value>
+  </data>
+  <data name="PrintDialog_Cancel" xml:space="preserve">
+    <value>Mégse</value>
+  </data>
+  <data name="PrintDialog_Color" xml:space="preserve">
+    <value>_Szín:</value>
+  </data>
+  <data name="PrintDialog_Copies" xml:space="preserve">
+    <value>Példányszá_m:</value>
+  </data>
+  <data name="PrintDialog_CurrentPage" xml:space="preserve">
+    <value>_Aktuális oldal</value>
+  </data>
+  <data name="PrintDialog_Grayscale" xml:space="preserve">
+    <value>Szürkeárnyalatos</value>
+  </data>
+  <data name="PrintDialog_InColor" xml:space="preserve">
+    <value>Szín</value>
+  </data>
+  <data name="PrintDialog_Landscape" xml:space="preserve">
+    <value>Fekvő</value>
+  </data>
+  <data name="PrintDialog_LongEdge" xml:space="preserve">
+    <value>Fordítás a hosszú él mentén</value>
+  </data>
+  <data name="PrintDialog_Monochrome" xml:space="preserve">
+    <value>Fekete-fehér</value>
+  </data>
+  <data name="PrintDialog_NoPrinters" xml:space="preserve">
+    <value>Nincs nyomtató. Adjon hozzá egyet a rendszerbeállításokban, majd nyomtasson újra.</value>
+  </data>
+  <data name="PrintDialog_Offline" xml:space="preserve">
+    <value>{0} (offline)</value>
+  </data>
+  <data name="PrintDialog_OneSided" xml:space="preserve">
+    <value>Nem</value>
+  </data>
+  <data name="PrintDialog_Orientation" xml:space="preserve">
+    <value>_Tájolás:</value>
+  </data>
+  <data name="PrintDialog_PageRange" xml:space="preserve">
+    <value>_Oldalak:</value>
+  </data>
+  <data name="PrintDialog_PageRangeName" xml:space="preserve">
+    <value>Oldaltartomány</value>
+  </data>
+  <data name="PrintDialog_Pages" xml:space="preserve">
+    <value>Oldalak:</value>
+  </data>
+  <data name="PrintDialog_PaperSize" xml:space="preserve">
+    <value>_Papírméret:</value>
+  </data>
+  <data name="PrintDialog_Portrait" xml:space="preserve">
+    <value>Álló</value>
+  </data>
+  <data name="PrintDialog_Print" xml:space="preserve">
+    <value>N_yomtatás</value>
+  </data>
+  <data name="PrintDialog_Printer" xml:space="preserve">
+    <value>_Nyomtató:</value>
+  </data>
+  <data name="PrintDialog_PrintersUnreadable" xml:space="preserve">
+    <value>A nyomtatók nem olvashatók be. {0}</value>
+  </data>
+  <data name="PrintDialog_Selection" xml:space="preserve">
+    <value>Ki_jelölés</value>
+  </data>
+  <data name="PrintDialog_ShortEdge" xml:space="preserve">
+    <value>Fordítás a rövid él mentén</value>
+  </data>
+  <data name="PrintDialog_Title" xml:space="preserve">
+    <value>Nyomtatás</value>
+  </data>
+  <data name="PrintDialog_TwoSided" xml:space="preserve">
+    <value>_Kétoldalas:</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_Bottom" xml:space="preserve">
+    <value>Alja</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_LeftEdge" xml:space="preserve">
+    <value>Bal széle</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_PageDown" xml:space="preserve">
+    <value>Oldal le</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_PageLeft" xml:space="preserve">
+    <value>Oldal balra</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_PageRight" xml:space="preserve">
+    <value>Oldal jobbra</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_PageUp" xml:space="preserve">
+    <value>Oldal fel</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_RightEdge" xml:space="preserve">
+    <value>Jobb széle</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollDown" xml:space="preserve">
+    <value>Görgetés le</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollHere" xml:space="preserve">
+    <value>Görgetés ide</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollLeft" xml:space="preserve">
+    <value>Görgetés balra</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollRight" xml:space="preserve">
+    <value>Görgetés jobbra</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollUp" xml:space="preserve">
+    <value>Görgetés fel</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_Top" xml:space="preserve">
+    <value>Teteje</value>
+  </data>
+  <data name="TextBox_ContextMenu_Copy" xml:space="preserve">
+    <value>_Másolás</value>
+  </data>
+  <data name="TextBox_ContextMenu_Cut" xml:space="preserve">
+    <value>_Kivágás</value>
+  </data>
+  <data name="TextBox_ContextMenu_Description_DBCSSpace" xml:space="preserve">
+    <value>(DBCS-szóköz)</value>
+  </data>
+  <data name="TextBox_ContextMenu_Description_SBCSSpace" xml:space="preserve">
+    <value>(SBCS-szóköz)</value>
+  </data>
+  <data name="TextBox_ContextMenu_IgnoreAll" xml:space="preserve">
+    <value>_Az összes kihagyása</value>
+  </data>
+  <data name="TextBox_ContextMenu_More" xml:space="preserve">
+    <value>T_ovábbiak...</value>
+  </data>
+  <data name="TextBox_ContextMenu_NoSpellingSuggestions" xml:space="preserve">
+    <value>(nincs helyesírási javaslat)</value>
+  </data>
+  <data name="TextBox_ContextMenu_Paste" xml:space="preserve">
+    <value>_Beillesztés</value>
+  </data>
+  <data name="WebBrowser_MessageTitle" xml:space="preserve">
+    <value>Üzenet a weblaptól</value>
+  </data>
+</root>

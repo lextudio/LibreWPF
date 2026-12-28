@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the texts that a user sees. A missing one falls back to the parent language, then to English. -->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="CalendarAutomationPeer_BlackoutDayHelpText" xml:space="preserve">
+    <value>Zi blocată - {0}</value>
+  </data>
+  <data name="CalendarAutomationPeer_CalendarButtonLocalizedControlType" xml:space="preserve">
+    <value>Buton Calendar</value>
+  </data>
+  <data name="CalendarAutomationPeer_DayButtonLocalizedControlType" xml:space="preserve">
+    <value>Buton Zi</value>
+  </data>
+  <data name="CalendarAutomationPeer_DecadeMode" xml:space="preserve">
+    <value>Deceniu</value>
+  </data>
+  <data name="CalendarAutomationPeer_MonthMode" xml:space="preserve">
+    <value>Lună</value>
+  </data>
+  <data name="CalendarAutomationPeer_YearMode" xml:space="preserve">
+    <value>An</value>
+  </data>
+  <data name="Calendar_NextButtonName" xml:space="preserve">
+    <value>Buton Următorul</value>
+  </data>
+  <data name="Calendar_NextName" xml:space="preserve">
+    <value>Următorul</value>
+  </data>
+  <data name="Calendar_PreviousButtonName" xml:space="preserve">
+    <value>Buton Anteriorul</value>
+  </data>
+  <data name="Calendar_PreviousName" xml:space="preserve">
+    <value>Anteriorul</value>
+  </data>
+  <data name="DataGridCellItemAutomationPeer_LocalizedControlType" xml:space="preserve">
+    <value>celulă de grilă de date</value>
+  </data>
+  <data name="DataGridCellItemAutomationPeer_NameCoreFormat" xml:space="preserve">
+    <value>Element: {0}, index de afișare a coloanei: {1}</value>
+  </data>
+  <data name="DataGridColumnHeaderItemAutomationPeer_NameCoreFormat" xml:space="preserve">
+    <value>Antet de coloană: index de afișare: {0}</value>
+  </data>
+  <data name="DatePickerAutomationPeer_LocalizedControlType" xml:space="preserve">
+    <value>selector de dată</value>
+  </data>
+  <data name="DatePickerTextBox_DefaultWatermarkText" xml:space="preserve">
+    <value>&lt;Introduceți textul aici&gt;</value>
+  </data>
+  <data name="DatePicker_DropDownButtonName" xml:space="preserve">
+    <value>Afișare calendar</value>
+  </data>
+  <data name="DatePicker_WatermarkText" xml:space="preserve">
+    <value>Selectați o dată</value>
+  </data>
+  <data name="DocumentViewerSearchCompleteTitle" xml:space="preserve">
+    <value>Găsire</value>
+  </data>
+  <data name="DocumentViewerSearchDownCompleteLabel" xml:space="preserve">
+    <value>S-a căutat până la sfârșitul documentului. Nu se găsește {0}.</value>
+  </data>
+  <data name="DocumentViewerSearchUpCompleteLabel" xml:space="preserve">
+    <value>S-a căutat până la începutul documentului. Nu se găsește {0}.</value>
+  </data>
+  <data name="DocumentViewerViewFitToHeightCommandText" xml:space="preserve">
+    <value>Înălțime pagină</value>
+  </data>
+  <data name="DocumentViewerViewFitToMaxPagesAcrossCommandText" xml:space="preserve">
+    <value>Potrivire pagini</value>
+  </data>
+  <data name="DocumentViewerViewFitToWidthCommandText" xml:space="preserve">
+    <value>Lățime pagină</value>
+  </data>
+  <data name="DocumentViewerViewThumbnailsCommandText" xml:space="preserve">
+    <value>Vizualizare miniaturi</value>
+  </data>
+  <data name="FileDialogCreatePrompt" xml:space="preserve">
+    <value>{0} nu există.
+Doriți să îl creați?</value>
+  </data>
+  <data name="FileDialogFileNotFound" xml:space="preserve">
+    <value>{0} nu există.
+Verificați dacă numele fișierului este corect.</value>
+  </data>
+  <data name="FileDialogOverwritePrompt" xml:space="preserve">
+    <value>{0} există deja.
+Doriți să îl înlocuiți?</value>
+  </data>
+  <data name="FlowDocumentReader_MultipleViewProvider_PageViewName" xml:space="preserve">
+    <value>Pagină</value>
+  </data>
+  <data name="FlowDocumentReader_MultipleViewProvider_ScrollViewName" xml:space="preserve">
+    <value>Derulare</value>
+  </data>
+  <data name="FlowDocumentReader_MultipleViewProvider_TwoPageViewName" xml:space="preserve">
+    <value>Două pagini</value>
+  </data>
+  <data name="PrintDialog_All" xml:space="preserve">
+    <value>_Toate</value>
+  </data>
+  <data name="PrintDialog_Cancel" xml:space="preserve">
+    <value>Anulare</value>
+  </data>
+  <data name="PrintDialog_Color" xml:space="preserve">
+    <value>_Culoare:</value>
+  </data>
+  <data name="PrintDialog_Copies" xml:space="preserve">
+    <value>_Număr de copii:</value>
+  </data>
+  <data name="PrintDialog_CurrentPage" xml:space="preserve">
+    <value>Pagina c_urentă</value>
+  </data>
+  <data name="PrintDialog_Grayscale" xml:space="preserve">
+    <value>Tonuri de gri</value>
+  </data>
+  <data name="PrintDialog_InColor" xml:space="preserve">
+    <value>Culoare</value>
+  </data>
+  <data name="PrintDialog_Landscape" xml:space="preserve">
+    <value>Vedere</value>
+  </data>
+  <data name="PrintDialog_LongEdge" xml:space="preserve">
+    <value>Întoarcere pe latura lungă</value>
+  </data>
+  <data name="PrintDialog_Monochrome" xml:space="preserve">
+    <value>Alb-negru</value>
+  </data>
+  <data name="PrintDialog_NoPrinters" xml:space="preserve">
+    <value>Nu există imprimante. Adăugați una în setările sistemului, apoi imprimați din nou.</value>
+  </data>
+  <data name="PrintDialog_Offline" xml:space="preserve">
+    <value>{0} (offline)</value>
+  </data>
+  <data name="PrintDialog_OneSided" xml:space="preserve">
+    <value>Nu</value>
+  </data>
+  <data name="PrintDialog_Orientation" xml:space="preserve">
+    <value>_Orientare:</value>
+  </data>
+  <data name="PrintDialog_PageRange" xml:space="preserve">
+    <value>Pa_gini:</value>
+  </data>
+  <data name="PrintDialog_PageRangeName" xml:space="preserve">
+    <value>Interval de pagini</value>
+  </data>
+  <data name="PrintDialog_Pages" xml:space="preserve">
+    <value>Pagini:</value>
+  </data>
+  <data name="PrintDialog_PaperSize" xml:space="preserve">
+    <value>_Dimensiune hârtie:</value>
+  </data>
+  <data name="PrintDialog_Portrait" xml:space="preserve">
+    <value>Portret</value>
+  </data>
+  <data name="PrintDialog_Print" xml:space="preserve">
+    <value>Im_primare</value>
+  </data>
+  <data name="PrintDialog_Printer" xml:space="preserve">
+    <value>I_mprimantă:</value>
+  </data>
+  <data name="PrintDialog_PrintersUnreadable" xml:space="preserve">
+    <value>Imprimantele nu au putut fi citite. {0}</value>
+  </data>
+  <data name="PrintDialog_Selection" xml:space="preserve">
+    <value>_Selecție</value>
+  </data>
+  <data name="PrintDialog_ShortEdge" xml:space="preserve">
+    <value>Întoarcere pe latura scurtă</value>
+  </data>
+  <data name="PrintDialog_Title" xml:space="preserve">
+    <value>Imprimare</value>
+  </data>
+  <data name="PrintDialog_TwoSided" xml:space="preserve">
+    <value>_Față-verso:</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_Bottom" xml:space="preserve">
+    <value>Jos</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_LeftEdge" xml:space="preserve">
+    <value>Marginea din stânga</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_PageDown" xml:space="preserve">
+    <value>Pagină în jos</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_PageLeft" xml:space="preserve">
+    <value>Pagină la stânga</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_PageRight" xml:space="preserve">
+    <value>Pagină la dreapta</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_PageUp" xml:space="preserve">
+    <value>Pagină în sus</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_RightEdge" xml:space="preserve">
+    <value>Marginea din dreapta</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollDown" xml:space="preserve">
+    <value>Derulare în jos</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollHere" xml:space="preserve">
+    <value>Derulare aici</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollLeft" xml:space="preserve">
+    <value>Derulare la stânga</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollRight" xml:space="preserve">
+    <value>Derulare la dreapta</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollUp" xml:space="preserve">
+    <value>Derulare în sus</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_Top" xml:space="preserve">
+    <value>Sus</value>
+  </data>
+  <data name="TextBox_ContextMenu_Copy" xml:space="preserve">
+    <value>_Copiere</value>
+  </data>
+  <data name="TextBox_ContextMenu_Cut" xml:space="preserve">
+    <value>_Decupare</value>
+  </data>
+  <data name="TextBox_ContextMenu_Description_DBCSSpace" xml:space="preserve">
+    <value>(Spațiu DBCS)</value>
+  </data>
+  <data name="TextBox_ContextMenu_Description_SBCSSpace" xml:space="preserve">
+    <value>(Spațiu SBCS)</value>
+  </data>
+  <data name="TextBox_ContextMenu_IgnoreAll" xml:space="preserve">
+    <value>_Ignorare totală</value>
+  </data>
+  <data name="TextBox_ContextMenu_More" xml:space="preserve">
+    <value>M_ai multe...</value>
+  </data>
+  <data name="TextBox_ContextMenu_NoSpellingSuggestions" xml:space="preserve">
+    <value>(nicio sugestie ortografică)</value>
+  </data>
+  <data name="TextBox_ContextMenu_Paste" xml:space="preserve">
+    <value>_Lipire</value>
+  </data>
+  <data name="WebBrowser_MessageTitle" xml:space="preserve">
+    <value>Mesaj de la pagina web</value>
+  </data>
+</root>

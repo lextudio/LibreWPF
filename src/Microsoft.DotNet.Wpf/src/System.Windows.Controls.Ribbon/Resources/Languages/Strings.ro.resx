@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the texts that a user sees. A missing one falls back to the parent language, then to English. -->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="InRibbonGallery_ScrollDownButtonAutomationName" xml:space="preserve">
+    <value>Un rând în jos</value>
+  </data>
+  <data name="InRibbonGallery_ScrollUpButtonAutomationName" xml:space="preserve">
+    <value>Un rând în sus</value>
+  </data>
+  <data name="RibbonContextMenu_AddGalleryToQAT" xml:space="preserve">
+    <value>_Adăugare galerie la bara de instrumente Acces rapid</value>
+  </data>
+  <data name="RibbonContextMenu_AddToQAT" xml:space="preserve">
+    <value>_Adăugare la bara de instrumente Acces rapid</value>
+  </data>
+  <data name="RibbonContextMenu_MaximizeTheRibbon" xml:space="preserve">
+    <value>Ma_ximizare panglică</value>
+  </data>
+  <data name="RibbonContextMenu_MinimizeTheRibbon" xml:space="preserve">
+    <value>Mi_nimizare panglică</value>
+  </data>
+  <data name="RibbonContextMenu_RemoveFromQAT" xml:space="preserve">
+    <value>_Eliminare din bara de instrumente Acces rapid</value>
+  </data>
+  <data name="RibbonContextMenu_ShowQATAbove" xml:space="preserve">
+    <value>Afișare _bară de instrumente Acces rapid deasupra panglicii</value>
+  </data>
+  <data name="RibbonContextMenu_ShowQATBelow" xml:space="preserve">
+    <value>Afișare _bară de instrumente Acces rapid sub panglică</value>
+  </data>
+  <data name="RibbonGallery_AllFilter" xml:space="preserve">
+    <value>Toate</value>
+  </data>
+  <data name="RibbonQuickAccessToolBar_OverflowButtonToolTip" xml:space="preserve">
+    <value>Mai multe controale</value>
+  </data>
+</root>

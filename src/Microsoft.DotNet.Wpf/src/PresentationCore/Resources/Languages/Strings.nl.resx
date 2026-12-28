@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the texts that a user sees. A missing one falls back to the parent language, then to English. -->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="BrowseBackText" xml:space="preserve">
+    <value>Vorige</value>
+  </data>
+  <data name="BrowseForwardText" xml:space="preserve">
+    <value>Volgende</value>
+  </data>
+  <data name="BrowseHomeText" xml:space="preserve">
+    <value>Startpagina</value>
+  </data>
+  <data name="BrowseStopText" xml:space="preserve">
+    <value>Stoppen</value>
+  </data>
+  <data name="CancelPrintText" xml:space="preserve">
+    <value>Afdrukken annuleren</value>
+  </data>
+  <data name="CloseText" xml:space="preserve">
+    <value>Sluiten</value>
+  </data>
+  <data name="ContextMenuText" xml:space="preserve">
+    <value>Contextmenu</value>
+  </data>
+  <data name="CopyText" xml:space="preserve">
+    <value>Kopiëren</value>
+  </data>
+  <data name="CorrectionListText" xml:space="preserve">
+    <value>Correctielijst</value>
+  </data>
+  <data name="CutText" xml:space="preserve">
+    <value>Knippen</value>
+  </data>
+  <data name="DecreaseZoomText" xml:space="preserve">
+    <value>Uitzoomen</value>
+  </data>
+  <data name="DeleteText" xml:space="preserve">
+    <value>Verwijderen</value>
+  </data>
+  <data name="ExtendSelectionDownText" xml:space="preserve">
+    <value>Selectie omlaag uitbreiden</value>
+  </data>
+  <data name="ExtendSelectionLeftText" xml:space="preserve">
+    <value>Selectie naar links uitbreiden</value>
+  </data>
+  <data name="ExtendSelectionRightText" xml:space="preserve">
+    <value>Selectie naar rechts uitbreiden</value>
+  </data>
+  <data name="ExtendSelectionUpText" xml:space="preserve">
+    <value>Selectie omhoog uitbreiden</value>
+  </data>
+  <data name="FavoritesText" xml:space="preserve">
+    <value>Favorieten</value>
+  </data>
+  <data name="FindText" xml:space="preserve">
+    <value>Zoeken</value>
+  </data>
+  <data name="FirstPageText" xml:space="preserve">
+    <value>Eerste pagina</value>
+  </data>
+  <data name="GoToPageText" xml:space="preserve">
+    <value>Naar pagina</value>
+  </data>
+  <data name="HelpText" xml:space="preserve">
+    <value>Help</value>
+  </data>
+  <data name="IncreaseZoomText" xml:space="preserve">
+    <value>Inzoomen</value>
+  </data>
+  <data name="LastPageText" xml:space="preserve">
+    <value>Laatste pagina</value>
+  </data>
+  <data name="MediaBoostBassText" xml:space="preserve">
+    <value>Bas versterken</value>
+  </data>
+  <data name="MediaChannelDownText" xml:space="preserve">
+    <value>Kanaal omlaag</value>
+  </data>
+  <data name="MediaChannelUpText" xml:space="preserve">
+    <value>Kanaal omhoog</value>
+  </data>
+  <data name="MediaDecreaseBassText" xml:space="preserve">
+    <value>Bas verlagen</value>
+  </data>
+  <data name="MediaDecreaseMicrophoneVolumeText" xml:space="preserve">
+    <value>Microfoonvolume verlagen</value>
+  </data>
+  <data name="MediaDecreaseTrebleText" xml:space="preserve">
+    <value>Treble verlagen</value>
+  </data>
+  <data name="MediaDecreaseVolumeText" xml:space="preserve">
+    <value>Volume verlagen</value>
+  </data>
+  <data name="MediaFastForwardText" xml:space="preserve">
+    <value>Vooruitspoelen</value>
+  </data>
+  <data name="MediaIncreaseBassText" xml:space="preserve">
+    <value>Bas verhogen</value>
+  </data>
+  <data name="MediaIncreaseMicrophoneVolumeText" xml:space="preserve">
+    <value>Microfoonvolume verhogen</value>
+  </data>
+  <data name="MediaIncreaseTrebleText" xml:space="preserve">
+    <value>Treble verhogen</value>
+  </data>
+  <data name="MediaIncreaseVolumeText" xml:space="preserve">
+    <value>Volume verhogen</value>
+  </data>
+  <data name="MediaMuteMicrophoneVolumeText" xml:space="preserve">
+    <value>Microfoon dempen</value>
+  </data>
+  <data name="MediaMuteVolumeText" xml:space="preserve">
+    <value>Volume dempen</value>
+  </data>
+  <data name="MediaNextTrackText" xml:space="preserve">
+    <value>Volgende nummer</value>
+  </data>
+  <data name="MediaPauseText" xml:space="preserve">
+    <value>Onderbreken</value>
+  </data>
+  <data name="MediaPlayText" xml:space="preserve">
+    <value>Afspelen</value>
+  </data>
+  <data name="MediaPreviousTrackText" xml:space="preserve">
+    <value>Vorige nummer</value>
+  </data>
+  <data name="MediaRecordText" xml:space="preserve">
+    <value>Opnemen</value>
+  </data>
+  <data name="MediaRewindText" xml:space="preserve">
+    <value>Terugspoelen</value>
+  </data>
+  <data name="MediaSelectText" xml:space="preserve">
+    <value>Selecteren</value>
+  </data>
+  <data name="MediaStopText" xml:space="preserve">
+    <value>Stoppen</value>
+  </data>
+  <data name="MediaToggleMicrophoneOnOffText" xml:space="preserve">
+    <value>Microfoon in-/uitschakelen</value>
+  </data>
+  <data name="MediaTogglePlayPauseText" xml:space="preserve">
+    <value>Schakelen tussen afspelen en onderbreken</value>
+  </data>
+  <data name="MoveDownText" xml:space="preserve">
+    <value>Omlaag</value>
+  </data>
+  <data name="MoveFocusBackText" xml:space="preserve">
+    <value>Focus terug</value>
+  </data>
+  <data name="MoveFocusDownText" xml:space="preserve">
+    <value>Focus omlaag</value>
+  </data>
+  <data name="MoveFocusForwardText" xml:space="preserve">
+    <value>Focus vooruit</value>
+  </data>
+  <data name="MoveFocusPageDownText" xml:space="preserve">
+    <value>Focus pagina omlaag</value>
+  </data>
+  <data name="MoveFocusPageUpText" xml:space="preserve">
+    <value>Focus pagina omhoog</value>
+  </data>
+  <data name="MoveFocusUpText" xml:space="preserve">
+    <value>Focus omhoog</value>
+  </data>
+  <data name="MoveLeftText" xml:space="preserve">
+    <value>Naar links</value>
+  </data>
+  <data name="MoveRightText" xml:space="preserve">
+    <value>Naar rechts</value>
+  </data>
+  <data name="MoveToEndText" xml:space="preserve">
+    <value>Naar einde</value>
+  </data>
+  <data name="MoveToHomeText" xml:space="preserve">
+    <value>Naar begin</value>
+  </data>
+  <data name="MoveToPageDownText" xml:space="preserve">
+    <value>Pagina omlaag</value>
+  </data>
+  <data name="MoveToPageUpText" xml:space="preserve">
+    <value>Pagina omhoog</value>
+  </data>
+  <data name="MoveUpText" xml:space="preserve">
+    <value>Omhoog</value>
+  </data>
+  <data name="NavigateJournalText" xml:space="preserve">
+    <value>Door geschiedenis navigeren</value>
+  </data>
+  <data name="NewText" xml:space="preserve">
+    <value>Nieuw</value>
+  </data>
+  <data name="NextPageText" xml:space="preserve">
+    <value>Volgende pagina</value>
+  </data>
+  <data name="OpenText" xml:space="preserve">
+    <value>Openen</value>
+  </data>
+  <data name="PasteText" xml:space="preserve">
+    <value>Plakken</value>
+  </data>
+  <data name="PreviousPageText" xml:space="preserve">
+    <value>Vorige pagina</value>
+  </data>
+  <data name="PrintPreviewText" xml:space="preserve">
+    <value>Afdrukvoorbeeld</value>
+  </data>
+  <data name="PrintText" xml:space="preserve">
+    <value>Afdrukken</value>
+  </data>
+  <data name="PropertiesText" xml:space="preserve">
+    <value>Eigenschappen</value>
+  </data>
+  <data name="RedoText" xml:space="preserve">
+    <value>Opnieuw</value>
+  </data>
+  <data name="RefreshText" xml:space="preserve">
+    <value>Vernieuwen</value>
+  </data>
+  <data name="ReplaceText" xml:space="preserve">
+    <value>Vervangen</value>
+  </data>
+  <data name="SaveAsText" xml:space="preserve">
+    <value>Opslaan als</value>
+  </data>
+  <data name="SaveText" xml:space="preserve">
+    <value>Opslaan</value>
+  </data>
+  <data name="ScrollByLineText" xml:space="preserve">
+    <value>Per regel schuiven</value>
+  </data>
+  <data name="ScrollPageDownText" xml:space="preserve">
+    <value>Pagina omlaag schuiven</value>
+  </data>
+  <data name="ScrollPageLeftText" xml:space="preserve">
+    <value>Pagina naar links schuiven</value>
+  </data>
+  <data name="ScrollPageRightText" xml:space="preserve">
+    <value>Pagina naar rechts schuiven</value>
+  </data>
+  <data name="ScrollPageUpText" xml:space="preserve">
+    <value>Pagina omhoog schuiven</value>
+  </data>
+  <data name="SearchText" xml:space="preserve">
+    <value>Zoeken</value>
+  </data>
+  <data name="SelectAllText" xml:space="preserve">
+    <value>Alles selecteren</value>
+  </data>
+  <data name="SelectToEndText" xml:space="preserve">
+    <value>Tot einde selecteren</value>
+  </data>
+  <data name="SelectToHomeText" xml:space="preserve">
+    <value>Tot begin selecteren</value>
+  </data>
+  <data name="SelectToPageDownText" xml:space="preserve">
+    <value>Pagina omlaag selecteren</value>
+  </data>
+  <data name="SelectToPageUpText" xml:space="preserve">
+    <value>Pagina omhoog selecteren</value>
+  </data>
+  <data name="StopText" xml:space="preserve">
+    <value>Stoppen</value>
+  </data>
+  <data name="TextComposition_NullResultText" xml:space="preserve">
+    <value>De resultaattekst mag niet null zijn.</value>
+  </data>
+  <data name="UndoText" xml:space="preserve">
+    <value>Ongedaan maken</value>
+  </data>
+  <data name="ZoomText" xml:space="preserve">
+    <value>Zoomen</value>
+  </data>
+</root>

@@ -195,8 +195,8 @@ namespace System.Windows.Controls
 
             private MessageBoxResult ShowMessage(string text, MessageBoxButton buttons) => browser.Dispatcher.Invoke(() =>
             {
-                const string Title = "Message from webpage"; // as Internet Explorer names it
-                return Window.GetWindow(browser) is { } owner ? MessageBox.Show(owner, text, Title, buttons) : MessageBox.Show(text, Title, buttons);
+                string title = SR.WebBrowser_MessageTitle; // as Internet Explorer names it
+                return Window.GetWindow(browser) is { } owner ? MessageBox.Show(owner, text, title, buttons) : MessageBox.Show(text, title, buttons);
             }, Threading.DispatcherPriority.Send);
 
             private void Raise(string url, Action<NavigationEventArgs> raise)

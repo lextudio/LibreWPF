@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the texts that a user sees. A missing one falls back to the parent language, then to English. -->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="BrowseBackText" xml:space="preserve">
+    <value>Tilbake</value>
+  </data>
+  <data name="BrowseForwardText" xml:space="preserve">
+    <value>Fremover</value>
+  </data>
+  <data name="BrowseHomeText" xml:space="preserve">
+    <value>Startside</value>
+  </data>
+  <data name="BrowseStopText" xml:space="preserve">
+    <value>Stopp</value>
+  </data>
+  <data name="CancelPrintText" xml:space="preserve">
+    <value>Avbryt utskrift</value>
+  </data>
+  <data name="CloseText" xml:space="preserve">
+    <value>Lukk</value>
+  </data>
+  <data name="ContextMenuText" xml:space="preserve">
+    <value>Hurtigmeny</value>
+  </data>
+  <data name="CopyText" xml:space="preserve">
+    <value>Kopier</value>
+  </data>
+  <data name="CorrectionListText" xml:space="preserve">
+    <value>Korrigeringsliste</value>
+  </data>
+  <data name="CutText" xml:space="preserve">
+    <value>Klipp ut</value>
+  </data>
+  <data name="DecreaseZoomText" xml:space="preserve">
+    <value>Zoom ut</value>
+  </data>
+  <data name="DeleteText" xml:space="preserve">
+    <value>Slett</value>
+  </data>
+  <data name="ExtendSelectionDownText" xml:space="preserve">
+    <value>Utvid merket område nedover</value>
+  </data>
+  <data name="ExtendSelectionLeftText" xml:space="preserve">
+    <value>Utvid merket område til venstre</value>
+  </data>
+  <data name="ExtendSelectionRightText" xml:space="preserve">
+    <value>Utvid merket område til høyre</value>
+  </data>
+  <data name="ExtendSelectionUpText" xml:space="preserve">
+    <value>Utvid merket område oppover</value>
+  </data>
+  <data name="FavoritesText" xml:space="preserve">
+    <value>Favoritter</value>
+  </data>
+  <data name="FindText" xml:space="preserve">
+    <value>Finn</value>
+  </data>
+  <data name="FirstPageText" xml:space="preserve">
+    <value>Første side</value>
+  </data>
+  <data name="GoToPageText" xml:space="preserve">
+    <value>Gå til side</value>
+  </data>
+  <data name="HelpText" xml:space="preserve">
+    <value>Hjelp</value>
+  </data>
+  <data name="IncreaseZoomText" xml:space="preserve">
+    <value>Zoom inn</value>
+  </data>
+  <data name="LastPageText" xml:space="preserve">
+    <value>Siste side</value>
+  </data>
+  <data name="MediaBoostBassText" xml:space="preserve">
+    <value>Forsterk bass</value>
+  </data>
+  <data name="MediaChannelDownText" xml:space="preserve">
+    <value>Kanal ned</value>
+  </data>
+  <data name="MediaChannelUpText" xml:space="preserve">
+    <value>Kanal opp</value>
+  </data>
+  <data name="MediaDecreaseBassText" xml:space="preserve">
+    <value>Reduser bass</value>
+  </data>
+  <data name="MediaDecreaseMicrophoneVolumeText" xml:space="preserve">
+    <value>Senk mikrofonvolumet</value>
+  </data>
+  <data name="MediaDecreaseTrebleText" xml:space="preserve">
+    <value>Reduser diskant</value>
+  </data>
+  <data name="MediaDecreaseVolumeText" xml:space="preserve">
+    <value>Senk volumet</value>
+  </data>
+  <data name="MediaFastForwardText" xml:space="preserve">
+    <value>Spol fremover</value>
+  </data>
+  <data name="MediaIncreaseBassText" xml:space="preserve">
+    <value>Øk bass</value>
+  </data>
+  <data name="MediaIncreaseMicrophoneVolumeText" xml:space="preserve">
+    <value>Øk mikrofonvolumet</value>
+  </data>
+  <data name="MediaIncreaseTrebleText" xml:space="preserve">
+    <value>Øk diskant</value>
+  </data>
+  <data name="MediaIncreaseVolumeText" xml:space="preserve">
+    <value>Øk volumet</value>
+  </data>
+  <data name="MediaMuteMicrophoneVolumeText" xml:space="preserve">
+    <value>Demp mikrofonen</value>
+  </data>
+  <data name="MediaMuteVolumeText" xml:space="preserve">
+    <value>Demp volumet</value>
+  </data>
+  <data name="MediaNextTrackText" xml:space="preserve">
+    <value>Neste spor</value>
+  </data>
+  <data name="MediaPauseText" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="MediaPlayText" xml:space="preserve">
+    <value>Spill av</value>
+  </data>
+  <data name="MediaPreviousTrackText" xml:space="preserve">
+    <value>Forrige spor</value>
+  </data>
+  <data name="MediaRecordText" xml:space="preserve">
+    <value>Ta opp</value>
+  </data>
+  <data name="MediaRewindText" xml:space="preserve">
+    <value>Spol tilbake</value>
+  </data>
+  <data name="MediaSelectText" xml:space="preserve">
+    <value>Velg</value>
+  </data>
+  <data name="MediaStopText" xml:space="preserve">
+    <value>Stopp</value>
+  </data>
+  <data name="MediaToggleMicrophoneOnOffText" xml:space="preserve">
+    <value>Slå mikrofon av/på</value>
+  </data>
+  <data name="MediaTogglePlayPauseText" xml:space="preserve">
+    <value>Veksle mellom avspilling og pause</value>
+  </data>
+  <data name="MoveDownText" xml:space="preserve">
+    <value>Flytt ned</value>
+  </data>
+  <data name="MoveFocusBackText" xml:space="preserve">
+    <value>Flytt fokus bakover</value>
+  </data>
+  <data name="MoveFocusDownText" xml:space="preserve">
+    <value>Flytt fokus ned</value>
+  </data>
+  <data name="MoveFocusForwardText" xml:space="preserve">
+    <value>Flytt fokus fremover</value>
+  </data>
+  <data name="MoveFocusPageDownText" xml:space="preserve">
+    <value>Flytt fokus én side ned</value>
+  </data>
+  <data name="MoveFocusPageUpText" xml:space="preserve">
+    <value>Flytt fokus én side opp</value>
+  </data>
+  <data name="MoveFocusUpText" xml:space="preserve">
+    <value>Flytt fokus opp</value>
+  </data>
+  <data name="MoveLeftText" xml:space="preserve">
+    <value>Flytt til venstre</value>
+  </data>
+  <data name="MoveRightText" xml:space="preserve">
+    <value>Flytt til høyre</value>
+  </data>
+  <data name="MoveToEndText" xml:space="preserve">
+    <value>Flytt til slutten</value>
+  </data>
+  <data name="MoveToHomeText" xml:space="preserve">
+    <value>Flytt til begynnelsen</value>
+  </data>
+  <data name="MoveToPageDownText" xml:space="preserve">
+    <value>Flytt én side ned</value>
+  </data>
+  <data name="MoveToPageUpText" xml:space="preserve">
+    <value>Flytt én side opp</value>
+  </data>
+  <data name="MoveUpText" xml:space="preserve">
+    <value>Flytt opp</value>
+  </data>
+  <data name="NavigateJournalText" xml:space="preserve">
+    <value>Naviger i loggen</value>
+  </data>
+  <data name="NewText" xml:space="preserve">
+    <value>Ny</value>
+  </data>
+  <data name="NextPageText" xml:space="preserve">
+    <value>Neste side</value>
+  </data>
+  <data name="OpenText" xml:space="preserve">
+    <value>Åpne</value>
+  </data>
+  <data name="PasteText" xml:space="preserve">
+    <value>Lim inn</value>
+  </data>
+  <data name="PreviousPageText" xml:space="preserve">
+    <value>Forrige side</value>
+  </data>
+  <data name="PrintPreviewText" xml:space="preserve">
+    <value>Forhåndsvisning</value>
+  </data>
+  <data name="PrintText" xml:space="preserve">
+    <value>Skriv ut</value>
+  </data>
+  <data name="PropertiesText" xml:space="preserve">
+    <value>Egenskaper</value>
+  </data>
+  <data name="RedoText" xml:space="preserve">
+    <value>Gjør om</value>
+  </data>
+  <data name="RefreshText" xml:space="preserve">
+    <value>Oppdater</value>
+  </data>
+  <data name="ReplaceText" xml:space="preserve">
+    <value>Erstatt</value>
+  </data>
+  <data name="SaveAsText" xml:space="preserve">
+    <value>Lagre som</value>
+  </data>
+  <data name="SaveText" xml:space="preserve">
+    <value>Lagre</value>
+  </data>
+  <data name="ScrollByLineText" xml:space="preserve">
+    <value>Rull linje for linje</value>
+  </data>
+  <data name="ScrollPageDownText" xml:space="preserve">
+    <value>Rull én side ned</value>
+  </data>
+  <data name="ScrollPageLeftText" xml:space="preserve">
+    <value>Rull én side til venstre</value>
+  </data>
+  <data name="ScrollPageRightText" xml:space="preserve">
+    <value>Rull én side til høyre</value>
+  </data>
+  <data name="ScrollPageUpText" xml:space="preserve">
+    <value>Rull én side opp</value>
+  </data>
+  <data name="SearchText" xml:space="preserve">
+    <value>Søk</value>
+  </data>
+  <data name="SelectAllText" xml:space="preserve">
+    <value>Merk alt</value>
+  </data>
+  <data name="SelectToEndText" xml:space="preserve">
+    <value>Merk til slutten</value>
+  </data>
+  <data name="SelectToHomeText" xml:space="preserve">
+    <value>Merk til begynnelsen</value>
+  </data>
+  <data name="SelectToPageDownText" xml:space="preserve">
+    <value>Merk én side ned</value>
+  </data>
+  <data name="SelectToPageUpText" xml:space="preserve">
+    <value>Merk én side opp</value>
+  </data>
+  <data name="StopText" xml:space="preserve">
+    <value>Stopp</value>
+  </data>
+  <data name="TextComposition_NullResultText" xml:space="preserve">
+    <value>Resultatteksten kan ikke være null.</value>
+  </data>
+  <data name="UndoText" xml:space="preserve">
+    <value>Angre</value>
+  </data>
+  <data name="ZoomText" xml:space="preserve">
+    <value>Zoom</value>
+  </data>
+</root>

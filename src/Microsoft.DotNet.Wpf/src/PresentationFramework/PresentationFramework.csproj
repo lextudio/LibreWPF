@@ -733,6 +733,7 @@
     <Compile Include="System\Windows\Controls\Primitives\RepeatButton.cs" />
     <Compile Include="System\Windows\Controls\Primitives\ResizeGrip.cs" />
     <Compile Include="System\Windows\Controls\Primitives\ScrollBar.cs" />
+    <Compile Include="System\Windows\Controls\Primitives\TemplateButtonName.cs" />
     <Compile Include="System\Windows\Controls\Primitives\ScrollContentPresenter.cs" />
     <Compile Include="System\Windows\Controls\Primitives\ScrollEventArgs.cs" />
     <Compile Include="System\Windows\Controls\Primitives\SelectiveScrollingGrid.cs" />

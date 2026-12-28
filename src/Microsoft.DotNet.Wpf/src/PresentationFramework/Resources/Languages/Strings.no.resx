@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the texts that a user sees. A missing one falls back to the parent language, then to English. -->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="CalendarAutomationPeer_BlackoutDayHelpText" xml:space="preserve">
+    <value>Sperret dag – {0}</value>
+  </data>
+  <data name="CalendarAutomationPeer_CalendarButtonLocalizedControlType" xml:space="preserve">
+    <value>Kalenderknapp</value>
+  </data>
+  <data name="CalendarAutomationPeer_DayButtonLocalizedControlType" xml:space="preserve">
+    <value>Dagknapp</value>
+  </data>
+  <data name="CalendarAutomationPeer_DecadeMode" xml:space="preserve">
+    <value>Tiår</value>
+  </data>
+  <data name="CalendarAutomationPeer_MonthMode" xml:space="preserve">
+    <value>Måned</value>
+  </data>
+  <data name="CalendarAutomationPeer_YearMode" xml:space="preserve">
+    <value>År</value>
+  </data>
+  <data name="Calendar_NextButtonName" xml:space="preserve">
+    <value>Neste-knapp</value>
+  </data>
+  <data name="Calendar_NextName" xml:space="preserve">
+    <value>Neste</value>
+  </data>
+  <data name="Calendar_PreviousButtonName" xml:space="preserve">
+    <value>Forrige-knapp</value>
+  </data>
+  <data name="Calendar_PreviousName" xml:space="preserve">
+    <value>Forrige</value>
+  </data>
+  <data name="DataGridCellItemAutomationPeer_LocalizedControlType" xml:space="preserve">
+    <value>datarutenettcelle</value>
+  </data>
+  <data name="DataGridCellItemAutomationPeer_NameCoreFormat" xml:space="preserve">
+    <value>Element: {0}, kolonnens visningsindeks: {1}</value>
+  </data>
+  <data name="DataGridColumnHeaderItemAutomationPeer_NameCoreFormat" xml:space="preserve">
+    <value>Kolonneoverskrift: visningsindeks: {0}</value>
+  </data>
+  <data name="DatePickerAutomationPeer_LocalizedControlType" xml:space="preserve">
+    <value>datovelger</value>
+  </data>
+  <data name="DatePickerTextBox_DefaultWatermarkText" xml:space="preserve">
+    <value>&lt;Skriv inn tekst her&gt;</value>
+  </data>
+  <data name="DatePicker_DropDownButtonName" xml:space="preserve">
+    <value>Vis kalender</value>
+  </data>
+  <data name="DatePicker_WatermarkText" xml:space="preserve">
+    <value>Velg en dato</value>
+  </data>
+  <data name="DocumentViewerSearchCompleteTitle" xml:space="preserve">
+    <value>Finn</value>
+  </data>
+  <data name="DocumentViewerSearchDownCompleteLabel" xml:space="preserve">
+    <value>Søkte til slutten av dokumentet. Finner ikke {0}.</value>
+  </data>
+  <data name="DocumentViewerSearchUpCompleteLabel" xml:space="preserve">
+    <value>Søkte til begynnelsen av dokumentet. Finner ikke {0}.</value>
+  </data>
+  <data name="DocumentViewerViewFitToHeightCommandText" xml:space="preserve">
+    <value>Sidehøyde</value>
+  </data>
+  <data name="DocumentViewerViewFitToMaxPagesAcrossCommandText" xml:space="preserve">
+    <value>Tilpass sider</value>
+  </data>
+  <data name="DocumentViewerViewFitToWidthCommandText" xml:space="preserve">
+    <value>Sidebredde</value>
+  </data>
+  <data name="DocumentViewerViewThumbnailsCommandText" xml:space="preserve">
+    <value>Vis miniatyrbilder</value>
+  </data>
+  <data name="FileDialogCreatePrompt" xml:space="preserve">
+    <value>{0} finnes ikke.
+Vil du opprette den?</value>
+  </data>
+  <data name="FileDialogFileNotFound" xml:space="preserve">
+    <value>{0} finnes ikke.
+Kontroller at filnavnet er riktig.</value>
+  </data>
+  <data name="FileDialogOverwritePrompt" xml:space="preserve">
+    <value>{0} finnes allerede.
+Vil du erstatte den?</value>
+  </data>
+  <data name="FlowDocumentReader_MultipleViewProvider_PageViewName" xml:space="preserve">
+    <value>Side</value>
+  </data>
+  <data name="FlowDocumentReader_MultipleViewProvider_ScrollViewName" xml:space="preserve">
+    <value>Rull</value>
+  </data>
+  <data name="FlowDocumentReader_MultipleViewProvider_TwoPageViewName" xml:space="preserve">
+    <value>To sider</value>
+  </data>
+  <data name="PrintDialog_All" xml:space="preserve">
+    <value>_Alle</value>
+  </data>
+  <data name="PrintDialog_Cancel" xml:space="preserve">
+    <value>Avbryt</value>
+  </data>
+  <data name="PrintDialog_Color" xml:space="preserve">
+    <value>_Farge:</value>
+  </data>
+  <data name="PrintDialog_Copies" xml:space="preserve">
+    <value>Antall _kopier:</value>
+  </data>
+  <data name="PrintDialog_CurrentPage" xml:space="preserve">
+    <value>_Gjeldende side</value>
+  </data>
+  <data name="PrintDialog_Grayscale" xml:space="preserve">
+    <value>Gråtoner</value>
+  </data>
+  <data name="PrintDialog_InColor" xml:space="preserve">
+    <value>Farge</value>
+  </data>
+  <data name="PrintDialog_Landscape" xml:space="preserve">
+    <value>Liggende</value>
+  </data>
+  <data name="PrintDialog_LongEdge" xml:space="preserve">
+    <value>Vend langs langsiden</value>
+  </data>
+  <data name="PrintDialog_Monochrome" xml:space="preserve">
+    <value>Svart-hvitt</value>
+  </data>
+  <data name="PrintDialog_NoPrinters" xml:space="preserve">
+    <value>Det finnes ingen skrivere. Legg til en i systeminnstillingene, og skriv ut på nytt.</value>
+  </data>
+  <data name="PrintDialog_Offline" xml:space="preserve">
+    <value>{0} (frakoblet)</value>
+  </data>
+  <data name="PrintDialog_OneSided" xml:space="preserve">
+    <value>Nei</value>
+  </data>
+  <data name="PrintDialog_Orientation" xml:space="preserve">
+    <value>Ret_ning:</value>
+  </data>
+  <data name="PrintDialog_PageRange" xml:space="preserve">
+    <value>S_ider:</value>
+  </data>
+  <data name="PrintDialog_PageRangeName" xml:space="preserve">
+    <value>Sideområde</value>
+  </data>
+  <data name="PrintDialog_Pages" xml:space="preserve">
+    <value>Sider:</value>
+  </data>
+  <data name="PrintDialog_PaperSize" xml:space="preserve">
+    <value>Papirst_ørrelse:</value>
+  </data>
+  <data name="PrintDialog_Portrait" xml:space="preserve">
+    <value>Stående</value>
+  </data>
+  <data name="PrintDialog_Print" xml:space="preserve">
+    <value>Skriv _ut</value>
+  </data>
+  <data name="PrintDialog_Printer" xml:space="preserve">
+    <value>Sk_river:</value>
+  </data>
+  <data name="PrintDialog_PrintersUnreadable" xml:space="preserve">
+    <value>Kan ikke lese skriverne. {0}</value>
+  </data>
+  <data name="PrintDialog_Selection" xml:space="preserve">
+    <value>_Merket område</value>
+  </data>
+  <data name="PrintDialog_ShortEdge" xml:space="preserve">
+    <value>Vend langs kortsiden</value>
+  </data>
+  <data name="PrintDialog_Title" xml:space="preserve">
+    <value>Skriv ut</value>
+  </data>
+  <data name="PrintDialog_TwoSided" xml:space="preserve">
+    <value>_Tosidig:</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_Bottom" xml:space="preserve">
+    <value>Nederst</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_LeftEdge" xml:space="preserve">
+    <value>Venstre kant</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_PageDown" xml:space="preserve">
+    <value>Side ned</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_PageLeft" xml:space="preserve">
+    <value>Side til venstre</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_PageRight" xml:space="preserve">
+    <value>Side til høyre</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_PageUp" xml:space="preserve">
+    <value>Side opp</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_RightEdge" xml:space="preserve">
+    <value>Høyre kant</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollDown" xml:space="preserve">
+    <value>Rull ned</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollHere" xml:space="preserve">
+    <value>Rull hit</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollLeft" xml:space="preserve">
+    <value>Rull til venstre</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollRight" xml:space="preserve">
+    <value>Rull til høyre</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollUp" xml:space="preserve">
+    <value>Rull opp</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_Top" xml:space="preserve">
+    <value>Øverst</value>
+  </data>
+  <data name="TextBox_ContextMenu_Copy" xml:space="preserve">
+    <value>_Kopier</value>
+  </data>
+  <data name="TextBox_ContextMenu_Cut" xml:space="preserve">
+    <value>Klipp u_t</value>
+  </data>
+  <data name="TextBox_ContextMenu_Description_DBCSSpace" xml:space="preserve">
+    <value>(DBCS-mellomrom)</value>
+  </data>
+  <data name="TextBox_ContextMenu_Description_SBCSSpace" xml:space="preserve">
+    <value>(SBCS-mellomrom)</value>
+  </data>
+  <data name="TextBox_ContextMenu_IgnoreAll" xml:space="preserve">
+    <value>_Ignorer alle</value>
+  </data>
+  <data name="TextBox_ContextMenu_More" xml:space="preserve">
+    <value>M_er...</value>
+  </data>
+  <data name="TextBox_ContextMenu_NoSpellingSuggestions" xml:space="preserve">
+    <value>(ingen staveforslag)</value>
+  </data>
+  <data name="TextBox_ContextMenu_Paste" xml:space="preserve">
+    <value>_Lim inn</value>
+  </data>
+  <data name="WebBrowser_MessageTitle" xml:space="preserve">
+    <value>Melding fra nettside</value>
+  </data>
+</root>

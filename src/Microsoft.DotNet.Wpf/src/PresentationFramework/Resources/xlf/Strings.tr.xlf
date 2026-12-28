@@ -457,6 +457,11 @@
         <target state="translated">İleri düğmesi</target>
         <note />
       </trans-unit>
+      <trans-unit id="Calendar_NextName">
+        <source>Next</source>
+        <target state="translated">İleri</target>
+        <note />
+      </trans-unit>
       <trans-unit id="Calendar_OnDisplayModePropertyChanged_InvalidValue">
         <source>DisplayMode value is not valid.</source>
         <target state="translated">DisplayMode değeri geçerli değil.</target>
@@ -485,6 +490,11 @@
       <trans-unit id="Calendar_PreviousButtonName">
         <source>Previous button</source>
         <target state="translated">Önceki düğmesi</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Calendar_PreviousName">
+        <source>Previous</source>
+        <target state="translated">Önceki</target>
         <note />
       </trans-unit>
       <trans-unit id="Calendar_UnSelectableDates">
@@ -4468,6 +4478,136 @@ Değiştirmek istiyor musunuz?</target>
         <target state="translated">Sıfır bu özellik için geçerli bir değer değildir.</target>
         <note />
       </trans-unit>
+      <trans-unit id="PrintDialog_All">
+        <source>_All</source>
+        <target state="translated">_Tümü</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Cancel">
+        <source>Cancel</source>
+        <target state="translated">İptal</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Color">
+        <source>_Color:</source>
+        <target state="translated">_Renk:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Copies">
+        <source>Cop_ies:</source>
+        <target state="translated">Kopya _sayısı:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_CurrentPage">
+        <source>C_urrent page</source>
+        <target state="translated">_Geçerli sayfa</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Grayscale">
+        <source>Grayscale</source>
+        <target state="translated">Gri tonlama</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_InColor">
+        <source>Color</source>
+        <target state="translated">Renk</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Landscape">
+        <source>Landscape</source>
+        <target state="translated">Yatay</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_LongEdge">
+        <source>Flip on the long edge</source>
+        <target state="translated">Uzun kenardan çevir</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Monochrome">
+        <source>Black and white</source>
+        <target state="translated">Siyah beyaz</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_NoPrinters">
+        <source>There are no printers. Add one in the system settings, then print again.</source>
+        <target state="translated">Yazıcı yok. Sistem ayarlarından bir yazıcı ekleyin ve yeniden yazdırın.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Offline">
+        <source>{0} (offline)</source>
+        <target state="translated">{0} (çevrimdışı)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_OneSided">
+        <source>No</source>
+        <target state="translated">Hayır</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Orientation">
+        <source>_Orientation:</source>
+        <target state="translated">Y_önlendirme:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_PageRange">
+        <source>Pa_ges:</source>
+        <target state="translated">Say_falar:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_PageRangeName">
+        <source>Page range</source>
+        <target state="translated">Sayfa aralığı</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Pages">
+        <source>Pages:</source>
+        <target state="translated">Sayfalar:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_PaperSize">
+        <source>Paper si_ze:</source>
+        <target state="translated">_Kağıt boyutu:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Portrait">
+        <source>Portrait</source>
+        <target state="translated">Dikey</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Print">
+        <source>_Print</source>
+        <target state="translated">Yaz_dır</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Printer">
+        <source>P_rinter:</source>
+        <target state="translated">Ya_zıcı:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_PrintersUnreadable">
+        <source>The printers could not be read. {0}</source>
+        <target state="translated">Yazıcılar okunamadı. {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Selection">
+        <source>_Selection</source>
+        <target state="translated">Seç_im</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_ShortEdge">
+        <source>Flip on the short edge</source>
+        <target state="translated">Kısa kenardan çevir</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Title">
+        <source>Print</source>
+        <target state="translated">Yazdır</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_TwoSided">
+        <source>_Two-sided:</source>
+        <target state="translated">_Çift taraflı:</target>
+        <note />
+      </trans-unit>
       <trans-unit id="PrintJobDescription">
         <source>{0} - {1}</source>
         <target state="translated">{0} - {1}</target>
@@ -6311,6 +6451,11 @@ Değiştirmek istiyor musunuz?</target>
       <trans-unit id="WebBrowserOverlap">
         <source>Frames hosting HTML content cannot overlap each other in partial trust.</source>
         <target state="translated">HTML içerik barındıran kareler kısmi güvende bir biriyle çakışamaz.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="WebBrowser_MessageTitle">
+        <source>Message from webpage</source>
+        <target state="translated">Web sayfasından ileti</target>
         <note />
       </trans-unit>
       <trans-unit id="WebRequestCreationFailed">

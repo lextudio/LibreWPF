@@ -457,6 +457,11 @@
         <target state="translated">下一步按鈕</target>
         <note />
       </trans-unit>
+      <trans-unit id="Calendar_NextName">
+        <source>Next</source>
+        <target state="translated">下一頁</target>
+        <note />
+      </trans-unit>
       <trans-unit id="Calendar_OnDisplayModePropertyChanged_InvalidValue">
         <source>DisplayMode value is not valid.</source>
         <target state="translated">DisplayMode 值無效。</target>
@@ -485,6 +490,11 @@
       <trans-unit id="Calendar_PreviousButtonName">
         <source>Previous button</source>
         <target state="translated">上一步按鈕</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Calendar_PreviousName">
+        <source>Previous</source>
+        <target state="translated">上一頁</target>
         <note />
       </trans-unit>
       <trans-unit id="Calendar_UnSelectableDates">
@@ -4468,6 +4478,136 @@ Do you want to replace it?</source>
         <target state="translated">零對於此屬性而言不是有效值。</target>
         <note />
       </trans-unit>
+      <trans-unit id="PrintDialog_All">
+        <source>_All</source>
+        <target state="translated">全部(_A)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Cancel">
+        <source>Cancel</source>
+        <target state="translated">取消</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Color">
+        <source>_Color:</source>
+        <target state="translated">色彩(_C):</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Copies">
+        <source>Cop_ies:</source>
+        <target state="translated">份數(_I):</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_CurrentPage">
+        <source>C_urrent page</source>
+        <target state="translated">目前的頁面(_U)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Grayscale">
+        <source>Grayscale</source>
+        <target state="translated">灰階</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_InColor">
+        <source>Color</source>
+        <target state="translated">色彩</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Landscape">
+        <source>Landscape</source>
+        <target state="translated">橫向</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_LongEdge">
+        <source>Flip on the long edge</source>
+        <target state="translated">從長邊翻頁</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Monochrome">
+        <source>Black and white</source>
+        <target state="translated">黑白</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_NoPrinters">
+        <source>There are no printers. Add one in the system settings, then print again.</source>
+        <target state="translated">沒有印表機。請在系統設定中新增印表機，然後再列印一次。</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Offline">
+        <source>{0} (offline)</source>
+        <target state="translated">{0} (離線)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_OneSided">
+        <source>No</source>
+        <target state="translated">否</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Orientation">
+        <source>_Orientation:</source>
+        <target state="translated">方向(_O):</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_PageRange">
+        <source>Pa_ges:</source>
+        <target state="translated">頁碼(_G):</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_PageRangeName">
+        <source>Page range</source>
+        <target state="translated">頁面範圍</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Pages">
+        <source>Pages:</source>
+        <target state="translated">頁面:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_PaperSize">
+        <source>Paper si_ze:</source>
+        <target state="translated">紙張大小(_Z):</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Portrait">
+        <source>Portrait</source>
+        <target state="translated">直向</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Print">
+        <source>_Print</source>
+        <target state="translated">列印(_P)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Printer">
+        <source>P_rinter:</source>
+        <target state="translated">印表機(_R):</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_PrintersUnreadable">
+        <source>The printers could not be read. {0}</source>
+        <target state="translated">無法讀取印表機。{0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Selection">
+        <source>_Selection</source>
+        <target state="translated">選取範圍(_S)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_ShortEdge">
+        <source>Flip on the short edge</source>
+        <target state="translated">從短邊翻頁</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_Title">
+        <source>Print</source>
+        <target state="translated">列印</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PrintDialog_TwoSided">
+        <source>_Two-sided:</source>
+        <target state="translated">雙面列印(_T):</target>
+        <note />
+      </trans-unit>
       <trans-unit id="PrintJobDescription">
         <source>{0} - {1}</source>
         <target state="translated">{0} - {1}</target>
@@ -6311,6 +6451,11 @@ Do you want to replace it?</source>
       <trans-unit id="WebBrowserOverlap">
         <source>Frames hosting HTML content cannot overlap each other in partial trust.</source>
         <target state="translated">裝載 HTML 內容的框架在部分信任的情況下無法彼此重疊。</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="WebBrowser_MessageTitle">
+        <source>Message from webpage</source>
+        <target state="translated">來自網頁的訊息</target>
         <note />
       </trans-unit>
       <trans-unit id="WebRequestCreationFailed">

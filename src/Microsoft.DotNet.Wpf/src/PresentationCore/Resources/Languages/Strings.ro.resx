@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the texts that a user sees. A missing one falls back to the parent language, then to English. -->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="BrowseBackText" xml:space="preserve">
+    <value>Înapoi</value>
+  </data>
+  <data name="BrowseForwardText" xml:space="preserve">
+    <value>Înainte</value>
+  </data>
+  <data name="BrowseHomeText" xml:space="preserve">
+    <value>Pagina de pornire</value>
+  </data>
+  <data name="BrowseStopText" xml:space="preserve">
+    <value>Oprire</value>
+  </data>
+  <data name="CancelPrintText" xml:space="preserve">
+    <value>Anulare imprimare</value>
+  </data>
+  <data name="CloseText" xml:space="preserve">
+    <value>Închidere</value>
+  </data>
+  <data name="ContextMenuText" xml:space="preserve">
+    <value>Meniu contextual</value>
+  </data>
+  <data name="CopyText" xml:space="preserve">
+    <value>Copiere</value>
+  </data>
+  <data name="CorrectionListText" xml:space="preserve">
+    <value>Listă de corecturi</value>
+  </data>
+  <data name="CutText" xml:space="preserve">
+    <value>Decupare</value>
+  </data>
+  <data name="DecreaseZoomText" xml:space="preserve">
+    <value>Micșorare</value>
+  </data>
+  <data name="DeleteText" xml:space="preserve">
+    <value>Ștergere</value>
+  </data>
+  <data name="ExtendSelectionDownText" xml:space="preserve">
+    <value>Extindere selecție în jos</value>
+  </data>
+  <data name="ExtendSelectionLeftText" xml:space="preserve">
+    <value>Extindere selecție la stânga</value>
+  </data>
+  <data name="ExtendSelectionRightText" xml:space="preserve">
+    <value>Extindere selecție la dreapta</value>
+  </data>
+  <data name="ExtendSelectionUpText" xml:space="preserve">
+    <value>Extindere selecție în sus</value>
+  </data>
+  <data name="FavoritesText" xml:space="preserve">
+    <value>Preferințe</value>
+  </data>
+  <data name="FindText" xml:space="preserve">
+    <value>Găsire</value>
+  </data>
+  <data name="FirstPageText" xml:space="preserve">
+    <value>Prima pagină</value>
+  </data>
+  <data name="GoToPageText" xml:space="preserve">
+    <value>Salt la pagină</value>
+  </data>
+  <data name="HelpText" xml:space="preserve">
+    <value>Ajutor</value>
+  </data>
+  <data name="IncreaseZoomText" xml:space="preserve">
+    <value>Mărire</value>
+  </data>
+  <data name="LastPageText" xml:space="preserve">
+    <value>Ultima pagină</value>
+  </data>
+  <data name="MediaBoostBassText" xml:space="preserve">
+    <value>Amplificare sunete joase</value>
+  </data>
+  <data name="MediaChannelDownText" xml:space="preserve">
+    <value>Canal în jos</value>
+  </data>
+  <data name="MediaChannelUpText" xml:space="preserve">
+    <value>Canal în sus</value>
+  </data>
+  <data name="MediaDecreaseBassText" xml:space="preserve">
+    <value>Reducere sunete joase</value>
+  </data>
+  <data name="MediaDecreaseMicrophoneVolumeText" xml:space="preserve">
+    <value>Reducere volum microfon</value>
+  </data>
+  <data name="MediaDecreaseTrebleText" xml:space="preserve">
+    <value>Reducere sunete înalte</value>
+  </data>
+  <data name="MediaDecreaseVolumeText" xml:space="preserve">
+    <value>Reducere volum</value>
+  </data>
+  <data name="MediaFastForwardText" xml:space="preserve">
+    <value>Derulare rapidă înainte</value>
+  </data>
+  <data name="MediaIncreaseBassText" xml:space="preserve">
+    <value>Creștere sunete joase</value>
+  </data>
+  <data name="MediaIncreaseMicrophoneVolumeText" xml:space="preserve">
+    <value>Creștere volum microfon</value>
+  </data>
+  <data name="MediaIncreaseTrebleText" xml:space="preserve">
+    <value>Creștere sunete înalte</value>
+  </data>
+  <data name="MediaIncreaseVolumeText" xml:space="preserve">
+    <value>Creștere volum</value>
+  </data>
+  <data name="MediaMuteMicrophoneVolumeText" xml:space="preserve">
+    <value>Dezactivare sunet microfon</value>
+  </data>
+  <data name="MediaMuteVolumeText" xml:space="preserve">
+    <value>Dezactivare sunet</value>
+  </data>
+  <data name="MediaNextTrackText" xml:space="preserve">
+    <value>Piesa următoare</value>
+  </data>
+  <data name="MediaPauseText" xml:space="preserve">
+    <value>Pauză</value>
+  </data>
+  <data name="MediaPlayText" xml:space="preserve">
+    <value>Redare</value>
+  </data>
+  <data name="MediaPreviousTrackText" xml:space="preserve">
+    <value>Piesa anterioară</value>
+  </data>
+  <data name="MediaRecordText" xml:space="preserve">
+    <value>Înregistrare</value>
+  </data>
+  <data name="MediaRewindText" xml:space="preserve">
+    <value>Derulare înapoi</value>
+  </data>
+  <data name="MediaSelectText" xml:space="preserve">
+    <value>Selectare</value>
+  </data>
+  <data name="MediaStopText" xml:space="preserve">
+    <value>Oprire</value>
+  </data>
+  <data name="MediaToggleMicrophoneOnOffText" xml:space="preserve">
+    <value>Activare/dezactivare microfon</value>
+  </data>
+  <data name="MediaTogglePlayPauseText" xml:space="preserve">
+    <value>Comutare redare/pauză</value>
+  </data>
+  <data name="MoveDownText" xml:space="preserve">
+    <value>Mutare în jos</value>
+  </data>
+  <data name="MoveFocusBackText" xml:space="preserve">
+    <value>Mutare focalizare înapoi</value>
+  </data>
+  <data name="MoveFocusDownText" xml:space="preserve">
+    <value>Mutare focalizare în jos</value>
+  </data>
+  <data name="MoveFocusForwardText" xml:space="preserve">
+    <value>Mutare focalizare înainte</value>
+  </data>
+  <data name="MoveFocusPageDownText" xml:space="preserve">
+    <value>Mutare focalizare cu o pagină în jos</value>
+  </data>
+  <data name="MoveFocusPageUpText" xml:space="preserve">
+    <value>Mutare focalizare cu o pagină în sus</value>
+  </data>
+  <data name="MoveFocusUpText" xml:space="preserve">
+    <value>Mutare focalizare în sus</value>
+  </data>
+  <data name="MoveLeftText" xml:space="preserve">
+    <value>Mutare la stânga</value>
+  </data>
+  <data name="MoveRightText" xml:space="preserve">
+    <value>Mutare la dreapta</value>
+  </data>
+  <data name="MoveToEndText" xml:space="preserve">
+    <value>Mutare la sfârșit</value>
+  </data>
+  <data name="MoveToHomeText" xml:space="preserve">
+    <value>Mutare la început</value>
+  </data>
+  <data name="MoveToPageDownText" xml:space="preserve">
+    <value>Mutare cu o pagină în jos</value>
+  </data>
+  <data name="MoveToPageUpText" xml:space="preserve">
+    <value>Mutare cu o pagină în sus</value>
+  </data>
+  <data name="MoveUpText" xml:space="preserve">
+    <value>Mutare în sus</value>
+  </data>
+  <data name="NavigateJournalText" xml:space="preserve">
+    <value>Navigare în istoric</value>
+  </data>
+  <data name="NewText" xml:space="preserve">
+    <value>Nou</value>
+  </data>
+  <data name="NextPageText" xml:space="preserve">
+    <value>Pagina următoare</value>
+  </data>
+  <data name="OpenText" xml:space="preserve">
+    <value>Deschidere</value>
+  </data>
+  <data name="PasteText" xml:space="preserve">
+    <value>Lipire</value>
+  </data>
+  <data name="PreviousPageText" xml:space="preserve">
+    <value>Pagina anterioară</value>
+  </data>
+  <data name="PrintPreviewText" xml:space="preserve">
+    <value>Examinare înaintea imprimării</value>
+  </data>
+  <data name="PrintText" xml:space="preserve">
+    <value>Imprimare</value>
+  </data>
+  <data name="PropertiesText" xml:space="preserve">
+    <value>Proprietăți</value>
+  </data>
+  <data name="RedoText" xml:space="preserve">
+    <value>Refacere</value>
+  </data>
+  <data name="RefreshText" xml:space="preserve">
+    <value>Reîmprospătare</value>
+  </data>
+  <data name="ReplaceText" xml:space="preserve">
+    <value>Înlocuire</value>
+  </data>
+  <data name="SaveAsText" xml:space="preserve">
+    <value>Salvare ca</value>
+  </data>
+  <data name="SaveText" xml:space="preserve">
+    <value>Salvare</value>
+  </data>
+  <data name="ScrollByLineText" xml:space="preserve">
+    <value>Derulare linie cu linie</value>
+  </data>
+  <data name="ScrollPageDownText" xml:space="preserve">
+    <value>Derulare cu o pagină în jos</value>
+  </data>
+  <data name="ScrollPageLeftText" xml:space="preserve">
+    <value>Derulare cu o pagină la stânga</value>
+  </data>
+  <data name="ScrollPageRightText" xml:space="preserve">
+    <value>Derulare cu o pagină la dreapta</value>
+  </data>
+  <data name="ScrollPageUpText" xml:space="preserve">
+    <value>Derulare cu o pagină în sus</value>
+  </data>
+  <data name="SearchText" xml:space="preserve">
+    <value>Căutare</value>
+  </data>
+  <data name="SelectAllText" xml:space="preserve">
+    <value>Selectare totală</value>
+  </data>
+  <data name="SelectToEndText" xml:space="preserve">
+    <value>Selectare până la sfârșit</value>
+  </data>
+  <data name="SelectToHomeText" xml:space="preserve">
+    <value>Selectare până la început</value>
+  </data>
+  <data name="SelectToPageDownText" xml:space="preserve">
+    <value>Selectare cu o pagină în jos</value>
+  </data>
+  <data name="SelectToPageUpText" xml:space="preserve">
+    <value>Selectare cu o pagină în sus</value>
+  </data>
+  <data name="StopText" xml:space="preserve">
+    <value>Oprire</value>
+  </data>
+  <data name="TextComposition_NullResultText" xml:space="preserve">
+    <value>Textul rezultat nu poate fi nul.</value>
+  </data>
+  <data name="UndoText" xml:space="preserve">
+    <value>Anulare</value>
+  </data>
+  <data name="ZoomText" xml:space="preserve">
+    <value>Zoom</value>
+  </data>
+</root>

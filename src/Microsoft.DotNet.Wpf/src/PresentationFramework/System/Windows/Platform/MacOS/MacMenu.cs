@@ -17,7 +17,10 @@ using ProGPU.Wpf.Interop;
 
 namespace System.Windows.Platform.MacOS
 {
-    /// <summary>Which standard macOS menu a top-level menu item is (None: recognised from its English header).</summary>
+    /// <summary>
+    /// Which standard macOS menu a top-level menu item is. Without a role (None) only the English headers Edit, Window and
+    /// Help are recognised, so a program whose menu is translated sets the role.
+    /// </summary>
     public enum MacMenuRole
     {
         None = 0,
@@ -51,7 +54,7 @@ namespace System.Windows.Platform.MacOS
                 typeof(MacMenu),
                 new PropertyMetadata(false, OnUsesNativeMenuBarChanged));
 
-        /// <summary>The standard menu role of a top-level menu item.</summary>
+        /// <summary>The standard menu role of a top-level menu item. Set it when the header is translated.</summary>
         public static readonly DependencyProperty RoleProperty =
             DependencyProperty.RegisterAttached(
                 "Role",

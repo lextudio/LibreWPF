@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the texts that a user sees. A missing one falls back to the parent language, then to English. -->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="BrowseBackText" xml:space="preserve">
+    <value>Takaisin</value>
+  </data>
+  <data name="BrowseForwardText" xml:space="preserve">
+    <value>Eteenpäin</value>
+  </data>
+  <data name="BrowseHomeText" xml:space="preserve">
+    <value>Aloitussivu</value>
+  </data>
+  <data name="BrowseStopText" xml:space="preserve">
+    <value>Pysäytä</value>
+  </data>
+  <data name="CancelPrintText" xml:space="preserve">
+    <value>Peruuta tulostus</value>
+  </data>
+  <data name="CloseText" xml:space="preserve">
+    <value>Sulje</value>
+  </data>
+  <data name="ContextMenuText" xml:space="preserve">
+    <value>Pikavalikko</value>
+  </data>
+  <data name="CopyText" xml:space="preserve">
+    <value>Kopioi</value>
+  </data>
+  <data name="CorrectionListText" xml:space="preserve">
+    <value>Korjausluettelo</value>
+  </data>
+  <data name="CutText" xml:space="preserve">
+    <value>Leikkaa</value>
+  </data>
+  <data name="DecreaseZoomText" xml:space="preserve">
+    <value>Loitonna</value>
+  </data>
+  <data name="DeleteText" xml:space="preserve">
+    <value>Poista</value>
+  </data>
+  <data name="ExtendSelectionDownText" xml:space="preserve">
+    <value>Laajenna valintaa alas</value>
+  </data>
+  <data name="ExtendSelectionLeftText" xml:space="preserve">
+    <value>Laajenna valintaa vasemmalle</value>
+  </data>
+  <data name="ExtendSelectionRightText" xml:space="preserve">
+    <value>Laajenna valintaa oikealle</value>
+  </data>
+  <data name="ExtendSelectionUpText" xml:space="preserve">
+    <value>Laajenna valintaa ylös</value>
+  </data>
+  <data name="FavoritesText" xml:space="preserve">
+    <value>Suosikit</value>
+  </data>
+  <data name="FindText" xml:space="preserve">
+    <value>Etsi</value>
+  </data>
+  <data name="FirstPageText" xml:space="preserve">
+    <value>Ensimmäinen sivu</value>
+  </data>
+  <data name="GoToPageText" xml:space="preserve">
+    <value>Siirry sivulle</value>
+  </data>
+  <data name="HelpText" xml:space="preserve">
+    <value>Ohje</value>
+  </data>
+  <data name="IncreaseZoomText" xml:space="preserve">
+    <value>Lähennä</value>
+  </data>
+  <data name="LastPageText" xml:space="preserve">
+    <value>Viimeinen sivu</value>
+  </data>
+  <data name="MediaBoostBassText" xml:space="preserve">
+    <value>Tehosta bassoa</value>
+  </data>
+  <data name="MediaChannelDownText" xml:space="preserve">
+    <value>Kanava alas</value>
+  </data>
+  <data name="MediaChannelUpText" xml:space="preserve">
+    <value>Kanava ylös</value>
+  </data>
+  <data name="MediaDecreaseBassText" xml:space="preserve">
+    <value>Vähennä bassoa</value>
+  </data>
+  <data name="MediaDecreaseMicrophoneVolumeText" xml:space="preserve">
+    <value>Pienennä mikrofonin äänenvoimakkuutta</value>
+  </data>
+  <data name="MediaDecreaseTrebleText" xml:space="preserve">
+    <value>Vähennä diskanttia</value>
+  </data>
+  <data name="MediaDecreaseVolumeText" xml:space="preserve">
+    <value>Pienennä äänenvoimakkuutta</value>
+  </data>
+  <data name="MediaFastForwardText" xml:space="preserve">
+    <value>Kelaa eteenpäin</value>
+  </data>
+  <data name="MediaIncreaseBassText" xml:space="preserve">
+    <value>Lisää bassoa</value>
+  </data>
+  <data name="MediaIncreaseMicrophoneVolumeText" xml:space="preserve">
+    <value>Suurenna mikrofonin äänenvoimakkuutta</value>
+  </data>
+  <data name="MediaIncreaseTrebleText" xml:space="preserve">
+    <value>Lisää diskanttia</value>
+  </data>
+  <data name="MediaIncreaseVolumeText" xml:space="preserve">
+    <value>Suurenna äänenvoimakkuutta</value>
+  </data>
+  <data name="MediaMuteMicrophoneVolumeText" xml:space="preserve">
+    <value>Mykistä mikrofoni</value>
+  </data>
+  <data name="MediaMuteVolumeText" xml:space="preserve">
+    <value>Mykistä ääni</value>
+  </data>
+  <data name="MediaNextTrackText" xml:space="preserve">
+    <value>Seuraava kappale</value>
+  </data>
+  <data name="MediaPauseText" xml:space="preserve">
+    <value>Keskeytä</value>
+  </data>
+  <data name="MediaPlayText" xml:space="preserve">
+    <value>Toista</value>
+  </data>
+  <data name="MediaPreviousTrackText" xml:space="preserve">
+    <value>Edellinen kappale</value>
+  </data>
+  <data name="MediaRecordText" xml:space="preserve">
+    <value>Tallenna</value>
+  </data>
+  <data name="MediaRewindText" xml:space="preserve">
+    <value>Kelaa taaksepäin</value>
+  </data>
+  <data name="MediaSelectText" xml:space="preserve">
+    <value>Valitse</value>
+  </data>
+  <data name="MediaStopText" xml:space="preserve">
+    <value>Pysäytä</value>
+  </data>
+  <data name="MediaToggleMicrophoneOnOffText" xml:space="preserve">
+    <value>Mikrofoni käyttöön tai pois käytöstä</value>
+  </data>
+  <data name="MediaTogglePlayPauseText" xml:space="preserve">
+    <value>Toista tai keskeytä</value>
+  </data>
+  <data name="MoveDownText" xml:space="preserve">
+    <value>Siirrä alas</value>
+  </data>
+  <data name="MoveFocusBackText" xml:space="preserve">
+    <value>Siirrä kohdistus taaksepäin</value>
+  </data>
+  <data name="MoveFocusDownText" xml:space="preserve">
+    <value>Siirrä kohdistus alas</value>
+  </data>
+  <data name="MoveFocusForwardText" xml:space="preserve">
+    <value>Siirrä kohdistus eteenpäin</value>
+  </data>
+  <data name="MoveFocusPageDownText" xml:space="preserve">
+    <value>Siirrä kohdistus sivu alas</value>
+  </data>
+  <data name="MoveFocusPageUpText" xml:space="preserve">
+    <value>Siirrä kohdistus sivu ylös</value>
+  </data>
+  <data name="MoveFocusUpText" xml:space="preserve">
+    <value>Siirrä kohdistus ylös</value>
+  </data>
+  <data name="MoveLeftText" xml:space="preserve">
+    <value>Siirrä vasemmalle</value>
+  </data>
+  <data name="MoveRightText" xml:space="preserve">
+    <value>Siirrä oikealle</value>
+  </data>
+  <data name="MoveToEndText" xml:space="preserve">
+    <value>Siirry loppuun</value>
+  </data>
+  <data name="MoveToHomeText" xml:space="preserve">
+    <value>Siirry alkuun</value>
+  </data>
+  <data name="MoveToPageDownText" xml:space="preserve">
+    <value>Siirry sivu alas</value>
+  </data>
+  <data name="MoveToPageUpText" xml:space="preserve">
+    <value>Siirry sivu ylös</value>
+  </data>
+  <data name="MoveUpText" xml:space="preserve">
+    <value>Siirrä ylös</value>
+  </data>
+  <data name="NavigateJournalText" xml:space="preserve">
+    <value>Selaa historiaa</value>
+  </data>
+  <data name="NewText" xml:space="preserve">
+    <value>Uusi</value>
+  </data>
+  <data name="NextPageText" xml:space="preserve">
+    <value>Seuraava sivu</value>
+  </data>
+  <data name="OpenText" xml:space="preserve">
+    <value>Avaa</value>
+  </data>
+  <data name="PasteText" xml:space="preserve">
+    <value>Liitä</value>
+  </data>
+  <data name="PreviousPageText" xml:space="preserve">
+    <value>Edellinen sivu</value>
+  </data>
+  <data name="PrintPreviewText" xml:space="preserve">
+    <value>Tulostuksen esikatselu</value>
+  </data>
+  <data name="PrintText" xml:space="preserve">
+    <value>Tulosta</value>
+  </data>
+  <data name="PropertiesText" xml:space="preserve">
+    <value>Ominaisuudet</value>
+  </data>
+  <data name="RedoText" xml:space="preserve">
+    <value>Tee uudelleen</value>
+  </data>
+  <data name="RefreshText" xml:space="preserve">
+    <value>Päivitä</value>
+  </data>
+  <data name="ReplaceText" xml:space="preserve">
+    <value>Korvaa</value>
+  </data>
+  <data name="SaveAsText" xml:space="preserve">
+    <value>Tallenna nimellä</value>
+  </data>
+  <data name="SaveText" xml:space="preserve">
+    <value>Tallenna</value>
+  </data>
+  <data name="ScrollByLineText" xml:space="preserve">
+    <value>Vieritä riveittäin</value>
+  </data>
+  <data name="ScrollPageDownText" xml:space="preserve">
+    <value>Vieritä sivu alas</value>
+  </data>
+  <data name="ScrollPageLeftText" xml:space="preserve">
+    <value>Vieritä sivu vasemmalle</value>
+  </data>
+  <data name="ScrollPageRightText" xml:space="preserve">
+    <value>Vieritä sivu oikealle</value>
+  </data>
+  <data name="ScrollPageUpText" xml:space="preserve">
+    <value>Vieritä sivu ylös</value>
+  </data>
+  <data name="SearchText" xml:space="preserve">
+    <value>Haku</value>
+  </data>
+  <data name="SelectAllText" xml:space="preserve">
+    <value>Valitse kaikki</value>
+  </data>
+  <data name="SelectToEndText" xml:space="preserve">
+    <value>Valitse loppuun</value>
+  </data>
+  <data name="SelectToHomeText" xml:space="preserve">
+    <value>Valitse alkuun</value>
+  </data>
+  <data name="SelectToPageDownText" xml:space="preserve">
+    <value>Valitse sivu alas</value>
+  </data>
+  <data name="SelectToPageUpText" xml:space="preserve">
+    <value>Valitse sivu ylös</value>
+  </data>
+  <data name="StopText" xml:space="preserve">
+    <value>Pysäytä</value>
+  </data>
+  <data name="TextComposition_NullResultText" xml:space="preserve">
+    <value>Tulosteksti ei voi olla tyhjäarvo.</value>
+  </data>
+  <data name="UndoText" xml:space="preserve">
+    <value>Kumoa</value>
+  </data>
+  <data name="ZoomText" xml:space="preserve">
+    <value>Zoomaus</value>
+  </data>
+</root>

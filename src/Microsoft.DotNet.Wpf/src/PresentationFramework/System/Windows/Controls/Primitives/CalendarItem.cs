@@ -174,6 +174,8 @@ namespace System.Windows.Controls.Primitives
                     this._previousButton.Content = SR.Calendar_PreviousButtonName;
                 }
 
+                TemplateButtonName.Localize(this._previousButton, "Previous", SR.Calendar_PreviousName);
+
                 this._previousButton.Click += new RoutedEventHandler(PreviousButton_Click);
             }
 
@@ -185,6 +187,8 @@ namespace System.Windows.Controls.Primitives
                 {
                     this._nextButton.Content = SR.Calendar_NextButtonName;
                 }
+
+                TemplateButtonName.Localize(this._nextButton, "Next", SR.Calendar_NextName);
 
                 this._nextButton.Click += new RoutedEventHandler(NextButton_Click);
             }

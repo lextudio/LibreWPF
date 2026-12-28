@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the texts that a user sees. A missing one falls back to the parent language, then to English. -->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="InRibbonGallery_ScrollDownButtonAutomationName" xml:space="preserve">
+    <value>Egy sorral le</value>
+  </data>
+  <data name="InRibbonGallery_ScrollUpButtonAutomationName" xml:space="preserve">
+    <value>Egy sorral fel</value>
+  </data>
+  <data name="RibbonContextMenu_AddGalleryToQAT" xml:space="preserve">
+    <value>Gyűjtemény hozzá_adása a gyorselérési eszköztárhoz</value>
+  </data>
+  <data name="RibbonContextMenu_AddToQAT" xml:space="preserve">
+    <value>Hozzá_adás a gyorselérési eszköztárhoz</value>
+  </data>
+  <data name="RibbonContextMenu_MaximizeTheRibbon" xml:space="preserve">
+    <value>A menüszalag _teljes megjelenítése</value>
+  </data>
+  <data name="RibbonContextMenu_MinimizeTheRibbon" xml:space="preserve">
+    <value>A menüszalag _kis méretűre állítása</value>
+  </data>
+  <data name="RibbonContextMenu_RemoveFromQAT" xml:space="preserve">
+    <value>_Eltávolítás a gyorselérési eszköztárról</value>
+  </data>
+  <data name="RibbonContextMenu_ShowQATAbove" xml:space="preserve">
+    <value>A gyorselérési eszköztár _megjelenítése a menüszalag felett</value>
+  </data>
+  <data name="RibbonContextMenu_ShowQATBelow" xml:space="preserve">
+    <value>A gyorselérési eszköztár _megjelenítése a menüszalag alatt</value>
+  </data>
+  <data name="RibbonGallery_AllFilter" xml:space="preserve">
+    <value>Mind</value>
+  </data>
+  <data name="RibbonQuickAccessToolBar_OverflowButtonToolTip" xml:space="preserve">
+    <value>További vezérlők</value>
+  </data>
+</root>

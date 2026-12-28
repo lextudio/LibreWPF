@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the texts that a user sees. A missing one falls back to the parent language, then to English. -->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="CalendarAutomationPeer_BlackoutDayHelpText" xml:space="preserve">
+    <value>Estetty päivä – {0}</value>
+  </data>
+  <data name="CalendarAutomationPeer_CalendarButtonLocalizedControlType" xml:space="preserve">
+    <value>Kalenteripainike</value>
+  </data>
+  <data name="CalendarAutomationPeer_DayButtonLocalizedControlType" xml:space="preserve">
+    <value>Päiväpainike</value>
+  </data>
+  <data name="CalendarAutomationPeer_DecadeMode" xml:space="preserve">
+    <value>Vuosikymmen</value>
+  </data>
+  <data name="CalendarAutomationPeer_MonthMode" xml:space="preserve">
+    <value>Kuukausi</value>
+  </data>
+  <data name="CalendarAutomationPeer_YearMode" xml:space="preserve">
+    <value>Vuosi</value>
+  </data>
+  <data name="Calendar_NextButtonName" xml:space="preserve">
+    <value>Seuraava-painike</value>
+  </data>
+  <data name="Calendar_NextName" xml:space="preserve">
+    <value>Seuraava</value>
+  </data>
+  <data name="Calendar_PreviousButtonName" xml:space="preserve">
+    <value>Edellinen-painike</value>
+  </data>
+  <data name="Calendar_PreviousName" xml:space="preserve">
+    <value>Edellinen</value>
+  </data>
+  <data name="DataGridCellItemAutomationPeer_LocalizedControlType" xml:space="preserve">
+    <value>tietoruudukon solu</value>
+  </data>
+  <data name="DataGridCellItemAutomationPeer_NameCoreFormat" xml:space="preserve">
+    <value>Kohde: {0}, sarakkeen näyttöindeksi: {1}</value>
+  </data>
+  <data name="DataGridColumnHeaderItemAutomationPeer_NameCoreFormat" xml:space="preserve">
+    <value>Sarakeotsikko: näyttöindeksi: {0}</value>
+  </data>
+  <data name="DatePickerAutomationPeer_LocalizedControlType" xml:space="preserve">
+    <value>päivämäärävalitsin</value>
+  </data>
+  <data name="DatePickerTextBox_DefaultWatermarkText" xml:space="preserve">
+    <value>&lt;Kirjoita teksti tähän&gt;</value>
+  </data>
+  <data name="DatePicker_DropDownButtonName" xml:space="preserve">
+    <value>Näytä kalenteri</value>
+  </data>
+  <data name="DatePicker_WatermarkText" xml:space="preserve">
+    <value>Valitse päivämäärä</value>
+  </data>
+  <data name="DocumentViewerSearchCompleteTitle" xml:space="preserve">
+    <value>Etsi</value>
+  </data>
+  <data name="DocumentViewerSearchDownCompleteLabel" xml:space="preserve">
+    <value>Haku eteni asiakirjan loppuun. Kohdetta {0} ei löydy.</value>
+  </data>
+  <data name="DocumentViewerSearchUpCompleteLabel" xml:space="preserve">
+    <value>Haku eteni asiakirjan alkuun. Kohdetta {0} ei löydy.</value>
+  </data>
+  <data name="DocumentViewerViewFitToHeightCommandText" xml:space="preserve">
+    <value>Sivun korkeus</value>
+  </data>
+  <data name="DocumentViewerViewFitToMaxPagesAcrossCommandText" xml:space="preserve">
+    <value>Sovita sivut</value>
+  </data>
+  <data name="DocumentViewerViewFitToWidthCommandText" xml:space="preserve">
+    <value>Sivun leveys</value>
+  </data>
+  <data name="DocumentViewerViewThumbnailsCommandText" xml:space="preserve">
+    <value>Näytä pikkukuvat</value>
+  </data>
+  <data name="FileDialogCreatePrompt" xml:space="preserve">
+    <value>{0} ei ole olemassa.
+Haluatko luoda sen?</value>
+  </data>
+  <data name="FileDialogFileNotFound" xml:space="preserve">
+    <value>{0} ei ole olemassa.
+Tarkista, että tiedostonimi on oikein.</value>
+  </data>
+  <data name="FileDialogOverwritePrompt" xml:space="preserve">
+    <value>{0} on jo olemassa.
+Haluatko korvata sen?</value>
+  </data>
+  <data name="FlowDocumentReader_MultipleViewProvider_PageViewName" xml:space="preserve">
+    <value>Sivu</value>
+  </data>
+  <data name="FlowDocumentReader_MultipleViewProvider_ScrollViewName" xml:space="preserve">
+    <value>Vieritä</value>
+  </data>
+  <data name="FlowDocumentReader_MultipleViewProvider_TwoPageViewName" xml:space="preserve">
+    <value>Kaksi sivua</value>
+  </data>
+  <data name="PrintDialog_All" xml:space="preserve">
+    <value>Kaikk_i</value>
+  </data>
+  <data name="PrintDialog_Cancel" xml:space="preserve">
+    <value>Peruuta</value>
+  </data>
+  <data name="PrintDialog_Color" xml:space="preserve">
+    <value>_Väri:</value>
+  </data>
+  <data name="PrintDialog_Copies" xml:space="preserve">
+    <value>Kopioi_den määrä:</value>
+  </data>
+  <data name="PrintDialog_CurrentPage" xml:space="preserve">
+    <value>_Nykyinen sivu</value>
+  </data>
+  <data name="PrintDialog_Grayscale" xml:space="preserve">
+    <value>Harmaasävy</value>
+  </data>
+  <data name="PrintDialog_InColor" xml:space="preserve">
+    <value>Väri</value>
+  </data>
+  <data name="PrintDialog_Landscape" xml:space="preserve">
+    <value>Vaaka</value>
+  </data>
+  <data name="PrintDialog_LongEdge" xml:space="preserve">
+    <value>Käännä pitkän reunan ympäri</value>
+  </data>
+  <data name="PrintDialog_Monochrome" xml:space="preserve">
+    <value>Mustavalkoinen</value>
+  </data>
+  <data name="PrintDialog_NoPrinters" xml:space="preserve">
+    <value>Tulostimia ei ole. Lisää tulostin järjestelmäasetuksissa ja tulosta sitten uudelleen.</value>
+  </data>
+  <data name="PrintDialog_Offline" xml:space="preserve">
+    <value>{0} (offline-tilassa)</value>
+  </data>
+  <data name="PrintDialog_OneSided" xml:space="preserve">
+    <value>Ei</value>
+  </data>
+  <data name="PrintDialog_Orientation" xml:space="preserve">
+    <value>_Suunta:</value>
+  </data>
+  <data name="PrintDialog_PageRange" xml:space="preserve">
+    <value>Siv_ut:</value>
+  </data>
+  <data name="PrintDialog_PageRangeName" xml:space="preserve">
+    <value>Sivualue</value>
+  </data>
+  <data name="PrintDialog_Pages" xml:space="preserve">
+    <value>Sivut:</value>
+  </data>
+  <data name="PrintDialog_PaperSize" xml:space="preserve">
+    <value>Paperi_koko:</value>
+  </data>
+  <data name="PrintDialog_Portrait" xml:space="preserve">
+    <value>Pysty</value>
+  </data>
+  <data name="PrintDialog_Print" xml:space="preserve">
+    <value>_Tulosta</value>
+  </data>
+  <data name="PrintDialog_Printer" xml:space="preserve">
+    <value>Tul_ostin:</value>
+  </data>
+  <data name="PrintDialog_PrintersUnreadable" xml:space="preserve">
+    <value>Tulostimia ei voitu lukea. {0}</value>
+  </data>
+  <data name="PrintDialog_Selection" xml:space="preserve">
+    <value>Va_linta</value>
+  </data>
+  <data name="PrintDialog_ShortEdge" xml:space="preserve">
+    <value>Käännä lyhyen reunan ympäri</value>
+  </data>
+  <data name="PrintDialog_Title" xml:space="preserve">
+    <value>Tulosta</value>
+  </data>
+  <data name="PrintDialog_TwoSided" xml:space="preserve">
+    <value>K_aksipuolinen:</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_Bottom" xml:space="preserve">
+    <value>Alareuna</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_LeftEdge" xml:space="preserve">
+    <value>Vasen reuna</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_PageDown" xml:space="preserve">
+    <value>Sivu alas</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_PageLeft" xml:space="preserve">
+    <value>Sivu vasemmalle</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_PageRight" xml:space="preserve">
+    <value>Sivu oikealle</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_PageUp" xml:space="preserve">
+    <value>Sivu ylös</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_RightEdge" xml:space="preserve">
+    <value>Oikea reuna</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollDown" xml:space="preserve">
+    <value>Vieritä alas</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollHere" xml:space="preserve">
+    <value>Vieritä tähän</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollLeft" xml:space="preserve">
+    <value>Vieritä vasemmalle</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollRight" xml:space="preserve">
+    <value>Vieritä oikealle</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_ScrollUp" xml:space="preserve">
+    <value>Vieritä ylös</value>
+  </data>
+  <data name="ScrollBar_ContextMenu_Top" xml:space="preserve">
+    <value>Yläreuna</value>
+  </data>
+  <data name="TextBox_ContextMenu_Copy" xml:space="preserve">
+    <value>_Kopioi</value>
+  </data>
+  <data name="TextBox_ContextMenu_Cut" xml:space="preserve">
+    <value>_Leikkaa</value>
+  </data>
+  <data name="TextBox_ContextMenu_Description_DBCSSpace" xml:space="preserve">
+    <value>(DBCS-väli)</value>
+  </data>
+  <data name="TextBox_ContextMenu_Description_SBCSSpace" xml:space="preserve">
+    <value>(SBCS-väli)</value>
+  </data>
+  <data name="TextBox_ContextMenu_IgnoreAll" xml:space="preserve">
+    <value>_Ohita kaikki</value>
+  </data>
+  <data name="TextBox_ContextMenu_More" xml:space="preserve">
+    <value>Li_sää...</value>
+  </data>
+  <data name="TextBox_ContextMenu_NoSpellingSuggestions" xml:space="preserve">
+    <value>(ei oikeinkirjoitusehdotuksia)</value>
+  </data>
+  <data name="TextBox_ContextMenu_Paste" xml:space="preserve">
+    <value>L_iitä</value>
+  </data>
+  <data name="WebBrowser_MessageTitle" xml:space="preserve">
+    <value>Verkkosivun viesti</value>
+  </data>
+</root>

@@ -36,5 +36,17 @@
       <Classname Condition="'%(ClassName)'==''">System.SR</Classname>
     </EmbeddedResource>
   </ItemDefinitionGroup>
+
+  <!-- The languages without an .xlf (Resources/Languages/Strings.<culture>.resx): only the texts that a user sees. A missing
+       one falls back to the parent language, then to English. Norwegian is "nb" or "nn" on a system, and .NET has "no" as
+       their parent only on Windows, so both get the texts of "no". -->
+  <ItemGroup>
+    <EmbeddedResource Include="$(MSBuildProjectDirectory)/Resources/Languages/Strings.*.resx" XlfInput="false" GenerateSource="false" WithCulture="true"
+                      Culture="$([System.String]::Copy('%(Filename)').Substring(8))" ManifestResourceName="FxResources.$(MSBuildProjectName).SR.$([System.String]::Copy('%(Filename)').Substring(8))" />
+    <EmbeddedResource Include="$(MSBuildProjectDirectory)/Resources/Languages/Strings.no.resx" Condition="Exists('$(MSBuildProjectDirectory)/Resources/Languages/Strings.no.resx')" XlfInput="false" GenerateSource="false" WithCulture="true"
+                      Culture="nb" ManifestResourceName="FxResources.$(MSBuildProjectName).SR.nb" />
+    <EmbeddedResource Include="$(MSBuildProjectDirectory)/Resources/Languages/Strings.no.resx" Condition="Exists('$(MSBuildProjectDirectory)/Resources/Languages/Strings.no.resx')" XlfInput="false" GenerateSource="false" WithCulture="true"
+                      Culture="nn" ManifestResourceName="FxResources.$(MSBuildProjectName).SR.nn" />
+  </ItemGroup>
 </Project>
 

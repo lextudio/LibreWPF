@@ -202,6 +202,10 @@ namespace System.Windows.Controls.Primitives
         {
             base.OnApplyTemplate();
             _track = GetTemplateChild(TrackName) as Track;
+            TemplateButtonName.Localize(GetTemplateChild("PART_ButtonScrollUp"), "Scroll Up", SR.ScrollBar_ContextMenu_ScrollUp);
+            TemplateButtonName.Localize(GetTemplateChild("PART_ButtonScrollDown"), "Scroll Down", SR.ScrollBar_ContextMenu_ScrollDown);
+            TemplateButtonName.Localize(GetTemplateChild("PART_ButtonScrollLeft"), "Scroll Left", SR.ScrollBar_ContextMenu_ScrollLeft);
+            TemplateButtonName.Localize(GetTemplateChild("PART_ButtonScrollRight"), "Scroll Right", SR.ScrollBar_ContextMenu_ScrollRight);
         }
 
         #endregion

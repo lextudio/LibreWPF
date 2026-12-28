@@ -51,9 +51,9 @@ namespace System.Windows
                 Width = 36,
                 Focusable = false,
                 IsTabStop = false,
-                ToolTip = "Close"
+                ToolTip = ApplicationCommands.Close.Text
             };
-            AutomationProperties.SetName(close, "Close");
+            AutomationProperties.SetName(close, ApplicationCommands.Close.Text);
             AutomationProperties.SetAutomationId(close, "PortableWindowClose");
             close.SetBinding(IsEnabledProperty, new Binding
             {

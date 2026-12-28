@@ -28,11 +28,11 @@ namespace MS.Internal.Printing
         private readonly ComboBox _sides = new ComboBox();
         private readonly TextBox _copies = new TextBox();
         private readonly TextBox _pages = new TextBox();
-        private readonly RadioButton _allPages = new RadioButton { Content = "_All" };
-        private readonly RadioButton _currentPage = new RadioButton { Content = "C_urrent page" };
-        private readonly RadioButton _selectedPages = new RadioButton { Content = "_Selection" };
-        private readonly RadioButton _userPages = new RadioButton { Content = "Pa_ges:" };
-        private readonly Button _print = new Button { Content = "_Print", IsDefault = true };
+        private readonly RadioButton _allPages = new RadioButton { Content = SR.PrintDialog_All };
+        private readonly RadioButton _currentPage = new RadioButton { Content = SR.PrintDialog_CurrentPage };
+        private readonly RadioButton _selectedPages = new RadioButton { Content = SR.PrintDialog_Selection };
+        private readonly RadioButton _userPages = new RadioButton { Content = SR.PrintDialog_PageRange };
+        private readonly Button _print = new Button { Content = SR.PrintDialog_Print, IsDefault = true };
         private int _maximumCopies = 1;
 
         internal PrintTicket PrintTicket { get; set; }
@@ -59,7 +59,7 @@ namespace MS.Internal.Printing
             List<PrintQueue> queues = GetQueues(out string problem);
             if (queues.Count == 0)
             {
-                MessageBox.Show(problem, "Print", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(problem, SR.PrintDialog_Title, MessageBoxButton.OK, MessageBoxImage.Information);
                 return false;
             }
 
@@ -76,7 +76,7 @@ namespace MS.Internal.Printing
         private static List<PrintQueue> GetQueues(out string problem)
         {
             var queues = new List<PrintQueue>();
-            problem = "There are no printers. Add one in the system settings, then print again.";
+            problem = SR.PrintDialog_NoPrinters;
             try
             {
                 using (var server = new LocalPrintServer())
@@ -90,7 +90,7 @@ namespace MS.Internal.Printing
             catch (Exception e) when (!CriticalExceptions.IsCriticalException(e))
             {
                 // No print service, or it does not answer.
-                problem = "The printers could not be read. " + e.Message;
+                problem = SR.Format(SR.PrintDialog_PrintersUnreadable, e.Message);
             }
 
             return queues;
@@ -100,7 +100,7 @@ namespace MS.Internal.Printing
         {
             var dialog = new Window
             {
-                Title = "Print",
+                Title = SR.PrintDialog_Title,
                 Width = DialogWidth,
                 SizeToContent = SizeToContent.Height,
                 ResizeMode = ResizeMode.NoResize,
@@ -115,17 +115,17 @@ namespace MS.Internal.Printing
             rows.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            AddRow(rows, "P_rinter:", _printers);
-            AddRow(rows, "Paper si_ze:", _paper);
-            AddRow(rows, "_Orientation:", _orientation);
-            AddRow(rows, "_Color:", _color);
-            AddRow(rows, "_Two-sided:", _sides);
+            AddRow(rows, SR.PrintDialog_Printer, _printers);
+            AddRow(rows, SR.PrintDialog_PaperSize, _paper);
+            AddRow(rows, SR.PrintDialog_Orientation, _orientation);
+            AddRow(rows, SR.PrintDialog_Color, _color);
+            AddRow(rows, SR.PrintDialog_TwoSided, _sides);
             _copies.Width = 64;
             _copies.HorizontalAlignment = HorizontalAlignment.Left;
-            AddRow(rows, "Cop_ies:", _copies);
-            AddRow(rows, "Pages:", CreatePageChoices());
+            AddRow(rows, SR.PrintDialog_Copies, _copies);
+            AddRow(rows, SR.PrintDialog_Pages, CreatePageChoices());
 
-            var cancel = new Button { Content = "Cancel", IsCancel = true };
+            var cancel = new Button { Content = SR.PrintDialog_Cancel, IsCancel = true };
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
             foreach (Button button in new[] { _print, cancel })
             {
@@ -145,7 +145,7 @@ namespace MS.Internal.Printing
             _copies.Text = Math.Max(1, PrintTicket?.CopyCount ?? 1).ToString(CultureInfo.CurrentCulture);
             foreach (PrintQueue queue in queues)
             {
-                string name = queue.IsOffline ? queue.Name + " (offline)" : queue.Name;
+                string name = queue.IsOffline ? SR.Format(SR.PrintDialog_Offline, queue.Name) : queue.Name;
                 Add(_printers, name, queue, PrintQueue != null && queue.FullName == PrintQueue.FullName);
             }
             SelectFirstIfNone(_printers);
@@ -173,7 +173,7 @@ namespace MS.Internal.Printing
             _userPages.IsEnabled = _pages.IsEnabled = PageRangeEnabled;
             _pages.Width = 96;
             _pages.Margin = new Thickness(8, 0, 0, 0);
-            AutomationProperties.SetName(_pages, "Page range");
+            AutomationProperties.SetName(_pages, SR.PrintDialog_PageRangeName);
             if (PageRange.PageFrom > 0)
             {
                 _pages.Text = PageRange.PageFrom == PageRange.PageTo
@@ -255,22 +255,22 @@ namespace MS.Internal.Printing
 
             Fill(_orientation, capabilities?.PageOrientationCapability, PrintTicket?.PageOrientation, defaults?.PageOrientation, static value => value switch
             {
-                PageOrientation.Portrait => "Portrait",
-                PageOrientation.Landscape => "Landscape",
+                PageOrientation.Portrait => SR.PrintDialog_Portrait,
+                PageOrientation.Landscape => SR.PrintDialog_Landscape,
                 _ => null,
             });
             Fill(_color, capabilities?.OutputColorCapability, PrintTicket?.OutputColor, defaults?.OutputColor, static value => value switch
             {
-                OutputColor.Color => "Color",
-                OutputColor.Grayscale => "Grayscale",
-                OutputColor.Monochrome => "Black and white",
+                OutputColor.Color => SR.PrintDialog_InColor,
+                OutputColor.Grayscale => SR.PrintDialog_Grayscale,
+                OutputColor.Monochrome => SR.PrintDialog_Monochrome,
                 _ => null,
             });
             Fill(_sides, capabilities?.DuplexingCapability, PrintTicket?.Duplexing, defaults?.Duplexing, static value => value switch
             {
-                Duplexing.OneSided => "No",
-                Duplexing.TwoSidedLongEdge => "Flip on the long edge",
-                Duplexing.TwoSidedShortEdge => "Flip on the short edge",
+                Duplexing.OneSided => SR.PrintDialog_OneSided,
+                Duplexing.TwoSidedLongEdge => SR.PrintDialog_LongEdge,
+                Duplexing.TwoSidedShortEdge => SR.PrintDialog_ShortEdge,
                 _ => null,
             });
             foreach (ComboBox box in new[] { _paper, _orientation, _color, _sides })

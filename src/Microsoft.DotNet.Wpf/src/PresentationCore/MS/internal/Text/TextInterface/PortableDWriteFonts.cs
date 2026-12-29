@@ -35,8 +35,8 @@ namespace MS.Internal.Text.TextInterface
 
         // One entry per (file, face, simulations), failures included; the pointers are owned here for the life of the
         // process. The set is bounded by the fonts the process uses, as DirectWrite's own font-face cache is.
-        private static readonly Dictionary<(string Path, uint FaceIndex, FontSimulations Simulations), (IntPtr Font, IntPtr FontFace)> s_cache =
-            new Dictionary<(string, uint, FontSimulations), (IntPtr, IntPtr)>();
+        private static readonly Dictionary<(string Path, uint FaceIndex, FontSimulations Simulations, int VariableWeight), (IntPtr Font, IntPtr FontFace)> s_cache =
+            new();
 
         /// <summary>
         /// The shared DirectWrite font and font face for face <paramref name="faceIndex"/> of the font file at
@@ -44,7 +44,7 @@ namespace MS.Internal.Text.TextInterface
         /// (both zero) when DirectWrite is unavailable, the file is not a supported font, or the font is not in the
         /// system font collection.
         /// </summary>
-        internal static bool TryGet(string filePath, uint faceIndex, FontSimulations simulations, out IntPtr font, out IntPtr fontFace)
+        internal static bool TryGet(string filePath, uint faceIndex, FontSimulations simulations, int variableWeight, out IntPtr font, out IntPtr fontFace)
         {
             font = IntPtr.Zero;
             fontFace = IntPtr.Zero;
@@ -53,12 +53,12 @@ namespace MS.Internal.Text.TextInterface
                 return false;
             }
 
-            var key = (filePath, faceIndex, simulations);
+            var key = (filePath, faceIndex, simulations, variableWeight);
             lock (s_cache)
             {
                 if (!s_cache.TryGetValue(key, out (IntPtr Font, IntPtr FontFace) entry))
                 {
-                    TryCreate(filePath, faceIndex, simulations, out entry.Font, out entry.FontFace);
+                    TryCreate(filePath, faceIndex, simulations, variableWeight, out entry.Font, out entry.FontFace);
                     s_cache.Add(key, entry);
                 }
 
@@ -75,7 +75,7 @@ namespace MS.Internal.Text.TextInterface
         /// zero) when DirectWrite is unavailable, the file is not a supported font, or the font is not in the system
         /// font collection.
         /// </summary>
-        private static bool TryCreate(string filePath, uint faceIndex, FontSimulations simulations, out IntPtr font, out IntPtr fontFace)
+        private static bool TryCreate(string filePath, uint faceIndex, FontSimulations simulations, int variableWeight, out IntPtr font, out IntPtr fontFace)
         {
             font = IntPtr.Zero;
             fontFace = IntPtr.Zero;
@@ -107,12 +107,19 @@ namespace MS.Internal.Text.TextInterface
                     return false;
                 }
 
-                if (s_factory->CreateFontFace(faceType, 1, &file, faceIndex, (DWRITE_FONT_SIMULATIONS)(int)simulations, &face) < 0 || face == null)
+                // For a weight of a variable font this is only the way to its family.
+                DWRITE_FONT_SIMULATIONS faceSimulations = variableWeight > 0 ? 0 : (DWRITE_FONT_SIMULATIONS)(int)simulations;
+                if (s_factory->CreateFontFace(faceType, 1, &file, faceIndex, faceSimulations, &face) < 0 || face == null)
                 {
                     return false;
                 }
 
                 if (s_systemCollection->GetFontFromFontFace(face, &dwriteFont) < 0 || dwriteFont == null)
+                {
+                    return false;
+                }
+
+                if (variableWeight > 0 && !TrySelectWeight(ref dwriteFont, ref face, variableWeight, simulations))
                 {
                     return false;
                 }
@@ -128,6 +135,51 @@ namespace MS.Internal.Text.TextInterface
                 if (dwriteFont != null) dwriteFont->Release();
                 if (face != null) face->Release();
                 if (file != null) file->Release();
+            }
+        }
+
+        /// <summary>
+        /// Replaces a font of a variable font file, and its face, by the one of the same family with the weight and simulations.
+        /// False, with both unchanged, when the family has no such font.
+        /// </summary>
+        private static bool TrySelectWeight(ref IDWriteFont* font, ref IDWriteFontFace* face, int weight, FontSimulations simulations)
+        {
+            void* family = null;
+            void* match = null;
+            void* matchFace = null;
+            try
+            {
+                // IDWriteFont: GetFontFamily, slot 3; GetWeight, 4; GetStretch, 5; GetStyle, 6; GetSimulations, 10;
+                // CreateFontFace, 13. IDWriteFontFamily: GetFirstMatchingFont(weight, stretch, style, IDWriteFont**), slot 7.
+                void** table = *(void***)font;
+                int stretch = ((delegate* unmanaged<void*, int>)table[5])(font);
+                int style = (simulations & FontSimulations.Oblique) != 0 ? (int)FontStyle.Oblique : ((delegate* unmanaged<void*, int>)table[6])(font);
+                if (((delegate* unmanaged<void*, void**, int>)table[3])(font, &family) < 0 || family == null ||
+                    ((delegate* unmanaged<void*, int, int, int, void**, int>)(*(void***)family)[7])(family, weight, stretch, style, &match) < 0 || match == null)
+                {
+                    return false;
+                }
+
+                void** matchTable = *(void***)match;
+                if (((delegate* unmanaged<void*, int>)matchTable[4])(match) != weight ||
+                    ((delegate* unmanaged<void*, int>)matchTable[10])(match) != (int)simulations ||
+                    ((delegate* unmanaged<void*, void**, int>)matchTable[13])(match, &matchFace) < 0 || matchFace == null)
+                {
+                    return false;
+                }
+
+                font->Release();
+                face->Release();
+                font = (IDWriteFont*)match;
+                face = (IDWriteFontFace*)matchFace;
+                match = matchFace = null;
+                return true;
+            }
+            finally
+            {
+                Release(matchFace);
+                Release(match);
+                Release(family);
             }
         }
 

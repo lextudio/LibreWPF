@@ -54,12 +54,12 @@ namespace MS.Internal.Text.TextInterface
             return serviceAvailable && instancer.TryGetWeightRange(path, out minimum, out maximum, out defaultWeight);
         }
 
-        /// <summary>The weight in <see cref="StandardWeights"/> nearest to <paramref name="requested"/> within the axis range.</summary>
-        internal static int SnapWeight(int requested, int minimum, int maximum)
+        /// <summary>The weight in <paramref name="namedWeights"/>, or without any in <see cref="StandardWeights"/>, nearest to <paramref name="requested"/> within the axis range.</summary>
+        internal static int SnapWeight(int requested, int minimum, int maximum, int[] namedWeights = null)
         {
             int best = 0;
             int bestDistance = int.MaxValue;
-            foreach (int weight in StandardWeights)
+            foreach (int weight in namedWeights is { Length: > 0 } ? namedWeights : StandardWeights)
             {
                 if (weight < minimum || weight > maximum)
                 {
@@ -67,7 +67,8 @@ namespace MS.Internal.Text.TextInterface
                 }
 
                 int distance = Math.Abs(weight - requested);
-                if (distance < bestDistance)
+                // Of two equally near named weights DirectWrite takes the heavier.
+                if (distance < bestDistance || distance == bestDistance && namedWeights is { Length: > 0 })
                 {
                     best = weight;
                     bestDistance = distance;
@@ -81,9 +82,10 @@ namespace MS.Internal.Text.TextInterface
         /// The instance weight to use for <paramref name="requested"/>, or 0 when the face itself is already
         /// right (it is the default instance and reports that weight) or no standard weight is in range.
         /// </summary>
-        internal static int SelectInstanceWeight(int requested, int minimum, int maximum, int axisDefault, int faceWeight)
+        internal static int SelectInstanceWeight(int requested, int minimum, int maximum, int axisDefault, int faceWeight,
+            int[] namedWeights = null)
         {
-            int weight = SnapWeight(requested, minimum, maximum);
+            int weight = SnapWeight(requested, minimum, maximum, namedWeights);
             return weight == 0 || weight == axisDefault && faceWeight == axisDefault ? 0 : weight;
         }
 

@@ -58,6 +58,41 @@ public sealed class PortableFontMatchingTests : IDisposable
         Assert.Equal(600, (int)CreateFamily(600).First().Weight);
     }
 
+    [Theory]
+    [InlineData(300, 300)]
+    [InlineData(400, 400)]
+    [InlineData(500, 600)]                              // equally near: the heavier one, as DirectWrite does
+    [InlineData(900, 700)]
+    public void AVariableFontTakesTheWeightsOfItsNamedInstances(int wanted, int expected)
+    {
+        // wght 200-700 and wdth 75-100; "Light Condensed" is not at the default width.
+        int[] weights = PortableFontData.ReadNamedWeights(CreateFvar((300, 100), (350, 100), (400, 100), (600, 100), (700, 100), (500, 75)));
+
+        Assert.Equal(new[] { 300, 350, 400, 600, 700 }, weights);
+        Assert.Equal(expected, VariableFontInstancer.SnapWeight(wanted, 200, 700, weights));
+        Assert.Empty(PortableFontData.ReadNamedWeights(CreateFvar().AsSpan(0, 20)));
+    }
+
+    private static byte[] CreateFvar(params (int Weight, int Width)[] instances)
+    {
+        var data = new List<byte>();
+        void Add16(int value) { data.Add((byte)(value >> 8)); data.Add((byte)value); }
+        void Add32(uint value) { Add16((int)(value >> 16)); Add16((int)(value & 0xFFFF)); }
+        Add32(0x00010000); Add16(16); Add16(2); Add16(2); Add16(20); Add16(instances.Length); Add16(12);
+        foreach ((string tag, uint minimum, uint normal, uint maximum) in new[] { ("wght", 200u, 400u, 700u), ("wdth", 75u, 100u, 100u) })
+        {
+            data.AddRange(Encoding.ASCII.GetBytes(tag));
+            Add32(minimum << 16); Add32(normal << 16); Add32(maximum << 16); Add32(0);
+        }
+
+        foreach ((int weight, int width) in instances)
+        {
+            Add32(0); Add32((uint)weight << 16); Add32((uint)width << 16);
+        }
+
+        return data.ToArray();
+    }
+
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     private FontFamily CreateFamily(params int[] weights)

@@ -1347,7 +1347,10 @@ namespace MS.Internal.Text.TextInterface
                                 Uri source = FontData.SourceUri;
                                 if (source != null && source.IsFile)
                                 {
-                                    created = PortableDWriteFonts.TryGet(source.LocalPath, FontData.FaceIndex, _simulationFlags,
+                                    // Windows has no font for the file of a weight instance, but it has the same weight
+                                    // of the variable font.
+                                    created = PortableDWriteFonts.TryGet(FontData.VariableSourcePath ?? source.LocalPath, FontData.FaceIndex,
+                                        _simulationFlags, FontData.VariableSourcePath != null ? (int)FontData.Weight : 0,
                                         out dwriteFont, out dwriteFontFace);
                                 }
                             }
@@ -1582,6 +1585,7 @@ namespace MS.Internal.Text.TextInterface
         private const uint TagVdmx = 0x56444D58;
         private const uint TagCff = 0x43464620;
         private const uint TagFvar = 0x66766172;
+        private const uint TagWght = 0x77676874;
         private const uint TagSbix = 0x73626978;
         private const uint TagCbdt = 0x43424454;
         private const uint TagColr = 0x434F4C52;
@@ -1728,6 +1732,60 @@ namespace MS.Internal.Text.TextInterface
         private int _weightAxisMinimum;
         private int _weightAxisMaximum;
         private int _weightAxisDefault;
+        private int[] _namedWeights;
+
+        /// <summary>
+        /// The weights of the font's named instances ("Light", "SemiBold") that keep every other axis at its default. They
+        /// are the faces DirectWrite lists for the font.
+        /// </summary>
+        internal static int[] ReadNamedWeights(ReadOnlySpan<byte> fvar)
+        {
+            if (fvar.Length < 16)
+            {
+                return Array.Empty<int>();
+            }
+
+            int axes = BinaryPrimitives.ReadUInt16BigEndian(fvar.Slice(4));
+            int axisCount = BinaryPrimitives.ReadUInt16BigEndian(fvar.Slice(8));
+            int axisSize = BinaryPrimitives.ReadUInt16BigEndian(fvar.Slice(10));
+            int instanceCount = BinaryPrimitives.ReadUInt16BigEndian(fvar.Slice(12));
+            int instanceSize = BinaryPrimitives.ReadUInt16BigEndian(fvar.Slice(14));
+            int instances = axes + axisCount * axisSize;
+            if (axisSize < 20 || instanceSize < 4 + axisCount * 4 || fvar.Length < instances + instanceCount * instanceSize)
+            {
+                return Array.Empty<int>();
+            }
+
+            var weights = new SortedSet<int>();
+            for (int instance = 0; instance < instanceCount; instance++)
+            {
+                int weight = 0;
+                bool otherAxesAtDefault = true;
+                for (int axis = 0; axis < axisCount; axis++)
+                {
+                    ReadOnlySpan<byte> record = fvar.Slice(axes + axis * axisSize);
+                    int value = BinaryPrimitives.ReadInt32BigEndian(fvar.Slice(instances + instance * instanceSize + 4 + axis * 4));
+                    if (BinaryPrimitives.ReadUInt32BigEndian(record) == TagWght)
+                    {
+                        weight = (int)Math.Round(value / 65536.0);
+                    }
+                    else
+                    {
+                        otherAxesAtDefault &= value == BinaryPrimitives.ReadInt32BigEndian(record.Slice(8));
+                    }
+                }
+
+                if (weight > 0 && otherAxesAtDefault)
+                {
+                    weights.Add(weight);
+                }
+            }
+
+            return weights.ToArray();
+        }
+
+        /// <summary>The variable font this static face was made from, or null.</summary>
+        internal string VariableSourcePath => _variableSourcePath;
 
         /// <summary>
         /// For a variable font with a weight axis, returns the static face for the standard weight
@@ -1775,8 +1833,9 @@ namespace MS.Internal.Text.TextInterface
 
                 // The default instance is the file itself, and it is only reused when the file reports
                 // that weight; otherwise the file's own weight class would misdescribe it.
+                _namedWeights ??= ReadNamedWeights(TryGetTable(TagFvar, out byte[] fvar) ? fvar : null);
                 int weight = VariableFontInstancer.SelectInstanceWeight(
-                    requestedWeight, _weightAxisMinimum, _weightAxisMaximum, _weightAxisDefault, (int)Weight);
+                    requestedWeight, _weightAxisMinimum, _weightAxisMaximum, _weightAxisDefault, (int)Weight, _namedWeights);
                 if (weight == 0)
                 {
                     return null;

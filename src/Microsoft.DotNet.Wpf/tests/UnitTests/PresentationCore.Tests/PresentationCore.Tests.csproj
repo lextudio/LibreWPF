@@ -10,6 +10,7 @@
   <ItemGroup Condition="'$(LibreWpfUseCppCli)' == 'true'">
     <Compile Remove="MS\Internal\Text\TextInterface\PortableFontDataTests.cs" />
     <Compile Remove="MS\Internal\Text\TextInterface\PortableFontCollectionTests.cs" />
+    <Compile Remove="MS\Internal\Text\TextInterface\PortableLineMetricsTests.cs" />
     <Compile Remove="MS\Internal\Text\TextInterface\PortableSystemFontDiscoveryTests.cs" />
   </ItemGroup>
 

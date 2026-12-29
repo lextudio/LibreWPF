@@ -58,7 +58,7 @@ public sealed class PortableFontCollectionTests
     [Theory]
     [InlineData(3, 0x0040, 1884, 514, 0)]
     [InlineData(4, 0x00C0, 1521, 527, 350)]
-    [InlineData(3, 0x00C0, 1884, 514, 0)]
+    [InlineData(3, 0x00C0, 1521, 527, 350)]
     public void LineMetricsComeFromTheOs2TableAsInDirectWrite(int version, int selection, int ascent, int descent, int lineGap)
     {
         byte[] os2 = new byte[78];

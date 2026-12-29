@@ -237,16 +237,15 @@ namespace MS.Internal.Text.TextInterface
 
         /// <summary>
         /// Takes ascent, descent and line gap from the OS/2 table as DirectWrite does, and with it WPF: the typographic
-        /// values where the font asks for them (USE_TYPO_METRICS, version 4), else the Windows values and what the
+        /// values where the font asks for them (USE_TYPO_METRICS, whatever the version of the table: Cambria Math), else the Windows values and what the
         /// hhea values this instance holds have above them.
         /// </summary>
         internal void UseDirectWriteLineMetrics(ReadOnlySpan<byte> os2)
         {
             const ushort UseTypoMetrics = 1 << 7;
 
-            ushort version = BinaryPrimitives.ReadUInt16BigEndian(os2);
             ushort selection = BinaryPrimitives.ReadUInt16BigEndian(os2.Slice(62));
-            if (version >= 4 && (selection & UseTypoMetrics) != 0)
+            if ((selection & UseTypoMetrics) != 0)
             {
                 Ascent = (ushort)Math.Max((short)0, BinaryPrimitives.ReadInt16BigEndian(os2.Slice(68)));
                 Descent = (ushort)Math.Max(0, -BinaryPrimitives.ReadInt16BigEndian(os2.Slice(70)));
@@ -271,6 +270,84 @@ namespace MS.Internal.Text.TextInterface
             Ascent = winAscent;
             Descent = winDescent;
             LineGap = (short)Math.Clamp(hheaHeight - winAscent - winDescent, 0, short.MaxValue);
+        }
+
+        /// <summary>
+        /// The metrics of the text at a size in pixels, as GDI has them: ascent, descent and line gap are whole pixels, and
+        /// the VDMX table of the font, where it has one, says how high its hinted glyphs are.
+        /// </summary>
+        internal FontMetrics GetGdiCompatibleMetrics(double pixelsPerEm, ReadOnlySpan<byte> vdmx)
+        {
+            if (!(pixelsPerEm > 0) || !double.IsFinite(pixelsPerEm) || DesignUnitsPerEm == 0)
+            {
+                return this;
+            }
+
+            double scale = pixelsPerEm / DesignUnitsPerEm;
+            double ascent = Round(Ascent * scale);
+            double descent = Round(Descent * scale);
+            if (TryGetVerticalDeviceMetrics(vdmx, Round(pixelsPerEm), out int deviceAscent, out int deviceDescent))
+            {
+                (ascent, descent) = (deviceAscent, deviceDescent);
+            }
+
+            var metrics = (FontMetrics)MemberwiseClone();
+            metrics.Ascent = (ushort)Math.Clamp(Round(ascent / scale), 0, ushort.MaxValue);
+            metrics.Descent = (ushort)Math.Clamp(Round(descent / scale), 0, ushort.MaxValue);
+            metrics.LineGap = (short)Math.Clamp(Round(Round(LineGap * scale) / scale), short.MinValue, short.MaxValue);
+            return metrics;
+
+            static double Round(double value) => Math.Floor(value + 0.5);
+        }
+
+        private static bool TryGetVerticalDeviceMetrics(ReadOnlySpan<byte> vdmx, double pixelsPerEm, out int ascent, out int descent)
+        {
+            ascent = descent = 0;
+            if (vdmx.Length < 6)
+            {
+                return false;
+            }
+
+            int ratioCount = BinaryPrimitives.ReadUInt16BigEndian(vdmx.Slice(4));
+            int groupOffsets = 6 + ratioCount * 4;
+            if (vdmx.Length < groupOffsets + ratioCount * 2)
+            {
+                return false;
+            }
+
+            for (int ratio = 0; ratio < ratioCount; ratio++)
+            {
+                // The character set, then the ratio x : yStart..yEnd; 0 : 0..0 stands for every ratio. DirectWrite leaves
+                // out character set 0 (Tahoma has only that one). Pixels are square here.
+                ReadOnlySpan<byte> record = vdmx.Slice(6 + ratio * 4, 4);
+                bool everyRatio = record[1] == 0 && record[2] == 0 && record[3] == 0;
+                if (record[0] != 1 || !(everyRatio || (record[2] <= record[1] && record[1] <= record[3])))
+                {
+                    continue;
+                }
+
+                int group = BinaryPrimitives.ReadUInt16BigEndian(vdmx.Slice(groupOffsets + ratio * 2));
+                if (vdmx.Length < group + 4)
+                {
+                    return false;
+                }
+
+                int count = BinaryPrimitives.ReadUInt16BigEndian(vdmx.Slice(group));
+                for (int index = 0; index < count && vdmx.Length >= group + 10 + index * 6; index++)
+                {
+                    ReadOnlySpan<byte> entry = vdmx.Slice(group + 4 + index * 6, 6);
+                    if (BinaryPrimitives.ReadUInt16BigEndian(entry) == pixelsPerEm)
+                    {
+                        ascent = BinaryPrimitives.ReadInt16BigEndian(entry.Slice(2));
+                        descent = -BinaryPrimitives.ReadInt16BigEndian(entry.Slice(4));
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            return false;
         }
 
         internal double Baseline => DesignUnitsPerEm == 0 ? 0 : (Ascent + LineGap * 0.5) / DesignUnitsPerEm;
@@ -994,6 +1071,7 @@ namespace MS.Internal.Text.TextInterface
     {
         private readonly IReadOnlyList<Font> _fonts;
         private readonly Dictionary<PortableFontData, Font> _weightFonts = new Dictionary<PortableFontData, Font>();
+        private Font _regularFont;
         private readonly Dictionary<(PortableFontData Data, FontSimulations Simulations), Font> _simulatedFonts = new();
 
         internal FontFamily(string ordinalName, LocalizedStrings familyNames, IReadOnlyList<Font> fonts)
@@ -1013,14 +1091,24 @@ namespace MS.Internal.Text.TextInterface
 
         internal uint Count => checked((uint)_fonts.Count);
 
-        internal FontMetrics Metrics => _fonts.Count == 0 ? new FontMetrics() : _fonts[0].Metrics;
+        // The regular face speaks for the family; the first one can be a light one (Yu Gothic).
+        internal FontMetrics Metrics => RegularFont?.Metrics ?? new FontMetrics();
+
+        private Font RegularFont =>
+            _regularFont ??= FindNearestFont(FontWeight.Normal, FontStretch.Normal, FontStyle.Normal);
 
         internal FontMetrics DisplayMetrics(float emSize, float pixelsPerDip)
         {
-            return Metrics;
+            return RegularFont?.DisplayMetrics(emSize, pixelsPerDip) ?? new FontMetrics();
         }
 
         internal Font GetFirstMatchingFont(FontWeight weight, FontStretch stretch, FontStyle style)
+        {
+            Font font = FindNearestFont(weight, stretch, style);
+            return font == null ? null : GetStyledFont(font, weight, style);
+        }
+
+        private Font FindNearestFont(FontWeight weight, FontStretch stretch, FontStyle style)
         {
             if (_fonts.Count == 0)
             {
@@ -1043,7 +1131,7 @@ namespace MS.Internal.Text.TextInterface
                 }
             }
 
-            return GetStyledFont(bestFont, weight, style);
+            return bestFont;
         }
 
         /// <summary>
@@ -1267,7 +1355,7 @@ namespace MS.Internal.Text.TextInterface
 
         internal FontMetrics DisplayMetrics(float emSize, float pixelsPerDip)
         {
-            return Metrics;
+            return FontData.GetGdiCompatibleMetrics((double)emSize * pixelsPerDip);
         }
 
         internal static void ResetFontFaceCache()
@@ -1437,6 +1525,7 @@ namespace MS.Internal.Text.TextInterface
         private const uint TagName = 0x6E616D65;
         private const uint TagOs2 = 0x4F532F32;
         private const uint TagPost = 0x706F7374;
+        private const uint TagVdmx = 0x56444D58;
         private const uint TagCff = 0x43464620;
         private const uint TagFvar = 0x66766172;
         private const uint TagSbix = 0x73626978;
@@ -1670,6 +1759,25 @@ namespace MS.Internal.Text.TextInterface
         internal string FullName { get; }
 
         internal FontMetrics Metrics { get; }
+
+        private byte[] _vdmx;
+        private Tuple<double, FontMetrics> _gdiCompatibleMetrics;
+
+        /// <summary>
+        /// The metrics at a size in pixels. Lines ask for the same size again and again: the last answer is kept.
+        /// </summary>
+        internal FontMetrics GetGdiCompatibleMetrics(double pixelsPerEm)
+        {
+            Tuple<double, FontMetrics> last = _gdiCompatibleMetrics;
+            if (last == null || last.Item1 != pixelsPerEm)
+            {
+                byte[] vdmx = _vdmx ??= TryGetTable(TagVdmx, out byte[] table) ? table : Array.Empty<byte>();
+                last = Tuple.Create(pixelsPerEm, Metrics.GetGdiCompatibleMetrics(pixelsPerEm, vdmx));
+                _gdiCompatibleMetrics = last;
+            }
+
+            return last.Item2;
+        }
 
         internal FontWeight Weight { get; }
 

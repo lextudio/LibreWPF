@@ -102,8 +102,9 @@ public sealed class WpfVariableFontInstancerTests
         string physicalFamily = File.ReadAllText(FindRepoPath(
             "src", "Microsoft.DotNet.Wpf", "src", "PresentationCore", "MS", "internal", "FontFace", "PhysicalFontFamily.cs"));
 
-        Assert.Contains("internal Font ApplyVariableWeight(Font font, FontWeight weight)", textInterface, StringComparison.Ordinal);
-        Assert.Contains("return ApplyVariableWeight(bestFont, weight);", textInterface, StringComparison.Ordinal);
+        Assert.Contains("internal Font GetWeightedFont(Font font, FontWeight weight)", textInterface, StringComparison.Ordinal);
+        Assert.Contains("font = ApplyVariableWeight(font, weight);", textInterface, StringComparison.Ordinal);
+        Assert.Contains("return font == null ? null : GetWeightedFont(font, weight);", textInterface, StringComparison.Ordinal);
 
         // A failed instance build must degrade to the default instance, not fail text layout.
         Assert.Contains("instanceFont = null;", textInterface, StringComparison.Ordinal);
@@ -112,7 +113,7 @@ public sealed class WpfVariableFontInstancerTests
 
         // Text formatting picks faces in MapGlyphTypeface, not GetFirstMatchingFont; both must
         // return the weight instance or a variable font renders every weight as its default.
-        Assert.Equal(2, CountOccurrences(physicalFamily, "_family.ApplyVariableWeight("));
+        Assert.Equal(2, CountOccurrences(physicalFamily, "_family.GetWeightedFont("));
     }
 
     [Theory]

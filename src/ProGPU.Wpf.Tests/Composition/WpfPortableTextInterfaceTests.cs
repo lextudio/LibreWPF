@@ -58,7 +58,7 @@ public sealed class WpfPortableTextInterfaceTests
         Assert.Contains("return _fontData.TryGetEmbeddingRights(out fsType);", source, StringComparison.Ordinal);
         Assert.Contains("ProGpuSfntSimpleGlyphRun glyphRun = ProGpuSfntSimpleGlyphShaper.CreateGlyphRun(", source, StringComparison.Ordinal);
         Assert.Contains("ProGpuSfntSimpleGlyphShaper.FillGlyphAdvances(", source, StringComparison.Ordinal);
-        Assert.Contains("return new ProGpuSfntSimpleGlyphMetrics(metrics.AdvanceWidth, metrics.AdvanceHeight);", source, StringComparison.Ordinal);
+        Assert.Contains("return new ProGpuSfntSimpleGlyphMetrics(metrics.AdvanceWidth + (uint)widening, metrics.AdvanceHeight);", source, StringComparison.Ordinal);
         Assert.Contains("private static void FillGlyphPlacements(", source, StringComparison.Ordinal);
         Assert.Contains("Marshal.Copy((IntPtr)fontData, fontCopy, 0, fileSize);", source, StringComparison.Ordinal);
         Assert.Contains("ProGpuSfntFontSubsetter.TryCreateGlyphIdPreservingSubset(", source, StringComparison.Ordinal);

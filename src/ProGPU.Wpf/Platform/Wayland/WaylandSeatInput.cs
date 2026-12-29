@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Numerics;
 using NWayland;
 using NWayland.Interop;
+using OpenAvalon.Desktop;
 using ProGPU.Wpf.Interop;
 using NWayland.Protocols.CursorShapeV1;
 using NWayland.Protocols.Wayland;

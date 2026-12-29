@@ -1,4 +1,4 @@
-using System.Windows.Media.ProGPU.Platform;
+using OpenAvalon.Desktop;
 using Xunit;
 
 namespace ProGPU.Wpf.Tests.Platform;

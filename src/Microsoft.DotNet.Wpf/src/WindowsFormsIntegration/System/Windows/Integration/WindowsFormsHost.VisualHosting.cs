@@ -162,7 +162,24 @@ namespace System.Windows.Forms.Integration
 
             LibreControlHosting.DispatchInput(
                 _hostContainerInternal,
-                new LibreInputEvent(kind, Environment.TickCount64, CurrentModifiers(), default, null, ToWinFormsPoint(e), default, button));
+                WithClickCount(new LibreInputEvent(kind, Environment.TickCount64, CurrentModifiers(), default, null, ToWinFormsPoint(e), default, button), e));
+        }
+
+        // WPF has counted the clicks, by the times of their events; Windows Forms goes on from its count.
+        private static LibreInputEvent WithClickCount(in LibreInputEvent input, System.Windows.Input.MouseEventArgs e)
+        {
+            if (e is not MouseButtonEventArgs pressed || input.Button == LibrePointerButton.None)
+            {
+                return input;
+            }
+
+            bool down = input.Kind == LibreInputEventKind.PointerDown;
+            return input with
+            {
+                NativePointer = new(down ? LibreNativePointerKind.Down : LibreNativePointerKind.Up, input.Position.X, input.Position.Y,
+                    unchecked((uint)e.Timestamp) / 1000d, (int)input.Button - 1, down ? pressed.ClickCount : 0,
+                    LibreNativePointerModifiers.None),
+            };
         }
 
         private static LibreKey ToLibreKey(Key key)

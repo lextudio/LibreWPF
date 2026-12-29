@@ -126,7 +126,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             new CharacterTarget(this, eventSource), Stopwatch.GetTimestamp);
         GlfwKeyRepeat? keyRepeat = glfwWindow == 0 ? null : new GlfwKeyRepeat(glfwWindow);
 
-        X11ButtonTimes.Watch(view);
+        DesktopButtonTime.Watch(view);
 
         void AttachMouse(SilkInput.IMouse mouse)
         {
@@ -151,8 +151,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             int? ReadButtonTime(SilkInput.MouseButton button, bool pressed) =>
                 mouse is ITimedMouse timed ? timed.ButtonTime :
                 view == null ? null :
-                OperatingSystem.IsWindows() ? GetMessageTime() :
-                pressed ? X11ButtonTimes.Take(eventSource, button) : null;
+                DesktopButtonTime.Read(view, button, pressed);
 
             void ReleaseLetGoButtons(Vector2 position)
             {
@@ -614,10 +613,6 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             ? currentPosition
             : Vector2.Zero;
     }
-
-    // The time of the message that GLFW is handling, in the range of Environment.TickCount.
-    [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]
-    private static extern int GetMessageTime();
 
     private static bool MatchesNativeButton(SilkInput.MouseButton button, int nativeButton) => button switch
     {

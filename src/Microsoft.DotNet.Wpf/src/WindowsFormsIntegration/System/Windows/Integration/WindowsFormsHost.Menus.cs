@@ -389,7 +389,7 @@ namespace System.Windows.Forms.Integration
             private void Send(LibreInputEventKind kind, System.Windows.Input.MouseEventArgs e, LibrePointerButton button)
             {
                 Point position = e.GetPosition(this);
-                _events.Input(new LibreInputEvent(
+                _events.Input(WithClickCount(new LibreInputEvent(
                     kind,
                     Environment.TickCount64,
                     CurrentModifiers(),
@@ -399,7 +399,7 @@ namespace System.Windows.Forms.Integration
                         Convert.ToBoundedInt(position.X * _host.VisualPixelsPerUnitX),
                         Convert.ToBoundedInt(position.Y * _host.VisualPixelsPerUnitY)),
                     default,
-                    button));
+                    button), e));
             }
         }
     }

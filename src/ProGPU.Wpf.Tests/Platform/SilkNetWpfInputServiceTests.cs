@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Windows.Media.ProGPU.Platform;
+using OpenAvalon.Desktop;
 using ProGPU.Backend;
 using ProGPU.Wpf.Interop;
 using Silk.NET.Input;
@@ -100,16 +102,45 @@ public sealed class SilkNetWpfInputServiceTests
     }
 
     [Theory]
-    [InlineData(Silk.NET.Input.Key.F, WpfInputModifiers.Alt, 'f')]
-    [InlineData(Silk.NET.Input.Key.Number1, WpfInputModifiers.Alt, '1')]
-    [InlineData(Silk.NET.Input.Key.F, WpfInputModifiers.Alt | WpfInputModifiers.Shift, 'f')]
-    [InlineData(Silk.NET.Input.Key.F, WpfInputModifiers.None, null)]
-    [InlineData(Silk.NET.Input.Key.F, WpfInputModifiers.Alt | WpfInputModifiers.Control, null)] // AltGr on Windows
-    [InlineData(Silk.NET.Input.Key.F4, WpfInputModifiers.Alt, null)]
-    [InlineData(Silk.NET.Input.Key.AltLeft, WpfInputModifiers.Alt, null)]
-    public void AltWithALetterOrDigitReportsAnAccessKey(Silk.NET.Input.Key key, WpfInputModifiers modifiers, char? expected)
+    [InlineData(Silk.NET.Input.Key.F, (int)DesktopModifiers.Alt, 'f')]
+    [InlineData(Silk.NET.Input.Key.Number1, (int)DesktopModifiers.Alt, '1')]
+    [InlineData(Silk.NET.Input.Key.F, (int)(DesktopModifiers.Alt | DesktopModifiers.Shift), 'f')]
+    [InlineData(Silk.NET.Input.Key.F, (int)DesktopModifiers.None, null)]
+    [InlineData(Silk.NET.Input.Key.F, (int)(DesktopModifiers.Alt | DesktopModifiers.Control), null)] // AltGr on Windows
+    [InlineData(Silk.NET.Input.Key.F4, (int)DesktopModifiers.Alt, null)]
+    [InlineData(Silk.NET.Input.Key.AltLeft, (int)DesktopModifiers.Alt, null)]
+    public void AltWithALetterOrDigitReportsAnAccessKey(Silk.NET.Input.Key key, int modifiers, char? expected)
     {
-        Assert.Equal(expected, SilkNetWpfInputService.GetAccessKeyCharacter(key, modifiers));
+        Assert.Equal(expected, DesktopKeyboard.GetAccessKey(key, (DesktopModifiers)modifiers));
+    }
+
+    [Theory]
+    [InlineData((int)DesktopModifiers.Alt, false, WpfInputModifiers.Alt)] // Alt+F: no text follows
+    [InlineData((int)DesktopModifiers.Alt, true, WpfInputModifiers.None)] // Option on a Mac
+    [InlineData((int)(DesktopModifiers.Alt | DesktopModifiers.Control), true, WpfInputModifiers.None)] // AltGr on Windows
+    public void ACharacterIsAnAccessKeyOnlyWhenNoTextFollows(int held, bool isText, WpfInputModifiers expected)
+    {
+        var service = new SilkNetWpfInputService();
+        var received = new List<WpfInputEventArgs>();
+        service.InputReceived += (_, input) => received.Add(input);
+        var target = new SilkNetWpfInputService.CharacterTarget(service, this);
+        var characters = new DesktopCharacterSequence();
+        characters.Modified(target, 0x1f642, (DesktopModifiers)held, 0);
+        if (isText) characters.Plain(target, 0x1f642);
+        characters.Flush();
+        Assert.Equal("\U0001f642", string.Concat(received.Select(input => input.Character)));
+        Assert.All(received, input => Assert.Equal(expected, input.Modifiers));
+    }
+
+    [Theory]
+    [InlineData(WpfInputModifiers.Alt)] // AltGr, or Option on a Mac
+    [InlineData(WpfInputModifiers.Alt | WpfInputModifiers.Control)]
+    public void ATypedCharacterIsTextWhateverWasHeldToTypeIt(WpfInputModifiers modifiers)
+    {
+        var input = SilkNetWpfInputService.CreateTypedTextEvent('@', modifiers | WpfInputModifiers.Shift);
+
+        Assert.Equal('@', input.Character);
+        Assert.Equal(WpfInputModifiers.Shift, input.Modifiers);
     }
 
     [Fact]

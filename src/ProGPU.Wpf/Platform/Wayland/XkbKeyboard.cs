@@ -212,13 +212,18 @@ internal sealed unsafe class XkbKeyboard : IDisposable
             0xffe4 => Key.ControlRight,
             0xffe5 => Key.CapsLock,
             0xffe9 or 0xffe7 => Key.AltLeft,
-            // AltGr is the right Alt key.
-            0xffea or 0xffe8 or 0xfe03 => Key.AltRight,
+            0xffea or 0xffe8 => Key.AltRight,
             0xffeb => Key.SuperLeft,
             0xffec => Key.SuperRight,
             0xffff => Key.Delete,
             _ => Key.Unknown,
         };
+        // AltGr only chooses the characters of other keys. Reported as Alt, it would open the menu and make shortcuts of them.
+        if (symbol == 0xfe03)
+        {
+            return Key.Unknown;
+        }
+
         if (named != Key.Unknown)
         {
             return named;

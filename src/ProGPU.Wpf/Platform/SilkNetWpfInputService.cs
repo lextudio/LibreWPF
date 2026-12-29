@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.ExceptionServices;
@@ -117,6 +118,12 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
         var mouseSubscriptions = new Dictionary<SilkInput.IMouse, Action>();
         var keyboardSubscriptions = new Dictionary<SilkInput.IKeyboard, Action>();
         var nativePointer = inputContext as INativePointerInputContext;
+        var view = eventSource as IView;
+        // GLFW tells text from the characters of access keys; Silk passes on only a part of that.
+        nint glfwWindow = view is null or WaylandWindow || inputContext.Keyboards.Count == 0 ? 0 : view.Native?.Glfw ?? 0;
+        GlfwCharacterInput? characterInput = glfwWindow == 0 ? null : new GlfwCharacterInput(
+            new GlfwCharacterCallbacks(glfwWindow), glfwWindow, DesktopCharacterSequence.Current,
+            new CharacterTarget(this, eventSource), Stopwatch.GetTimestamp);
 
         void AttachMouse(SilkInput.IMouse mouse)
         {
@@ -137,7 +144,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
                     if (!X11PointerButtons.IsHeld(eventSource, button))
                     {
                         heldButtons.Remove(button);
-                        OnInputReceived(eventSource, CreateMouseButtonEvent(WpfInputEventKind.MouseUp, button, position, ReadModifiers(inputContext)));
+                        OnInputReceived(eventSource, CreateMouseButtonEvent(WpfInputEventKind.MouseUp, button, position, ReadModifiers(inputContext, view)));
                     }
                 }
             }
@@ -146,7 +153,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             {
                 lastPosition = position;
                 hasLastPosition = IsFinite(position);
-                OnInputReceived(eventSource, CreateMouseMoveEvent(position, ReadModifiers(inputContext)));
+                OnInputReceived(eventSource, CreateMouseMoveEvent(position, ReadModifiers(inputContext, view)));
                 X11WindowFollower.OnPointerMoved(eventSource, position);
                 if (heldButtons.Count > 0)
                 {
@@ -170,7 +177,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
                 if (heldButtons.Remove(button))
                 {
                     // Pressed again before the X server was seen to let go: WPF still has to hear of the release.
-                    OnInputReceived(eventSource, CreateMouseButtonEvent(WpfInputEventKind.MouseUp, button, position, ReadModifiers(inputContext)));
+                    OnInputReceived(eventSource, CreateMouseButtonEvent(WpfInputEventKind.MouseUp, button, position, ReadModifiers(inputContext, view)));
                 }
 
                 pressedButtons.Add(button);
@@ -179,7 +186,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
                     X11WindowFollower.NotePress(eventSource);
                 }
 
-                OnInputReceived(eventSource, CreateMouseButtonEvent(WpfInputEventKind.MouseDown, button, position, ReadModifiers(inputContext)));
+                OnInputReceived(eventSource, CreateMouseButtonEvent(WpfInputEventKind.MouseDown, button, position, ReadModifiers(inputContext, view)));
             };
             Action<SilkInput.IMouse, SilkInput.MouseButton> mouseUp = (_, button) =>
             {
@@ -211,7 +218,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
                     hasLastPosition = true;
                 }
 
-                OnInputReceived(eventSource, CreateMouseButtonEvent(WpfInputEventKind.MouseUp, button, position, ReadModifiers(inputContext)));
+                OnInputReceived(eventSource, CreateMouseButtonEvent(WpfInputEventKind.MouseUp, button, position, ReadModifiers(inputContext, view)));
             };
             Action<SilkInput.IMouse, SilkInput.ScrollWheel> scroll = (_, wheel) =>
             {
@@ -222,7 +229,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
                     hasLastPosition = true;
                 }
 
-                OnInputReceived(eventSource, CreateMouseWheelEvent(wheel.X, wheel.Y, position, ReadModifiers(inputContext)));
+                OnInputReceived(eventSource, CreateMouseWheelEvent(wheel.X, wheel.Y, position, ReadModifiers(inputContext, view)));
             };
 
             Vector2 ResolveButtonPosition(NativePointerEventKind kind, SilkInput.MouseButton button)
@@ -271,26 +278,26 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
 
             Action<SilkInput.IKeyboard, SilkInput.Key, int> keyDown = (source, key, scanCode) =>
             {
-                SilkInput.Key translated = DesktopKeyboardLayout.Translate(source, key, scanCode);
-                WpfInputModifiers modifiers = ReadModifiers(inputContext);
+                SilkInput.Key translated = DesktopKeyboard.Translate(source, key, scanCode, view);
+                WpfInputModifiers modifiers = ReadModifiers(inputContext, view);
                 WpfInputEventArgs pressed = CreateKeyEvent(WpfInputEventKind.KeyDown, translated, scanCode, modifiers);
                 OnInputReceived(eventSource, pressed);
-                if (!pressed.Handled && !OperatingSystem.IsMacOS() && !source.IsKeyPressed(SilkInput.Key.AltRight) &&
-                    GetAccessKeyCharacter(translated, modifiers) is char character)
+                if (!pressed.Handled && view is WaylandWindow &&
+                    DesktopKeyboard.GetAccessKey(translated, (DesktopModifiers)modifiers) is char character)
                 {
                     OnInputReceived(eventSource, CreateTextInputEvent(character, modifiers));
                 }
             };
             Action<SilkInput.IKeyboard, SilkInput.Key, int> keyUp = (source, key, scanCode) =>
                 OnInputReceived(eventSource, CreateKeyEvent(WpfInputEventKind.KeyUp,
-                    DesktopKeyboardLayout.Translate(source, key, scanCode), scanCode, ReadModifiers(inputContext)));
+                    DesktopKeyboard.Translate(source, key, scanCode, view), scanCode, ReadModifiers(inputContext, view)));
             Action<SilkInput.IKeyboard, char> keyChar = (_, character) =>
-                OnInputReceived(eventSource, CreateTextInputEvent(character, ReadModifiers(inputContext)));
+                OnInputReceived(eventSource, CreateTypedTextEvent(character, ReadModifiers(inputContext, view)));
 
             keyboard.BeginInput();
             keyboard.KeyDown += keyDown;
             keyboard.KeyUp += keyUp;
-            keyboard.KeyChar += keyChar;
+            if (characterInput == null) keyboard.KeyChar += keyChar;
 
             void Unsubscribe()
             {
@@ -353,7 +360,12 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             inputContext,
             mouseSubscriptions,
             keyboardSubscriptions,
-            () => inputContext.ConnectionChanged -= ConnectionChanged,
+            () =>
+            {
+                inputContext.ConnectionChanged -= ConnectionChanged;
+                if (view is { IsInitialized: true }) characterInput?.Dispose();
+                else characterInput?.Abandon();
+            },
             onDispose,
             nativePointer == null ? null : () => nativePointer.PointerEvent -= NativePointerReceived);
     }
@@ -388,20 +400,11 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
     }
 
     /// <summary>
-    /// The character that Alt with a letter or digit reports beside its key, as Windows does with WM_SYSCHAR: access
-    /// keys such as Alt+F are found by it. The windows of GLFW and Wayland report no text while Alt is held. The right
-    /// Alt key is left out, since most layouts type characters with it; so is macOS, where Option does.
+    /// A character the keyboard typed. The windows report one only when it is text, never for a shortcut, so Alt or
+    /// Control belongs to typing it (AltGr, Option) and must not turn it into the character of an access key.
     /// </summary>
-    internal static char? GetAccessKeyCharacter(SilkInput.Key key, WpfInputModifiers modifiers)
-    {
-        if ((modifiers & ~WpfInputModifiers.Shift) != WpfInputModifiers.Alt) return null;
-        return key switch
-        {
-            >= SilkInput.Key.A and <= SilkInput.Key.Z => (char)('a' + (key - SilkInput.Key.A)),
-            >= SilkInput.Key.Number0 and <= SilkInput.Key.Number9 => (char)('0' + (key - SilkInput.Key.Number0)),
-            _ => null
-        };
-    }
+    internal static WpfInputEventArgs CreateTypedTextEvent(char character, WpfInputModifiers modifiers) =>
+        CreateTextInputEvent(character, modifiers & ~(WpfInputModifiers.Alt | WpfInputModifiers.Control));
 
     public static WpfInputEventArgs CreateTextInputEvent(char character, WpfInputModifiers modifiers)
     {
@@ -539,53 +542,33 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
         return (modifiers & ~WpfInputModifiers.Super) | WpfInputModifiers.Control;
     }
 
-    private static WpfInputModifiers ReadModifiers(SilkInput.IInputContext inputContext)
-    {
-        var modifiers = WpfInputModifiers.None;
-
-        var keyboards = inputContext.Keyboards;
-        for (var i = 0; i < keyboards.Count; i++)
-        {
-            var keyboard = keyboards[i];
-            if (IsKeyPressed(keyboard, SilkInput.Key.ShiftLeft) || IsKeyPressed(keyboard, SilkInput.Key.ShiftRight))
-            {
-                modifiers |= WpfInputModifiers.Shift;
-            }
-
-            if (IsKeyPressed(keyboard, SilkInput.Key.ControlLeft) || IsKeyPressed(keyboard, SilkInput.Key.ControlRight))
-            {
-                modifiers |= WpfInputModifiers.Control;
-            }
-
-            if (IsKeyPressed(keyboard, SilkInput.Key.AltLeft) || IsKeyPressed(keyboard, SilkInput.Key.AltRight))
-            {
-                modifiers |= WpfInputModifiers.Alt;
-            }
-
-            if (IsKeyPressed(keyboard, SilkInput.Key.SuperLeft) || IsKeyPressed(keyboard, SilkInput.Key.SuperRight))
-            {
-                modifiers |= WpfInputModifiers.Super;
-            }
-        }
-
-        return modifiers;
-    }
-
-    private static bool IsKeyPressed(SilkInput.IKeyboard keyboard, SilkInput.Key key)
-    {
-        try
-        {
-            return keyboard.IsKeyPressed(key);
-        }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
-    }
+    // The two name the same keys with the same values.
+    private static WpfInputModifiers ReadModifiers(SilkInput.IInputContext inputContext, IView? view) =>
+        (WpfInputModifiers)DesktopKeyboard.ReadModifiers(inputContext, view);
 
     private void OnInputReceived(object eventSource, WpfInputEventArgs args)
     {
+        // The character of an access key is known as one only when no text follows it.
+        DesktopCharacterSequence.Current.Flush();
         InputReceived?.Invoke(eventSource, args);
+    }
+
+    /// <summary>Gives WPF the characters of a GLFW window.</summary>
+    internal sealed class CharacterTarget(SilkNetWpfInputService service, object eventSource) : IDesktopCharacterTarget
+    {
+        public bool IsAlive => true;
+
+        public void Input(in DesktopCharacter character)
+        {
+            var modifiers = (WpfInputModifiers)character.Modifiers;
+            // An emoji is two characters for WPF.
+            foreach (char unit in character.Text)
+            {
+                service.InputReceived?.Invoke(eventSource, character.IsAccessKey
+                    ? CreateTextInputEvent(unit, modifiers)
+                    : CreateTypedTextEvent(unit, modifiers));
+            }
+        }
     }
 
     internal static Vector2 ResolveMousePosition(

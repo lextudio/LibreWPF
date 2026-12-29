@@ -28,7 +28,7 @@ public sealed class WaylandTranslationTests
     [InlineData(1u, (uint)'2', Key.Number2)]
     [InlineData(1u, 0xe9u, Key.Unknown)]
     [InlineData(28u, 0x1004e2du, Key.Unknown)]
-    [InlineData(100u, 0xfe03u, Key.AltRight)]
+    [InlineData(100u, 0xfe03u, Key.Unknown)] // AltGr
     // The keypad goes by place; without a layout everything does.
     [InlineData(71u, 0xff95u, Key.Keypad7)]
     [InlineData(1u, 0u, Key.Escape)]

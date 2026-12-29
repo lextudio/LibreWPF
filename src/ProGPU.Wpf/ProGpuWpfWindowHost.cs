@@ -2543,6 +2543,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         try
         {
             window.DoEvents();
+            OpenAvalon.Desktop.DesktopCharacterSequence.Current.Flush();
         }
         finally
         {
@@ -2762,6 +2763,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         if (!externallyPumpedPopup && pumpModalEvents()) return;
         if (run == null) window.DoEvents();
         else run(window, static view => view.DoEvents());
+        OpenAvalon.Desktop.DesktopCharacterSequence.Current.Flush();
     }
 
     public void Close()

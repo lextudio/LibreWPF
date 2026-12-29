@@ -34,6 +34,11 @@ internal interface IWpfPortableNativePopupHost : IDisposable
 
     void SetInputHandler(Func<WpfInputEventArgs, bool> inputHandler);
 
+    // Called with the popup's place, in the units of SetPosition, when the compositor put it elsewhere than asked.
+    void SetMovedHandler(Action<int, int> movedHandler)
+    {
+    }
+
     void RaiseInputForDiagnostics(WpfInputEventArgs input);
 
     // Scale of the owner's legacy position transport, never the popup framebuffer.
@@ -63,6 +68,7 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
     private readonly ProGpuWpfWindowHost _ownerHost;
     private readonly ProGpuWpfWindowHost _popupHost;
     private Func<WpfInputEventArgs, bool>? _inputHandler;
+    private Action<int, int>? _movedHandler;
     private double _ownerTransportScaleX;
     private double _ownerTransportScaleY;
     private int _nativeLogicalX;
@@ -247,6 +253,38 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
         _inputHandler = inputHandler ?? throw new ArgumentNullException(nameof(inputHandler));
     }
 
+    public void SetMovedHandler(Action<int, int> movedHandler)
+    {
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+        ArgumentNullException.ThrowIfNull(movedHandler);
+        if (_movedHandler == null)
+        {
+            _popupHost.WindowEventReceived += OnPopupWindowEventReceived;
+        }
+
+        _movedHandler = movedHandler;
+    }
+
+    private void OnPopupWindowEventReceived(object? sender, WpfWindowEventArgs e)
+    {
+        // Wayland only: its compositor slides or flips a popup that would leave the screen. Elsewhere WPF does that
+        // itself, and a move event only repeats, possibly late, what WPF asked for.
+        if (!_isDisposed && e is { Kind: WpfWindowEventKind.WindowPositionChanged, Left: { } left, Top: { } top } &&
+            _popupHost.SilkWindow is Platform.Wayland.WaylandWindow)
+        {
+            // The popup's own host keeps the origin too and would write the old one back with its next frame.
+            _popupHost.UpdatePortablePresentationSourceClientOrigin(left, top);
+            _movedHandler?.Invoke(
+                ToTransportCoordinate(left, _ownerTransportScaleX), ToTransportCoordinate(top, _ownerTransportScaleY));
+        }
+    }
+
+    // The way back from ToNativeLogicalScreenCoordinate.
+    internal static int ToTransportCoordinate(int nativeCoordinate, double deviceScale) =>
+        (int)Math.Clamp(
+            Math.Round(nativeCoordinate * NormalizeDeviceScale(deviceScale), MidpointRounding.AwayFromZero),
+            int.MinValue, int.MaxValue);
+
     public void RaiseInputForDiagnostics(WpfInputEventArgs input)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
@@ -371,7 +409,9 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
         _isDisposed = true;
         _ownerHost.OwnedPopupTick -= OnOwnerUpdateTick;
         _popupHost.InputReceived -= OnPopupInputReceived;
+        _popupHost.WindowEventReceived -= OnPopupWindowEventReceived;
         _inputHandler = null;
+        _movedHandler = null;
         if (_isPumping)
         {
             _disposeWhenPumpCompletes = true;

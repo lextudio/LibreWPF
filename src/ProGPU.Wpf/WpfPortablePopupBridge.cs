@@ -399,6 +399,7 @@ internal sealed class WpfPortablePopupBridge : IDisposable
             // selects a native host, a failure must not change surface kind.
             bridge._nativeHost = NativePopupHostFactory(host, source, request, dpiScaleX, dpiScaleY);
             bridge._nativeHost?.SetInputHandler(bridge.TryProcessNativeInput);
+            bridge._nativeHost?.SetMovedHandler(bridge.OnNativeHostMoved);
         }
         catch
         {
@@ -507,6 +508,23 @@ internal sealed class WpfPortablePopupBridge : IDisposable
         Trace($"position x={x} y={y}");
         RequestRender();
         return true;
+    }
+
+    // The compositor put the popup elsewhere than WPF asked. The popup's screen coordinates follow, so that what WPF
+    // places by them, such as a submenu, stands beside its item. The window itself is already there.
+    private void OnNativeHostMoved(int x, int y)
+    {
+        if (_isDisposed || (X == x && Y == y))
+        {
+            return;
+        }
+
+        X = x;
+        Y = y;
+        SetLocalPosition(x, y);
+        SetSourceClientOrigin();
+        _host.UpdatePortablePopupOwnerOrigins(Source, x, y);
+        Trace($"moved by the compositor x={x} y={y}");
     }
 
     private void SetSourceClientOrigin()

@@ -7501,7 +7501,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             popup.TryGetPlacementBounds(targetBounds, out bounds);
     }
 
-    private void UpdatePortablePopupOwnerOrigins(
+    internal void UpdatePortablePopupOwnerOrigins(
         object ownerPresentationSource,
         int ownerClientScreenDeviceX,
         int ownerClientScreenDeviceY,

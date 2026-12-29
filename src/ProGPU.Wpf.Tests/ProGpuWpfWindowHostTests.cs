@@ -4029,6 +4029,59 @@ public sealed partial class ProGpuWpfWindowHostTests
     }
 
     [Fact]
+    public void PopupMovedByCompositorTakesItsScreenCoordinatesAndNestedPopupsAlong()
+    {
+        var parentPopupSource = new FakePortablePresentationSource();
+        var nestedPopupSource = new FakePortablePresentationSource();
+        int sourceIndex = 0;
+        using var popupSourceFactory = UsePortablePopupSourceFactory(
+            () => sourceIndex++ == 0 ? parentPopupSource : nestedPopupSource);
+        var previousNativeHostFactory = WpfPortablePopupBridge.NativePopupHostFactory;
+        var natives = new List<FakePortableNativePopupHost>();
+        WpfPortablePopupBridge.NativePopupHostFactory = (_, _, _, _, _) =>
+        {
+            natives.Add(new FakePortableNativePopupHost());
+            return natives[^1];
+        };
+        try
+        {
+            using var host = new ProGpuWpfWindowHost();
+            var owner = new FakePortablePresentationSource { RootVisual = new object() };
+            host.SetPosition(10, 10);
+            Assert.True(host.TryBindPortablePresentationSource(owner));
+            Assert.True(host.TryCreatePortablePopup(new PortablePopupCreateRequest(
+                null, owner, owner.Handle, 92, 142, 10, 10, false, false), out object? parentSource));
+            Assert.True(host.TryCreatePortablePopup(new PortablePopupCreateRequest(
+                null, parentSource, IntPtr.Zero, 406, 643, 92, 142, false, false), out _));
+            int asked = natives[0].NativePositions.Count;
+
+            // GNOME slid the menu up by 103 because it did not fit below the pointer.
+            natives[0].MovedHandler!(92, 39);
+
+            Assert.Equal((92, 39), (parentPopupSource.ClientOriginX, parentPopupSource.ClientOriginY));
+            Assert.Equal((406, 540), (nestedPopupSource.ClientOriginX, nestedPopupSource.ClientOriginY));
+            Assert.Equal((406, 540), natives[1].Position);
+            // It is there already: asking again would only start another round with the compositor.
+            Assert.Equal(asked, natives[0].NativePositions.Count);
+            // The place WPF first wanted is a new one now.
+            Assert.True(host.TrySetPortablePopupPosition(parentSource!, 92, 142));
+            Assert.Equal((92, 142), natives[0].Position);
+        }
+        finally
+        {
+            WpfPortablePopupBridge.NativePopupHostFactory = previousNativeHostFactory;
+        }
+    }
+
+    [Theory]
+    [InlineData(39, 1, 39)]
+    [InlineData(39, 2, 78)]
+    [InlineData(-41, 1.5, -62)]
+    [InlineData(39, 0, 39)]
+    public void NativePopupPositionReturnsToOwnerTransport(int native, double scale, int expected) =>
+        Assert.Equal(expected, WpfPortableNativePopupHost.ToTransportCoordinate(native, scale));
+
+    [Fact]
     public void PortablePopupSinkDoesNotReplaceMainWindowInvalidationRoot()
     {
         using var target = ProGpuWpfCompositionTarget.CreateHeadless();
@@ -4731,6 +4784,10 @@ public sealed partial class ProGpuWpfWindowHostTests
             if (InputHandlerFailure != null) throw InputHandlerFailure;
             InputHandler = inputHandler;
         }
+
+        public Action<int, int>? MovedHandler { get; private set; }
+
+        public void SetMovedHandler(Action<int, int> movedHandler) => MovedHandler = movedHandler;
 
         public void RaiseInputForDiagnostics(WpfInputEventArgs input) => InputHandler?.Invoke(input);
 

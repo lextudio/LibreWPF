@@ -124,6 +124,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
         GlfwCharacterInput? characterInput = glfwWindow == 0 ? null : new GlfwCharacterInput(
             new GlfwCharacterCallbacks(glfwWindow), glfwWindow, DesktopCharacterSequence.Current,
             new CharacterTarget(this, eventSource), Stopwatch.GetTimestamp);
+        GlfwKeyRepeat? keyRepeat = glfwWindow == 0 ? null : new GlfwKeyRepeat(glfwWindow);
 
         void AttachMouse(SilkInput.IMouse mouse)
         {
@@ -276,8 +277,10 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
                 return;
             }
 
-            Action<SilkInput.IKeyboard, SilkInput.Key, int> keyDown = (source, key, scanCode) =>
+            Action<SilkInput.IKeyboard, SilkInput.Key, int> keyDown = null!;
+            keyDown = (source, key, scanCode) =>
             {
+                keyRepeat?.Pressed(source, key, scanCode, keyDown);
                 SilkInput.Key translated = DesktopKeyboard.Translate(source, key, scanCode, view);
                 WpfInputModifiers modifiers = ReadModifiers(inputContext, view);
                 WpfInputEventArgs pressed = CreateKeyEvent(WpfInputEventKind.KeyDown, translated, scanCode, modifiers);
@@ -363,8 +366,16 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             () =>
             {
                 inputContext.ConnectionChanged -= ConnectionChanged;
-                if (view is { IsInitialized: true }) characterInput?.Dispose();
-                else characterInput?.Abandon();
+                if (view is { IsInitialized: true })
+                {
+                    characterInput?.Dispose();
+                    keyRepeat?.Dispose();
+                }
+                else
+                {
+                    characterInput?.Abandon();
+                    keyRepeat?.Abandon();
+                }
             },
             onDispose,
             nativePointer == null ? null : () => nativePointer.PointerEvent -= NativePointerReceived);

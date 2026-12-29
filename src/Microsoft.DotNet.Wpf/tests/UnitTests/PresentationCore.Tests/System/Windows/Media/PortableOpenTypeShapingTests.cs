@@ -99,6 +99,43 @@ public unsafe class PortableOpenTypeShapingTests
         Assert.True(clusterMap[0] > clusterMap[2]);
     }
 
+    // A list of features names those that are on; without a list the font has its usual ones. The arrow of "Inter" is made
+    // by its contextual alternates.
+    [Fact]
+    public void FeaturesMissingInAListAreOff()
+    {
+        GlyphTypeface face = Load("Inter-Medium.ttf");
+        const string text = "a->b AV";
+        var props = new ItemProps(CultureInfo.InvariantCulture, new ProGPU.Text.Shaping.OpenTypeTag("latn"), false);
+
+        (ushort[] Glyphs, int Width) Shape(params DWriteFontFeatureTag[] tags)
+        {
+            DWriteFontFeature[][] features = tags == null ? null : [tags.Select(tag => new DWriteFontFeature(tag, 1)).ToArray()];
+            fixed (char* p = text)
+            {
+                new TextAnalyzer().GetGlyphsAndTheirPlacements(
+                    p, (uint)text.Length, face.FontDWrite, 0, false, false, CultureInfo.InvariantCulture,
+                    features, features == null ? null : [(uint)text.Length], 100, 1, 1f, TextFormattingMode.Ideal, props,
+                    out _, out ushort[] glyphs, out int[] advances, out _);
+                return (glyphs, advances.Sum());
+            }
+        }
+
+        ushort[] nominal = text.Select(c => face.CharacterToGlyphMap[c]).ToArray();
+        var usual = Shape(null);
+        var all = Shape(DWriteFontFeatureTag.StandardLigatures, DWriteFontFeatureTag.ContextualLigatures,
+            DWriteFontFeatureTag.ContextualAlternates, DWriteFontFeatureTag.Kerning);
+        var kerningOnly = Shape(DWriteFontFeatureTag.Kerning);
+        var none = Shape();
+
+        usual.Glyphs.Should().NotEqual(nominal);
+        all.Glyphs.Should().Equal(usual.Glyphs);
+        all.Width.Should().Be(usual.Width);
+        kerningOnly.Glyphs.Should().Equal(nominal);
+        none.Glyphs.Should().Equal(nominal);
+        kerningOnly.Width.Should().BeLessThan(none.Width);
+    }
+
     // Line Services measures with these advances and the drawn glyph run rounds each one to a device pixel, so
     // fractional Display advances drew the end of a long word over the text that follows it.
     [Theory]

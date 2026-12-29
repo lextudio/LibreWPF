@@ -344,6 +344,17 @@ namespace MS.Internal.Text.TextInterface
             return true;
         }
 
+        // The features the shaper applies by itself that a program can switch off.
+        private static readonly DWriteFontFeatureTag[] s_defaultFeatures =
+        {
+            DWriteFontFeatureTag.StandardLigatures, DWriteFontFeatureTag.ContextualLigatures,
+            DWriteFontFeatureTag.ContextualAlternates, DWriteFontFeatureTag.Kerning,
+        };
+
+        /// <summary>
+        /// The features for the shaper. LineServicesRun lists only the features that are on, so a default one that is missing
+        /// in the list of a range is off there. A range without a list has the defaults.
+        /// </summary>
         private static ReadOnlyMemory<ShapingFeature> ToShapingFeatures(DWriteFontFeature[][] features, uint[] rangeLengths)
         {
             if (features == null || features.Length == 0)
@@ -360,6 +371,14 @@ namespace MS.Internal.Text.TextInterface
                 DWriteFontFeature[] rangeFeatures = features[range];
                 if (rangeFeatures != null)
                 {
+                    foreach (DWriteFontFeatureTag tag in s_defaultFeatures)
+                    {
+                        if (!Array.Exists(rangeFeatures, feature => feature.nameTag == tag))
+                        {
+                            list.Add(new ShapingFeature(OpenTypeTag.Parse(FeatureTag(tag)), 0, start, end));
+                        }
+                    }
+
                     foreach (DWriteFontFeature feature in rangeFeatures)
                     {
                         string tag = FeatureTag(feature.nameTag);

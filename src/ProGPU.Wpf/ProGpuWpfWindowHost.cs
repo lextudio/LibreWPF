@@ -3303,6 +3303,13 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         if (waylandWindow != null)
         {
             waylandWindow.TouchReceived += OnWaylandTouch;
+            waylandWindow.FinishDrawing = () =>
+            {
+                if (_target is { Context: { IsDeviceLost: false } context })
+                {
+                    context.WaitIdle();
+                }
+            };
             if (!_options.IsPopupSurface)
             {
                 // A Wayland compositor tells an input method about the keyboard only when it moves, so the input

@@ -37,6 +37,9 @@ internal sealed class WaylandWindow : IWindow
     // again. The waits grow for a compositor that is only slow.
     private static readonly int[] s_popupConfigureLimits = [50, 100, 250, 600];
 
+    /// <summary>How long hiding a window waits for its last frame. The compositor does not report one that nobody can see.</summary>
+    private static readonly TimeSpan s_lastFrameLimit = TimeSpan.FromMilliseconds(100);
+
     private readonly WaylandConnection _connection;
     private readonly bool _isPopup;
     private WaylandWindow? _popupParent;
@@ -290,7 +293,7 @@ internal sealed class WaylandWindow : IWindow
         return true;
     }
 
-    private void Unmap()
+    private void Unmap(bool surfaceStays = true)
     {
         // The compositor requires a popup to go before the window it belongs to.
         while (_popups.Count > 0)
@@ -303,6 +306,11 @@ internal sealed class WaylandWindow : IWindow
         if (_xdgSurface == null)
         {
             return;
+        }
+
+        if (surfaceStays)
+        {
+            WaitForLastFrame();
         }
 
         _configured = _hasContent = false;
@@ -324,6 +332,28 @@ internal sealed class WaylandWindow : IWindow
         _surface.Commit();
         _connection.Flush();
     }
+
+    /// <summary>
+    /// The compositor may hold a frame back until the one before was on the screen or the graphics card is done, and
+    /// everything after it waits too, the removal of the content as well. A window shown again before that would have
+    /// content when it gets its role: a protocol error, which ends the program.
+    /// </summary>
+    private void WaitForLastFrame()
+    {
+        if (_frameShown == null || _connection.WaitFor(() => _frameShown == null, s_lastFrameLimit))
+        {
+            return;
+        }
+
+        // Nobody can see the window, and then only the graphics card holds the frame back, or one of the two is slow.
+        FinishDrawing?.Invoke();
+        // The answer comes when the compositor works again, and what it held back is free then.
+        _connection.Display.Roundtrip();
+        _connection.WaitFor(() => _frameShown == null, s_lastFrameLimit);
+    }
+
+    /// <summary>Waits until the graphics card has done what was drawn into the window.</summary>
+    internal Action? FinishDrawing { get; set; }
 
     private static string ResolveAppId()
     {
@@ -1161,7 +1191,7 @@ internal sealed class WaylandWindow : IWindow
         }
 
         _visible = false;
-        Unmap();
+        Unmap(surfaceStays: false);
         _disposed = true;
         if (_surface == null)
         {

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers.Binary;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -233,6 +234,44 @@ namespace MS.Internal.Text.TextInterface
         internal ushort UnderlineThickness;
         internal short StrikethroughPosition;
         internal ushort StrikethroughThickness;
+
+        /// <summary>
+        /// Takes ascent, descent and line gap from the OS/2 table as DirectWrite does, and with it WPF: the typographic
+        /// values where the font asks for them (USE_TYPO_METRICS, version 4), else the Windows values and what the
+        /// hhea values this instance holds have above them.
+        /// </summary>
+        internal void UseDirectWriteLineMetrics(ReadOnlySpan<byte> os2)
+        {
+            const ushort UseTypoMetrics = 1 << 7;
+
+            ushort version = BinaryPrimitives.ReadUInt16BigEndian(os2);
+            ushort selection = BinaryPrimitives.ReadUInt16BigEndian(os2.Slice(62));
+            if (version >= 4 && (selection & UseTypoMetrics) != 0)
+            {
+                Ascent = (ushort)Math.Max((short)0, BinaryPrimitives.ReadInt16BigEndian(os2.Slice(68)));
+                Descent = (ushort)Math.Max(0, -BinaryPrimitives.ReadInt16BigEndian(os2.Slice(70)));
+                LineGap = BinaryPrimitives.ReadInt16BigEndian(os2.Slice(72));
+                return;
+            }
+
+            int hheaHeight = Ascent + Descent + LineGap;
+            ushort winAscent = BinaryPrimitives.ReadUInt16BigEndian(os2.Slice(74));
+            ushort winDescent = BinaryPrimitives.ReadUInt16BigEndian(os2.Slice(76));
+            if (winAscent == 0 && winDescent == 0)
+            {
+                return;
+            }
+
+            // Some fonts store a negative descent in this unsigned field.
+            if (winDescent > short.MaxValue)
+            {
+                winDescent = (ushort)-(short)winDescent;
+            }
+
+            Ascent = winAscent;
+            Descent = winDescent;
+            LineGap = (short)Math.Clamp(hheaHeight - winAscent - winDescent, 0, short.MaxValue);
+        }
 
         internal double Baseline => DesignUnitsPerEm == 0 ? 0 : (Ascent + LineGap * 0.5) / DesignUnitsPerEm;
 
@@ -955,6 +994,7 @@ namespace MS.Internal.Text.TextInterface
     {
         private readonly IReadOnlyList<Font> _fonts;
         private readonly Dictionary<PortableFontData, Font> _weightFonts = new Dictionary<PortableFontData, Font>();
+        private readonly Dictionary<(PortableFontData Data, FontSimulations Simulations), Font> _simulatedFonts = new();
 
         internal FontFamily(string ordinalName, LocalizedStrings familyNames, IReadOnlyList<Font> fonts)
         {
@@ -994,7 +1034,7 @@ namespace MS.Internal.Text.TextInterface
             {
                 int score = Math.Abs((int)font.Weight - (int)weight) * 2
                     + Math.Abs((int)font.Stretch - (int)stretch) * 25
-                    + (font.Style == style ? 0 : 1000);
+                    + (font.Style == style ? 0 : font.Style != FontStyle.Normal && style != FontStyle.Normal ? 500 : 1000);
 
                 if (score < bestScore)
                 {
@@ -1003,15 +1043,55 @@ namespace MS.Internal.Text.TextInterface
                 }
             }
 
-            return ApplyVariableWeight(bestFont, weight);
+            return GetStyledFont(bestFont, weight, style);
+        }
+
+        /// <summary>
+        /// The font as DirectWrite's family has it for this weight and style: the weight instance of a variable font, and a
+        /// simulated bold or oblique where the family has no such face. Callers that pick a face themselves (character
+        /// mapping) must route the result through here.
+        /// </summary>
+        internal Font GetStyledFont(Font font, FontWeight weight, FontStyle style)
+        {
+            font = ApplyVariableWeight(font, weight);
+
+            // DirectWrite adds a bold face (weight 700) to a family whose heaviest one is between these weights. The caller's
+            // font is the nearest of the family, so a heavier one would have been taken for this request. A color font has
+            // no single outline to make bolder.
+            FontSimulations simulations = font.SimulationFlags;
+            if ((int)weight >= (int)FontWeight.DemiBold && (int)font.Weight is >= 350 and <= 550 && !font.FontData.HasColorGlyphs)
+            {
+                simulations |= FontSimulations.Bold;
+            }
+
+            if (style != FontStyle.Normal && font.Style == FontStyle.Normal && !font.FontData.HasColorGlyphs)
+            {
+                simulations |= FontSimulations.Oblique;
+            }
+
+            if (simulations == font.SimulationFlags)
+            {
+                return font;
+            }
+
+            lock (_simulatedFonts)
+            {
+                if (!_simulatedFonts.TryGetValue((font.FontData, simulations), out Font simulated))
+                {
+                    simulated = new Font(font.FontData, simulations);
+                    simulated.SetFamily(this);
+                    _simulatedFonts.Add((font.FontData, simulations), simulated);
+                }
+
+                return simulated;
+            }
         }
 
         /// <summary>
         /// Returns the static weight instance of <paramref name="font"/> when it is a variable font and
-        /// <paramref name="weight"/> is not its default instance; otherwise the font itself. Callers that
-        /// pick a face themselves (character mapping) must route the result through here.
+        /// <paramref name="weight"/> is not its default instance; otherwise the font itself.
         /// </summary>
-        internal Font ApplyVariableWeight(Font font, FontWeight weight)
+        private Font ApplyVariableWeight(Font font, FontWeight weight)
         {
             // This is an enhancement: if the weight instance cannot be selected, written or built (source
             // font gone, read-only cache directory, unusual font), keep the default instance rather than
@@ -1082,11 +1162,11 @@ namespace MS.Internal.Text.TextInterface
 
         internal FontFamily Family => _family;
 
-        internal FontWeight Weight => FontData.Weight;
+        internal FontWeight Weight => (_simulationFlags & FontSimulations.Bold) != 0 ? FontWeight.Bold : FontData.Weight;
 
         internal FontStretch Stretch => FontData.Stretch;
 
-        internal FontStyle Style => FontData.Style;
+        internal FontStyle Style => (_simulationFlags & FontSimulations.Oblique) != 0 ? FontStyle.Oblique : FontData.Style;
 
         internal bool IsSymbolFont => FontData.IsSymbolFont;
 
@@ -1273,7 +1353,11 @@ namespace MS.Internal.Text.TextInterface
         {
             for (uint i = 0; i < glyphCount; i++)
             {
-                pGlyphMetrics[i] = _fontData.GetGlyphMetrics(pGlyphIndices[i]);
+                GlyphMetrics metrics = _fontData.GetGlyphMetrics(pGlyphIndices[i]);
+                // The black box grows with the advance, so the side bearings stay.
+                metrics.AdvanceWidth += (uint)_fontData.GetSimulatedBoldWidening(
+                    _simulationFlags, pGlyphIndices[i], checked((int)metrics.AdvanceWidth));
+                pGlyphMetrics[i] = metrics;
             }
         }
 
@@ -1286,7 +1370,20 @@ namespace MS.Internal.Text.TextInterface
             bool isSideways,
             float pixelsPerDip)
         {
-            GetDesignGlyphMetrics(pGlyphIndices, glyphCount, pGlyphMetrics);
+            double unitsPerDip = emSize > 0 ? _fontData.Metrics.DesignUnitsPerEm / (double)emSize : 0;
+            for (uint i = 0; i < glyphCount; i++)
+            {
+                GlyphMetrics metrics = _fontData.GetGlyphMetrics(pGlyphIndices[i]);
+                if ((_simulationFlags & FontSimulations.Bold) != 0 && metrics.AdvanceWidth > 0 && unitsPerDip > 0)
+                {
+                    // Display text has whole pixels, and a simulated bold one pixel more at every size, also in spaces.
+                    double advance = MS.Internal.TextFormatting.TextFormatterImp.RoundDipForDisplayMode(
+                        metrics.AdvanceWidth / unitsPerDip, pixelsPerDip) + 1.0 / pixelsPerDip;
+                    metrics.AdvanceWidth = (uint)Math.Round(advance * unitsPerDip);
+                }
+
+                pGlyphMetrics[i] = metrics;
+            }
         }
 
         internal void GetArrayOfGlyphIndices(uint* pCodePoints, uint glyphCount, ushort* pGlyphIndices)
@@ -1807,6 +1904,26 @@ namespace MS.Internal.Text.TextInterface
 
         internal ProGpuSfntFontFace SfntFace => GetSfntFace();
 
+        /// <summary>
+        /// The design units that DirectWrite adds to the advance of a simulated bold: 1/50 em. A mark without an advance and
+        /// a glyph without an outline (all spaces) stay as they are.
+        /// </summary>
+        internal int GetSimulatedBoldWidening(FontSimulations simulations, ushort glyphIndex, int advance) =>
+            (simulations & FontSimulations.Bold) != 0 && advance > 0 && HasOutline(glyphIndex)
+                ? (Metrics.DesignUnitsPerEm + 25) / 50
+                : 0;
+
+        private bool HasOutline(ushort glyphIndex)
+        {
+            if (GetSfntFace().TryGetGlyphBounds(glyphIndex, out ProGpuSfntGlyphBounds bounds))
+            {
+                return bounds.XMax > bounds.XMin || bounds.YMax > bounds.YMin;
+            }
+
+            // A font without the glyf table (CFF): only its spaces are known to be blank.
+            return glyphIndex != GetGlyphIndex(' ') && glyphIndex != GetGlyphIndex(0x00A0) && glyphIndex != GetGlyphIndex(0x3000);
+        }
+
         internal GlyphMetrics GetGlyphMetrics(ushort glyphIndex)
         {
             if (glyphIndex >= GlyphCount)
@@ -2034,6 +2151,11 @@ namespace MS.Internal.Text.TextInterface
             {
                 metrics.StrikethroughThickness = ReadSpanUShort(os2Data, 26);
                 metrics.StrikethroughPosition = unchecked((short)ReadSpanUShort(os2Data, 28));
+            }
+
+            if (os2Data.Length >= 78)
+            {
+                metrics.UseDirectWriteLineMetrics(os2Data);
             }
 
             if (os2Data.Length >= 90)
@@ -2403,6 +2525,11 @@ namespace MS.Internal.Text.TextInterface
             {
                 metrics.StrikethroughThickness = ReadUShort(os2.Offset + 26);
                 metrics.StrikethroughPosition = ReadShort(os2.Offset + 28);
+
+                if (os2.Length >= 78)
+                {
+                    metrics.UseDirectWriteLineMetrics(_data.Span.Slice(checked((int)os2.Offset), 78));
+                }
 
                 if (os2.Length >= 90)
                 {
@@ -2897,7 +3024,8 @@ namespace MS.Internal.Text.TextInterface
                 ? null
                 : PortableOpenTypeShaping.Shape(
                     textString, textLength, font, blankGlyphIndex, isRightToLeft, cultureInfo, itemProps,
-                    features, featureRangeLengths, fontEmSize, scalingFactor);
+                    features, featureRangeLengths, fontEmSize, scalingFactor,
+                    widenSimulatedBold: textFormattingMode != TextFormattingMode.Display);
             if (shaped != null)
             {
                 clusterMap = shaped.ClusterMap;
@@ -2906,7 +3034,7 @@ namespace MS.Internal.Text.TextInterface
                 glyphOffsets = shaped.Offsets;
                 if (textFormattingMode == TextFormattingMode.Display)
                 {
-                    RoundPlacementsForDisplay(glyphAdvances, glyphOffsets, scalingFactor, pixelsPerDip);
+                    RoundPlacementsForDisplay(font, glyphAdvances, glyphOffsets, scalingFactor, pixelsPerDip);
                 }
 
                 return;
@@ -2932,11 +3060,12 @@ namespace MS.Internal.Text.TextInterface
                 fontEmSize,
                 scalingFactor,
                 isSideways,
+                textFormattingMode != TextFormattingMode.Display,
                 glyphAdvances,
                 glyphOffsets);
             if (textFormattingMode == TextFormattingMode.Display)
             {
-                RoundPlacementsForDisplay(glyphAdvances, glyphOffsets, scalingFactor, pixelsPerDip);
+                RoundPlacementsForDisplay(font, glyphAdvances, glyphOffsets, scalingFactor, pixelsPerDip);
             }
         }
 
@@ -3078,7 +3207,8 @@ namespace MS.Internal.Text.TextInterface
                 ? null
                 : PortableOpenTypeShaping.Shape(
                     textString, textLength, font, 0, isRightToLeft, cultureInfo, itemProps,
-                    features, featureRangeLengths, fontEmSize, scalingFactor);
+                    features, featureRangeLengths, fontEmSize, scalingFactor,
+                    widenSimulatedBold: textFormattingMode != TextFormattingMode.Display);
             if (shaped != null && shaped.GlyphIndices.Length == glyphCount)
             {
                 // Accept the reshaped placements only when they describe the glyphs the caller holds.
@@ -3102,7 +3232,7 @@ namespace MS.Internal.Text.TextInterface
                     if (textFormattingMode == TextFormattingMode.Display)
                     {
                         RoundPlacementsForDisplay(
-                            new Span<int>(glyphAdvances, checked((int)glyphCount)), glyphOffsets, scalingFactor, pixelsPerDip);
+                            font, new Span<int>(glyphAdvances, checked((int)glyphCount)), glyphOffsets, scalingFactor, pixelsPerDip);
                     }
 
                     return;
@@ -3120,12 +3250,13 @@ namespace MS.Internal.Text.TextInterface
                 fontEmSize,
                 scalingFactor,
                 isSideways,
+                textFormattingMode != TextFormattingMode.Display,
                 glyphAdvances,
                 glyphOffsets);
             if (textFormattingMode == TextFormattingMode.Display)
             {
                 RoundPlacementsForDisplay(
-                    new Span<int>(glyphAdvances, checked((int)glyphCount)), glyphOffsets, scalingFactor, pixelsPerDip);
+                    font, new Span<int>(glyphAdvances, checked((int)glyphCount)), glyphOffsets, scalingFactor, pixelsPerDip);
             }
         }
 
@@ -3135,14 +3266,17 @@ namespace MS.Internal.Text.TextInterface
         /// (TextFormatterImp.IdealToReal), so fractions kept here make a run wider or narrower than its measured place.
         /// </summary>
         private static void RoundPlacementsForDisplay(
+            Font font,
             Span<int> glyphAdvances,
             Span<GlyphOffset> glyphOffsets,
             double scalingFactor,
             double pixelsPerDip)
         {
+            // A simulated bold gets one pixel at every size, also in spaces.
+            int widening = (font.SimulationFlags & FontSimulations.Bold) != 0 ? (int)Math.Round(scalingFactor / pixelsPerDip) : 0;
             for (int i = 0; i < glyphAdvances.Length; i++)
             {
-                glyphAdvances[i] = RoundForDisplay(glyphAdvances[i], scalingFactor, pixelsPerDip);
+                glyphAdvances[i] = RoundForDisplay(glyphAdvances[i], scalingFactor, pixelsPerDip) + (glyphAdvances[i] > 0 ? widening : 0);
             }
 
             for (int i = 0; i < glyphOffsets.Length; i++)
@@ -3166,6 +3300,7 @@ namespace MS.Internal.Text.TextInterface
             double fontEmSize,
             double scalingFactor,
             bool isSideways,
+            bool widenSimulatedBold,
             int* glyphAdvances,
             GlyphOffset[] glyphOffsets)
         {
@@ -3176,7 +3311,10 @@ namespace MS.Internal.Text.TextInterface
                 glyphIndex =>
                 {
                     GlyphMetrics metrics = font.FontData.GetGlyphMetrics(glyphIndex);
-                    return new ProGpuSfntSimpleGlyphMetrics(metrics.AdvanceWidth, metrics.AdvanceHeight);
+                    int widening = widenSimulatedBold
+                        ? font.FontData.GetSimulatedBoldWidening(font.SimulationFlags, glyphIndex, checked((int)metrics.AdvanceWidth))
+                        : 0;
+                    return new ProGpuSfntSimpleGlyphMetrics(metrics.AdvanceWidth + (uint)widening, metrics.AdvanceHeight);
                 },
                 font.Metrics.DesignUnitsPerEm,
                 fontEmSize,
@@ -3200,6 +3338,7 @@ namespace MS.Internal.Text.TextInterface
             double fontEmSize,
             double scalingFactor,
             bool isSideways,
+            bool widenSimulatedBold,
             int[] glyphAdvances,
             GlyphOffset[] glyphOffsets)
         {
@@ -3217,6 +3356,7 @@ namespace MS.Internal.Text.TextInterface
                     fontEmSize,
                     scalingFactor,
                     isSideways,
+                    widenSimulatedBold,
                     pGlyphAdvances,
                     glyphOffsets);
             }

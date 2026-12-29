@@ -29,14 +29,15 @@ internal static class AccentColorHelper
 
     private static Color GetPortableAccentColor(UISettingsRCW.UIColorType uiColorType)
     {
+        // The shades Windows 11 gives for its default accent color.
         return uiColorType switch
         {
-            UISettingsRCW.UIColorType.AccentLight1 => Color.FromRgb(0x42, 0x9C, 0xE3),
-            UISettingsRCW.UIColorType.AccentLight2 => Color.FromRgb(0x76, 0xB9, 0xED),
-            UISettingsRCW.UIColorType.AccentLight3 => Color.FromRgb(0xA6, 0xD8, 0xFF),
-            UISettingsRCW.UIColorType.AccentDark1 => Color.FromRgb(0x00, 0x67, 0xB9),
-            UISettingsRCW.UIColorType.AccentDark2 => Color.FromRgb(0x00, 0x5A, 0x9E),
-            UISettingsRCW.UIColorType.AccentDark3 => Color.FromRgb(0x00, 0x42, 0x75),
+            UISettingsRCW.UIColorType.AccentLight1 => Color.FromRgb(0x00, 0x91, 0xF8),
+            UISettingsRCW.UIColorType.AccentLight2 => Color.FromRgb(0x4C, 0xC2, 0xFF),
+            UISettingsRCW.UIColorType.AccentLight3 => Color.FromRgb(0x99, 0xEB, 0xFF),
+            UISettingsRCW.UIColorType.AccentDark1 => Color.FromRgb(0x00, 0x67, 0xC0),
+            UISettingsRCW.UIColorType.AccentDark2 => Color.FromRgb(0x00, 0x3E, 0x92),
+            UISettingsRCW.UIColorType.AccentDark3 => Color.FromRgb(0x00, 0x1A, 0x68),
             _ => _defaultAccentColor
         };
     }

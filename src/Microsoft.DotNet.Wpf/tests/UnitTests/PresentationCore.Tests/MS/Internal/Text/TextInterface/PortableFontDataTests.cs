@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Linq;
+using System.Windows.Media;
 using MS.Internal.FontCache;
 using MS.Internal.Text.TextInterface;
 
@@ -8,6 +10,54 @@ namespace PresentationCore.Tests.MS.Internal.Text.TextInterface;
 
 public class PortableFontDataTests
 {
+    // Measured with Microsoft's WPF: 1/50 em more in Ideal text, but not for spaces; one pixel more in Display text, also for spaces.
+    [Fact]
+    public void GlyphsOfASimulatedBoldAreWider()
+    {
+        var uri = new Uri(Path.Combine(AppContext.BaseDirectory, "LibreWPF", "Fonts", "LibreWPF.FluentSymbols.ttf"));
+        var regular = new System.Windows.Media.GlyphTypeface(uri);
+        var bold = new System.Windows.Media.GlyphTypeface(uri, System.Windows.Media.StyleSimulations.BoldSimulation);
+        ushort icon = regular.CharacterToGlyphMap[0xE70D];
+        Assert.Equal(regular.AdvanceWidths[icon] + 0.02, bold.AdvanceWidths[icon], 3);
+        Assert.Equal(regular.RightSideBearings[icon], bold.RightSideBearings[icon], 6);
+
+        var source = new FontSource(uri);
+        PortableFontData face = Assert.Single(PortableFontData.LoadFaces(uri, source));
+        Assert.Equal((face.Metrics.DesignUnitsPerEm + 25) / 50, face.GetSimulatedBoldWidening(FontSimulations.Bold, icon, 1000));
+        Assert.Equal(0, face.GetSimulatedBoldWidening(FontSimulations.Bold, icon, 0));
+        Assert.Equal(0, face.GetSimulatedBoldWidening(FontSimulations.Oblique, icon, 1000));
+        Assert.Equal(0, face.GetSimulatedBoldWidening(FontSimulations.Bold, face.GetGlyphIndex(' '), 1000));
+
+        Assert.Equal(DisplayWidth(System.Windows.FontWeights.Normal) + 1, DisplayWidth(System.Windows.FontWeights.Bold), 6);
+
+        double DisplayWidth(System.Windows.FontWeight weight)
+        {
+            var family = new System.Windows.Media.FontFamily(uri.AbsoluteUri + "#" + regular.FamilyNames.Values.First());
+            var typeface = new System.Windows.Media.Typeface(family, System.Windows.FontStyles.Normal, weight, System.Windows.FontStretches.Normal);
+            return new FormattedText("\uE70D", System.Globalization.CultureInfo.InvariantCulture,
+                System.Windows.FlowDirection.LeftToRight, typeface, 100, System.Windows.Media.Brushes.Black, null,
+                System.Windows.Media.TextFormattingMode.Display, 1).Width;
+        }
+    }
+
+    // A family with one regular face gives a simulated bold from weight 600 and a simulated oblique, as DirectWrite's families do.
+    [Theory]
+    [InlineData(500, false, StyleSimulations.None, 400)]
+    [InlineData(600, false, StyleSimulations.BoldSimulation, 700)]
+    [InlineData(700, true, StyleSimulations.BoldItalicSimulation, 700)]
+    [InlineData(400, true, StyleSimulations.ItalicSimulation, 400)]
+    public void AFamilyWithoutBoldOrItalicSimulatesThem(int weight, bool italic, StyleSimulations expected, int actualWeight)
+    {
+        var uri = new Uri(Path.Combine(AppContext.BaseDirectory, "LibreWPF", "Fonts", "LibreWPF.FluentSymbols.ttf"));
+        var family = new System.Windows.Media.FontFamily(uri.AbsoluteUri + "#" + new GlyphTypeface(uri).FamilyNames.Values.First());
+        var typeface = new Typeface(family, italic ? System.Windows.FontStyles.Italic : System.Windows.FontStyles.Normal,
+            System.Windows.FontWeight.FromOpenTypeWeight(weight), System.Windows.FontStretches.Normal);
+
+        Assert.True(typeface.TryGetGlyphTypeface(out GlyphTypeface face));
+        Assert.Equal(expected, face.StyleSimulations);
+        Assert.Equal(actualWeight, face.Weight.ToOpenTypeWeight());
+    }
+
     [Fact]
     public void CatalogFacesReleaseFileBytesUntilGlyphDataIsUsed()
     {

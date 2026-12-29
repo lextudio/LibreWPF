@@ -150,7 +150,8 @@ namespace MS.Internal.Text.TextInterface
             DWriteFontFeature[][] features,
             uint[] featureRangeLengths,
             double fontEmSize,
-            double scalingFactor)
+            double scalingFactor,
+            bool widenSimulatedBold = true)
         {
             if (textLength == 0 || textLength > ushort.MaxValue || font.FontData.Metrics.DesignUnitsPerEm == 0)
             {
@@ -255,6 +256,11 @@ namespace MS.Internal.Text.TextInterface
                     glyphId = hyphenGlyph != 0 ? hyphenGlyph : blankGlyphIndex;
                     advance = face.GetHorizontalAdvance(glyphId);
                     run.IsSubstitute[g] = true;
+                }
+
+                if (widenSimulatedBold)
+                {
+                    advance += font.FontData.GetSimulatedBoldWidening(font.SimulationFlags, glyphId, advance);
                 }
 
                 run.GlyphIndices[g] = glyphId;

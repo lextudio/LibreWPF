@@ -774,6 +774,17 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         if (next is { _isNativeActive: false }) next.TryActivate();
     }
 
+    // Windows does not activate a disabled window: after a click on the owner of a dialog, the dialog still has the keyboard.
+    // On Linux the window manager gives it to the owner, or to any other window of the program: Wayland is not told which window
+    // is modal (GNOME would then fix the dialog to its owner, so that it cannot be moved away), and on X11 not every window
+    // manager looks at the hint. Cocoa keeps the other windows from being the key window itself.
+    private void ReturnActivationToDialog()
+    {
+        if (OperatingSystem.IsLinux() && PortableModalInputScope.CurrentWindow is { } dialog &&
+            s_activeActivations.TryGetValue(dialog, out var activation) && activation.CanBecomeActive())
+            activation.TryActivate();
+    }
+
     // Another window may already have taken over while this one went away.
     private bool CanBecomeActive() =>
         !_isDisposed && !_isClosingFromWpf && !_isClosingFromNative && _activationOrder > 0 &&
@@ -1712,7 +1723,11 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             case WpfWindowEventKind.Activated:
                 _isNativeActive = true;
                 _activationOrder = ++s_activationOrder;
-                if (!PortableModalInputScope.AllowsInput(Window)) break;
+                if (!PortableModalInputScope.AllowsInput(Window))
+                {
+                    ReturnActivationToDialog();
+                    break;
+                }
                 DispatchPortableActivationHooks(isActive: true);
                 TrySetWindowActivationStateForHostEvent(isActive: true);
                 break;

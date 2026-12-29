@@ -26,6 +26,8 @@ public sealed partial class PortableModalInputScope : IDisposable
     }
 
     public static bool IsActive => s_current != null;
+    /// <summary>The only window that gets input now, or null without a modal scope. The scope of a native dialog names an object that is no window.</summary>
+    public static object? CurrentWindow => s_current?._window;
     public bool IsCurrent => !_disposed && ReferenceEquals(s_current, this);
     public bool IsReleased => _disposed;
 

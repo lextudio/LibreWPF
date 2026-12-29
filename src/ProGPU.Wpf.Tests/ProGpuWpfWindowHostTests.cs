@@ -669,6 +669,8 @@ public sealed partial class ProGpuWpfWindowHostTests
         Assert.IsType<SilkNetWpfDragDropService>(services.DragDrop);
         if (OperatingSystem.IsMacOS())
             Assert.IsType<MacOsWpfFileDialogService>(services.FileDialogs);
+        else if (OperatingSystem.IsLinux())
+            Assert.IsType<PortalWpfFileDialogService>(services.FileDialogs);
         else
             Assert.IsType<ProcessWpfFileDialogService>(services.FileDialogs);
         Assert.IsType<SilkNetWpfInputService>(services.Input);

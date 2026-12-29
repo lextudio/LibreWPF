@@ -2637,7 +2637,8 @@ public sealed partial class WpfPortableWindowActivationTests
 
     private sealed class MonitorOverridePlatformServices(
         IWpfPlatformServices inner,
-        IWpfMonitorService monitors) : IWpfPlatformServices
+        IWpfMonitorService monitors,
+        IWpfWindowDecorationService? decorations = null) : IWpfPlatformServices
     {
         public IWpfClipboard Clipboard => inner.Clipboard;
         public IWpfColorDialogService ColorDialogs => inner.ColorDialogs;
@@ -2651,7 +2652,7 @@ public sealed partial class WpfPortableWindowActivationTests
         public IWpfMessageBoxService MessageBoxes => inner.MessageBoxes;
         public IWpfMonitorService Monitors => monitors;
         public IWpfTimerService Timers => inner.Timers;
-        public IWpfWindowDecorationService WindowDecorations => inner.WindowDecorations;
+        public IWpfWindowDecorationService WindowDecorations => decorations ?? inner.WindowDecorations;
         public IWpfWindowEventService WindowEvents => inner.WindowEvents;
     }
 

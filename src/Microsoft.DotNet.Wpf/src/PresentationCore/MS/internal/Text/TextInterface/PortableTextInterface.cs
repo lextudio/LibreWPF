@@ -467,11 +467,15 @@ namespace MS.Internal.Text.TextInterface
                 "Fonts",
                 "LibreWPF.FluentSymbols.ttf");
 
-            return EnumerateSystemFontUris(bundledSymbolFont, GetSystemFontDirectories());
+            // Fonts that come with a Store application, such as Cascadia Code with Windows Terminal, are in no font folder.
+            return EnumerateSystemFontUris(
+                bundledSymbolFont,
+                GetSystemFontDirectories(),
+                OperatingSystem.IsWindows() ? PortableDWriteFonts.GetSystemFontFiles() : Array.Empty<string>());
         }
 
         internal static IEnumerable<Uri> EnumerateSystemFontUris(
-            string bundledSymbolFont, IEnumerable<string> directories)
+            string bundledSymbolFont, IEnumerable<string> directories, IEnumerable<string> otherFiles = null)
         {
             // Discovery roots may overlap, including the bundled source. Keep the
             // first exact source URI before opening/parsing files, without merging
@@ -494,12 +498,15 @@ namespace MS.Internal.Text.TextInterface
                 }
             }
 
+            var searchedDirectories = new List<string>();
             foreach (string directory in directories)
             {
                 if (!Directory.Exists(directory))
                 {
                     continue;
                 }
+
+                searchedDirectories.Add(Path.TrimEndingDirectorySeparator(directory) + Path.DirectorySeparatorChar);
 
                 IEnumerable<string> files;
                 try
@@ -520,6 +527,25 @@ namespace MS.Internal.Text.TextInterface
                         {
                             yield return uri;
                         }
+                    }
+                }
+            }
+
+            if (otherFiles == null)
+            {
+                yield break;
+            }
+
+            foreach (string file in otherFiles)
+            {
+                // DirectWrite writes the names of files in its own case (C:\WINDOWS\FONTS\ARIAL.TTF).
+                if (PortableFontData.IsSupportedFontPath(file) &&
+                    !searchedDirectories.Exists(directory => file.StartsWith(directory, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var uri = new Uri(file, UriKind.Absolute);
+                    if (sources.Add(uri.AbsoluteUri))
+                    {
+                        yield return uri;
                     }
                 }
             }

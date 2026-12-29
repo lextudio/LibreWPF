@@ -17,6 +17,10 @@ namespace MS.Internal.Text.TextInterface
     {
         // IID_IDWriteFactory
         private static readonly Guid s_iidFactory = new Guid(0xb859ee5a, 0xd838, 0x4b5b, 0xa2, 0xe8, 0x1a, 0xdc, 0x7d, 0x93, 0xdb, 0x48);
+        // IID_IDWriteFactory3 (Windows 10)
+        private static readonly Guid s_iidFactory3 = new Guid(0x9a1b41c3, 0xd3bb, 0x466a, 0x87, 0xfc, 0xfe, 0x67, 0x55, 0x6a, 0x3b, 0x65);
+        // IID_IDWriteLocalFontFileLoader
+        private static readonly Guid s_iidLocalFontFileLoader = new Guid(0xb2d9f3ec, 0xc9fe, 0x4a11, 0xa2, 0xec, 0xd8, 0x62, 0x08, 0xf7, 0xc0, 0xa2);
         private const int DWRITE_FACTORY_TYPE_SHARED = 0;
 
         private static readonly object s_lock = new object();
@@ -124,6 +128,123 @@ namespace MS.Internal.Text.TextInterface
                 if (dwriteFont != null) dwriteFont->Release();
                 if (face != null) face->Release();
                 if (file != null) file->Release();
+            }
+        }
+
+        /// <summary>
+        /// The files of all fonts that Windows offers to applications, each once, in DirectWrite's order. Unlike the font
+        /// folders it has the fonts that Store applications share. No font is opened for it. Empty before Windows 10 or
+        /// when DirectWrite is unavailable.
+        /// </summary>
+        internal static IReadOnlyList<string> GetSystemFontFiles()
+        {
+            var files = new List<string>();
+            if (!EnsureInitialized())
+            {
+                return files;
+            }
+
+            void* factory3 = null;
+            void* fontSet = null;
+            try
+            {
+                Guid iid = s_iidFactory3;
+                if (s_factory->QueryInterface(&iid, &factory3) < 0 || factory3 == null)
+                {
+                    return files;
+                }
+
+                // dwrite_3.h: IDWriteFactory3::GetSystemFontSet(IDWriteFontSet**), slot 35.
+                if (((delegate* unmanaged<void*, void**, int>)(*(void***)factory3)[35])(factory3, &fontSet) < 0 || fontSet == null)
+                {
+                    return files;
+                }
+
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                // IDWriteFontSet: GetFontCount, slot 3; GetFontFaceReference(index, IDWriteFontFaceReference**), slot 4.
+                void** fontSetTable = *(void***)fontSet;
+                uint count = ((delegate* unmanaged<void*, uint>)fontSetTable[3])(fontSet);
+                for (uint index = 0; index < count; index++)
+                {
+                    void* face = null;
+                    IDWriteFontFile* file = null;
+                    try
+                    {
+                        // IDWriteFontFaceReference::GetFontFile(IDWriteFontFile**), slot 8.
+                        if (((delegate* unmanaged<void*, uint, void**, int>)fontSetTable[4])(fontSet, index, &face) >= 0 && face != null &&
+                            ((delegate* unmanaged<void*, IDWriteFontFile**, int>)(*(void***)face)[8])(face, &file) >= 0 && file != null &&
+                            GetLocalPath(file) is { } path && seen.Add(path))
+                        {
+                            files.Add(path);
+                        }
+                    }
+                    finally
+                    {
+                        if (file != null) file->Release();
+                        Release(face);
+                    }
+                }
+            }
+            finally
+            {
+                Release(fontSet);
+                Release(factory3);
+            }
+
+            return files;
+        }
+
+        /// <summary>The path of a font file on this computer; null for another kind, such as a font not downloaded yet.</summary>
+        private static string GetLocalPath(IDWriteFontFile* file)
+        {
+            void* loader = null;
+            void* localLoader = null;
+            try
+            {
+                // IDWriteFontFile: GetReferenceKey(void const**, UINT32*), slot 3; GetLoader(IDWriteFontFileLoader**), slot 4.
+                void* key;
+                uint keySize;
+                if (((delegate* unmanaged<IDWriteFontFile*, void**, uint*, int>)file->lpVtbl[3])(file, &key, &keySize) < 0 ||
+                    ((delegate* unmanaged<IDWriteFontFile*, void**, int>)file->lpVtbl[4])(file, &loader) < 0 || loader == null)
+                {
+                    return null;
+                }
+
+                Guid iid = s_iidLocalFontFileLoader;
+                if (((delegate* unmanaged<void*, Guid*, void**, int>)(*(void***)loader)[0])(loader, &iid, &localLoader) < 0 || localLoader == null)
+                {
+                    return null;
+                }
+
+                // IDWriteLocalFontFileLoader: GetFilePathLengthFromKey(key, size, UINT32*), slot 4;
+                // GetFilePathFromKey(key, size, WCHAR*, UINT32 with the terminating null), slot 5.
+                void** loaderTable = *(void***)localLoader;
+                uint length;
+                if (((delegate* unmanaged<void*, void*, uint, uint*, int>)loaderTable[4])(localLoader, key, keySize, &length) < 0 || length == 0)
+                {
+                    return null;
+                }
+
+                char[] path = new char[length + 1];
+                fixed (char* buffer = path)
+                {
+                    return ((delegate* unmanaged<void*, void*, uint, char*, uint, int>)loaderTable[5])(localLoader, key, keySize, buffer, length + 1) < 0
+                        ? null
+                        : new string(path, 0, (int)length);
+                }
+            }
+            finally
+            {
+                Release(localLoader);
+                Release(loader);
+            }
+        }
+
+        private static void Release(void* unknown)
+        {
+            if (unknown != null)
+            {
+                ((delegate* unmanaged<void*, uint>)(*(void***)unknown)[2])(unknown);
             }
         }
 

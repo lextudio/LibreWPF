@@ -34,6 +34,35 @@ public sealed class PortableSystemFontDiscoveryTests : IDisposable
     }
 
     [Fact]
+    public void FilesOutsideTheRootsAreAddedOnceAndThoseInsideAreNot()
+    {
+        string fonts = Directory.CreateDirectory(Path.Combine(_root, "Fonts")).FullName;
+        string inside = CopyFont(fonts, "inside.ttf");
+        string shared = CopyFont(Directory.CreateDirectory(Path.Combine(_root, "Application")).FullName, "shared.ttf");
+        string notAFont = Path.Combine(_root, "Application", "shared.fon");
+
+        Uri[] found = Factory.EnumerateSystemFontUris(
+            Path.Combine(_root, "missing.ttf"), new[] { fonts }, new[] { inside.ToUpperInvariant(), shared, shared, notAFont }).ToArray();
+
+        Assert.Equal(new[] { new Uri(inside), new Uri(shared) }, found);
+    }
+
+    [Fact]
+    public void WindowsNamesTheFilesOfItsFonts()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        IReadOnlyList<string> files = PortableDWriteFonts.GetSystemFontFiles();
+
+        Assert.Contains(files, file => Path.GetFileName(file).Equals("arial.ttf", StringComparison.OrdinalIgnoreCase));
+        Assert.All(files, file => Assert.True(Path.IsPathFullyQualified(file), file));
+        Assert.Equal(files.Count, files.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [Fact]
     public void BundledSourceKeepsPriorityWhenAlsoDiscoveredUnderARoot()
     {
         string bundled = CopyFont(_root, "bundled.ttf");

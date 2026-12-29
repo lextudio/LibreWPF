@@ -78,6 +78,8 @@ internal sealed class WaylandWindow : IWindow
     private WindowBorder _border;
     private bool _visible;
     private bool _configured;
+    /// <summary>Whether something was drawn since the window was shown: only then the compositor takes it for shown.</summary>
+    private bool _hasContent;
     private bool _popupDone;
     private bool _initialized;
     private bool _closing;
@@ -303,7 +305,7 @@ internal sealed class WaylandWindow : IWindow
             return;
         }
 
-        _configured = false;
+        _configured = _hasContent = false;
         // No word of it may come for a window that is not shown.
         ForgetFrame();
         _popupParent?._popups.Remove(this);
@@ -353,6 +355,28 @@ internal sealed class WaylandWindow : IWindow
             // An owner that is not shown has no toplevel and cannot be named; null clears the relation.
             _toplevel.SetParent(_owner?._toplevel!);
         }
+    }
+
+    /// <summary>
+    /// Names this window again as the owner of those that belong to it. They may have been shown before it, and the compositor
+    /// forgets the relation when the owner is hidden: they would stay behind it.
+    /// </summary>
+    private void AdoptOwnedWindows()
+    {
+        if (_toplevel == null || !_hasContent)
+        {
+            return;
+        }
+
+        foreach (WaylandWindow window in _connection.Windows)
+        {
+            if (ReferenceEquals(window._owner, this))
+            {
+                window.ApplyParent();
+            }
+        }
+
+        _connection.Flush();
     }
 
     private void ApplySizeLimits()
@@ -1096,7 +1120,16 @@ internal sealed class WaylandWindow : IWindow
     /// a window that is covered or minimized: the thread would stand still, with every other window on it. So nothing
     /// is drawn until the compositor asks for the next frame.
     /// </remarks>
-    internal void OnPresenting() => _frameShown = _surface?.Frame(new FrameListener(this));
+    internal void OnPresenting()
+    {
+        _frameShown = _surface?.Frame(new FrameListener(this));
+        if (!_hasContent && _toplevel != null)
+        {
+            _hasContent = true;
+            // After the caller has presented: a window without content cannot be an owner yet.
+            _connection.Post(AdoptOwnedWindows);
+        }
+    }
 
     /// <summary>The clock of the screen that shows the window, or null while no screen with a known rate does.</summary>
     internal DisplayFrameClock? FrameClock => _connection.GetRefreshPeriod(_outputs) == null ? null : _frameClock;

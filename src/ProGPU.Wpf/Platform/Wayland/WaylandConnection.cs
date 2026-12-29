@@ -170,6 +170,8 @@ internal sealed unsafe class WaylandConnection
 
     internal void Unregister(WaylandWindow window) => _windows.Remove(window.SurfaceHandle);
 
+    internal IReadOnlyCollection<WaylandWindow> Windows => _windows.Values;
+
     internal WaylandWindow? FindWindow(WlSurface? surface) =>
         surface != null && _windows.TryGetValue(surface.Handle, out var window) ? window : null;
 

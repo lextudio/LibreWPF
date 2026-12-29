@@ -4,6 +4,7 @@
 using System.Buffers.Binary;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using MS.Internal.FontCache;
 
@@ -92,6 +93,59 @@ public sealed class PortableFontMatchingTests : IDisposable
 
         return data.ToArray();
     }
+
+    /// <summary>The widths of Display text on Windows are those of GDI, which are not always the rounded design widths.</summary>
+    [Theory]
+    [InlineData("arial.ttf", "Arial", 12)]
+    [InlineData("arial.ttf", "Arial", 14)]
+    [InlineData("times.ttf", "Times New Roman", 13)]
+    public void DisplayWidthsAreThoseOfGdi(string file, string name, int pixels)
+    {
+        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), file);
+        Assert.SkipUnless(OperatingSystem.IsWindows() && File.Exists(path) && PortableDWriteFonts.IsEnabled, "Needs the Windows renderer and its fonts.");
+        var uri = new Uri(path);
+        Font font = Font.CreateStandalone(Assert.Single(PortableFontData.LoadFaces(uri, new FontSource(uri))), FontSimulations.None);
+
+        IntPtr dc = CreateCompatibleDC(IntPtr.Zero);
+        IntPtr gdiFont = CreateFontW(-pixels, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, 5 /* CLEARTYPE_QUALITY */, 0, name);
+        IntPtr old = SelectObject(dc, gdiFont);
+        try
+        {
+            var expected = new int[95];
+            Assert.True(GetCharWidth32W(dc, 32, 126, expected));
+            int[] actual = Enumerable.Range(32, 95).Select(character =>
+            {
+                Assert.True(font.TryGetDeviceAdvance(font.FontData.GetGlyphIndex((uint)character), pixels, out int advance, out _));
+                return advance;
+            }).ToArray();
+            Assert.Equal(expected, actual);
+        }
+        finally
+        {
+            SelectObject(dc, old);
+            DeleteObject(gdiFont);
+            DeleteDC(dc);
+        }
+    }
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateFontW(int height, int width, int escapement, int orientation, int weight, uint italic, uint underline,
+        uint strikeOut, uint charSet, uint outPrecision, uint clipPrecision, uint quality, uint pitchAndFamily, string faceName);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr SelectObject(IntPtr dc, IntPtr value);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool GetCharWidth32W(IntPtr dc, uint first, uint last, [Out] int[] widths);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr value);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteDC(IntPtr dc);
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 

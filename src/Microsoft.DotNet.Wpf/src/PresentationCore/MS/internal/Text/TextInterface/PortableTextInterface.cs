@@ -1405,6 +1405,67 @@ namespace MS.Internal.Text.TextInterface
             }
         }
 
+        /// <summary>The device and design widths of the glyphs at one size, in pages of 256 glyphs that are filled on use.</summary>
+        private sealed class DeviceAdvances
+        {
+            internal DeviceAdvances(float pixelsPerEm) => PixelsPerEm = pixelsPerEm;
+
+            internal readonly float PixelsPerEm;
+            internal readonly long[][] Pages = new long[256][];
+        }
+
+        private readonly Dictionary<float, DeviceAdvances> _deviceAdvances = new Dictionary<float, DeviceAdvances>();
+        private DeviceAdvances _lastDeviceAdvances;
+
+        /// <summary>
+        /// The width in whole pixels that the instructions of the font give the glyph at this size, that of a simulated bold
+        /// included, and its width in design units. Only DirectWrite knows it: false without a DirectWrite font, where the
+        /// design width is rounded.
+        /// </summary>
+        internal bool TryGetDeviceAdvance(ushort glyphIndex, double pixelsPerEm, out int advance, out int designAdvance)
+        {
+            advance = designAdvance = 0;
+            if (!(pixelsPerEm > 0) || !EnsureDWriteFont())
+            {
+                return false;
+            }
+
+            float size = (float)pixelsPerEm;
+            DeviceAdvances advances = _lastDeviceAdvances;
+            if (advances == null || advances.PixelsPerEm != size)
+            {
+                lock (_deviceAdvances)
+                {
+                    if (!_deviceAdvances.TryGetValue(size, out advances))
+                    {
+                        // A zoom goes through many sizes.
+                        if (_deviceAdvances.Count >= 32)
+                        {
+                            _deviceAdvances.Clear();
+                        }
+
+                        advances = new DeviceAdvances(size);
+                        _deviceAdvances.Add(size, advances);
+                    }
+                }
+
+                _lastDeviceAdvances = advances;
+            }
+
+            // 0 is an entry not filled yet; two threads that fill it write the same value.
+            long[] page = advances.Pages[glyphIndex >> 8] ??= new long[256];
+            long entry = page[glyphIndex & 0xFF];
+            if (entry == 0)
+            {
+                int device = PortableDWriteFonts.GetDeviceAdvance(_dwriteFontFace, glyphIndex, size, FontData.Metrics.DesignUnitsPerEm);
+                entry = (long)(device + 2) << 32 | FontData.GetGlyphMetrics(glyphIndex).AdvanceWidth;
+                page[glyphIndex & 0xFF] = entry;
+            }
+
+            advance = (int)(entry >> 32) - 2;
+            designAdvance = (int)entry;
+            return advance >= 0;
+        }
         internal bool HasCharacter(uint unicodeScalar)
         {
             return FontData.GetGlyphIndex(unicodeScalar) != 0;
@@ -1519,7 +1580,12 @@ namespace MS.Internal.Text.TextInterface
             for (uint i = 0; i < glyphCount; i++)
             {
                 GlyphMetrics metrics = _fontData.GetGlyphMetrics(pGlyphIndices[i]);
-                if ((_simulationFlags & FontSimulations.Bold) != 0 && metrics.AdvanceWidth > 0 && unitsPerDip > 0)
+                if (!isSideways && metrics.AdvanceWidth > 0 && unitsPerDip > 0 && _font != null &&
+                    _font.TryGetDeviceAdvance(pGlyphIndices[i], (double)emSize * pixelsPerDip, out int deviceAdvance, out _))
+                {
+                    metrics.AdvanceWidth = (uint)Math.Round(deviceAdvance / (double)pixelsPerDip * unitsPerDip);
+                }
+                else if ((_simulationFlags & FontSimulations.Bold) != 0 && metrics.AdvanceWidth > 0 && unitsPerDip > 0)
                 {
                     // Display text has whole pixels, and a simulated bold one pixel more at every size, also in spaces.
                     double advance = MS.Internal.TextFormatting.TextFormatterImp.RoundDipForDisplayMode(
@@ -3290,7 +3356,7 @@ namespace MS.Internal.Text.TextInterface
                 glyphOffsets = shaped.Offsets;
                 if (textFormattingMode == TextFormattingMode.Display)
                 {
-                    RoundPlacementsForDisplay(font, glyphAdvances, glyphOffsets, scalingFactor, pixelsPerDip);
+                    RoundPlacementsForDisplay(font, glyphIndices, fontEmSize, glyphAdvances, glyphOffsets, scalingFactor, pixelsPerDip);
                 }
 
                 return;
@@ -3321,7 +3387,7 @@ namespace MS.Internal.Text.TextInterface
                 glyphOffsets);
             if (textFormattingMode == TextFormattingMode.Display)
             {
-                RoundPlacementsForDisplay(font, glyphAdvances, glyphOffsets, scalingFactor, pixelsPerDip);
+                RoundPlacementsForDisplay(font, glyphIndices, fontEmSize, glyphAdvances, glyphOffsets, scalingFactor, pixelsPerDip);
             }
         }
 
@@ -3488,7 +3554,8 @@ namespace MS.Internal.Text.TextInterface
                     if (textFormattingMode == TextFormattingMode.Display)
                     {
                         RoundPlacementsForDisplay(
-                            font, new Span<int>(glyphAdvances, checked((int)glyphCount)), glyphOffsets, scalingFactor, pixelsPerDip);
+                            font, new ReadOnlySpan<ushort>(glyphIndices, checked((int)glyphCount)), fontEmSize,
+                            new Span<int>(glyphAdvances, checked((int)glyphCount)), glyphOffsets, scalingFactor, pixelsPerDip);
                     }
 
                     return;
@@ -3512,7 +3579,8 @@ namespace MS.Internal.Text.TextInterface
             if (textFormattingMode == TextFormattingMode.Display)
             {
                 RoundPlacementsForDisplay(
-                    font, new Span<int>(glyphAdvances, checked((int)glyphCount)), glyphOffsets, scalingFactor, pixelsPerDip);
+                    font, new ReadOnlySpan<ushort>(glyphIndices, checked((int)glyphCount)), fontEmSize,
+                    new Span<int>(glyphAdvances, checked((int)glyphCount)), glyphOffsets, scalingFactor, pixelsPerDip);
             }
         }
 
@@ -3523,6 +3591,8 @@ namespace MS.Internal.Text.TextInterface
         /// </summary>
         private static void RoundPlacementsForDisplay(
             Font font,
+            ReadOnlySpan<ushort> glyphIndices,
+            double fontEmSize,
             Span<int> glyphAdvances,
             Span<GlyphOffset> glyphOffsets,
             double scalingFactor,
@@ -3530,8 +3600,18 @@ namespace MS.Internal.Text.TextInterface
         {
             // A simulated bold gets one pixel at every size, also in spaces.
             int widening = (font.SimulationFlags & FontSimulations.Bold) != 0 ? (int)Math.Round(scalingFactor / pixelsPerDip) : 0;
+            double idealPerDesignUnit = fontEmSize * scalingFactor / font.Metrics.DesignUnitsPerEm;
             for (int i = 0; i < glyphAdvances.Length; i++)
             {
+                if (glyphAdvances[i] > 0 && font.TryGetDeviceAdvance(glyphIndices[i], fontEmSize * pixelsPerDip, out int deviceAdvance, out int designAdvance))
+                {
+                    // What the shaper added to the advance of the font (kerning) or took from it stays, in whole pixels.
+                    int adjustment = glyphAdvances[i] - (int)Math.Round(designAdvance * idealPerDesignUnit);
+                    glyphAdvances[i] = Math.Max(0, (int)Math.Round(deviceAdvance * scalingFactor / pixelsPerDip)
+                        + (Math.Abs(adjustment) > 1 ? RoundForDisplay(adjustment, scalingFactor, pixelsPerDip) : 0));
+                    continue;
+                }
+
                 glyphAdvances[i] = RoundForDisplay(glyphAdvances[i], scalingFactor, pixelsPerDip) + (glyphAdvances[i] > 0 ? widening : 0);
             }
 

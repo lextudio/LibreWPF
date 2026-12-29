@@ -138,6 +138,18 @@ namespace MS.Internal.Text.TextInterface
             }
         }
 
+        /// <summary>The width of the glyph in whole pixels as GDI has it, or -1.</summary>
+        internal static int GetDeviceAdvance(IntPtr fontFace, ushort glyphIndex, float pixelsPerEm, int designUnitsPerEm)
+        {
+            GlyphMetrics metrics;
+            // IDWriteFontFace::GetGdiCompatibleGlyphMetrics(emSize, pixelsPerDip, transform, useGdiNatural, glyphs, count, metrics,
+            // isSideways), slot 17.
+            return ((delegate* unmanaged<IntPtr, float, float, void*, int, ushort*, uint, GlyphMetrics*, int, int>)(*(void***)fontFace)[17])(
+                fontFace, pixelsPerEm, 1, null, 0, &glyphIndex, 1, &metrics, 0) < 0
+                ? -1
+                : (int)Math.Round(metrics.AdvanceWidth * (double)pixelsPerEm / designUnitsPerEm);
+        }
+
         /// <summary>
         /// Replaces a font of a variable font file, and its face, by the one of the same family with the weight and simulations.
         /// False, with both unchanged, when the family has no such font.

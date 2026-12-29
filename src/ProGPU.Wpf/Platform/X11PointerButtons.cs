@@ -9,6 +9,7 @@ namespace System.Windows.Media.ProGPU.Platform;
 /// GLFW reports every held button as released when its window loses the focus. That is what happens when a program
 /// shows a window while the user still holds the button, such as a pane torn off by a docking library, and the drag
 /// would end there. The X server still sends the real release to the window that holds the pointer grab.
+/// A closed window has the number 0; to ask the X server for that one ends the process.
 /// </remarks>
 internal static class X11PointerButtons
 {
@@ -18,7 +19,7 @@ internal static class X11PointerButtons
     internal static bool IsHeld(object eventSource, SilkInput.MouseButton button)
     {
         if (s_unavailable || !OperatingSystem.IsLinux() || eventSource is not IView { Native.X11: { } x11 } ||
-            x11.Display == IntPtr.Zero)
+            x11.Display == IntPtr.Zero || x11.Window == 0)
         {
             return false;
         }
@@ -57,7 +58,7 @@ internal static class X11PointerButtons
     {
         pointer = default;
         if (s_unavailable || !OperatingSystem.IsLinux() || window is not IView { Native.X11: { } x11 } ||
-            x11.Display == IntPtr.Zero)
+            x11.Display == IntPtr.Zero || x11.Window == 0)
         {
             return false;
         }

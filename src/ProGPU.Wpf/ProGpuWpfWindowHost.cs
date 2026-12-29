@@ -1810,7 +1810,10 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             // The shared GLFW poll can still contain the owner's delayed first-show
             // activation. Drain the requested window's native focus event before the
             // WPF dispatcher resumes and observes IsActive.
+            // Counted as every poll: a window that closes in its own mouse-down must live until the poll has returned.
+            // Silk asks for the pointer after the handlers ran, and X ends the process for a window that is gone.
             Exception? activationFailure = null;
+            Interlocked.Increment(ref s_activeNativeEventDispatchDepth);
             try
             {
                 if (!NativeWindowModalSession.TryPumpEvents()) host.RunNativeLoopCall(host._window, PollWindowEvents);
@@ -1822,7 +1825,10 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             }
             finally
             {
-                ProcessDeferredNativeWindowDisposalsPreservingFailure(activationFailure);
+                if (Interlocked.Decrement(ref s_activeNativeEventDispatchDepth) == 0)
+                {
+                    ProcessDeferredNativeWindowDisposalsPreservingFailure(activationFailure);
+                }
             }
         }
 

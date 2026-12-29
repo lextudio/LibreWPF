@@ -328,6 +328,69 @@ public sealed partial class ProGpuWpfWindowHostTests
         Assert.Null(ReadRetirementField(host, "_window"));
     }
 
+    /// <summary>
+    /// Silk asks GLFW for the pointer after the handlers of a mouse-down ran, and X ends the process when the window is gone.
+    /// One poll brings the events of every window, also the poll that follows the activation of another one.
+    /// </summary>
+    [Fact]
+    public void WindowClosedInItsMouseDownWhileAnotherIsActivatedIsDestroyedAfterThePoll()
+    {
+        bool polling = false;
+        int destroyed = 0;
+        using var popup = CreateRetiringHost(() => { }, _ =>
+        {
+            Assert.False(polling, "The poll still uses the window.");
+            destroyed++;
+            return true;
+        }, out _);
+        using var owner = CreateRetiringHost(() => { }, _ => true, out var probe);
+        SetPrivateField(owner, "_isDisposed", false);
+        SetPrivateField(owner, "_isHostVisible", true);
+        owner.PlatformServices = ActivatingPlatformServices.Create(owner.PlatformServices);
+        probe.TracksLoop = true;
+        probe.EventsAction = () =>
+        {
+            polling = true;
+            InvokeRetirement(popup);
+            Assert.Equal(0, destroyed);
+            polling = false;
+        };
+        try
+        {
+            InvokeStatic<Action<ProGpuWpfWindowHost>>("QueuePendingNativeActivation")(owner);
+            InvokeStatic<Action<bool>>("ApplyPendingNativeActivation")(true);
+            Assert.Equal(1, destroyed);
+            Assert.Null(ReadRetirementField(popup, "_window"));
+        }
+        finally
+        {
+            InvokeStatic<Action<ProGpuWpfWindowHost>>("ClearNativeActivationForHost")(owner);
+            SetPrivateField(owner, "_isDisposed", true);
+            InvokeRetirement(owner);
+        }
+
+        static T InvokeStatic<T>(string name) where T : Delegate =>
+            typeof(ProGpuWpfWindowHost).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic)!.CreateDelegate<T>();
+    }
+
+    public class ActivatingPlatformServices : DispatchProxy, IWpfWindowDecorationService
+    {
+        private IWpfPlatformServices? _services;
+
+        internal static IWpfPlatformServices Create(IWpfPlatformServices services)
+        {
+            var proxy = Create<IWpfPlatformServices, ActivatingPlatformServices>();
+            ((ActivatingPlatformServices)(object)proxy)._services = services;
+            return proxy;
+        }
+
+        public bool TryBeginDragMove(object window) => false;
+        public bool TryActivate(object window) => true;
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args) =>
+            method!.Name == "get_WindowDecorations" ? this : method.Invoke(_services, args);
+    }
+
     [Fact]
     public void TurnOfAWindowWithoutALoopDoesNotWaitForANativeEvent()
     {

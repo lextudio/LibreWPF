@@ -185,6 +185,23 @@ namespace MS.Internal.TextFormatting
 
                         if (runs.Count != 0)
                         {
+                            if (wrappingRun != null
+                                && wrappingRun.Length == run.Length
+                                && IsBreakingSpace(run, run.Length - 1))
+                            {
+                                AddPortableHangingRuns(
+                                    settings,
+                                    runs,
+                                    cp + run.Length,
+                                    cpFirst,
+                                    paragraphWidth,
+                                    idealRunOffsetUnRounded + run.IdealWidth,
+                                    pixelsPerDip,
+                                    ref portableModifierScope,
+                                    ref nonHiddenLength
+                                    );
+                            }
+
                             break;
                         }
                     }
@@ -361,6 +378,13 @@ namespace MS.Internal.TextFormatting
             }
 
             int fitLength = GetPortableCollapsedLength(run, widthLeft);
+
+            // Spaces never start a line: those after the last character that fits hang over the end of this one.
+            while (fitLength < run.Length && IsBreakingSpace(run, fitLength))
+            {
+                fitLength++;
+            }
+
             if (fitLength <= 0 && emergencyWrap && hasPreviousRuns)
             {
                 return null;
@@ -392,6 +416,82 @@ namespace MS.Internal.TextFormatting
             return CreatePortableWordSlice(run, Math.Min(breakLength, run.Length));
         }
 
+        /// <summary>
+        /// Only the spaces at the end of the line do not fit. The rest of them stays on this line too, and so does the end of the line after them.
+        /// </summary>
+        private static void AddPortableHangingRuns(
+            FormatSettings settings,
+            ArrayList runs,
+            int cp,
+            int cpFirst,
+            int paragraphWidth,
+            int idealRunOffsetUnRounded,
+            double pixelsPerDip,
+            ref TextModifierScope portableModifierScope,
+            ref int nonHiddenLength
+            )
+        {
+            while (nonHiddenLength < TextStore.MaxCharactersPerLine)
+            {
+                SimpleRun run = CreateSimpleRun(
+                    settings,
+                    cp,
+                    cpFirst,
+                    paragraphWidth,
+                    paragraphWidth,
+                    idealRunOffsetUnRounded,
+                    pixelsPerDip,
+                    ref portableModifierScope
+                    );
+
+                if (run == null || run.Length <= 0 || run.Tab)
+                {
+                    return;
+                }
+
+                if (!run.Ghost)
+                {
+                    int spaces = 0;
+                    while (spaces < run.Length && IsBreakingSpace(run, spaces))
+                    {
+                        spaces++;
+                    }
+
+                    if (spaces == 0 || run.TextRun is not TextCharacters)
+                    {
+                        return;
+                    }
+
+                    if (spaces < run.Length)
+                    {
+                        SimpleRun slice = CreatePortableWordSlice(run, spaces);
+                        if (slice != null)
+                        {
+                            AddRun(runs, slice, ref nonHiddenLength);
+                        }
+
+                        return;
+                    }
+                }
+
+                AddRun(runs, run, ref nonHiddenLength);
+                if (run.EOT)
+                {
+                    return;
+                }
+
+                cp += run.Length;
+                idealRunOffsetUnRounded += run.IdealWidth;
+            }
+        }
+
+        // U+00A0 and U+2007 are spaces that hold the text together.
+        private static bool IsBreakingSpace(SimpleRun run, int index)
+        {
+            char ch = GetRunChar(run, index);
+            return ch != '\u00a0' && ch != '\u2007' && SimpleRun.IsSpace(ch);
+        }
+
         private static bool PortableRunsEndAtBreakOpportunity(ArrayList runs)
         {
             for (int index = runs.Count - 1; index >= 0; --index)
@@ -401,7 +501,7 @@ namespace MS.Internal.TextFormatting
                     continue;
                 }
 
-                return run.Tab || SimpleRun.IsSpace(GetRunChar(run, run.Length - 1));
+                return run.Tab || IsBreakingSpace(run, run.Length - 1);
             }
 
             return false;
@@ -411,7 +511,7 @@ namespace MS.Internal.TextFormatting
         {
             for (int index = Math.Min(length, run.Length) - 1; index >= 0; --index)
             {
-                if (SimpleRun.IsSpace(GetRunChar(run, index)))
+                if (IsBreakingSpace(run, index))
                 {
                     return index + 1;
                 }
@@ -424,7 +524,7 @@ namespace MS.Internal.TextFormatting
         {
             for (int index = Math.Max(0, startIndex); index < run.Length; ++index)
             {
-                if (SimpleRun.IsSpace(GetRunChar(run, index)))
+                if (IsBreakingSpace(run, index))
                 {
                     return index + 1;
                 }

@@ -59,8 +59,8 @@ public sealed class PortableFlowDocumentTests
         using var textRegistration = PortableWpfServiceRegistry.RegisterTextFormatting(text);
         using var flowRegistration = PortableWpfServiceRegistry.RegisterDocumentFlow(flow);
         var heading = new Paragraph(new Run("heading")) { FontSize = 24, Margin = new Thickness(2, 3, 4, 5) };
-        var body = new Paragraph(new Run("body")) { FontSize = 12 };
-        var section = new Section(body) { Padding = new Thickness(6) };
+        var body = new Paragraph(new Run("body")) { FontSize = 12, Margin = new Thickness(0, 4, 0, 7) };
+        var section = new Section(body) { Padding = new Thickness(6), Margin = new Thickness(9) };
         var document = new FlowDocument(heading) { PagePadding = new Thickness(8) };
         document.Blocks.Add(section);
         using var layout = PortableFlowDocumentLayout.Create(document, 300, 1, TextFormattingMode.Ideal);
@@ -72,7 +72,12 @@ public sealed class PortableFlowDocumentTests
         Assert.Equal(heading.ElementEnd.Offset, layout.Lines[0].Start + layout.Lines[0].Line.Length);
         Assert.Equal(body.ElementEnd.Offset, layout.Lines[1].Start + layout.Lines[1].Line.Length);
         Assert.Equal(8, flow.Blocks[0].InsetLeft);
-        Assert.Equal(3, flow.Blocks[1].MarginTop);
+        // As in PTS: no margin above the first content and below the last one, but the one at the bottom inside of the section's padding.
+        Assert.Equal(0, flow.Blocks[1].MarginTop);
+        Assert.Equal(5, flow.Blocks[1].MarginBottom);
+        Assert.Equal(4, flow.Blocks[3].MarginTop);
+        Assert.Equal(0, flow.Blocks[2].MarginBottom);
+        Assert.Equal(7, flow.Blocks[3].MarginBottom);
         Assert.Equal(6, flow.Blocks[2].InsetLeft);
         Assert.Equal(2U, flow.Blocks[3].ParentIndex);
         Assert.Equal(1U, flow.Blocks[1].LineCount);

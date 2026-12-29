@@ -184,6 +184,7 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
             double contentWidth = Math.Max(0, pageWidth - padding.Left - padding.Right);
             foreach (Block block in sourceBlocks) layout.AddBlock(block, 0, 1, pixelsPerDip, contentWidth);
             layout.CloseSubtree(0);
+            layout.SuppressOuterMargins();
             layout.Boxes = new PortableDocumentBox[layout._blocks.Count];
             if (layout.HasTables)
             {
@@ -345,6 +346,27 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
         {
             layout.Dispose();
             throw;
+        }
+    }
+
+    // As in PTS, there is no margin above the first content of a page or anchored block (fSuppressTopSpace, also inside of a block with a border
+    // or padding) and none below the last content: nobody uses the margin collapsing state that is left at the end.
+    private void SuppressOuterMargins()
+    {
+        Span<PortableDocumentBlock> blocks = CollectionsMarshal.AsSpan(_blocks);
+        for (int i = 1; i < blocks.Length; ++i)
+        {
+            blocks[i].MarginTop = 0;
+            if (_entries[i].Element is Paragraph or BlockUIContainer or Table) break;
+        }
+        for (int parent = 0; parent == 0 || blocks[parent].InsetBottom == 0;)
+        {
+            int last = -1;
+            for (int child = parent + 1; child < (int)blocks[parent].SubtreeEnd; child = (int)blocks[child].SubtreeEnd) last = child;
+            if (last < 0) break;
+            blocks[last].MarginBottom = 0;
+            if (_entries[last].Element is Table) break;
+            parent = last;
         }
     }
 

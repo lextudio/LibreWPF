@@ -11,6 +11,16 @@ public sealed class TextBoxWrappingTests
     [Fact]
     public void InsertingASpaceInAWrappedWord_LaysOutAsAFreshTextBox() => OwnDispatcherThread.Run(CheckInsertions);
 
+    // Spaces that do not fit hang over the end of the line, as in Microsoft's WPF: neither they nor the line break after them start another line.
+    [Fact]
+    public void SpacesAtTheEndOfALineDoNotStartAnother() => OwnDispatcherThread.Run(CheckTrailingSpaces);
+
+    private static void CheckTrailingSpaces()
+    {
+        string spaces = new(' ', 60);
+        Assert.Equal(new[] { "oooo" + spaces + "\n", "ooo" + spaces, "o" }, Lines(Create("oooo" + spaces + "\nooo" + spaces + "o")));
+    }
+
     private static void CheckInsertions()
     {
         const string text = " oooooooooooooooooooooooo";

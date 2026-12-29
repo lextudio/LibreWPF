@@ -157,6 +157,12 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
             return true;
         }
 
+        if (OperatingSystem.IsLinux() && view.IsInitialized && !view.IsClosing)
+        {
+            X11WindowHandle x11 = GetX11Window(view);
+            X11FocusOnMap.Decline(x11.Display, x11.Window);
+        }
+
         // A rejected provider or native failure must propagate, not request the
         // host's ordinary activating visibility fallback.
         NativePopupWindow.ShowWithoutActivation(view);

@@ -99,6 +99,19 @@ public sealed class SilkNetWpfInputServiceTests
         Assert.Null(SilkNetWpfInputService.TranslateKey(Key.Unknown));
     }
 
+    [Theory]
+    [InlineData(Silk.NET.Input.Key.F, WpfInputModifiers.Alt, 'f')]
+    [InlineData(Silk.NET.Input.Key.Number1, WpfInputModifiers.Alt, '1')]
+    [InlineData(Silk.NET.Input.Key.F, WpfInputModifiers.Alt | WpfInputModifiers.Shift, 'f')]
+    [InlineData(Silk.NET.Input.Key.F, WpfInputModifiers.None, null)]
+    [InlineData(Silk.NET.Input.Key.F, WpfInputModifiers.Alt | WpfInputModifiers.Control, null)] // AltGr on Windows
+    [InlineData(Silk.NET.Input.Key.F4, WpfInputModifiers.Alt, null)]
+    [InlineData(Silk.NET.Input.Key.AltLeft, WpfInputModifiers.Alt, null)]
+    public void AltWithALetterOrDigitReportsAnAccessKey(Silk.NET.Input.Key key, WpfInputModifiers modifiers, char? expected)
+    {
+        Assert.Equal(expected, SilkNetWpfInputService.GetAccessKeyCharacter(key, modifiers));
+    }
+
     [Fact]
     public void CreateTextInputEventStoresCharacter()
     {

@@ -60,6 +60,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     private int _dispatcherIdleWorkPosted;
     private bool _isNativeRunStarted;
     private bool _showDeferredUntilRun;
+    private readonly int _threadId = Environment.CurrentManagedThreadId;
     private bool _startupLocationApplied;
     private IDisposable? _mediaContextRenderRegistration;
     private IDisposable? _animationStepRegistration;
@@ -405,7 +406,8 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
 
     /// <summary>
     /// Lends the text edit context of a window to an editor that edits its own document through it, such as a code editor.
-    /// It is for native Wayland, where a window can have only one: the compositor has one state for the whole program.
+    /// It is for native Wayland, where a window can have only one: the compositor has one state for the whole program. And
+    /// it is for X11, where the window passes its keys to the input method through this context only.
     /// </summary>
     /// <remarks>
     /// Call it on the thread of the window when the editor has got the keyboard focus. The context is attached already; the
@@ -420,14 +422,14 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     /// window closes. The editor takes its handlers off the context here and uses it no more.
     /// </param>
     /// <returns>
-    /// Null on macOS, X11 and Windows, where an editor attaches a context of its own to the window's handle, and where the
-    /// compositor offers no input method.
+    /// Null on macOS and Windows, where an editor attaches a context of its own to the window's handle, and where the
+    /// desktop offers no input method.
     /// </returns>
     public static CoreTextEditContext? BorrowTextEditContext(object? window, object borrower, Action loanEnded)
     {
         ArgumentNullException.ThrowIfNull(borrower);
         ArgumentNullException.ThrowIfNull(loanEnded);
-        return TryGetActiveHost(window, out var host) ? host!.TextCoreInput?.Lend(borrower, loanEnded) : null;
+        return TryGetActiveHost(window, out var host) ? host!.EnsureTextCoreInput()?.Lend(borrower, loanEnded) : null;
     }
 
     /// <summary>
@@ -590,6 +592,11 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     {
         ThrowIfDisposed();
         SynchronizeInitialWindowState(updatePortablePresentationSource: true);
+        if (_isShownAsDialog)
+        {
+            ShowWindowsDeferredUntilRun();
+        }
+
         AttachRootForShow();
         SetOwner(_ownerWindow);
         ApplyStartupLocationBeforeFirstShow();
@@ -621,6 +628,43 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         }
 
         FlushWpfDispatcherOperations("Loaded", "Render");
+    }
+
+    /// <summary>
+    /// A shown main window comes on the screen when its loop starts. The loop of a dialog runs before that when the dialog
+    /// opens ahead of Application.Run, or in the loop of a start screen: the main window would be missing below the dialog.
+    /// </summary>
+    private static void ShowWindowsDeferredUntilRun()
+    {
+        WeakReference<WpfPortableWindowActivation>[] activations;
+        lock (s_activeActivationsByHandleLock)
+        {
+            activations = [.. s_activeActivationsByHandle.Values];
+        }
+
+        foreach (var reference in activations)
+        {
+            if (reference.TryGetTarget(out var activation) && activation is { _showDeferredUntilRun: true, _isDisposed: false } &&
+                activation._threadId == Environment.CurrentManagedThreadId)
+            {
+                activation.ShowDeferredUntilRun();
+            }
+        }
+    }
+
+    private void ShowDeferredUntilRun()
+    {
+        ApplyStartupLocationBeforeFirstShow();
+        _startupLocationApplied = true;
+        _showDeferredUntilRun = false;
+        if (_showActivated)
+        {
+            Host.Show();
+        }
+        else
+        {
+            Host.ShowWithoutActivation();
+        }
     }
 
     private void AttachRootForShow()

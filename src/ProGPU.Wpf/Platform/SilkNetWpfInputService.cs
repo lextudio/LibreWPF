@@ -270,8 +270,17 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             }
 
             Action<SilkInput.IKeyboard, SilkInput.Key, int> keyDown = (source, key, scanCode) =>
-                OnInputReceived(eventSource, CreateKeyEvent(WpfInputEventKind.KeyDown,
-                    DesktopKeyboardLayout.Translate(source, key, scanCode), scanCode, ReadModifiers(inputContext)));
+            {
+                SilkInput.Key translated = DesktopKeyboardLayout.Translate(source, key, scanCode);
+                WpfInputModifiers modifiers = ReadModifiers(inputContext);
+                WpfInputEventArgs pressed = CreateKeyEvent(WpfInputEventKind.KeyDown, translated, scanCode, modifiers);
+                OnInputReceived(eventSource, pressed);
+                if (!pressed.Handled && !OperatingSystem.IsMacOS() && !source.IsKeyPressed(SilkInput.Key.AltRight) &&
+                    GetAccessKeyCharacter(translated, modifiers) is char character)
+                {
+                    OnInputReceived(eventSource, CreateTextInputEvent(character, modifiers));
+                }
+            };
             Action<SilkInput.IKeyboard, SilkInput.Key, int> keyUp = (source, key, scanCode) =>
                 OnInputReceived(eventSource, CreateKeyEvent(WpfInputEventKind.KeyUp,
                     DesktopKeyboardLayout.Translate(source, key, scanCode), scanCode, ReadModifiers(inputContext)));
@@ -376,6 +385,22 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             key: TranslateKey(key),
             scanCode: scanCode,
             modifiers: NormalizeModifiersForCurrentPlatform(modifiers));
+    }
+
+    /// <summary>
+    /// The character that Alt with a letter or digit reports beside its key, as Windows does with WM_SYSCHAR: access
+    /// keys such as Alt+F are found by it. The windows of GLFW and Wayland report no text while Alt is held. The right
+    /// Alt key is left out, since most layouts type characters with it; so is macOS, where Option does.
+    /// </summary>
+    internal static char? GetAccessKeyCharacter(SilkInput.Key key, WpfInputModifiers modifiers)
+    {
+        if ((modifiers & ~WpfInputModifiers.Shift) != WpfInputModifiers.Alt) return null;
+        return key switch
+        {
+            >= SilkInput.Key.A and <= SilkInput.Key.Z => (char)('a' + (key - SilkInput.Key.A)),
+            >= SilkInput.Key.Number0 and <= SilkInput.Key.Number9 => (char)('0' + (key - SilkInput.Key.Number0)),
+            _ => null
+        };
     }
 
     public static WpfInputEventArgs CreateTextInputEvent(char character, WpfInputModifiers modifiers)

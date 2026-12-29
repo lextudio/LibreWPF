@@ -83,6 +83,7 @@ internal sealed class WaylandWindow : IWindow
     private bool _configured;
     /// <summary>Whether something was drawn since the window was shown: only then the compositor takes it for shown.</summary>
     private bool _hasContent;
+    private bool _wasShown;
     private bool _popupDone;
     private bool _initialized;
     private bool _closing;
@@ -207,7 +208,16 @@ internal sealed class WaylandWindow : IWindow
 
     private bool TryMap(TimeSpan popupLimit)
     {
+        if (_isPopup && _popupParent != null && _popupParent._xdgSurface == null)
+        {
+            // The owner was hidden, or it is a popup that the compositor closed or did not show. Asked before anything is made:
+            // the compositor ends the connection for an xdg_surface that is destroyed without a role.
+            return false;
+        }
+
         // A surface must have no content when it gets its role; a renderer may have drawn while it was hidden.
+        // The answer to such a frame comes only now, and it does not mean that the window is on the screen.
+        ForgetFrame();
         _surface!.Attach(null!, 0, 0);
         _surface.Commit();
         _configured = _popupDone = false;
@@ -233,14 +243,8 @@ internal sealed class WaylandWindow : IWindow
 
         if (_popupParent != null)
         {
-            if (_popupParent._xdgSurface == null)
-            {
-                // The owner was hidden, or it is a popup that the compositor closed or did not show.
-                return false;
-            }
-
             XdgPositioner positioner = CreatePositioner();
-            _popup = _xdgSurface.GetPopup(_popupParent._xdgSurface, positioner, new PopupListener(this));
+            _popup = _xdgSurface.GetPopup(_popupParent._xdgSurface!, positioner, new PopupListener(this));
             positioner.Destroy();
             _popupParent._popups.Add(this);
         }
@@ -283,12 +287,8 @@ internal sealed class WaylandWindow : IWindow
             _toplevel.SetMinimized();
         }
 
-        if (_renderMissed)
-        {
-            // The compositor shows a window when it has content, and whoever asked to draw may not ask again.
-            _renderMissed = false;
-            _connection.Post(DoRender);
-        }
+        // The compositor shows a window when it has content, and whoever asked to draw may not ask again.
+        RenderMissed();
 
         return true;
     }
@@ -313,7 +313,7 @@ internal sealed class WaylandWindow : IWindow
             WaitForLastFrame();
         }
 
-        _configured = _hasContent = false;
+        _configured = _hasContent = _wasShown = false;
         // No word of it may come for a window that is not shown.
         ForgetFrame();
         _popupParent?._popups.Remove(this);
@@ -1131,7 +1131,9 @@ internal sealed class WaylandWindow : IWindow
             return;
         }
 
-        if (!_configured || _frameShown != null)
+        // The compositor closes a popup at once that has content before the window it belongs to is on the screen, such as the
+        // description that opens together with its completion list.
+        if (!_configured || _frameShown != null || _popupParent is { _wasShown: false })
         {
             _renderMissed = true;
             return;
@@ -1142,6 +1144,16 @@ internal sealed class WaylandWindow : IWindow
         _lastRender = now;
         Render?.Invoke(elapsed);
         _connection.Flush();
+    }
+
+    /// <summary>Draws what could not be drawn when it was asked for.</summary>
+    private void RenderMissed()
+    {
+        if (_renderMissed)
+        {
+            _renderMissed = false;
+            _connection.Post(DoRender);
+        }
     }
 
     /// <summary>The next thing the caller does is to present what it drew.</summary>
@@ -1338,16 +1350,21 @@ internal sealed class WaylandWindow : IWindow
             }
 
             window.ForgetFrame();
+            if (!window._wasShown)
+            {
+                window._wasShown = true;
+                foreach (WaylandWindow popup in window._popups)
+                {
+                    popup.RenderMissed();
+                }
+            }
+
             if (window._connection.GetRefreshPeriod(window._outputs) is { } period)
             {
                 window._frameClock.OnFrameWanted(Stopwatch.GetTimestamp(), period);
             }
 
-            if (window._renderMissed)
-            {
-                window._renderMissed = false;
-                window._connection.Post(window.DoRender);
-            }
+            window.RenderMissed();
         }
     }
 

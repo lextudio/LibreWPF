@@ -344,6 +344,13 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     /// <summary>The input method of this window, for an editor that borrows its context.</summary>
     internal TextCoreTextInput? TextCoreInput => _textCoreInput;
 
+    /// <summary><see cref="TextCoreInput"/>, also before the loop of the window has made it.</summary>
+    internal TextCoreTextInput? EnsureTextCoreInput()
+    {
+        UpdateTextCoreInput();
+        return _textCoreInput;
+    }
+
     /// <summary>For every window of the thread with text: one host's loop pumps them all.</summary>
     private static void UpdateAllTextCoreInputs()
     {
@@ -1116,6 +1123,11 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     internal ProGpuWpfWindowHost? EnterNativeLoop()
     {
         ProGpuWpfWindowHost? outer = s_turningLoopHost;
+        if (outer != null)
+        {
+            HideClosedWindowsBeforeNestedLoop();
+        }
+
         s_turningLoopHost = this;
         _nativeLoopThreadId = Environment.CurrentManagedThreadId;
         _isNativeLoopRunning = true;
@@ -1910,6 +1922,12 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             ReferenceEquals(window, _window))
         {
             TryApplyX11TaskbarVisibility();
+            // An X11 window manager minimizes only a window that it shows already: what was asked for before is lost.
+            if (_windowState == ProGpuWpfWindowState.Minimized && NativeWindowHandle.Kind == NativeWindowKind.X11)
+            {
+                window.WindowState = SilkWindowState.Minimized;
+            }
+
             if (!_isDisposed && !_hasNativeWindowCloseStarted && _isHostVisible &&
                 ReferenceEquals(window, _window))
                 NativeShowCompleted?.Invoke(this, EventArgs.Empty);
@@ -2884,6 +2902,37 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         {
             if (MustDeferNativeWindowRetirement(window)) RequestNativeWindowClose(window);
             DisposeDeferredNativeWindowIfNeeded();
+            // The loop of a dialog runs inside this window's own one, which cannot end before the dialog closes.
+            if (_isNativeLoopRunning && !IsNativeLoopTurning) HideClosedWindow();
+        }
+    }
+
+    /// <summary>
+    /// Takes a closed window from the screen that has to wait with the rest: a window whose loop still runs is destroyed when
+    /// that loop ends, and a dialog opened meanwhile, such as from Window.Closed, holds it up for as long as it is open.
+    /// </summary>
+    private void HideClosedWindow()
+    {
+        // A window with a pending close is hidden by that; a frame being drawn keeps its surface.
+        if (_isDisposed && !_isRendering && _pendingNativeCloseWindow == null && _nativeSessionReleaseCount == 0 &&
+            _nativeWindowThreadId == Environment.CurrentManagedThreadId &&
+            _window is { IsInitialized: true, IsVisible: true } window)
+        {
+            window.IsVisible = false;
+        }
+    }
+
+    private static void HideClosedWindowsBeforeNestedLoop()
+    {
+        ProGpuWpfWindowHost[] closed;
+        lock (s_deferredNativeWindowDisposalGate)
+        {
+            closed = [.. s_deferredNativeWindowDisposals];
+        }
+
+        foreach (ProGpuWpfWindowHost host in closed)
+        {
+            host.HideClosedWindow();
         }
     }
 

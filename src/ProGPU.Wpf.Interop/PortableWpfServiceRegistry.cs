@@ -250,6 +250,12 @@ public sealed class PortableFileDialogRequest
     public int FilterIndex { get; }
 
     public bool AllowMultipleSelection { get; }
+
+    /// <summary>
+    /// Waits for a dialog that another program shows, while the windows of this one are drawn and take no input. It also
+    /// returns, with the task still running, when the dispatcher ends. Null when the caller can only block.
+    /// </summary>
+    public Action<System.Threading.Tasks.Task>? WaitForDialog { get; init; }
 }
 
 public sealed class PortableFileDialogResult

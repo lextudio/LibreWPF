@@ -2400,6 +2400,12 @@ namespace System.Windows
                 {
                     Dispatcher.CriticalInvokeShutdown();
                 }
+                else if (PortableWindowActivationService.IsEnabled)
+                {
+                    // The platform's loop runs the dispatcher, which stays. A nested frame, such as the wait for a file dialog,
+                    // has to end all the same: no window is left that could end it.
+                    Dispatcher.ExitAllFrames();
+                }
             }
         }
 

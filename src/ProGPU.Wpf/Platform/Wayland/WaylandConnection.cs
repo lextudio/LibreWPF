@@ -15,6 +15,7 @@ using NWayland.Protocols.Wayland;
 using NWayland.Protocols.WpPrimarySelectionUnstableV1;
 using NWayland.Protocols.XdgActivationV1;
 using NWayland.Protocols.XdgDecorationUnstableV1;
+using NWayland.Protocols.XdgForeignUnstableV2;
 using NWayland.Protocols.XdgOutputUnstableV1;
 using NWayland.Protocols.XdgShell;
 using NWayland.Protocols.XdgToplevelDragV1;
@@ -70,6 +71,7 @@ internal sealed unsafe class WaylandConnection
         ToplevelDrags = Bind<XdgToplevelDragManagerV1>(XdgToplevelDragManagerV1.ProxyType, 1, 1, null);
         Activation = Bind<XdgActivationV1>(XdgActivationV1.ProxyType, 1, 1, null);
         ToplevelIcons = Bind<XdgToplevelIconManagerV1>(XdgToplevelIconManagerV1.ProxyType, 1, 1, null);
+        Exporter = Bind<ZxdgExporterV2>(ZxdgExporterV2.ProxyType, 1, 1, null);
         Input = new WaylandSeatInput(this);
         _outputManager = Bind<ZxdgOutputManagerV1>(ZxdgOutputManagerV1.ProxyType, 2, 3, null);
         // The compositor sends outputs' scales and the seat's capabilities after they are bound.
@@ -98,6 +100,7 @@ internal sealed unsafe class WaylandConnection
     internal WpViewporter? Viewporter { get; }
     internal WpCursorShapeManagerV1? CursorShapes { get; }
     internal XdgActivationV1? Activation { get; }
+    internal ZxdgExporterV2? Exporter { get; }
     internal XdgToplevelDragManagerV1? ToplevelDrags { get; }
     internal XdgToplevelIconManagerV1? ToplevelIcons { get; }
     internal WlSeat? Seat { get; }

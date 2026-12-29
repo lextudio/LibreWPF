@@ -4198,8 +4198,8 @@ public sealed class WpfManagedProjectGraphTests
         Assert.DoesNotContain("TryRegisterPresentationFrameworkFileDialogServiceByReflection", activation, StringComparison.Ordinal);
         Assert.Contains("CrossPlatformWpfPlatformServices.Instance.FileDialogs", activation, StringComparison.Ordinal);
         Assert.Contains("PortableFileDialogResult? ShowPortableFileDialog(PortableFileDialogRequest request)", activation, StringComparison.Ordinal);
-        Assert.Contains("fileDialogs.OpenFilesAsync(options)", activation, StringComparison.Ordinal);
-        Assert.Contains("fileDialogs.PickFoldersAsync(options)", activation, StringComparison.Ordinal);
+        Assert.Contains("fileDialogs.OpenFilesAsync(options, cancellation.Token)", activation, StringComparison.Ordinal);
+        Assert.Contains("fileDialogs.PickFoldersAsync(options, cancellation.Token)", activation, StringComparison.Ordinal);
         Assert.Contains("ReadFileDialogPatterns(request.Filter)", activation, StringComparison.Ordinal);
         Assert.Contains("internal static IReadOnlyList<string> ReadFileDialogPatterns(string filter)", activation, StringComparison.Ordinal);
         Assert.Contains("AddFileDialogPatterns(filter.AsSpan(segmentStart, i - segmentStart), ref patterns)", activation, StringComparison.Ordinal);

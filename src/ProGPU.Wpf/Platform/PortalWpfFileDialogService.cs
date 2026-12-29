@@ -13,45 +13,60 @@ namespace System.Windows.Media.ProGPU.Platform;
 /// </summary>
 internal sealed class PortalWpfFileDialogService : IWpfFileDialogService
 {
-    private readonly Func<DesktopFilePortalRequest, CancellationToken, DesktopFilePortalResult> _show;
+    private readonly Func<DesktopFilePortalRequest, CancellationToken, Task<DesktopFilePortalResult>> _show;
     private readonly IWpfFileDialogService _fallback;
 
     internal PortalWpfFileDialogService(IWpfFileDialogService fallback)
-        : this(new DesktopFilePortal().Show, fallback)
+        : this(new DesktopFilePortal().ShowAsync, fallback)
     {
     }
 
     internal PortalWpfFileDialogService(
-        Func<DesktopFilePortalRequest, CancellationToken, DesktopFilePortalResult> show, IWpfFileDialogService fallback)
+        Func<DesktopFilePortalRequest, CancellationToken, Task<DesktopFilePortalResult>> show, IWpfFileDialogService fallback)
     {
         _show = show;
         _fallback = fallback;
     }
 
-    public async ValueTask<string?> OpenFileAsync(WpfFileDialogOptions options, CancellationToken cancellationToken = default) =>
-        TryShow(WpfFileDialogKind.OpenFile, options, multiple: false, cancellationToken, out string[]? paths)
-            ? First(paths)
+    public async ValueTask<string?> OpenFileAsync(WpfFileDialogOptions options, CancellationToken cancellationToken = default)
+    {
+        var answer = await TryShowAsync(WpfFileDialogKind.OpenFile, options, multiple: false, cancellationToken).ConfigureAwait(false);
+        return answer.IsShown
+            ? First(answer.Paths)
             : await _fallback.OpenFileAsync(options, cancellationToken).ConfigureAwait(false);
+    }
 
-    public async ValueTask<string[]?> OpenFilesAsync(WpfFileDialogOptions options, CancellationToken cancellationToken = default) =>
-        TryShow(WpfFileDialogKind.OpenFile, options, options.AllowMultipleSelection, cancellationToken, out string[]? paths)
-            ? paths
+    public async ValueTask<string[]?> OpenFilesAsync(WpfFileDialogOptions options, CancellationToken cancellationToken = default)
+    {
+        var answer = await TryShowAsync(WpfFileDialogKind.OpenFile, options, options.AllowMultipleSelection, cancellationToken).ConfigureAwait(false);
+        return answer.IsShown
+            ? answer.Paths
             : await _fallback.OpenFilesAsync(options, cancellationToken).ConfigureAwait(false);
+    }
 
-    public async ValueTask<string?> SaveFileAsync(WpfFileDialogOptions options, CancellationToken cancellationToken = default) =>
-        TryShow(WpfFileDialogKind.SaveFile, options, multiple: false, cancellationToken, out string[]? paths)
-            ? First(paths)
+    public async ValueTask<string?> SaveFileAsync(WpfFileDialogOptions options, CancellationToken cancellationToken = default)
+    {
+        var answer = await TryShowAsync(WpfFileDialogKind.SaveFile, options, multiple: false, cancellationToken).ConfigureAwait(false);
+        return answer.IsShown
+            ? First(answer.Paths)
             : await _fallback.SaveFileAsync(options, cancellationToken).ConfigureAwait(false);
+    }
 
-    public async ValueTask<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
-        TryShow(WpfFileDialogKind.PickFolder, new WpfFileDialogOptions(), multiple: false, cancellationToken, out string[]? paths)
-            ? First(paths)
+    public async ValueTask<string?> PickFolderAsync(CancellationToken cancellationToken = default)
+    {
+        var answer = await TryShowAsync(WpfFileDialogKind.PickFolder, new WpfFileDialogOptions(), multiple: false, cancellationToken).ConfigureAwait(false);
+        return answer.IsShown
+            ? First(answer.Paths)
             : await _fallback.PickFolderAsync(cancellationToken).ConfigureAwait(false);
+    }
 
-    public async ValueTask<string[]?> PickFoldersAsync(WpfFileDialogOptions options, CancellationToken cancellationToken = default) =>
-        TryShow(WpfFileDialogKind.PickFolder, options, options.AllowMultipleSelection, cancellationToken, out string[]? paths)
-            ? paths
+    public async ValueTask<string[]?> PickFoldersAsync(WpfFileDialogOptions options, CancellationToken cancellationToken = default)
+    {
+        var answer = await TryShowAsync(WpfFileDialogKind.PickFolder, options, options.AllowMultipleSelection, cancellationToken).ConfigureAwait(false);
+        return answer.IsShown
+            ? answer.Paths
             : await _fallback.PickFoldersAsync(options, cancellationToken).ConfigureAwait(false);
+    }
 
     internal static DesktopFileDialogKind ToDesktop(WpfFileDialogKind kind) => kind switch
     {
@@ -70,7 +85,7 @@ internal sealed class PortalWpfFileDialogService : IWpfFileDialogService
         bool hasName = kind != WpfFileDialogKind.PickFolder && !string.IsNullOrEmpty(options.SuggestedFileName);
         return new DesktopFilePortalRequest(
             ToDesktop(kind),
-            ParentWindow: string.Empty,
+            options.ParentWindow,
             options.Title ?? kind switch
             {
                 WpfFileDialogKind.SaveFile => DesktopTexts.Current.SaveFile,
@@ -125,27 +140,25 @@ internal sealed class PortalWpfFileDialogService : IWpfFileDialogService
         static string Normalize(string pattern) => pattern == "*.*" ? "*" : pattern.StartsWith('.') ? "*" + pattern : pattern;
     }
 
-    /// <returns>False when the session has no portal for it; <paramref name="paths"/> is null when the user cancelled.</returns>
-    private bool TryShow(
-        WpfFileDialogKind kind, WpfFileDialogOptions options, bool multiple, CancellationToken cancellationToken,
-        out string[]? paths)
+    /// <returns>IsShown is false when the session has no portal for it; Paths is null when the user cancelled.</returns>
+    private async Task<(bool IsShown, string[]? Paths)> TryShowAsync(
+        WpfFileDialogKind kind, WpfFileDialogOptions options, bool multiple, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);
         cancellationToken.ThrowIfCancellationRequested();
-        paths = null;
         DesktopFilePortalResult result;
         try
         {
-            result = _show(CreateRequest(kind, options, multiple), cancellationToken);
+            result = await _show(CreateRequest(kind, options, multiple), cancellationToken).ConfigureAwait(false);
         }
         catch (PlatformNotSupportedException)
         {
-            return false;
+            return (false, null);
         }
 
         if (result.Response == DesktopFilePortalResult.Cancelled)
         {
-            return true;
+            return (true, null);
         }
 
         if (result.Response != DesktopFilePortalResult.Success || result.Uris.Count == 0 || (!multiple && result.Uris.Count != 1))
@@ -153,7 +166,7 @@ internal sealed class PortalWpfFileDialogService : IWpfFileDialogService
             throw new InvalidOperationException($"The file dialog portal answered with code {result.Response} and {result.Uris.Count} files.");
         }
 
-        paths = new string[result.Uris.Count];
+        var paths = new string[result.Uris.Count];
         for (int i = 0; i < paths.Length; i++)
         {
             if (!Uri.TryCreate(result.Uris[i], UriKind.Absolute, out Uri? uri) || !uri.IsFile || !uri.IsLoopback)
@@ -164,7 +177,7 @@ internal sealed class PortalWpfFileDialogService : IWpfFileDialogService
             paths[i] = uri.LocalPath;
         }
 
-        return true;
+        return (true, paths);
     }
 
     private static string? First(string[]? paths) => paths is { Length: > 0 } ? paths[0] : null;

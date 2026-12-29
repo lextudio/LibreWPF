@@ -3,6 +3,11 @@
 
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
 using ProGPU.Wpf.Interop;
 
 namespace Microsoft.Win32
@@ -198,7 +203,49 @@ namespace Microsoft.Win32
                 request.DefaultExtension,
                 request.Filter,
                 request.FilterIndex,
-                request.AllowMultipleSelection);
+                request.AllowMultipleSelection)
+            {
+                WaitForDialog = WaitForDialog
+            };
+        }
+
+        /// <summary>
+        /// The wait of a modal dialog without a window of ours: a blocked thread would not answer the desktop, which then
+        /// offers to end the program.
+        /// </summary>
+        private static void WaitForDialog(Task dialog)
+        {
+            Dispatcher dispatcher = Dispatcher.FromThread(Thread.CurrentThread);
+            if (dialog.IsCompleted)
+            {
+                return;
+            }
+
+            if (dispatcher == null || dispatcher.HasShutdownStarted)
+            {
+                // No loop to wait in, but the question still needs its answer.
+                ((IAsyncResult)dialog).AsyncWaitHandle.WaitOne();
+                return;
+            }
+
+            var frame = new DispatcherFrame();
+            using IDisposable restoreInput = PortableWindowActivationService.CaptureModalInputRestoreState();
+            // No window of ours is the dialog, so none takes input.
+            using PortableModalInputScope modalInput = PortableModalInputScope.Enter(new object());
+            PortableWindowActivationService.PrepareForModalInput();
+            ComponentDispatcher.PushModal();
+            try
+            {
+                dialog.ContinueWith(
+                    _ => dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() => frame.Continue = false)),
+                    CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                MediaContext.From(dispatcher).ResumeRenderingInNestedLoop();
+                Dispatcher.PushFrame(frame);
+            }
+            finally
+            {
+                ComponentDispatcher.PopModal();
+            }
         }
 
         private sealed class Registration : IDisposable

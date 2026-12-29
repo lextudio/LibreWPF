@@ -396,6 +396,29 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
 
     public IWindow? SilkWindow => _window;
 
+    /// <summary>
+    /// Names the window for a dialog of the Linux desktop portal, which is another program's window. Empty where that is not
+    /// possible. The name is valid until the result is disposed.
+    /// </summary>
+    internal IDisposable? NameForPortal(out string name)
+    {
+        name = string.Empty;
+        if (_window is WaylandWindow wayland)
+        {
+            // Wayland only: windows have no number there, the compositor makes a handle.
+            Platform.Wayland.WaylandExportedWindow? exported = Platform.Wayland.WaylandExportedWindow.TryCreate(wayland);
+            name = exported == null ? string.Empty : "wayland:" + exported.Handle;
+            return exported;
+        }
+
+        if (_window?.Native?.X11 is { Window: not 0 } x11)
+        {
+            name = "x11:" + x11.Window.ToString("x", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return null;
+    }
+
     public ProGpuWpfCompositionTarget? CompositionTarget => _target;
 
     /// <summary>

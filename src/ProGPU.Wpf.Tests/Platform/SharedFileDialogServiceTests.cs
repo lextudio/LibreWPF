@@ -18,7 +18,9 @@ public sealed class SharedFileDialogServiceTests
         {
             Title = "Open", InitialDirectory = "/tmp", DefaultDirectory = "/other", SuggestedFileName = "a.txt",
             Filter = "Text|*.txt;.md|All files|*.*", FilterIndex = 2, FileTypePatterns = ["*.txt", ".md", "*.*"],
+            ParentWindow = "x11:2a",
         }, multiple: true);
+        Assert.Equal("x11:2a", request.ParentWindow);
         Assert.Equal("/tmp", request.InitialDirectory);
         Assert.Equal(["a.txt"], request.SelectedPaths);
         Assert.Equal(2, request.Filters.Count);
@@ -48,7 +50,7 @@ public sealed class SharedFileDialogServiceTests
             new(DesktopFilePortalResult.Success, ["file:///tmp/a%20b.txt", "file:///tmp/%C4%85.txt"], null, null),
             new(DesktopFilePortalResult.Cancelled, [], null, null),
         ]);
-        var service = new PortalWpfFileDialogService((_, _) => answers.Dequeue(), new Fallback());
+        var service = new PortalWpfFileDialogService((_, _) => Task.FromResult(answers.Dequeue()), new Fallback());
         Assert.Equal(["/tmp/a b.txt", "/tmp/\u0105.txt"], await service.OpenFilesAsync(new() { AllowMultipleSelection = true }));
         Assert.Null(await service.SaveFileAsync(new()));
     }
@@ -60,9 +62,9 @@ public sealed class SharedFileDialogServiceTests
         Assert.Equal("/fallback", await missing.OpenFileAsync(new()));
         Assert.Equal(["/fallback"], await missing.PickFoldersAsync(new()));
 
-        var failed = new PortalWpfFileDialogService((_, _) => new(2, [], null, null), new Fallback());
+        var failed = new PortalWpfFileDialogService((_, _) => Task.FromResult(new DesktopFilePortalResult(2, [], null, null)), new Fallback());
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await failed.OpenFileAsync(new()));
-        var remote = new PortalWpfFileDialogService((_, _) => new(0, ["https://example.com/a"], null, null), new Fallback());
+        var remote = new PortalWpfFileDialogService((_, _) => Task.FromResult(new DesktopFilePortalResult(0, ["https://example.com/a"], null, null)), new Fallback());
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await remote.OpenFileAsync(new()));
     }
 

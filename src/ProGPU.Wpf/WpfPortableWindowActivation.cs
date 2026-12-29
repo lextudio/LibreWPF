@@ -2612,12 +2612,22 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             AllowMultipleSelection = request.AllowMultipleSelection
         };
 
+        using var cancellation = new CancellationTokenSource();
+        IDisposable? namedOwner = null;
         try
         {
+            if (OperatingSystem.IsLinux())
+            {
+                // Before the wait: the compositor's answer is read here.
+                string parent = string.Empty;
+                namedOwner = FindDialogOwner()?.NameForPortal(out parent);
+                options.ParentWindow = parent;
+            }
+
             var fileDialogs = CrossPlatformWpfPlatformServices.Instance.FileDialogs;
             if (kind == "OpenFile" && request.AllowMultipleSelection)
             {
-                string[]? selectedPaths = fileDialogs.OpenFilesAsync(options).AsTask().GetAwaiter().GetResult();
+                string[]? selectedPaths = WaitForFileDialog(request, fileDialogs.OpenFilesAsync(options, cancellation.Token), cancellation);
                 return selectedPaths is { Length: > 0 }
                     ? new PortableFileDialogResult(selectedPaths)
                     : null;
@@ -2626,7 +2636,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
 
             if (kind == "PickFolder")
             {
-                string[]? selectedPaths = fileDialogs.PickFoldersAsync(options).AsTask().GetAwaiter().GetResult();
+                string[]? selectedPaths = WaitForFileDialog(request, fileDialogs.PickFoldersAsync(options, cancellation.Token), cancellation);
                 return selectedPaths is { Length: > 0 }
                     ? new PortableFileDialogResult(selectedPaths)
                     : null;
@@ -2634,8 +2644,8 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
 
             string? selectedPath = kind switch
             {
-                "SaveFile" => fileDialogs.SaveFileAsync(options).AsTask().GetAwaiter().GetResult(),
-                _ => fileDialogs.OpenFileAsync(options).AsTask().GetAwaiter().GetResult()
+                "SaveFile" => WaitForFileDialog(request, fileDialogs.SaveFileAsync(options, cancellation.Token), cancellation),
+                _ => WaitForFileDialog(request, fileDialogs.OpenFileAsync(options, cancellation.Token), cancellation)
             };
             return selectedPath == null ? null : new PortableFileDialogResult(selectedPath);
         }
@@ -2651,6 +2661,60 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         {
             return null;
         }
+        finally
+        {
+            namedOwner?.Dispose();
+        }
+    }
+
+    /// <summary>The active window of this thread, or else the last one that was. Popups are none of these.</summary>
+    private static ProGpuWpfWindowHost? FindDialogOwner()
+    {
+        WpfPortableWindowActivation? owner = null;
+        lock (s_activeActivationsByHandleLock)
+        {
+            foreach (var reference in s_activeActivationsByHandle.Values)
+            {
+                if (reference.TryGetTarget(out var candidate) && candidate._activationOrder > (owner?._activationOrder ?? 0) &&
+                    candidate.CanBecomeActive() && candidate.Host.PlatformServices.Dispatcher.CheckAccess())
+                {
+                    owner = candidate;
+                }
+            }
+        }
+
+        return owner?.Host;
+    }
+
+    /// <summary>
+    /// A dialog of this process has its answer already. One that another program shows is waited for in a nested loop, so
+    /// that the windows are drawn and answer the desktop. The program may end during that; the dialog is closed then.
+    /// </summary>
+    private static T? WaitForFileDialog<T>(PortableFileDialogRequest request, ValueTask<T?> dialog, CancellationTokenSource cancellation)
+        where T : class
+    {
+        Task<T?> task = dialog.AsTask();
+        if (task.IsCompleted || request.WaitForDialog is not { } wait)
+        {
+            return task.GetAwaiter().GetResult();
+        }
+
+        try
+        {
+            wait(task);
+        }
+        finally
+        {
+            if (!task.IsCompleted)
+            {
+                cancellation.Cancel();
+                // Nobody asks for the answer any more, nor for its failure.
+                task.ContinueWith(static ended => _ = ended.Exception, CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            }
+        }
+
+        return task.IsCompletedSuccessfully || task.IsFaulted ? task.GetAwaiter().GetResult() : null;
     }
 
     private static int? ShowPortableColorDialog(PortableColorDialogRequest request)

@@ -263,6 +263,9 @@ public sealed class WpfFileDialogOptions
     public string? DefaultExtension { get; set; }
 
     public bool AllowMultipleSelection { get; set; }
+
+    /// <summary>The window the dialog belongs to, as the desktop portal of Linux names it; empty for none.</summary>
+    internal string ParentWindow { get; set; } = string.Empty;
 }
 
 public sealed class WpfMessageBoxOptions

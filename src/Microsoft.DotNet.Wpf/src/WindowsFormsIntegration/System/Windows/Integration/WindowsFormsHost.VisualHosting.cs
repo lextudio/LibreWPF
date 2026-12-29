@@ -54,7 +54,7 @@ namespace System.Windows.Forms.Integration
         {
             if (System.Threading.Interlocked.Exchange(ref _repaintPending, 1) == 0)
             {
-                Dispatcher.BeginInvoke(new Action(() =>
+                Dispatcher.BeginInvoke(_painter.RepaintPriority, new Action(() =>
                 {
                     System.Threading.Volatile.Write(ref _repaintPending, 0);
                     InvalidateVisual();

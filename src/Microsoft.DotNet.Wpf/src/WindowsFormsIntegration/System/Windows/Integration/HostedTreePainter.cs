@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using ProGPU.Wpf.Interop;
 
 using SD = System.Drawing;
@@ -20,7 +21,28 @@ namespace System.Windows.Forms.Integration
             _root = root;
         }
 
+        private volatile bool _painting;
+
+        /// <summary>
+        ///     When to paint again after a change. A control may ask for it each time it paints; as WM_PAINT does, that
+        ///     waits for the mouse and the keyboard, which would never get a turn otherwise.
+        /// </summary>
+        internal DispatcherPriority RepaintPriority => _painting ? DispatcherPriority.Background : DispatcherPriority.Normal;
+
         internal void Paint(DrawingContext drawingContext, Size renderSize, double pixelsPerUnitX, double pixelsPerUnitY)
+        {
+            _painting = true;
+            try
+            {
+                PaintTree(drawingContext, renderSize, pixelsPerUnitX, pixelsPerUnitY);
+            }
+            finally
+            {
+                _painting = false;
+            }
+        }
+
+        private void PaintTree(DrawingContext drawingContext, Size renderSize, double pixelsPerUnitX, double pixelsPerUnitY)
         {
             if (!TryGetNativeDrawingContext(drawingContext, out ProGPU.Scene.DrawingContext nativeContext, out Matrix4x4 outerTransform))
             {

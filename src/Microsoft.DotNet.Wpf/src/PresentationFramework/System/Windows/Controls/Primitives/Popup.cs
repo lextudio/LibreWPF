@@ -1725,6 +1725,12 @@ namespace System.Windows.Controls.Primitives
                 EstablishPopupCapture();
 
                 AttachPortableOwnerDeactivation();
+                if (_secHelper.IsPortable)
+                {
+                    var gotFocus = new KeyboardFocusChangedEventHandler(OnPortablePopupGotKeyboardFocus);
+                    _popupRoot.RemoveHandler(Keyboard.GotKeyboardFocusEvent, gotFocus);
+                    _popupRoot.AddHandler(Keyboard.GotKeyboardFocusEvent, gotFocus, handledEventsToo: true);
+                }
                 try
                 {
                     _secHelper.ShowWindow();
@@ -1766,7 +1772,53 @@ namespace System.Windows.Controls.Primitives
             _asyncDestroy.Start();
 
             if (!animating)
+            {
                 _secHelper.HideWindow();
+                ReturnPortableKeyboardFocus();
+            }
+        }
+
+        /// <summary>
+        /// Gives the keyboard focus that a hidden popup still has back to the owner, to the element that had it before.
+        /// Windows does the same: it activates the owner of a hidden window, whose source then restores its focus.
+        /// </summary>
+        private void ReturnPortableKeyboardFocus()
+        {
+            WeakReference<IInputElement> before = _portableFocusBefore;
+            _portableFocusBefore = null;
+            _popupRoot?.RemoveHandler(Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler(OnPortablePopupGotKeyboardFocus));
+
+            // A menu restores the focus itself when its mode ends.
+            if (!_secHelper.IsPortable || _popupRoot == null ||
+                InputManager.UnsecureCurrent.IsInMenuMode ||
+                Keyboard.FocusedElement is not DependencyObject focused ||
+                InputElement.GetContainingVisual(focused) is not Visual visual ||
+                !ReferenceEquals(PresentationSource.CriticalFromVisual(visual)?.RootVisual, _popupRoot) ||
+                _secHelper.PortableInputOwnerSource is not { IsDisposed: false } owner)
+            {
+                return;
+            }
+
+            if (before != null && before.TryGetTarget(out IInputElement element) &&
+                element is DependencyObject target && InputElement.GetContainingVisual(target) is Visual targetVisual &&
+                PresentationSource.CriticalFromVisual(targetVisual) != null &&
+                ReferenceEquals(Keyboard.Focus(element), element))
+            {
+                return;
+            }
+
+            if (owner.RootVisual is IInputElement root)
+                Keyboard.Focus(root);
+        }
+
+        private void OnPortablePopupGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            // Within the popup the focus only moves on
+            if (e.OldFocus is DependencyObject old && InputElement.GetContainingVisual(old) is Visual visual &&
+                !ReferenceEquals(PresentationSource.CriticalFromVisual(visual)?.RootVisual, _popupRoot))
+            {
+                _portableFocusBefore = new WeakReference<IInputElement>(e.OldFocus);
+            }
         }
 
         // Starts animations on the popup root
@@ -1957,6 +2009,8 @@ namespace System.Windows.Controls.Primitives
 
             return null;
         }
+
+        private WeakReference<IInputElement> _portableFocusBefore;
 
         private void AttachPortableOwnerDeactivation()
         {

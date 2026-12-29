@@ -86,6 +86,34 @@ public partial class PortablePopupOwnershipTests
     }
 
     [PortablePopupTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ClosingPopupReturnsOnlyTheKeyboardFocusItHas(bool focusInPopup)
+    {
+        WithActivePopupOwner((window, owner, service) =>
+        {
+            using var geometry = RegisterPopupRectangleGeometryIfNeeded();
+            var first = new Border { Width = 50, Height = 20, Focusable = true };
+            var second = new Border { Width = 50, Height = 20, Focusable = true };
+            // The tests have no theme that would show the content
+            window.Template = new ControlTemplate(typeof(Window)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) };
+            window.Content = new StackPanel { Children = { first, second } };
+            window.UpdateLayout();
+            var popup = CreateDeactivationPopup(window);
+            try
+            {
+                Keyboard.Focus(first).Should().BeSameAs(first);
+                popup.IsOpen = true;
+                Keyboard.Focus((Border)popup.Child).Should().BeSameAs(popup.Child);
+                if (!focusInPopup) Keyboard.Focus(second).Should().BeSameAs(second);
+                popup.IsOpen = false;
+                Keyboard.FocusedElement.Should().BeSameAs(focusInPopup ? first : second);
+            }
+            finally { CloseDeactivationPopup(popup); }
+        });
+    }
+
+    [PortablePopupTheory]
     [InlineData(false)]
     [InlineData(true)]
     public void OwnerDeactivationQueuedBeforeCloseCannotDismissReopenedPopup(bool destroySource)

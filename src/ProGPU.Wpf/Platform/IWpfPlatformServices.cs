@@ -642,12 +642,16 @@ public sealed class WpfInputEventArgs : EventArgs
 
     public PortablePointerInput? NativePointer { get; }
 
+    /// <summary>When a button went down or up by the system, in the range of Environment.TickCount; null if unknown.</summary>
+    internal int? Timestamp { get; set; }
+
     internal WpfInputEventArgs WithPointerCoordinates(double x, double y, double deltaX, double deltaY)
     {
         var result = NativePointer is { } native
             ? new WpfInputEventArgs(native.WithCoordinates(x, y, deltaX, deltaY), Modifiers)
             : new WpfInputEventArgs(Kind, Key, ScanCode, Character, x, y, deltaX, deltaY, Button, Modifiers);
         result.Handled = Handled;
+        result.Timestamp = Timestamp;
         return result;
     }
 

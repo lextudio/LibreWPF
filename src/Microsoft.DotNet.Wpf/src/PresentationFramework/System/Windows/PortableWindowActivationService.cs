@@ -744,7 +744,7 @@ namespace System.Windows
                 !IsModalInputElementAllowed(Keyboard.FocusedElement))
                 return true;
             int timestamp = input.NativePointer is { } nativePointer
-                ? NativePointerTimestamp(nativePointer.Timestamp) : Environment.TickCount;
+                ? NativePointerTimestamp(nativePointer.Timestamp) : input.Timestamp ?? Environment.TickCount;
             PresentationSource mouseInputSource = source;
             UIElement mouseRootHitTestElement = rootHitTestElement;
             Point mouseRootPoint = new Point(input.X, input.Y);
@@ -780,7 +780,7 @@ namespace System.Windows
                 case PortableInputEventKind.MouseDown:
                     if (input.Button == PortableMouseButton.Left &&
                         rootHitTestElement is Window window &&
-                        window.TryBeginPortableChromeDrag(mouseRootPoint, input.NativePointer?.ClickCount ?? 1))
+                        window.TryBeginPortableChromeDrag(mouseRootPoint, input.NativePointer?.ClickCount ?? 1, timestamp))
                     {
                         return true;
                     }
@@ -1776,7 +1776,10 @@ namespace System.Windows
                     input.DeltaX,
                     input.DeltaY,
                     (PortableMouseButton)input.Button,
-                    (PortableInputModifiers)input.Modifiers);
+                    (PortableInputModifiers)input.Modifiers)
+                {
+                    Timestamp = input.Timestamp
+                };
             }
 
             public bool TryFlushDispatcherOperations(object window, string markerPriorityName, TimeSpan? timeout)

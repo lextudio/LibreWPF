@@ -341,7 +341,7 @@ internal sealed class WaylandSeatInput
         foreach (MouseButton button in _state.Buttons)
         {
             _state = _state with { Buttons = _state.Buttons.Remove(button) };
-            Deliver(window, context => context.RaiseButton(button, pressed: false));
+            Deliver(window, context => context.RaiseButton(button, pressed: false, time: null));
         }
     }
 
@@ -402,7 +402,7 @@ internal sealed class WaylandSeatInput
 
     private const uint LeftButtonCode = 0x110;
 
-    private void TouchDown(uint serial, WlSurface surface, int id, WlFixed x, WlFixed y)
+    private void TouchDown(uint serial, uint time, WlSurface surface, int id, WlFixed x, WlFixed y)
     {
         if (_connection.FindWindow(surface) is { } window)
         {
@@ -427,7 +427,7 @@ internal sealed class WaylandSeatInput
         _pointerBeforeTouch = (_pointerWindow, _pointerFrame, _pointerFrameSurface);
         _pointerFrame = null;
         PointerEntered(surface, x, y, showCursor: false);
-        PointerButton(serial, LeftButtonCode, pressed: true);
+        PointerButton(serial, time, LeftButtonCode, pressed: true);
     }
 
     private void RaiseTouch(WaylandWindow window, PortableTouchEventKind kind, int id, Vector2 point)
@@ -452,7 +452,7 @@ internal sealed class WaylandSeatInput
         }
     }
 
-    private void TouchUp(uint serial, int id)
+    private void TouchUp(uint serial, uint time, int id)
     {
         if (_fingers.Remove(id, out var finger))
         {
@@ -463,7 +463,7 @@ internal sealed class WaylandSeatInput
         if (id == _touchId)
         {
             _touchId = null;
-            PointerButton(serial, LeftButtonCode, pressed: false);
+            PointerButton(serial, time, LeftButtonCode, pressed: false);
             RestorePointerAfterTouch();
         }
     }
@@ -498,8 +498,9 @@ internal sealed class WaylandSeatInput
         }
     }
 
-    private void PointerButton(uint serial, uint code, bool pressed)
+    private void PointerButton(uint serial, uint eventTime, uint code, bool pressed)
     {
+        int time = InputEventClock.DisplayServer.ToTickCount(eventTime, Environment.TickCount);
         MouseButton button = TranslateButton(code);
         if (pressed)
         {
@@ -508,7 +509,7 @@ internal sealed class WaylandSeatInput
 
         if (_pointerFrame != null)
         {
-            _pointerFrame.PointerButton(serial, button, pressed);
+            _pointerFrame.PointerButton(serial, time, button, pressed);
             return;
         }
 
@@ -535,7 +536,7 @@ internal sealed class WaylandSeatInput
             return;
         }
 
-        Deliver(_pointerWindow, context => context.RaiseButton(button, pressed));
+        Deliver(_pointerWindow, context => context.RaiseButton(button, pressed, time));
     }
 
     // linux/input-event-codes.h
@@ -712,9 +713,9 @@ internal sealed class WaylandSeatInput
     private sealed class TouchListener(WaylandSeatInput input) : WlTouch.Listener
     {
         protected override void Down(WlTouch eventSender, uint serial, uint time, WlSurface surface, int id, WlFixed x, WlFixed y) =>
-            input.TouchDown(serial, surface, id, x, y);
+            input.TouchDown(serial, time, surface, id, x, y);
 
-        protected override void Up(WlTouch eventSender, uint serial, uint time, int id) => input.TouchUp(serial, id);
+        protected override void Up(WlTouch eventSender, uint serial, uint time, int id) => input.TouchUp(serial, time, id);
 
         protected override void Motion(WlTouch eventSender, uint time, int id, WlFixed x, WlFixed y) => input.TouchMoved(id, x, y);
 
@@ -735,7 +736,7 @@ internal sealed class WaylandSeatInput
             input.PointerMoved(surfaceX, surfaceY);
 
         protected override void Button(WlPointer eventSender, uint serial, uint time, uint button, WlPointer.ButtonStateEnum state) =>
-            input.PointerButton(serial, button, state == WlPointer.ButtonStateEnum.Pressed);
+            input.PointerButton(serial, time, button, state == WlPointer.ButtonStateEnum.Pressed);
 
         protected override void Axis(WlPointer eventSender, uint time, WlPointer.AxisEnum axis, WlFixed value) =>
             input.AddScroll(ref input._scroll, axis, (float)(double)value);
@@ -876,14 +877,14 @@ internal sealed class WaylandInputContext : IInputContext
     public event Action<IInputDevice, bool>? ConnectionChanged { add { } remove { } }
 
     internal void RaiseMove(Vector2 position) => _mouse.RaiseMove(position);
-    internal void RaiseButton(MouseButton button, bool pressed) => _mouse.RaiseButton(button, pressed);
+    internal void RaiseButton(MouseButton button, bool pressed, int? time) => _mouse.RaiseButton(button, pressed, time);
     internal void RaiseScroll(Vector2 steps) => _mouse.RaiseScroll(steps);
     internal void RaiseKey(Key key, int scanCode, bool pressed) => _keyboard.RaiseKey(key, scanCode, pressed);
     internal void RaiseCharacter(char character) => _keyboard.RaiseCharacter(character);
 
     public void Dispose() => _seat.ReleaseContext(this);
 
-    private sealed class WaylandMouse(WaylandSeatInput seat, WaylandCursor cursor) : IMouse
+    private sealed class WaylandMouse(WaylandSeatInput seat, WaylandCursor cursor) : IMouse, ITimedMouse
     {
         private static readonly MouseButton[] s_buttons =
             [MouseButton.Left, MouseButton.Right, MouseButton.Middle, MouseButton.Button4, MouseButton.Button5];
@@ -898,6 +899,7 @@ internal sealed class WaylandInputContext : IInputContext
         // A client cannot move the pointer.
         public Vector2 Position { get => _position; set { } }
         public ICursor Cursor => cursor;
+        public int? ButtonTime { get; private set; }
         public int DoubleClickTime { get; set; }
         public int DoubleClickRange { get; set; }
         public bool IsButtonPressed(MouseButton btn) => seat.IsButtonPressed(btn);
@@ -916,8 +918,11 @@ internal sealed class WaylandInputContext : IInputContext
             MouseMove?.Invoke(this, position);
         }
 
-        internal void RaiseButton(MouseButton button, bool pressed) =>
+        internal void RaiseButton(MouseButton button, bool pressed, int? time)
+        {
+            ButtonTime = time;
             (pressed ? MouseDown : MouseUp)?.Invoke(this, button);
+        }
 
         internal void RaiseScroll(Vector2 steps)
         {

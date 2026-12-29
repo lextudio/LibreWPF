@@ -718,6 +718,43 @@ public partial class PortableWindowActivationServiceTests
     }
 
     [PortableInputFact]
+    public void ClicksCountByTheTimesOfTheirEvents()
+    {
+        RunInUiApartment(() =>
+        {
+            using IPortablePresentationSourceHost host = PortablePresentationSourceHost.Create();
+            var source = (PresentationSource)host;
+            var root = new HitTestElement();
+            host.RootVisual = root; host.SetClientSize(200, 100);
+            int clicks = 0, busy = 0;
+            root.MouseDown += (_, e) => { clicks = e.ClickCount; Thread.Sleep(busy); };
+            int Press(int time, double x = 10, PortableMouseButton button = PortableMouseButton.Left)
+            {
+                foreach (PortableInputEventKind kind in new[] { PortableInputEventKind.MouseDown, PortableInputEventKind.MouseUp })
+                    PortableWindowActivationService.ProcessInput(source,
+                        new PortableInputEventArgs(kind, x: x, y: 10, button: button) { Timestamp = time });
+                return clicks;
+            }
+
+            // The first click keeps the window busy; the second one took place long before it is handled.
+            busy = 900;
+            Press(1_000).Should().Be(1);
+            busy = 0;
+            Press(1_100).Should().Be(2);
+            // Two slow clicks that wait together stay two clicks.
+            Press(10_000).Should().Be(1);
+            Press(10_900).Should().Be(1);
+            // The 32 bits run over between the clicks.
+            Press(int.MaxValue - 40).Should().Be(1);
+            Press(int.MinValue + 60).Should().Be(2);
+            // Another button, another place.
+            Press(int.MinValue + 20_000).Should().Be(1);
+            Press(int.MinValue + 20_100, button: PortableMouseButton.Right).Should().Be(1);
+            Press(int.MinValue + 20_200, x: 90, button: PortableMouseButton.Right).Should().Be(1);
+        });
+    }
+
+    [PortableInputFact]
     public void AKeyWhoseKeyDownWasHandledTypesNoText()
     {
         RunInUiApartment(() =>

@@ -106,6 +106,9 @@ namespace System.Windows
 
         internal PortablePointerInput NativePointer { get; }
 
+        // When the input took place, in the range of Environment.TickCount. Null: when it is handled.
+        internal int? Timestamp { get; init; }
+
         public bool Handled { get; set; }
     }
 }

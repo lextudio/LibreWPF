@@ -1186,7 +1186,10 @@ internal sealed class WpfPortablePopupBridge : IDisposable
             input.DeltaX,
             input.DeltaY,
             (int)input.Button,
-            (int)input.Modifiers);
+            (int)input.Modifiers)
+        {
+            Timestamp = input.Timestamp
+        };
         if (!activationService.TryProcessPresentationSourceInputEvent(Source, portableInput))
         {
             return false;

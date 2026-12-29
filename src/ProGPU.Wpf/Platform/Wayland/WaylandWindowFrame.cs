@@ -93,7 +93,7 @@ internal sealed class WaylandWindowFrame : IDisposable
     private WaylandFramePart _pressed;
     private Vector2 _pointer;
     private uint _pressSerial;
-    private long _titleClick;
+    private int? _titleClick;
     private Vector2 _titleClickPosition;
 
     internal WaylandWindowFrame(WaylandWindow window, WlSurface parent)
@@ -421,7 +421,7 @@ internal sealed class WaylandWindowFrame : IDisposable
         Hover(WaylandFramePart.None);
     }
 
-    internal void PointerButton(uint serial, Silk.NET.Input.MouseButton button, bool pressed)
+    internal void PointerButton(uint serial, int time, Silk.NET.Input.MouseButton button, bool pressed)
     {
         if (button == Silk.NET.Input.MouseButton.Right && pressed && _hovered == WaylandFramePart.Title)
         {
@@ -448,9 +448,9 @@ internal sealed class WaylandWindowFrame : IDisposable
             case WaylandFramePart.None:
                 break;
             case WaylandFramePart.Title:
-                bool again = _titleClick != 0 && Stopwatch.GetElapsedTime(_titleClick).TotalMilliseconds < 400 &&
+                bool again = _titleClick is { } click && unchecked(time - click) < 400 &&
                     Vector2.Distance(_titleClickPosition, _pointer) <= DragDistance;
-                _titleClick = again ? 0 : Stopwatch.GetTimestamp();
+                _titleClick = again ? null : time;
                 _titleClickPosition = _pointer;
                 if (again && _style.CanMaximize)
                 {

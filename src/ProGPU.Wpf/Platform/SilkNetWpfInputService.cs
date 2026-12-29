@@ -126,6 +126,8 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             new CharacterTarget(this, eventSource), Stopwatch.GetTimestamp);
         GlfwKeyRepeat? keyRepeat = glfwWindow == 0 ? null : new GlfwKeyRepeat(glfwWindow);
 
+        X11ButtonTimes.Watch(view);
+
         void AttachMouse(SilkInput.IMouse mouse)
         {
             if (nativePointer != null || mouseSubscriptions.ContainsKey(mouse))
@@ -138,6 +140,20 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             var pressedButtons = new HashSet<SilkInput.MouseButton>();
             // Releases that GLFW reported while the X server still held the button; told when it lets go.
             var heldButtons = new HashSet<SilkInput.MouseButton>();
+            void RaiseButton(WpfInputEventKind kind, SilkInput.MouseButton button, Vector2 position, int? time)
+            {
+                WpfInputEventArgs input = CreateMouseButtonEvent(kind, button, position, ReadModifiers(inputContext, view));
+                input.Timestamp = time;
+                OnInputReceived(eventSource, input);
+            }
+
+            // A press counts as part of a double click by the time it took place: it may be handled much later.
+            int? ReadButtonTime(SilkInput.MouseButton button, bool pressed) =>
+                mouse is ITimedMouse timed ? timed.ButtonTime :
+                view == null ? null :
+                OperatingSystem.IsWindows() ? GetMessageTime() :
+                pressed ? X11ButtonTimes.Take(eventSource, button) : null;
+
             void ReleaseLetGoButtons(Vector2 position)
             {
                 foreach (var button in heldButtons.ToArray())
@@ -145,7 +161,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
                     if (!X11PointerButtons.IsHeld(eventSource, button))
                     {
                         heldButtons.Remove(button);
-                        OnInputReceived(eventSource, CreateMouseButtonEvent(WpfInputEventKind.MouseUp, button, position, ReadModifiers(inputContext, view)));
+                        RaiseButton(WpfInputEventKind.MouseUp, button, position, time: null);
                     }
                 }
             }
@@ -163,6 +179,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             };
             Action<SilkInput.IMouse, SilkInput.MouseButton> mouseDown = (_, button) =>
             {
+                int? time = ReadButtonTime(button, pressed: true);
                 var position = ResolveButtonPosition(NativePointerEventKind.Down, button);
                 if (IsFinite(position))
                 {
@@ -178,7 +195,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
                 if (heldButtons.Remove(button))
                 {
                     // Pressed again before the X server was seen to let go: WPF still has to hear of the release.
-                    OnInputReceived(eventSource, CreateMouseButtonEvent(WpfInputEventKind.MouseUp, button, position, ReadModifiers(inputContext, view)));
+                    RaiseButton(WpfInputEventKind.MouseUp, button, position, time: null);
                 }
 
                 pressedButtons.Add(button);
@@ -187,7 +204,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
                     X11WindowFollower.NotePress(eventSource);
                 }
 
-                OnInputReceived(eventSource, CreateMouseButtonEvent(WpfInputEventKind.MouseDown, button, position, ReadModifiers(inputContext, view)));
+                RaiseButton(WpfInputEventKind.MouseDown, button, position, time);
             };
             Action<SilkInput.IMouse, SilkInput.MouseButton> mouseUp = (_, button) =>
             {
@@ -198,6 +215,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
                 // leaves WPF's Mouse.LeftButton stuck in the Pressed state for the rest of the app
                 // lifetime, which corrupts every later drag. Forward it unconditionally; WPF keeps
                 // its own button-state bookkeeping.
+                int? time = ReadButtonTime(button, pressed: false);
                 pressedButtons.Remove(button);
                 if (X11PointerButtons.IsHeld(eventSource, button))
                 {
@@ -219,7 +237,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
                     hasLastPosition = true;
                 }
 
-                OnInputReceived(eventSource, CreateMouseButtonEvent(WpfInputEventKind.MouseUp, button, position, ReadModifiers(inputContext, view)));
+                RaiseButton(WpfInputEventKind.MouseUp, button, position, time);
             };
             Action<SilkInput.IMouse, SilkInput.ScrollWheel> scroll = (_, wheel) =>
             {
@@ -596,6 +614,10 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             ? currentPosition
             : Vector2.Zero;
     }
+
+    // The time of the message that GLFW is handling, in the range of Environment.TickCount.
+    [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]
+    private static extern int GetMessageTime();
 
     private static bool MatchesNativeButton(SilkInput.MouseButton button, int nativeButton) => button switch
     {

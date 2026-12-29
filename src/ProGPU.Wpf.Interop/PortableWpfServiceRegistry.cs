@@ -772,6 +772,9 @@ public sealed class PortableWindowInputEvent
 
     public int Modifiers { get; }
 
+    /// <summary>When the input took place, in the range of Environment.TickCount; null for the time it is handled.</summary>
+    public int? Timestamp { get; init; }
+
     public bool Handled { get; set; }
 }
 

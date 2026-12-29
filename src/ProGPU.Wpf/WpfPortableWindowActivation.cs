@@ -2338,7 +2338,10 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             e.DeltaX,
             e.DeltaY,
             (int)e.Button,
-            (int)e.Modifiers);
+            (int)e.Modifiers)
+        {
+            Timestamp = e.Timestamp
+        };
     }
 
     private void OnHostDragDropReceived(object? sender, WpfDragDropEventArgs e)

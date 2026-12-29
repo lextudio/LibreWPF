@@ -7667,12 +7667,12 @@ namespace System.Windows
             return false;
         }
 
-        private const long PortableCaptionDoubleClickMilliseconds = 500;
+        private const int PortableCaptionDoubleClickMilliseconds = 500;
         private const double PortableCaptionDoubleClickSlop = 4.0;
-        private long _portableCaptionPressTick;
+        private int? _portableCaptionPressTick;
         private Point _portableCaptionPressPoint;
 
-        private bool IsPortableCaptionDoubleClick(Point mousePosition, int clickCount)
+        private bool IsPortableCaptionDoubleClick(Point mousePosition, int clickCount, int? timestamp)
         {
             // The window system's own count is authoritative: it honours the user's double-click
             // interval and distance and never counts a drag.
@@ -7682,20 +7682,20 @@ namespace System.Windows
                 return native == 2;
             }
 
-            long now = Environment.TickCount64;
+            int now = timestamp ?? Environment.TickCount;
             bool isDouble = clickCount == 2 ||
-                (clickCount < 2 && _portableCaptionPressTick != 0 &&
-                 now - _portableCaptionPressTick <= PortableCaptionDoubleClickMilliseconds &&
+                (clickCount < 2 && _portableCaptionPressTick is { } press &&
+                 unchecked(now - press) is >= 0 and <= PortableCaptionDoubleClickMilliseconds &&
                  Math.Abs(mousePosition.X - _portableCaptionPressPoint.X) <= PortableCaptionDoubleClickSlop &&
                  Math.Abs(mousePosition.Y - _portableCaptionPressPoint.Y) <= PortableCaptionDoubleClickSlop);
 
             // A double click is consumed so a third press starts a new sequence.
-            _portableCaptionPressTick = isDouble ? 0 : now;
+            _portableCaptionPressTick = isDouble ? null : now;
             _portableCaptionPressPoint = mousePosition;
             return isDouble;
         }
 
-        private bool TryBeginPortableMacCaptionDrag(Point mousePosition, int clickCount)
+        private bool TryBeginPortableMacCaptionDrag(Point mousePosition, int clickCount, int? timestamp)
         {
             double barHeight = MacWindow.GetCaptionInsets(this).Top;
             if (!MacWindow.GetExtendsContentIntoTitleBar(this) ||
@@ -7716,7 +7716,7 @@ namespace System.Windows
             // "double-click a window's title bar" choice of minimise or nothing is not honoured yet.)
             // Without a native click count from the host, a second press close in time and place to
             // the previous one counts as the double click.
-            if (IsPortableCaptionDoubleClick(mousePosition, clickCount))
+            if (IsPortableCaptionDoubleClick(mousePosition, clickCount, timestamp))
             {
                 WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
                 return true;
@@ -7731,7 +7731,7 @@ namespace System.Windows
             return PortableWindowActivationService.TryDragMove(_portableWindowActivation);
         }
 
-        internal bool TryBeginPortableChromeDrag(Point mousePosition, int clickCount = 1)
+        internal bool TryBeginPortableChromeDrag(Point mousePosition, int clickCount = 1, int? timestamp = null)
         {
             if (!IsPortableWindowActive)
             {
@@ -7740,7 +7740,7 @@ namespace System.Windows
 
             if (!_hasPortableCustomChrome)
             {
-                return TryBeginPortableMacCaptionDrag(mousePosition, clickCount);
+                return TryBeginPortableMacCaptionDrag(mousePosition, clickCount, timestamp);
             }
 
             Shell.WindowChromeWorker chromeWorker = Shell.WindowChromeWorker.GetWindowChromeWorker(this);
@@ -7751,7 +7751,7 @@ namespace System.Windows
 
             // What DefWindowProc makes of WM_NCLBUTTONDBLCLK, for a window with a maximize box.
             if (ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip &&
-                IsPortableCaptionDoubleClick(mousePosition, clickCount))
+                IsPortableCaptionDoubleClick(mousePosition, clickCount, timestamp))
             {
                 WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
                 return true;

@@ -643,6 +643,13 @@ public sealed class PortableWindowActivationCallbacks
     /// </summary>
     public Func<Func<Action<bool>, bool>, Action<Action>, bool>? SetQuitHandler { get; init; }
 
+    /// <summary>
+    /// Sets who says whether the session of the user may end, before anything closes (Linux). It is called on any
+    /// thread and answers once: true, false, or null when the application has no opinion; it returns false when there
+    /// is no application. Called before <see cref="SetQuitHandler"/>.
+    /// </summary>
+    public Action<Func<Action<bool?>, bool>>? SetSessionEndHandler { get; init; }
+
     public Action<object, double, double>? SetPosition { get; }
 
     public Action<object, bool>? SetTopmost { get; }

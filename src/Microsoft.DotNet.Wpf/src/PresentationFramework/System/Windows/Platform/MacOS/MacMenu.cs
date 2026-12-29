@@ -474,9 +474,21 @@ namespace System.Windows.Platform.MacOS
         internal static bool OnQuitRequested(Action<bool> complete)
         {
             Application app = Application.Current;
-            if (app == null || app.Dispatcher.HasShutdownStarted)
+            if (app == null)
             {
                 return false;
+            }
+
+            if (app.Dispatcher.HasShutdownStarted)
+            {
+                if (!OperatingSystem.IsLinux())
+                {
+                    return false;
+                }
+
+                // The end of a session comes as a message and as SIGTERM. The second must not cut the shutdown short.
+                complete(true);
+                return true;
             }
 
             app.Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
@@ -489,6 +501,36 @@ namespace System.Windows.Platform.MacOS
                 finally
                 {
                     complete(accepted);
+                }
+            }));
+            return true;
+        }
+
+        /// <summary>
+        /// The desktop asks whether the session may end. The user can still call that off, so nothing closes yet:
+        /// SessionEnding answers, or null when the application does not use it.
+        /// </summary>
+        internal static bool OnSessionEndQuery(Action<bool?> complete)
+        {
+            Application app = Application.Current;
+            if (app == null || app.Dispatcher.HasShutdownStarted)
+            {
+                return false;
+            }
+
+            app.Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
+            {
+                bool? mayEnd = null;
+                try
+                {
+                    if (app.HandlesSessionEnding)
+                    {
+                        mayEnd = app.RaisePortableSessionEnding();
+                    }
+                }
+                finally
+                {
+                    complete(mayEnd);
                 }
             }));
             return true;

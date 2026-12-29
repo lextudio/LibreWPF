@@ -50,6 +50,7 @@ namespace System.Windows
         private static Func<object, int> _getPointerClickCount;
         private static Func<PortableApplicationMenu, PortableMenuItem[], PortableMenuCallbacks, bool> _installMenuBar;
         private static Func<Func<Action<bool>, bool>, Action<Action>, bool> _setQuitHandler;
+        private static Action<Func<Action<bool?>, bool>> _setSessionEndHandler;
         private static Func<object, IPortableAccessibilitySource, IDisposable> _attachAccessibility;
         private static Action<object, double, double, double, double> _setSizeLimits;
 
@@ -189,6 +190,7 @@ namespace System.Windows
             Volatile.Write(ref _attachAccessibility, callbacks.AttachAccessibility);
             Volatile.Write(ref _setSizeLimits, callbacks.SetSizeLimits);
             Volatile.Write(ref _setQuitHandler, callbacks.SetQuitHandler);
+            Volatile.Write(ref _setSessionEndHandler, callbacks.SetSessionEndHandler);
             Volatile.Write(ref _activate, callbacks.Activate);
         }
 
@@ -207,6 +209,7 @@ namespace System.Windows
             Volatile.Write(ref _attachAccessibility, null);
             Volatile.Write(ref _setSizeLimits, null);
             Volatile.Write(ref _setQuitHandler, null);
+            Volatile.Write(ref _setSessionEndHandler, null);
             Volatile.Write(ref _show, null);
             Volatile.Write(ref _hide, null);
             Volatile.Write(ref _setWindowState, null);
@@ -261,6 +264,7 @@ namespace System.Windows
 
             // The host needs a window before it can listen, and needs to be told only once.
             Threading.Dispatcher dispatcher = window.Dispatcher;
+            Interlocked.Exchange(ref _setSessionEndHandler, null)?.Invoke(Platform.MacOS.MacMenu.OnSessionEndQuery);
             Interlocked.Exchange(ref _setQuitHandler, null)?.Invoke(
                 Platform.MacOS.MacMenu.OnQuitRequested, action => dispatcher.BeginInvoke(action));
             return true;

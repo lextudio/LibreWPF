@@ -239,6 +239,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
                 : null,
             GetPointerClickCount = activation => WpfMacWindowIntegration.GetCurrentClickCount(),
             InstallMenuBar = WpfMacMenuHost.Install,
+            SetSessionEndHandler = handler => OpenAvalon.Desktop.DesktopSessionEnd.Handler = handler,
             SetQuitHandler = (handler, post) =>
             {
                 OpenAvalon.Desktop.DesktopSessionEnd.Start();

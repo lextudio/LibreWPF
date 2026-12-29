@@ -2218,6 +2218,11 @@ namespace System.Windows
             return !e.Cancel;
         }
 
+        /// <summary>Whether the application answers SessionEnding, by the event or in a class of its own.</summary>
+        internal bool HandlesSessionEnding =>
+            Events[EVENT_SESSIONENDING] != null
+            || new Action<SessionEndingCancelEventArgs>(OnSessionEnding).Method.DeclaringType != typeof(Application);
+
         private bool WmQueryEndSession(IntPtr lParam, ref IntPtr refInt)
         {
             int reason = NativeMethods.IntPtrToInt32(lParam);

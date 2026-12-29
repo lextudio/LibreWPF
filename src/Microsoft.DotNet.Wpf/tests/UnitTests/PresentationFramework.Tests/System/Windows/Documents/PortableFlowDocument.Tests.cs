@@ -582,6 +582,28 @@ public sealed class PortableFlowDocumentTests
     }
 
     [PortableMediaFact]
+    public void ListBulletsAreThereWithAndWithoutASymbolFont()
+    {
+        var text = new TextProvider();
+        using var textRegistration = PortableWpfServiceRegistry.RegisterTextFormatting(text);
+        using var flowRegistration = PortableWpfServiceRegistry.RegisterDocumentFlow(new FlowProvider());
+        bool hasWingdings = new Typeface("Wingdings").TryGetGlyphTypeface(out GlyphTypeface face) && face.Symbol;
+        foreach ((TextMarkerStyle style, string shape) in new[]
+        {
+            (TextMarkerStyle.Disc, "\u2022"), (TextMarkerStyle.Circle, "\u25cb"),
+            (TextMarkerStyle.Square, "\u25a1"), (TextMarkerStyle.Box, "\u25aa"),
+        })
+        {
+            var document = new FlowDocument(new List(new ListItem(new Paragraph(new Run("item")))) { MarkerStyle = style });
+            using var layout = PortableFlowDocumentLayout.Create(document, 300, 1, TextFormattingMode.Ideal);
+            Assert.Single(layout.Markers);
+            string marker = text.Texts[^1];
+            Assert.Equal(1, marker.Length);
+            if (!hasWingdings) Assert.Equal(shape, marker);
+        }
+    }
+
+    [PortableMediaFact]
     public void FormatterRetainsGenerationUntilSourceChangeAndInvalidatesOnFailure()
     {
         var text = new TextProvider(); var flow = new FlowProvider();

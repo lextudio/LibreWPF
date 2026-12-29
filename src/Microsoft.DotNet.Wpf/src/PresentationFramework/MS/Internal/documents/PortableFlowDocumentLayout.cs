@@ -639,14 +639,8 @@ internal sealed class PortableFlowDocumentLayout : IDisposable
             var properties = new LineProperties(paragraph, document,
                 new TextProperties(paragraph, paragraph.StaticElementStart, false, false, pixelsPerDip), null);
             TextMarkerProperties marker = new MarkerProperties(entry.MarkerList, entry.MarkerIndex).GetTextMarkerProperties(properties);
-            if (entry.MarkerList.MarkerStyle is TextMarkerStyle.Disc or TextMarkerStyle.Circle or TextMarkerStyle.Square or TextMarkerStyle.Box)
-            {
-                Typeface markerTypeface = marker.TextSource.GetTextRun(0).Properties.Typeface;
-                if (!markerTypeface.TryGetGlyphTypeface(out GlyphTypeface face) || !face.Symbol)
-                    throw new PlatformNotSupportedException("A source symbol-list marker requires its actual symbol face; ordinary-font fallback is not marker coverage.");
-            }
             // Generated marker content is separate from document source positions.
-            // Reuse WPF's marker source and actual font, never a substituted shape.
+            // Reuse WPF's marker source and its font, which is that of the text where there is no symbol font.
             TextLine line = formatter.FormatLine(marker.TextSource, 0, 0, new MarkerLineProperties(properties), null);
             try { _markers.Add(new((ListItem)entry.Element, line, first, marker.Offset)); }
             catch { line.Dispose(); throw; }

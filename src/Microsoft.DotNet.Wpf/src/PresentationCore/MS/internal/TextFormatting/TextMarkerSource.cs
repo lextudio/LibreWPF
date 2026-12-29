@@ -70,15 +70,29 @@ namespace MS.Internal.TextFormatting
                 }
 
                 Typeface defaultTypeface = defaultRunProperties.Typeface;
+                Typeface markerTypeface = new Typeface(
+                    new FontFamily("Wingdings"),
+                    defaultTypeface.Style,
+                    defaultTypeface.Weight,
+                    defaultTypeface.Stretch
+                    );
+
+                // Linux has no Wingdings: the same shapes from Unicode, in the font of the text.
+                if (!markerTypeface.TryGetGlyphTypeface(out GlyphTypeface face) || !face.Symbol)
+                {
+                    markerTypeface = defaultTypeface;
+                    symbolString = markerStyle switch
+                    {
+                        TextMarkerStyle.Disc => "\u2022",
+                        TextMarkerStyle.Circle => "\u25cb",
+                        TextMarkerStyle.Square => "\u25a1",
+                        _ => "\u25aa"
+                    };
+                }
 
                 // recreate a new marker run properties based on symbol typeface e.g. Wingding
                 _textRunProperties = new GenericTextRunProperties(
-                    new Typeface(
-                        new FontFamily("Wingdings"), 
-                        defaultTypeface.Style, 
-                        defaultTypeface.Weight, 
-                        defaultTypeface.Stretch
-                        ),
+                    markerTypeface,
                     defaultRunProperties.FontRenderingEmSize, 
                     defaultRunProperties.FontHintingEmSize,
                     PixelsPerDip, 

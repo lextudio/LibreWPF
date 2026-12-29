@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenAvalon.Desktop;
 using ProGPU.Backend;
 using ProGPU.Wpf.Interop;
 using System.Windows.Media.ProGPU.Platform.Wayland;

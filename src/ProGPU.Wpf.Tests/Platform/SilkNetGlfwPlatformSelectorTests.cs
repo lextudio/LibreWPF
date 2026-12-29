@@ -1,3 +1,4 @@
+using OpenAvalon.Desktop;
 using System.Windows.Media.ProGPU.Platform;
 using ProGPU.Backend;
 using Xunit;

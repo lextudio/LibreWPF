@@ -179,8 +179,7 @@ namespace MS.Internal.FontFace
                         nextValid = invalid;
                     }
 
-                    return new GlyphTypeface(_family.GetStyledFont(font, (Text.TextInterface.FontWeight)weight.ToOpenTypeWeight(),
-                        (Text.TextInterface.FontStyle)style.GetStyleForInternalConstruction()));
+                    return new GlyphTypeface(_family.GetWeightedFont(font, (Text.TextInterface.FontWeight)weight.ToOpenTypeWeight()));
                 }
                 else
                 {
@@ -202,8 +201,7 @@ namespace MS.Internal.FontFace
             advance = 0;
             nextValid = smallestInvalid;
             Debug.Assert(bestStyleTypeface != null);
-            return new GlyphTypeface(_family.GetStyledFont(bestStyleTypeface, (Text.TextInterface.FontWeight)weight.ToOpenTypeWeight(),
-                        (Text.TextInterface.FontStyle)style.GetStyleForInternalConstruction()));
+            return new GlyphTypeface(_family.GetWeightedFont(bestStyleTypeface, (Text.TextInterface.FontWeight)weight.ToOpenTypeWeight()));
         }
 
         /// <summary>

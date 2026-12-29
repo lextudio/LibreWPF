@@ -27,8 +27,8 @@ public sealed class PortableSystemFontDiscoveryTests : IDisposable
         Assert.Equal(new[] { new Uri(nested).AbsoluteUri, new Uri(other).AbsoluteUri }, factory.Sources);
         Assert.All(factory.Threads, thread => Assert.Equal(Environment.CurrentManagedThreadId, thread));
         Assert.Equal(1u, collection.FamilyCount);
-        Assert.Equal(2u, collection[0].Count); // Same family in distinct files remains distinct.
-        Assert.Equal(new[] { nested, other }, collection[0].Select(font => font.FontData.SourceUri.LocalPath));
+        Assert.Equal(2, collection[0].InstalledFonts.Count); // Same family in distinct files remains distinct.
+        Assert.Equal(new[] { nested, other }, collection[0].InstalledFonts.Select(font => font.FontData.SourceUri.LocalPath));
         Assert.All(collection[0], font => Assert.False(font.FontData.IsFontDataResident));
         Assert.Equal(nested, collection[0].GetFirstMatchingFont(FontWeight.Normal, FontStretch.Normal, FontStyle.Normal).FontData.SourceUri.LocalPath);
     }
@@ -74,7 +74,7 @@ public sealed class PortableSystemFontDiscoveryTests : IDisposable
             Factory.EnumerateSystemFontUris(bundled, new[] { child, _root }), factory);
 
         Assert.Equal(new[] { new Uri(bundled).AbsoluteUri, new Uri(nested).AbsoluteUri }, factory.Sources);
-        Assert.Equal(2u, collection[0].Count);
+        Assert.Equal(2, collection[0].InstalledFonts.Count);
         Assert.Equal(bundled, collection[0].GetFirstMatchingFont(FontWeight.Normal, FontStretch.Normal, FontStyle.Normal).FontData.SourceUri.LocalPath);
     }
 
@@ -90,7 +90,7 @@ public sealed class PortableSystemFontDiscoveryTests : IDisposable
 
         Assert.Equal(new Uri(path).AbsoluteUri, Assert.Single(factory.Sources));
         Assert.Equal(1u, collection.FamilyCount);
-        Assert.Equal(new uint[] { 0, 1 }, collection[0].Select(font => font.FontData.FaceIndex));
+        Assert.Equal(new uint[] { 0, 1 }, collection[0].InstalledFonts.Select(font => font.FontData.FaceIndex));
         Assert.All(collection[0], font =>
         {
             Assert.Equal(FontFaceType.TrueTypeCollection, font.FontData.FaceType);
@@ -132,7 +132,7 @@ public sealed class PortableSystemFontDiscoveryTests : IDisposable
         FontCollection collection = FontCollection.FromUris(new[] { uri, uri }, factory);
 
         Assert.Equal(new[] { uri.AbsoluteUri, uri.AbsoluteUri }, factory.Sources);
-        Assert.Equal(2u, collection[0].Count);
+        Assert.Equal(2, collection[0].InstalledFonts.Count);
     }
 
     [Theory]
@@ -163,8 +163,8 @@ public sealed class PortableSystemFontDiscoveryTests : IDisposable
         for (uint family = 0; family < original.FamilyCount; family++)
         {
             Assert.Equal(original[family].Count, current[family].Count);
-            var expectedFaces = original[family].Select(font => font.FontData).ToArray();
-            var actualFaces = current[family].Select(font => font.FontData).ToArray();
+            var expectedFaces = original[family].InstalledFonts.Select(font => font.FontData).ToArray();
+            var actualFaces = current[family].InstalledFonts.Select(font => font.FontData).ToArray();
             for (int index = 0; index < expectedFaces.Length; index++)
             {
                 PortableFontData expected = expectedFaces[index], actual = actualFaces[index];
@@ -195,10 +195,10 @@ public sealed class PortableSystemFontDiscoveryTests : IDisposable
                 Assert.False(actual.IsFontDataResident);
             }
         }
-        PortableFontData selected = current[0].First().FontData;
+        PortableFontData selected = current[0].InstalledFonts[0].FontData;
         _ = selected.GetGlyphIndex(0);
         Assert.True(selected.IsFontDataResident);
-        Assert.All(current[0].Skip(1), font => Assert.False(font.FontData.IsFontDataResident));
+        Assert.All(current[0].InstalledFonts.Skip(1), font => Assert.False(font.FontData.IsFontDataResident));
     }
 
     [Fact]
@@ -209,7 +209,7 @@ public sealed class PortableSystemFontDiscoveryTests : IDisposable
         FontCollection collection = FontCollection.FromSystemUris(Enumerable.Repeat(uri, 40), factory);
         Assert.Equal(40, factory.Sources.Count);
         Assert.All(factory.Threads, thread => Assert.Equal(Environment.CurrentManagedThreadId, thread));
-        Assert.Equal(40u, collection[0].Count);
+        Assert.Equal(40, collection[0].InstalledFonts.Count);
     }
 
     [Fact]

@@ -140,6 +140,14 @@ namespace MS.Internal.FontFace
 
 
         /// <summary>
+        /// Whether this style and the other one are equally far from the target.
+        /// </summary>
+        internal bool IsAsNear(MatchingStyle target, MatchingStyle other)
+        {
+            return (_vector - target._vector).LengthSquared == (other._vector - target._vector).LengthSquared;
+        }
+
+        /// <summary>
         /// Small subset of 3D-vector implementation for style matching specific use
         /// </summary>
         /// <remarks>

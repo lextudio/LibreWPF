@@ -6,6 +6,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.ExceptionServices;
 using System.Text;
@@ -978,7 +979,7 @@ namespace MS.Internal.Text.TextInterface
                     continue;
                 }
 
-                foreach (Font font in family)
+                foreach (Font font in family.InstalledFonts)
                 {
                     if (font.FontData.SourceUri.IsFile &&
                         string.Equals(font.FontData.SourceUri.LocalPath, path, StringComparison.Ordinal) &&
@@ -1008,7 +1009,7 @@ namespace MS.Internal.Text.TextInterface
             FontFamily found = null;
             foreach (FontFamily family in _families)
             {
-                foreach (Font font in family)
+                foreach (Font font in family.InstalledFonts)
                 {
                     if (found != null && !font.FontData.HasColorGlyphs || !font.FontData.MapsCharacter(codePoint))
                     {
@@ -1070,9 +1071,9 @@ namespace MS.Internal.Text.TextInterface
     internal sealed class FontFamily : IEnumerable<Font>
     {
         private readonly IReadOnlyList<Font> _fonts;
-        private readonly Dictionary<PortableFontData, Font> _weightFonts = new Dictionary<PortableFontData, Font>();
+        private readonly Dictionary<(PortableFontData Data, FontSimulations Simulations), Font> _weightFonts = new();
         private Font _regularFont;
-        private readonly Dictionary<(PortableFontData Data, FontSimulations Simulations), Font> _simulatedFonts = new();
+        private IReadOnlyList<Font> _members;
 
         internal FontFamily(string ordinalName, LocalizedStrings familyNames, IReadOnlyList<Font> fonts)
         {
@@ -1089,7 +1090,14 @@ namespace MS.Internal.Text.TextInterface
 
         internal string OrdinalName { get; }
 
-        internal uint Count => checked((uint)_fonts.Count);
+        internal uint Count => checked((uint)Members.Count);
+
+        /// <summary>The faces that are in font files.</summary>
+        internal IReadOnlyList<Font> InstalledFonts => _fonts;
+
+        /// <summary>The faces of the family as DirectWrite lists them: those of the files, then the simulated ones.</summary>
+        private IReadOnlyList<Font> Members =>
+            _members ?? System.Threading.Interlocked.CompareExchange(ref _members, AddSimulatedFonts(), null) ?? _members;
 
         // The regular face speaks for the family; the first one can be a light one (Yu Gothic).
         internal FontMetrics Metrics => RegularFont?.Metrics ?? new FontMetrics();
@@ -1105,76 +1113,111 @@ namespace MS.Internal.Text.TextInterface
         internal Font GetFirstMatchingFont(FontWeight weight, FontStretch stretch, FontStyle style)
         {
             Font font = FindNearestFont(weight, stretch, style);
-            return font == null ? null : GetStyledFont(font, weight, style);
-        }
-
-        private Font FindNearestFont(FontWeight weight, FontStretch stretch, FontStyle style)
-        {
-            if (_fonts.Count == 0)
-            {
-                return null;
-            }
-
-            Font bestFont = _fonts[0];
-            int bestScore = int.MaxValue;
-
-            foreach (Font font in _fonts)
-            {
-                int score = Math.Abs((int)font.Weight - (int)weight) * 2
-                    + Math.Abs((int)font.Stretch - (int)stretch) * 25
-                    + (font.Style == style ? 0 : font.Style != FontStyle.Normal && style != FontStyle.Normal ? 500 : 1000);
-
-                if (score < bestScore)
-                {
-                    bestFont = font;
-                    bestScore = score;
-                }
-            }
-
-            return bestFont;
+            return font == null ? null : GetWeightedFont(font, weight);
         }
 
         /// <summary>
-        /// The font as DirectWrite's family has it for this weight and style: the weight instance of a variable font, and a
-        /// simulated bold or oblique where the family has no such face. Callers that pick a face themselves (character
-        /// mapping) must route the result through here.
+        /// The nearest face by the distance WPF uses for its own families (<see cref="MS.Internal.FontFace.MatchingStyle"/>), which is
+        /// DirectWrite's too. Of two equally near ones the heavier wins, but never a simulated bold over a drawn face.
         /// </summary>
-        internal Font GetStyledFont(Font font, FontWeight weight, FontStyle style)
+        private Font FindNearestFont(FontWeight weight, FontStretch stretch, FontStyle style)
         {
-            font = ApplyVariableWeight(font, weight);
+            MS.Internal.FontFace.MatchingStyle target = GetMatchingStyle(weight, stretch, style);
+            MS.Internal.FontFace.MatchingStyle bestStyle = default;
+            Font best = null;
 
-            // DirectWrite adds a bold face (weight 700) to a family whose heaviest one is between these weights. The caller's
-            // font is the nearest of the family, so a heavier one would have been taken for this request. A color font has
-            // no single outline to make bolder.
-            FontSimulations simulations = font.SimulationFlags;
-            if ((int)weight >= (int)FontWeight.DemiBold && (int)font.Weight is >= 350 and <= 550 && !font.FontData.HasColorGlyphs)
+            foreach (Font font in Members)
             {
-                simulations |= FontSimulations.Bold;
+                MS.Internal.FontFace.MatchingStyle fontStyle = GetMatchingStyle(font.Weight, font.Stretch, font.Style);
+                if (best == null
+                    || fontStyle.IsBetterMatch(target, bestStyle)
+                        && (IsSimulatedBold(best) || !IsSimulatedBold(font) || !fontStyle.IsAsNear(target, bestStyle)))
+                {
+                    (best, bestStyle) = (font, fontStyle);
+                }
             }
 
-            if (style != FontStyle.Normal && font.Style == FontStyle.Normal && !font.FontData.HasColorGlyphs)
+            return best;
+
+            static bool IsSimulatedBold(Font font) => (font.SimulationFlags & FontSimulations.Bold) != 0;
+
+            static MS.Internal.FontFace.MatchingStyle GetMatchingStyle(FontWeight weight, FontStretch stretch, FontStyle style) =>
+                new(new System.Windows.FontStyle((int)style), new System.Windows.FontWeight((int)weight),
+                    new System.Windows.FontStretch((int)stretch));
+        }
+
+        /// <summary>
+        /// DirectWrite gives every upright face an oblique one, and faces of one stretch, of which the heaviest has a weight
+        /// from 350 to 550, a bold one (700) in each style.
+        /// </summary>
+        private IReadOnlyList<Font> AddSimulatedFonts()
+        {
+            var members = new List<Font>(_fonts);
+            foreach (Font font in _fonts)
             {
-                simulations |= FontSimulations.Oblique;
+                if (font.Style == FontStyle.Normal)
+                {
+                    members.Add(CreateSimulatedFont(font, FontSimulations.Oblique));
+                }
             }
 
-            if (simulations == font.SimulationFlags)
+            foreach (IGrouping<FontStretch, Font> stretch in members.GroupBy(font => font.Stretch).ToArray())
+            {
+                // The weights of a variable font are made when they are asked for (GetWeightedFont).
+                if (stretch.Any(font => font.FontData.IsVariable) || (int)stretch.Max(font => font.Weight) is < 350 or > 550)
+                {
+                    continue;
+                }
+
+                foreach (IGrouping<FontStyle, Font> style in stretch.GroupBy(font => font.Style))
+                {
+                    Font heaviest = style.MaxBy(font => font.Weight);
+                    if ((int)heaviest.Weight >= 350)
+                    {
+                        members.Add(CreateSimulatedFont(heaviest, heaviest.SimulationFlags | FontSimulations.Bold));
+                    }
+                }
+            }
+
+            return members;
+        }
+
+        private Font CreateSimulatedFont(Font font, FontSimulations simulations)
+        {
+            var simulated = new Font(font.FontData, simulations);
+            simulated.SetFamily(this);
+            return simulated;
+        }
+
+        /// <summary>
+        /// The weight instance of a variable font, or a simulated bold where it cannot give a heavy weight; any other font
+        /// as it is. Callers that pick a face themselves (character mapping) must route the result through here.
+        /// </summary>
+        internal Font GetWeightedFont(Font font, FontWeight weight)
+        {
+            if (!font.FontData.IsVariable)
             {
                 return font;
             }
 
-            lock (_simulatedFonts)
+            font = ApplyVariableWeight(font, weight);
+            if ((int)weight < (int)FontWeight.DemiBold || (int)font.Weight is < 350 or > 550)
             {
-                if (!_simulatedFonts.TryGetValue((font.FontData, simulations), out Font simulated))
+                return font;
+            }
+
+            lock (_weightFonts)
+            {
+                var key = (font.FontData, font.SimulationFlags | FontSimulations.Bold);
+                if (!_weightFonts.TryGetValue(key, out Font bold))
                 {
-                    simulated = new Font(font.FontData, simulations);
-                    simulated.SetFamily(this);
-                    _simulatedFonts.Add((font.FontData, simulations), simulated);
+                    bold = CreateSimulatedFont(font, key.Item2);
+                    _weightFonts.Add(key, bold);
                 }
 
-                return simulated;
+                return bold;
             }
         }
-
         /// <summary>
         /// Returns the static weight instance of <paramref name="font"/> when it is a variable font and
         /// <paramref name="weight"/> is not its default instance; otherwise the font itself.
@@ -1202,7 +1245,7 @@ namespace MS.Internal.Text.TextInterface
 
             lock (_weightFonts)
             {
-                if (!_weightFonts.TryGetValue(instanceData, out Font instanceFont))
+                if (!_weightFonts.TryGetValue((instanceData, font.SimulationFlags), out Font instanceFont))
                 {
                     try
                     {
@@ -1216,7 +1259,7 @@ namespace MS.Internal.Text.TextInterface
                         instanceFont = null;
                     }
 
-                    _weightFonts.Add(instanceData, instanceFont);
+                    _weightFonts.Add((instanceData, font.SimulationFlags), instanceFont);
                 }
 
                 return instanceFont ?? font;
@@ -1225,7 +1268,7 @@ namespace MS.Internal.Text.TextInterface
 
         public IEnumerator<Font> GetEnumerator()
         {
-            return _fonts.GetEnumerator();
+            return Members.GetEnumerator();
         }
 
         IEnumerator IEnumerable.GetEnumerator()
@@ -1243,7 +1286,18 @@ namespace MS.Internal.Text.TextInterface
         {
             FontData = fontData;
             _simulationFlags = simulationFlags;
-            FaceNames = fontData.GetNameStrings(PortableFontData.NameIdPreferredSubfamily, PortableFontData.NameIdSubfamily, fontData.FaceName);
+            FaceNames = simulationFlags == FontSimulations.None
+                ? fontData.GetNameStrings(PortableFontData.NameIdPreferredSubfamily, PortableFontData.NameIdSubfamily, fontData.FaceName)
+                : PortableFontData.CreateInvariantStrings(GetSimulatedFaceName(fontData, simulationFlags));
+        }
+
+        // "Oblique", "Bold", "Bold Oblique"; with a face that has a name of its own "Light Oblique", "Italic Bold".
+        private static string GetSimulatedFaceName(PortableFontData fontData, FontSimulations simulations)
+        {
+            string name = string.Equals(fontData.FaceName, "Regular", StringComparison.OrdinalIgnoreCase) ? "" : fontData.FaceName;
+            name += (simulations & FontSimulations.Bold) != 0 ? " Bold" : "";
+            name += (simulations & FontSimulations.Oblique) != 0 ? " Oblique" : "";
+            return name.Trim();
         }
 
         internal PortableFontData FontData { get; }
@@ -1579,6 +1633,7 @@ namespace MS.Internal.Text.TextInterface
 
             (Metrics, Version) = ParseMetrics();
             (Weight, Stretch, Style) = ParseOs2AndStyle();
+            Weight = GetNamedWeight(Weight, _nameStrings.ContainsKey(NameIdPreferredSubfamily) ? FaceName : null);
             FaceType = _isCollection ? FontFaceType.TrueTypeCollection : (_tables.ContainsKey(TagCff) ? FontFaceType.CFF : FontFaceType.TrueType);
             GlyphCount = ParseGlyphCount();
             IsSymbolFont = _sfntFace.UsesSymbolCharacterMap;
@@ -1970,6 +2025,9 @@ namespace MS.Internal.Text.TextInterface
         internal static bool IsLastResortFont(string path) =>
             Path.GetFileName(path).StartsWith("LastResort", StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>Whether the weights of the font are made on request.</summary>
+        internal bool IsVariable => _tables.ContainsKey(TagFvar);
+
         internal bool HasColorGlyphs =>
             _tables.ContainsKey(TagSbix) || _tables.ContainsKey(TagCbdt) || _tables.ContainsKey(TagColr);
 
@@ -2317,7 +2375,8 @@ namespace MS.Internal.Text.TextInterface
                 style = FontStyle.Italic;
             }
 
-            if ((macStyle & 0x0001) != 0 && (int)weight < (int)FontWeight.Bold)
+            // Not a face that is semibold by its OS/2 table and has the bold bit too, such as Yu Gothic UI Semibold.
+            if ((macStyle & 0x0001) != 0 && (int)weight < (int)FontWeight.DemiBold)
             {
                 weight = FontWeight.Bold;
             }
@@ -2340,7 +2399,7 @@ namespace MS.Internal.Text.TextInterface
                 faceName,
                 fullName,
                 metrics,
-                weight,
+                GetNamedWeight(weight, nameStrings.ContainsKey(NameIdPreferredSubfamily) ? faceName : null),
                 stretch,
                 style,
                 isCollection ? FontFaceType.TrueTypeCollection : (tables.ContainsKey(TagCff) ? FontFaceType.CFF : FontFaceType.TrueType),
@@ -2674,6 +2733,35 @@ namespace MS.Internal.Text.TextInterface
             return (metrics, version);
         }
 
+        /// <summary>
+        /// A font that calls itself normal in the OS/2 table but light in its preferred face name is light, as in DirectWrite
+        /// (Candara Light).
+        /// </summary>
+        private static FontWeight GetNamedWeight(FontWeight weight, string preferredFaceName)
+        {
+            if (weight != FontWeight.Normal || preferredFaceName == null)
+            {
+                return weight;
+            }
+
+            string name = preferredFaceName.Replace(" ", "", StringComparison.Ordinal).Replace("-", "", StringComparison.Ordinal);
+            foreach ((string word, int value) in s_lightWeightNames)
+            {
+                if (name.Contains(word, StringComparison.OrdinalIgnoreCase))
+                {
+                    return (FontWeight)value;
+                }
+            }
+
+            return weight;
+        }
+
+        // The longer names first: they contain the shorter one.
+        private static readonly (string, int)[] s_lightWeightNames =
+        {
+            ("ExtraLight", 200), ("UltraLight", 200), ("SemiLight", 350), ("DemiLight", 350), ("Light", 300), ("Thin", 100)
+        };
+
         private (FontWeight weight, FontStretch stretch, FontStyle style) ParseOs2AndStyle()
         {
             FontWeight weight = FontWeight.Normal;
@@ -2710,7 +2798,8 @@ namespace MS.Internal.Text.TextInterface
                 style = FontStyle.Italic;
             }
 
-            if ((macStyle & 0x0001) != 0 && (int)weight < (int)FontWeight.Bold)
+            // Not a face that is semibold by its OS/2 table and has the bold bit too, such as Yu Gothic UI Semibold.
+            if ((macStyle & 0x0001) != 0 && (int)weight < (int)FontWeight.DemiBold)
             {
                 weight = FontWeight.Bold;
             }

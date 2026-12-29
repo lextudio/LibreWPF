@@ -1087,6 +1087,34 @@ public class PortableTextLineTests
         Assert.Equal(24, Assert.Single(line.GetIndexedGlyphRuns()).GlyphRun.FontRenderingEmSize);
     }
 
+    [Theory]
+    [InlineData("\U0001F600b", 1, new[] { 2, 1 })]
+    [InlineData("a\U0001F600", 2, new[] { 3 })]
+    public void ARunThatSplitsACharacterGivesItToTheRunBefore(string text, int split, int[] expected)
+    {
+        string first = text[..split], second = text[split..];
+        var p = new Properties();
+        var source = new DocumentSource([new TextCharacters(first, p), new TextCharacters(second, new Properties { Size = 24 })]);
+        var provider = new Provider { MixedOneLine = true };
+        using var registration = PortableWpfServiceRegistry.RegisterTextFormatting(provider);
+        using var formatter = new TextFormatterImp();
+        using var line = PortableTextLine.Create(DocumentSettings(formatter, source, p), 0, 800, 1);
+
+        Assert.Equal(first + second, provider.Text);
+        // A style can be cut further where the font changes, but never inside the character.
+        var lengths = new List<int>();
+        for (int i = 0; i < provider.Styles.Length; i++)
+        {
+            PortableTextStyle style = provider.Styles.Span[i];
+            if (i > 0 && style.FontSize == provider.Styles.Span[i - 1].FontSize)
+                lengths[^1] += style.Length;
+            else
+                lengths.Add(style.Length);
+            Assert.False(style.Start > 0 && char.IsSurrogatePair(provider.Text!, style.Start - 1));
+        }
+        Assert.Equal(expected, lengths);
+    }
+
     [Fact]
     public void MixedRunCulturesUseProviderOwnedNativeLanguageTags()
     {

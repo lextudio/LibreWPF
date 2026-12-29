@@ -493,6 +493,7 @@ internal sealed partial class PortableTextLine : TextLine
             if (newlines != 0) break;
         }
         string text = builder.ToString();
+        JoinSplitCharacters(text, styleRequests);
         ResolveSourceStyles(settings, first, pixelsPerDip, service, text, styleRequests, styles, mappedFonts);
         properties ??= pap.DefaultTextRunProperties;
         GlyphTypeface face;
@@ -712,6 +713,23 @@ internal sealed partial class PortableTextLine : TextLine
         // Without a cache of the client, what is known of the last one stays.
         bool isKnown = runCache is { IsLocal: false };
         RunCache = isKnown ? runCache : owner.RunCache; RunCacheVersion = isKnown ? runCache.Version : owner.RunCacheVersion;
+    }
+
+    // A run may begin in the middle of a surrogate pair: an editor that colors each UTF-16 unit of a line by itself makes such
+    // runs. The character is one glyph, so it takes the style of its first half.
+    private static void JoinSplitCharacters(string text, List<SourceStyleRequest> requests)
+    {
+        for (int i = requests.Count - 1; i > 0; i--)
+        {
+            SourceStyleRequest request = requests[i];
+            if (!char.IsSurrogatePair(text, request.Start - 1))
+                continue;
+            requests[i - 1] = requests[i - 1] with { End = request.Start + 1 };
+            if (request.End == request.Start + 1)
+                requests.RemoveAt(i);
+            else
+                requests[i] = request with { Start = request.Start + 1 };
+        }
     }
 
     private static void ResolveSourceStyles(FormatSettings settings, int first, double pixelsPerDip,

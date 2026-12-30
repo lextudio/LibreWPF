@@ -18,7 +18,7 @@ using Silk.NET.Windowing;
 using System.Windows.Media.ProGPU.Composition;
 using System.Windows.Media.ProGPU.Composition.Mil;
 using System.Windows.Media.ProGPU.Platform;
-using System.Windows.Media.ProGPU.Platform.Wayland;
+using global::ProGPU.Wayland;
 using ProGPU.Wpf.Interop;
 using MediaDrawingContext = System.Windows.Media.DrawingContext;
 using ProGpuPathGeometry = global::ProGPU.Vector.PathGeometry;
@@ -413,7 +413,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         if (_window is WaylandWindow wayland)
         {
             // Wayland only: windows have no number there, the compositor makes a handle.
-            Platform.Wayland.WaylandExportedWindow? exported = Platform.Wayland.WaylandExportedWindow.TryCreate(wayland);
+            WaylandExportedWindow? exported = WaylandExportedWindow.TryCreate(wayland);
             name = exported == null ? string.Empty : "wayland:" + exported.Handle;
             return exported;
         }
@@ -2119,7 +2119,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         ThrowIfDisposed();
 
         _windowState = windowState;
-        if (_window != null)
+        // Asked for the state it has, GLFW shows a hidden window on Windows, before it has its place.
+        if (_window != null && (_window.IsVisible || _window.WindowState != ToSilkWindowState(windowState)))
         {
             _window.WindowState = ToSilkWindowState(windowState);
         }
@@ -2230,7 +2231,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     private (int MinWidth, int MinHeight, int MaxWidth, int MaxHeight) _sizeLimits;
 
     // A finger on a native Wayland window: WPF makes a TouchDevice of it, and of the first finger also the mouse.
-    private void OnWaylandTouch(PortableTouchInput touch)
+    private void OnWaylandTouch(WaylandTouch touch)
     {
         if (_isDisposed || PortablePresentationSource is not { } source ||
             !PortableWpfServiceRegistry.TryGetWindowActivationService(PortableWpfServiceKey.PresentationFramework, out var service) ||
@@ -2243,7 +2244,14 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         WpfInputEventArgs where = NormalizeInputEventForCurrentRenderSurface(
             SilkNetWpfInputService.CreateMouseMoveEvent(new System.Numerics.Vector2((float)touch.X, (float)touch.Y), WpfInputModifiers.None),
             isNativePlatformEvent: true);
-        touchService.TryProcessTouchEvent(source, new PortableTouchInput(touch.Kind, touch.Id, where.X, where.Y));
+        PortableTouchEventKind kind = touch.Kind switch
+        {
+            WaylandTouchKind.Down => PortableTouchEventKind.Down,
+            WaylandTouchKind.Move => PortableTouchEventKind.Move,
+            WaylandTouchKind.Up => PortableTouchEventKind.Up,
+            _ => PortableTouchEventKind.Cancel,
+        };
+        touchService.TryProcessTouchEvent(source, new PortableTouchInput(kind, touch.Id, where.X, where.Y));
         RequestRenderAndWakeNativeLoop();
     }
 
@@ -2268,7 +2276,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         }
 
         _titleBarColors = colors;
-        (_window as WaylandWindow)?.SetTitleBarColors(colors);
+        (_window as WaylandWindow)?.SetTitleBarColors(new(colors.Background, colors.Foreground));
         ApplyX11ThemeVariant();
     }
 
@@ -3353,7 +3361,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             windowOptions, _options.IsPopupSurface ? popupOwner?._window : null);
         waylandWindow?.SetFrameOptions(
             _windowBorder == ProGpuWpfWindowBorder.HiddenResizable, _canMinimize, _canMaximize);
-        waylandWindow?.SetTitleBarColors(_titleBarColors);
+        waylandWindow?.SetTitleBarColors(new(_titleBarColors.Background, _titleBarColors.Foreground));
         if (waylandWindow != null)
         {
             waylandWindow.TouchReceived += OnWaylandTouch;

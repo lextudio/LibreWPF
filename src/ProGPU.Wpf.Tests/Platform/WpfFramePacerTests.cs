@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Windows.Media.ProGPU.Platform;
-using System.Windows.Media.ProGPU.Platform.Wayland;
+using ProGPU.Wayland;
 using Xunit;
 
 namespace ProGPU.Wpf.Tests.Platform;

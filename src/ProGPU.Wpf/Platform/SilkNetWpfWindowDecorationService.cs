@@ -5,7 +5,7 @@ using Silk.NET.Core.Contexts;
 using Silk.NET.GLFW;
 using Silk.NET.Maths;
 using Silk.NET.Windowing;
-using System.Windows.Media.ProGPU.Platform.Wayland;
+using global::ProGPU.Wayland;
 using ProGPU.Backend;
 
 namespace System.Windows.Media.ProGPU.Platform;

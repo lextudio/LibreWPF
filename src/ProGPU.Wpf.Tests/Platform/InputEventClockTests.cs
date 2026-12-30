@@ -1,4 +1,5 @@
 using OpenAvalon.Desktop;
+using ProGPU.Wayland;
 using Xunit;
 
 namespace ProGPU.Wpf.Tests.Platform;

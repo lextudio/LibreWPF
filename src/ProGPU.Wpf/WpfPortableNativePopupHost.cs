@@ -217,7 +217,7 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
             Environment.GetEnvironmentVariable("PROGPU_WPF_DISABLE_NATIVE_POPUPS"),
             "1",
             StringComparison.Ordinal);
-        bool isWayland = ownerHost.SilkWindow is not Platform.Wayland.WaylandWindow &&
+        bool isWayland = ownerHost.SilkWindow is not global::ProGPU.Wayland.WaylandWindow &&
             ownerHost.SilkWindow?.Native?.Wayland is not null;
         if (!ShouldUseNativePopup(
                 OperatingSystem.IsWindows(),
@@ -270,7 +270,7 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
         // Wayland only: its compositor slides or flips a popup that would leave the screen. Elsewhere WPF does that
         // itself, and a move event only repeats, possibly late, what WPF asked for.
         if (!_isDisposed && e is { Kind: WpfWindowEventKind.WindowPositionChanged, Left: { } left, Top: { } top } &&
-            _popupHost.SilkWindow is Platform.Wayland.WaylandWindow)
+            _popupHost.SilkWindow is global::ProGPU.Wayland.WaylandWindow)
         {
             // The popup's own host keeps the origin too and would write the old one back with its next frame.
             _popupHost.UpdatePortablePresentationSourceClientOrigin(left, top);
@@ -317,13 +317,13 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
 
     public bool TrySetPlacementTarget(PortableRect target)
     {
-        if (_isDisposed || _ownerHost.SilkWindow is not Platform.Wayland.WaylandWindow)
+        if (_isDisposed || _ownerHost.SilkWindow is not global::ProGPU.Wayland.WaylandWindow)
         {
             return false;
         }
 
         _placementTarget = target;
-        (_popupHost.SilkWindow as Platform.Wayland.WaylandWindow)?.SetPlacementTarget(target);
+        (_popupHost.SilkWindow as global::ProGPU.Wayland.WaylandWindow)?.SetPlacementTarget(new(target.X, target.Y, target.Width, target.Height));
         return true;
     }
 
@@ -375,7 +375,8 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
         // transient window is mapped. Reapply the settled WPF placement after the
         // owner/type hints exist and immediately before the nonactivating map.
         _popupHost.SetPosition(_nativeLogicalX, _nativeLogicalY);
-        (_popupHost.SilkWindow as Platform.Wayland.WaylandWindow)?.SetPlacementTarget(_placementTarget);
+        (_popupHost.SilkWindow as global::ProGPU.Wayland.WaylandWindow)?.SetPlacementTarget(
+            new(_placementTarget.X, _placementTarget.Y, _placementTarget.Width, _placementTarget.Height));
         _isVisible = true;
         try
         {

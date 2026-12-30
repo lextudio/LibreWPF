@@ -24,7 +24,7 @@ internal sealed class DesktopWpfClipboard : IWpfClipboard, IPortableClipboard
                 ClipboardHost.UseX11Windows();
             }
 
-            ClipboardHost.UseWayland(new Wayland.WaylandClipboard());
+            ClipboardHost.UseWayland(new global::ProGPU.Wayland.WaylandClipboard());
         }
     }
 

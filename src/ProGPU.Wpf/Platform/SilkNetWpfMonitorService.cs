@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using OpenAvalon.Desktop;
 using ProGPU.Backend;
 using ProGPU.Wpf.Interop;
-using System.Windows.Media.ProGPU.Platform.Wayland;
+using global::ProGPU.Wayland;
 using Silk.NET.GLFW;
 using Silk.NET.Maths;
 using Silk.NET.Windowing;
@@ -84,7 +84,11 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
     {
         if (GetWaylandConnection() is { } wayland)
         {
-            return wayland.GetMonitors();
+            return [.. wayland.GetMonitors().Select(static monitor => new WpfMonitorInfo(
+                monitor.Name, monitor.X, monitor.Y, monitor.Width, monitor.Height, monitor.Scale, monitor.IsPrimary)
+            {
+                UsesLogicalCoordinates = true,
+            })];
         }
 
         // Where the platform answers itself, GLFW is not asked: on macOS it leaves out displays that are asleep, which
@@ -208,7 +212,7 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
     }
 
     private WaylandConnection? GetWaylandConnection() =>
-        _usesDefaultPrimaryDisplaySource && SilkNetGlfwPlatformSelector.UsesOwnWaylandWindows()
+        _usesDefaultPrimaryDisplaySource && WaylandPlatform.IsUsed()
             ? WaylandConnection.TryGetForCurrentThread()
             : null;
 
@@ -242,7 +246,7 @@ public sealed class SilkNetWpfMonitorService : IWpfMonitorService, IPortablePrim
 
     private static NativeWindowKind ResolveDesktopPointerPlatformKind()
     {
-        return SilkNetGlfwPlatformSelector.UsesOwnWaylandWindows() ? NativeWindowKind.Wayland : ResolveDesktopPointerPlatformKind(
+        return WaylandPlatform.IsUsed() ? NativeWindowKind.Wayland : ResolveDesktopPointerPlatformKind(
             OperatingSystem.IsWindows(),
             OperatingSystem.IsMacOS(),
             OperatingSystem.IsLinux(),

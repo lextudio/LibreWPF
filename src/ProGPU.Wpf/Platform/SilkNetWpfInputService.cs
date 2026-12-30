@@ -8,7 +8,7 @@ using OpenAvalon.Desktop;
 using ProGPU.Backend;
 using ProGPU.Wpf.Interop;
 using Silk.NET.Windowing;
-using System.Windows.Media.ProGPU.Platform.Wayland;
+using global::ProGPU.Wayland;
 using SilkInput = Silk.NET.Input;
 
 namespace System.Windows.Media.ProGPU.Platform;
@@ -236,6 +236,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
                     hasLastPosition = true;
                 }
 
+                WindowsMouseCapture.Release(mouse);
                 RaiseButton(WpfInputEventKind.MouseUp, button, position, time);
             };
             Action<SilkInput.IMouse, SilkInput.ScrollWheel> scroll = (_, wheel) =>

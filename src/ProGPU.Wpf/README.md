@@ -89,7 +89,7 @@ and Linux ClearType text does too.
 | Value | Windows |
 | --- | --- |
 | not set | LibreWPF's own Wayland windows in a Wayland session, X11 elsewhere |
-| `wayland` | LibreWPF's own Wayland windows (`Platform/Wayland`) |
+| `wayland` | LibreWPF's own Wayland windows (`ProGPU.Wayland`, which Windows Forms uses too) |
 | `x11` | X11, also through XWayland |
 | `wayland-glfw` | GLFW's Wayland windows |
 

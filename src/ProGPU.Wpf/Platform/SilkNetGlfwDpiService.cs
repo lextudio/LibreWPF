@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using Silk.NET.Core.Contexts;
 using Silk.NET.GLFW;
 using Silk.NET.Windowing;
-using System.Windows.Media.ProGPU.Platform.Wayland;
+using global::ProGPU.Wayland;
 
 namespace System.Windows.Media.ProGPU.Platform;
 

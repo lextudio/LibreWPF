@@ -55,6 +55,7 @@
     <ProjectReference Include="$(ProGpuSourceRoot)/src\ProGPU.Backend.Native\ProGPU.Backend.Native.csproj" />
     <ProjectReference Include="$(ProGpuSourceRoot)/src\ProGPU.DirectX\ProGPU.DirectX.csproj" />
     <ProjectReference Include="$(ProGpuSourceRoot)/src\ProGPU.Dialogs\ProGPU.Dialogs.csproj" />
+    <ProjectReference Include="$(ProGpuSourceRoot)/src\ProGPU.Wayland\ProGPU.Wayland.csproj" />
     <ProjectReference Include="$(ProGpuSourceRoot)/src\ProGPU.Scene\ProGPU.Scene.csproj" />
     <ProjectReference Include="$(ProGpuSourceRoot)/src\ProGPU.Scene.Native\ProGPU.Scene.Native.csproj" />
     <ProjectReference Include="$(ProGpuSourceRoot)/src\ProGPU.Text\ProGPU.Text.csproj" />
@@ -89,6 +90,7 @@
           Or '%(_ProjectReferencesWithVersions.Filename)' == 'ProGPU.Scene.Native'
           Or '%(_ProjectReferencesWithVersions.Filename)' == 'ProGPU.Text'
           Or '%(_ProjectReferencesWithVersions.Filename)' == 'ProGPU.Vector'
+          Or '%(_ProjectReferencesWithVersions.Filename)' == 'ProGPU.Wayland'
           Or '%(_ProjectReferencesWithVersions.Filename)' == 'ProGPU.Wpf.Interop'">
         <ProjectVersion>$(ProGpuRuntimePackageVersion)</ProjectVersion>
       </_ProjectReferencesWithVersions>

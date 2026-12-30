@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using System.Windows.Media.ProGPU.Platform.Wayland;
+using global::ProGPU.Wayland;
 using LeXtudio.UI.Hosting;
 using Silk.NET.Windowing;
 
@@ -82,23 +82,26 @@ public sealed class SilkNetWpfDragDropService : IWpfDragDropService
         }
     });
 
-    private void OnSystemDrop(IWindow window, DropEventArgs step)
+    private void OnSystemDrop(IWindow window, DropEventArgs step) =>
+        step.Effect = OnSystemDrop(window, step.Step, step.Data, step.Allowed, step.X, step.Y);
+
+    private DropEffects OnSystemDrop(IWindow window, DropStep step, ClipboardData data, DropEffects allowed, double x, double y)
     {
         var args = new WpfDragDropEventArgs(
-            step.Step switch
+            step switch
             {
                 DropStep.Enter => WpfDragDropEventKind.DragEnter,
                 DropStep.Over => WpfDragDropEventKind.DragOver,
                 DropStep.Leave => WpfDragDropEventKind.DragLeave,
                 _ => WpfDragDropEventKind.Drop,
             },
-            DesktopWpfClipboard.ToPortable(step.Data),
-            (WpfDragDropEffects)step.Allowed,
+            DesktopWpfClipboard.ToPortable(data),
+            (WpfDragDropEffects)allowed,
             WpfDragDropEffects.None,
-            step.X,
-            step.Y);
+            x,
+            y);
         OnDragDropReceived(window, args);
-        step.Effect = (DropEffects)args.AcceptedEffect;
+        return (DropEffects)args.AcceptedEffect;
     }
 
     public static WpfDragDropEventArgs CreateFileDropEvent(IReadOnlyList<string>? files)
@@ -132,7 +135,8 @@ public sealed class SilkNetWpfDragDropService : IWpfDragDropService
 
         public void Dispose() => _window.DragDropReceived -= OnDragDropReceived;
 
-        private void OnDragDropReceived(WpfDragDropEventArgs args) => _service.OnDragDropReceived(_window, args);
+        private void OnDragDropReceived(WaylandDropEventArgs step) =>
+            step.Effect = _service.OnSystemDrop(_window, step.Step, step.Data, step.Allowed, step.X, step.Y);
     }
 
     private sealed class DragDropSubscription : IDisposable

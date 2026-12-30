@@ -57,7 +57,7 @@ public sealed class WpfPortablePresentationSourceBridge : IDisposable, IPortable
     {
         ThrowIfDisposed();
         ClipboardCopy copy = ClipboardCopy.Create(data, Platform.DesktopWpfClipboard.ReadAll(data));
-        if (_host.SilkWindow is Platform.Wayland.WaylandWindow wayland)
+        if (_host.SilkWindow is global::ProGPU.Wayland.WaylandWindow wayland)
             return wayland.TryStartDrag(copy, allowedEffects, completed);
 
         ProGpuWpfWindowHost host = _host;

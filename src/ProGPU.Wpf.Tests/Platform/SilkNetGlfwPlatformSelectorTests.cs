@@ -1,6 +1,7 @@
 using OpenAvalon.Desktop;
 using System.Windows.Media.ProGPU.Platform;
 using ProGPU.Backend;
+using ProGPU.Wayland;
 using Xunit;
 
 namespace ProGPU.Wpf.Tests.Platform;
@@ -48,7 +49,7 @@ public sealed class SilkNetGlfwPlatformSelectorTests
     [InlineData("wayland", "wayland-0", "wayland-glfw", false)]
     public void AWaylandSessionGetsTheOwnWindowsUnlessTheVariableSaysOtherwise(
         string? sessionType, string? waylandDisplay, string? configuredPreference, bool expected) =>
-        Assert.Equal(expected, SilkNetGlfwPlatformSelector.WantsOwnWaylandWindows(
+        Assert.Equal(expected, WaylandPlatform.IsWanted(
             sessionType, waylandDisplay, configuredPreference));
 
     [Theory]

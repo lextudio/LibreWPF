@@ -1,4 +1,5 @@
 using System;
+using global::ProGPU.Wayland;
 using OpenAvalon.Desktop;
 
 namespace System.Windows.Media.ProGPU.Platform;
@@ -7,38 +8,16 @@ internal static class SilkNetGlfwPlatformSelector
 {
     internal const string LinuxWindowingEnvironmentVariable = DesktopGlfwPlatform.LinuxWindowingEnvironmentVariable;
 
-    /// <remarks>Also with LibreWPF's own Wayland windows: LibreWinForms' windows in the same process are GLFW's.</remarks>
     internal static bool ConfigureBeforeFirstGlfwUse() =>
         DesktopGlfwPlatform.ConfigureBeforeFirstGlfwUse(
             string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) ||
             string.Equals(Environment.GetEnvironmentVariable(LinuxWindowingEnvironmentVariable), "x11",
                 StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>
-    /// Whether this process shows LibreWPF's own Wayland windows: in every Wayland session, unless the variable says
-    /// otherwise or the compositor lacks something they need.
-    /// </summary>
-    internal static bool UsesOwnWaylandWindows() =>
-        OperatingSystem.IsLinux() &&
-        WantsOwnWaylandWindows(
-            Environment.GetEnvironmentVariable("XDG_SESSION_TYPE"),
-            Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"),
-            Environment.GetEnvironmentVariable(LinuxWindowingEnvironmentVariable)) &&
-        Wayland.WaylandConnection.IsUsable;
-
-    internal static bool WantsOwnWaylandWindows(
-        string? sessionType,
-        string? waylandDisplay,
-        string? configuredPreference) =>
-        string.Equals(configuredPreference, "wayland", StringComparison.OrdinalIgnoreCase) ||
-        !string.Equals(configuredPreference, "wayland-glfw", StringComparison.OrdinalIgnoreCase) &&
-        !string.Equals(configuredPreference, "x11", StringComparison.OrdinalIgnoreCase) &&
-        DesktopGlfwPlatform.IsWaylandSession(sessionType, waylandDisplay);
-
     internal static bool RequiresClientApiForTransparentFramebuffer(
         bool transparentFramebuffer)
     {
-        return !UsesOwnWaylandWindows() && RequiresClientApiForTransparentFramebuffer(
+        return !WaylandPlatform.IsUsed() && RequiresClientApiForTransparentFramebuffer(
             OperatingSystem.IsLinux(),
             transparentFramebuffer,
             Environment.GetEnvironmentVariable("XDG_SESSION_TYPE"),

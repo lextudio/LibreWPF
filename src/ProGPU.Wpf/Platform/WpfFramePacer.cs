@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Threading;
+using global::ProGPU.Wayland;
 
 namespace System.Windows.Media.ProGPU.Platform;
 

@@ -1,7 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
-using System.Windows.Media.ProGPU.Platform.Wayland;
+using global::ProGPU.Wayland;
 using ProGPU.Wpf.Interop;
 
 namespace System.Windows.Media.ProGPU.Platform;

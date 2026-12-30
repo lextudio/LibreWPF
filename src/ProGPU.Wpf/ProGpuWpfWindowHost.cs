@@ -3329,7 +3329,9 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         windowOptions.Title = _windowTitle;
         windowOptions.VSync = _options.VSync;
         windowOptions.IsEventDriven = _options.IsEventDriven;
-        windowOptions.IsVisible = _isHostVisible && _modalInputRegistration == null;
+        // Windows would show a window created visible at its own default place, white, until the position is set and the
+        // graphics device is there. Every way to show the host ends in ShowNativeWindow, so it is created hidden.
+        windowOptions.IsVisible = _isHostVisible && _modalInputRegistration == null && !OperatingSystem.IsWindows();
         windowOptions.WindowState = ToSilkWindowState(_windowState);
         windowOptions.TopMost = _windowTopmost;
         windowOptions.WindowBorder = ToSilkWindowBorder(_windowBorder);

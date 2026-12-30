@@ -112,6 +112,8 @@ namespace System.Windows.Forms.Integration
 
             public ILibreWindow CreatePopup(Control popup, in LibreWindowCreateOptions options, ILibreWindowEvents events) =>
                 new HostedMenuWindow(_host, popup, options, events);
+
+            public void RequestFocus() => _host.Focus();
         }
 
         // The place of an element on the screen in the pixels of the hosted tree.

@@ -1104,6 +1104,9 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             {
                 if (continueRunning != null) ReleaseNativeDialogHint();
                 DisposeDeferredNativeWindowIfNeeded();
+                // A dialog opened straight from a click runs inside the event poll that brought the click: until it closes,
+                // no window is destroyed, also not the message box that it showed and that just closed.
+                HideClosedWindow();
             }
             catch (Exception) when (runFailure != null)
             {
@@ -2899,19 +2902,22 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         {
             if (MustDeferNativeWindowRetirement(window)) RequestNativeWindowClose(window);
             DisposeDeferredNativeWindowIfNeeded();
-            // The loop of a dialog runs inside this window's own one, which cannot end before the dialog closes.
-            if (_isNativeLoopRunning && !IsNativeLoopTurning) HideClosedWindow();
+            // The loop of a dialog runs inside this window's own one or inside an event poll of another window. Neither can
+            // end before the dialog closes.
+            if (!IsNativeLoopTurning) HideClosedWindow();
         }
     }
 
     /// <summary>
-    /// Takes a closed window from the screen that has to wait with the rest: a window whose loop still runs is destroyed when
-    /// that loop ends, and a dialog opened meanwhile, such as from Window.Closed, holds it up for as long as it is open.
+    /// Takes a closed window from the screen that has to wait with the rest: a window is destroyed when its loop and the
+    /// event polls around it have ended, and a dialog opened in one of them holds that up for as long as it is open.
     /// </summary>
     private void HideClosedWindow()
     {
-        // A window with a pending close is hidden by that; a frame being drawn keeps its surface.
-        if (_isDisposed && !_isRendering && _pendingNativeCloseWindow == null && _nativeSessionReleaseCount == 0 &&
+        // A window with a pending close is hidden by that; one that reports its close takes no request; a frame being drawn
+        // keeps its surface.
+        if (_isDisposed && !_isRendering && !_isInNativeWindowCloseCallback && _pendingNativeCloseWindow == null &&
+            _nativeSessionReleaseCount == 0 &&
             _nativeWindowThreadId == Environment.CurrentManagedThreadId &&
             _window is { IsInitialized: true, IsVisible: true } window)
         {

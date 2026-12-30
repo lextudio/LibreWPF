@@ -373,6 +373,50 @@ public sealed partial class ProGpuWpfWindowHostTests
             typeof(ProGpuWpfWindowHost).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic)!.CreateDelegate<T>();
     }
 
+    /// <summary>
+    /// A dialog opened straight from a click runs inside the event poll that brought the click. The message box that it shows
+    /// cannot be destroyed before that poll returns; it stayed on the screen, dead, over the dialog that was in use again.
+    /// </summary>
+    [Fact]
+    public void DialogThatClosedInsideAnEventPollLeavesTheScreenBeforeThePollReturns()
+    {
+        int destroyed = 0;
+        using var target = ProGpuWpfCompositionTarget.CreateHeadless();
+        using var dialog = CreateRetiringHost(() => { }, _ => { destroyed++; return true; }, out var dialogProbe);
+        dialogProbe.TracksLoop = dialogProbe.Visible = true;
+        dialog.PlatformServices = CreatePlatformServices(new QueuedWpfDispatcherService());
+        SetPrivateField(dialog, "_isDisposed", false);
+        SetPrivateField(dialog, "_disposeNativeWindowWhenLoopExits", false);
+        SetPrivateField(dialog, "_isHostVisible", true);
+
+        using var owner = CreateRetiringHost(target.Dispose, _ => true, out var ownerProbe);
+        ownerProbe.TracksLoop = true;
+        owner.PlatformServices = CreatePlatformServices(new QueuedWpfDispatcherService());
+        SetPrivateField(owner, "_target", target);
+        SetPrivateField(owner, "_isDisposed", false);
+        SetPrivateField(owner, "_disposeNativeWindowWhenLoopExits", false);
+        SetPrivateField(owner, "_hasPresentedFrame", true);
+        ownerProbe.EventsAction = () =>
+        {
+            dialog.RunDialog(() =>
+            {
+                SetPrivateField(dialog, "_isDisposed", true);
+                SetPrivateField(dialog, "_disposeNativeWindowWhenLoopExits", true);
+                QueueRetirement(dialog);
+                return false;
+            });
+            Assert.False(dialogProbe.Visible);
+            Assert.Equal(0, destroyed);
+        };
+        owner.DoEvents();
+        Assert.Equal(1, destroyed);
+
+        ownerProbe.EventsAction = null;
+        SetPrivateField(owner, "_isDisposed", true);
+        SetPrivateField(owner, "_disposeNativeWindowWhenLoopExits", true);
+        InvokeRetirement(owner);
+    }
+
     public class ActivatingPlatformServices : DispatchProxy, IWpfWindowDecorationService
     {
         private IWpfPlatformServices? _services;
@@ -570,7 +614,7 @@ public sealed partial class ProGpuWpfWindowHostTests
     public class RetirementWindowProbe : DispatchProxy
     {
         internal Action? DisposeAction, RemoveAction, RenderAction, UpdateAction, EventsAction;
-        internal bool TracksLoop, InLoop, EventDriven;
+        internal bool TracksLoop, InLoop, EventDriven, Visible;
         internal int EventRemovals, RenderCalls, EventDrivenReads, Accesses;
         internal bool Released;
 
@@ -596,7 +640,8 @@ public sealed partial class ProGpuWpfWindowHostTests
                     case "DoEvents": InLoop = true; EventsAction?.Invoke(); InLoop = false; return null;
                     case "set_IsEventDriven": EventDriven = (bool)args![0]!; return null;
                     case "get_IsClosing": return false;
-                    case "get_IsVisible": return false;
+                    case "get_IsVisible": return Visible;
+                    case "set_IsVisible": Visible = (bool)args![0]!; return null;
                 }
             }
             if (method.Name.StartsWith("remove_", StringComparison.Ordinal))

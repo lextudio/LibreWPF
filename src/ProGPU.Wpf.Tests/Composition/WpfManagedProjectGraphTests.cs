@@ -1405,7 +1405,6 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("IWindow window = _window!;", windowHost, StringComparison.Ordinal);
         Assert.Contains("PlatformServices.WindowDecorations.TryShowWithoutActivation(window)", windowHost, StringComparison.Ordinal);
         Assert.Contains("ReferenceEquals(window, _window)", windowHost, StringComparison.Ordinal);
-        Assert.Contains("internal void DeferShowUntilRun()", windowHost, StringComparison.Ordinal);
         Assert.Contains("_window.Initialize();", windowHost, StringComparison.Ordinal);
         Assert.Contains("bool TryShowWithoutActivation(object window)", platformServices, StringComparison.Ordinal);
         Assert.Contains("bool TryActivate(object window)", platformServices, StringComparison.Ordinal);
@@ -1932,18 +1931,15 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("AttachRootForShow();", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("bridge.RootVisual = RootVisual;", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("Host.RunExisting();", proGpuActivation, StringComparison.Ordinal);
-        Assert.Contains("_showDeferredUntilRun = false;", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("preserveWindowVisibility: true", proGpuHost, StringComparison.Ordinal);
         Assert.Contains("RunCore(showActivated: false, showWindow: false);", proGpuHost, StringComparison.Ordinal);
         Assert.Contains("The configured portable host factory returned no host.", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("requestActivation: activation =>", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("((WpfPortableWindowActivation)activation).TryActivate()", proGpuActivation, StringComparison.Ordinal);
-        Assert.Contains("activationService.TryIsCurrentApplicationMainWindow(window, out bool isMainWindow)", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("activationService.TryCloseWindow(window, out var typedCloseResult)", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("private static WpfWindowCloseResult MapCloseResult(PortableWindowCloseResult result)", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("activationService.TrySetActivationState(window, isActive)", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("Host.ShowWithoutActivation();", proGpuActivation, StringComparison.Ordinal);
-        Assert.Contains("Host.Run(_showActivated);", proGpuActivation, StringComparison.Ordinal);
         Assert.DoesNotContain(
             "TrySetWindowActivationState(Window, isActive: false);\n            if (_ownerWindow != null)",
             proGpuActivation,
@@ -2102,13 +2098,6 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("WindowStyle", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("ApplicationIdleFlushTimeout = TimeSpan.FromMilliseconds(250)", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("UpdateTickFlushTimeout = TimeSpan.FromMilliseconds(8)", proGpuActivation, StringComparison.Ordinal);
-        Assert.Contains("internal void DeferShowUntilRun()", proGpuHost, StringComparison.Ordinal);
-        Assert.Contains("Host.DeferShowUntilRun();", proGpuActivation, StringComparison.Ordinal);
-        Assert.Contains("private bool ShouldDeferNativeShowUntilRun()", proGpuActivation, StringComparison.Ordinal);
-        Assert.Contains("return !_isNativeRunStarted && IsCurrentApplicationMainWindow(Window);", proGpuActivation, StringComparison.Ordinal);
-        Assert.Contains("private static bool IsCurrentApplicationMainWindow(object window)", proGpuActivation, StringComparison.Ordinal);
-        Assert.Contains("_isNativeRunStarted = true;", proGpuActivation, StringComparison.Ordinal);
-        Assert.Contains("FlushWpfDispatcherOperations(\"Loaded\", \"Render\")", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("FlushWpfDispatcherOperations(\"Input\", \"Render\", \"ApplicationIdle\")", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("private void OnHostUpdateTick(object? sender, EventArgs e)", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("if (!TryFlushDispatcherOperations(Window, \"Background\", UpdateTickFlushTimeout))", proGpuActivation, StringComparison.Ordinal);

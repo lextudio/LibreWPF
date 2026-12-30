@@ -6131,6 +6131,13 @@ namespace System.Windows
                 {
                     RefreshPortableRootVisualState();
                     PortableWindowActivationService.Show(_portableWindowActivation);
+
+                    // On Windows a new HWND gets WM_SIZE while ShowWindow runs, and Resize lays out, raises Loaded and
+                    // renders before Show returns. Work that waits in the dispatcher's queue does not run here.
+                    if (_isVisible && !_disposed)
+                    {
+                        MediaContext.From(Dispatcher).Resize(null);
+                    }
                 }
                 else
                 {

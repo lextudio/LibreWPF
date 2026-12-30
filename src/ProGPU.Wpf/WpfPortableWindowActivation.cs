@@ -58,8 +58,6 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     private bool _isClosingFromWpf;
     private volatile bool _isFlushingWpfDispatcher;
     private int _dispatcherIdleWorkPosted;
-    private bool _isNativeRunStarted;
-    private bool _showDeferredUntilRun;
     private readonly int _threadId = Environment.CurrentManagedThreadId;
     private bool _startupLocationApplied;
     private IDisposable? _mediaContextRenderRegistration;
@@ -592,24 +590,9 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     {
         ThrowIfDisposed();
         SynchronizeInitialWindowState(updatePortablePresentationSource: true);
-        if (_isShownAsDialog)
-        {
-            ShowWindowsDeferredUntilRun();
-        }
-
         AttachRootForShow();
         SetOwner(_ownerWindow);
         ApplyStartupLocationBeforeFirstShow();
-        if (ShouldDeferNativeShowUntilRun())
-        {
-            _showDeferredUntilRun = true;
-            Host.DeferShowUntilRun();
-            DispatchPortableShowWindowHook(isShown: true);
-            return;
-        }
-
-        _showDeferredUntilRun = false;
-
         if (_showActivated)
         {
             Host.Show();
@@ -625,45 +608,6 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         if (!_showActivated)
         {
             TrySetWindowActivationState(Window, isActive: false);
-        }
-
-        FlushWpfDispatcherOperations("Loaded", "Render");
-    }
-
-    /// <summary>
-    /// A shown main window comes on the screen when its loop starts. The loop of a dialog runs before that when the dialog
-    /// opens ahead of Application.Run, or in the loop of a start screen: the main window would be missing below the dialog.
-    /// </summary>
-    private static void ShowWindowsDeferredUntilRun()
-    {
-        WeakReference<WpfPortableWindowActivation>[] activations;
-        lock (s_activeActivationsByHandleLock)
-        {
-            activations = [.. s_activeActivationsByHandle.Values];
-        }
-
-        foreach (var reference in activations)
-        {
-            if (reference.TryGetTarget(out var activation) && activation is { _showDeferredUntilRun: true, _isDisposed: false } &&
-                activation._threadId == Environment.CurrentManagedThreadId)
-            {
-                activation.ShowDeferredUntilRun();
-            }
-        }
-    }
-
-    private void ShowDeferredUntilRun()
-    {
-        ApplyStartupLocationBeforeFirstShow();
-        _startupLocationApplied = true;
-        _showDeferredUntilRun = false;
-        if (_showActivated)
-        {
-            Host.Show();
-        }
-        else
-        {
-            Host.ShowWithoutActivation();
         }
     }
 
@@ -741,7 +685,6 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     public void Hide()
     {
         ThrowIfDisposed();
-        _showDeferredUntilRun = false;
         bool wasActive = _isNativeActive;
         Host.Hide();
         DispatchPortableShowWindowHook(isShown: false);
@@ -940,37 +883,20 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     private void RunCore(Func<bool>? continueRunning)
     {
         ThrowIfDisposed();
-        _isNativeRunStarted = true;
         SynchronizeInitialWindowState(updatePortablePresentationSource: true);
         if (_isDisposed)
         {
             return;
         }
 
-        if (_showDeferredUntilRun)
-        {
-            ApplyStartupLocationBeforeFirstShow();
-            _startupLocationApplied = true;
-        }
-
         if (continueRunning != null)
         {
             Host.RunDialog(continueRunning);
-        }
-        else if (_showDeferredUntilRun)
-        {
-            _showDeferredUntilRun = false;
-            Host.Run(_showActivated);
         }
         else
         {
             Host.RunExisting();
         }
-    }
-
-    private bool ShouldDeferNativeShowUntilRun()
-    {
-        return !_isNativeRunStarted && IsCurrentApplicationMainWindow(Window);
     }
 
     public bool TryDragMove()
@@ -2542,17 +2468,6 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         }
 
         activationService = null!;
-        return false;
-    }
-
-    private static bool IsCurrentApplicationMainWindow(object window)
-    {
-        if (TryGetWindowActivationService(out var activationService) &&
-            activationService.TryIsCurrentApplicationMainWindow(window, out bool isMainWindow))
-        {
-            return isMainWindow;
-        }
-
         return false;
     }
 

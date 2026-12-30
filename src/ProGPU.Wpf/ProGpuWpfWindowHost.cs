@@ -1948,17 +1948,6 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         }
     }
 
-    internal void DeferShowUntilRun()
-    {
-        ThrowIfDisposed();
-        VerifyNativeVisibilityRelease();
-        _isHostVisible = true;
-        if (_window != null)
-        {
-            _window.IsVisible = false;
-        }
-    }
-
     public void Hide()
     {
         ThrowIfDisposed();

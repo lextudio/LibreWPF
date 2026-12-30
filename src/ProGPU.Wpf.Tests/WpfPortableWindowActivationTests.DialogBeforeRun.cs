@@ -15,10 +15,8 @@ namespace ProGPU.Wpf.Tests;
 
 public sealed partial class WpfPortableWindowActivationTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)] // hidden again before the dialog opens
-    public void ADialogBeforeTheMainLoopBringsTheShownMainWindowFirst(bool shown)
+    [Fact]
+    public void TheMainWindowComesOnTheScreenInShowBeforeTheMainLoop()
     {
         var service = new TestWindowActivationServiceRegistrar { HandleMainWindowQuery = true, IsMainWindow = true };
         using var registration = PortableWpfServiceRegistry.RegisterWindowActivationService(service);
@@ -27,12 +25,13 @@ public sealed partial class WpfPortableWindowActivationTests
         using var dialogHost = CreateHostWithWindow("dialog", order);
         Assert.True(WpfPortableWindowActivation.TryAttach(mainHost, new FakeWindow(), new FakePortablePresentationSource { Handle = 0x505711 }, out var main));
         using var mainLease = main;
+
+        service.FlushedPriorities.Clear();
         main!.Show();
-        Assert.Empty(order);
-        if (!shown)
-        {
-            main.Hide();
-        }
+
+        Assert.Equal(["main"], order);
+        // Work that waits in the dispatcher's queue is not run by Show.
+        Assert.DoesNotContain("Loaded", service.FlushedPriorities);
 
         service.IsMainWindow = false;
         var dialog = new FakeWindow();
@@ -41,7 +40,7 @@ public sealed partial class WpfPortableWindowActivationTests
             Assert.True(WpfPortableWindowActivation.TryAttach(dialogHost, dialog, new FakePortablePresentationSource { Handle = 0x505712 }, out var dialogActivation));
             using var dialogLease = dialogActivation;
             dialogActivation!.Show();
-            Assert.Equal(shown ? ["main", "dialog"] : new[] { "dialog" }, order);
+            Assert.Equal(["main", "dialog"], order);
         }
     }
 
@@ -62,6 +61,7 @@ public sealed partial class WpfPortableWindowActivationTests
     {
         internal Action? Shown;
         private bool _visible;
+        private object? _position;
 
         protected override object? Invoke(MethodInfo? method, object?[]? arguments)
         {
@@ -74,6 +74,8 @@ public sealed partial class WpfPortableWindowActivationTests
                     if (visible && !_visible) Shown?.Invoke();
                     _visible = visible;
                     return null;
+                case "get_Position" when _position != null: return _position;
+                case "set_Position": _position = arguments![0]; return null;
                 default:
                     Type type = method.ReturnType;
                     return type != typeof(void) && type.IsValueType ? Activator.CreateInstance(type) : null;

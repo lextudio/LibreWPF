@@ -92,7 +92,7 @@ public sealed partial class WpfPortableWindowActivationTests
     }
 
     [Fact]
-    public void DeferredFirstShowPublishesCenteredHostAndSourceLocation()
+    public void FirstShowPublishesCenteredHostAndSourceLocation()
     {
         var service = new TestWindowActivationServiceRegistrar
         {
@@ -100,10 +100,7 @@ public sealed partial class WpfPortableWindowActivationTests
             IsMainWindow = true
         };
         using var registration = PortableWpfServiceRegistry.RegisterWindowActivationService(service);
-        using var host = new ProGpuWpfWindowHost
-        {
-            WpfRenderScheduler = new TestRenderScheduler()
-        };
+        using var host = CreateHostWithWindow("main", []);
         host.PlatformServices = new MonitorOverridePlatformServices(
             host.PlatformServices,
             new FixedMonitorService(
@@ -126,7 +123,7 @@ public sealed partial class WpfPortableWindowActivationTests
         Assert.Equal(560, host.Left);
         Assert.Equal(260, host.Top);
         Assert.Equal((560d, 260d), window.LastHostLocation);
-        Assert.Null(host.SilkWindow);
+        Assert.True(host.SilkWindow!.IsVisible);
     }
 
     [Theory]
@@ -145,7 +142,7 @@ public sealed partial class WpfPortableWindowActivationTests
     }
 
     [Fact]
-    public void DeferredFirstShowCentersOnPointerMonitor()
+    public void FirstShowCentersOnPointerMonitor()
     {
         var service = new TestWindowActivationServiceRegistrar
         {
@@ -153,10 +150,7 @@ public sealed partial class WpfPortableWindowActivationTests
             IsMainWindow = true
         };
         using var registration = PortableWpfServiceRegistry.RegisterWindowActivationService(service);
-        using var host = new ProGpuWpfWindowHost
-        {
-            WpfRenderScheduler = new TestRenderScheduler()
-        };
+        using var host = CreateHostWithWindow("main", []);
         host.PlatformServices = new MonitorOverridePlatformServices(
             host.PlatformServices,
             new FixedMonitorService(
@@ -182,7 +176,7 @@ public sealed partial class WpfPortableWindowActivationTests
         Assert.Equal(2320, host.Left);
         Assert.Equal(162, host.Top);
         Assert.Equal((2320d, 162d), window.LastHostLocation);
-        Assert.Null(host.SilkWindow);
+        Assert.True(host.SilkWindow!.IsVisible);
     }
 
     [Fact]
@@ -971,34 +965,6 @@ public sealed partial class WpfPortableWindowActivationTests
     }
 
     [Fact]
-    public void ShowUsesTypedMainWindowQueryService()
-    {
-        var service = new TestWindowActivationServiceRegistrar
-        {
-            HandleMainWindowQuery = true,
-            IsMainWindow = true
-        };
-        using var serviceRegistration = PortableWpfServiceRegistry.RegisterWindowActivationService(service);
-        using var host = new ProGpuWpfWindowHost();
-        var window = new FakeWindow();
-        var source = new FakePortablePresentationSource();
-
-        var attached = WpfPortableWindowActivation.TryAttach(host, window, source, out var activation);
-
-        Assert.True(attached);
-        Assert.NotNull(activation);
-
-        activation.Show();
-
-        Assert.Equal(1, service.MainWindowQueryCount);
-        Assert.Same(window, service.LastMainWindowQueryWindow);
-        Assert.Null(
-            typeof(ProGpuWpfWindowHost)
-                .GetField("_window", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(host));
-    }
-
-    [Fact]
     public void CreateHostOptionsReadsFiniteWindowShape()
     {
         var fallback = new ProGpuWpfWindowOptions
@@ -1414,7 +1380,7 @@ public sealed partial class WpfPortableWindowActivationTests
             IsMainWindow = true
         };
         using var serviceRegistration = PortableWpfServiceRegistry.RegisterWindowActivationService(service);
-        using var host = new ProGpuWpfWindowHost();
+        using var host = CreateHostWithWindow("main", []);
         var window = new FakeWindow();
         var source = new FakePortablePresentationSource();
 

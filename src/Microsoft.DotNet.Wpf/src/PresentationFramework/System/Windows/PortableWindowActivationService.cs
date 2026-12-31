@@ -1337,8 +1337,10 @@ namespace System.Windows
 
         private static bool IsSystemKey(Key key, PortableInputModifiers modifiers)
         {
+            // Windows sends F10 as a system key with any modifiers; the context menu, tool tip and menu bar keys look for that.
             return key == Key.LeftAlt ||
                 key == Key.RightAlt ||
+                key == Key.F10 ||
                 (modifiers & PortableInputModifiers.Alt) == PortableInputModifiers.Alt;
         }
 

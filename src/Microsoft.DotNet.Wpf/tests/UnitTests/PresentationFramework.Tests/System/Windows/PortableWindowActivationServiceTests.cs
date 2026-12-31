@@ -824,6 +824,39 @@ public partial class PortableWindowActivationServiceTests
     }
 
     [PortableInputFact]
+    public void ShiftF10AsksForTheContextMenu()
+    {
+        RunInUiApartment(() =>
+        {
+            using IPortablePresentationSourceHost host = PortablePresentationSourceHost.Create();
+            var source = (PresentationSource)host;
+            var root = new ContentControl();
+            host.RootVisual = root; host.SetClientSize(200, 100);
+            Keyboard.Focus(root).Should().BeSameAs(root);
+            int opening = 0;
+            var keys = new List<(Key, Key)>();
+            root.AddHandler(ContextMenuService.ContextMenuOpeningEvent,
+                new ContextMenuEventHandler((_, e) => { opening++; e.Handled = true; }));
+            root.PreviewKeyDown += (_, e) => keys.Add((e.Key, e.SystemKey));
+            root.PreviewKeyUp += (_, e) => keys.Add((e.Key, e.SystemKey));
+            void Send(PortableInputEventKind kind, string key, PortableInputModifiers modifiers) =>
+                PortableWindowActivationService.ProcessInput(source, new PortableInputEventArgs(kind, key: key, modifiers: modifiers));
+            try
+            {
+                Send(PortableInputEventKind.KeyDown, "F10", PortableInputModifiers.Control);
+                Send(PortableInputEventKind.KeyUp, "F10", PortableInputModifiers.Control);
+                opening.Should().Be(0);
+                keys.Should().Equal((Key.System, Key.F10), (Key.System, Key.F10));
+
+                Send(PortableInputEventKind.KeyDown, "F10", PortableInputModifiers.Shift);
+                Send(PortableInputEventKind.KeyUp, "F10", PortableInputModifiers.Shift);
+                opening.Should().Be(1);
+            }
+            finally { Keyboard.ClearFocus(); }
+        });
+    }
+
+    [PortableInputFact]
     public void TextAfterAHandledKeyWithANestedLoopIsNotLost()
     {
         RunInUiApartment(() =>

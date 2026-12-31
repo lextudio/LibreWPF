@@ -1866,7 +1866,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("if (Channel != null)", mediaContext, StringComparison.Ordinal);
         Assert.Contains("EnterInterlockedPresentation();", mediaContext, StringComparison.Ordinal);
         Assert.Contains("if (mctx.Channel != null || PortableMediaContextRenderService.IsEnabled)", visual, StringComparison.Ordinal);
-        Assert.Contains("mctx.PostRender(e);", visual, StringComparison.Ordinal);
+        Assert.Contains("mctx.PostRender(changed);", visual, StringComparison.Ordinal);
 
         Assert.Contains("internal static void FlushDispatcherOperations(object window, DispatcherPriority markerPriority)", activationService, StringComparison.Ordinal);
         Assert.Contains("internal static bool FlushDispatcherOperations(object window, DispatcherPriority markerPriority, TimeSpan timeout)", activationService, StringComparison.Ordinal);

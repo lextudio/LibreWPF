@@ -5477,6 +5477,7 @@ namespace System.Windows.Media
         {
             // Before the walk, which stops early at a node that is already flagged.
             e?.NotePortableVisualChange();
+            Visual changed = e;
 
             while ((e != null) &&
                    (!e.CheckFlagsAnd(flags) || !e.CheckFlagsOnAllChannels(proxyFlags)))
@@ -5487,7 +5488,10 @@ namespace System.Windows.Media
 
                     if (mctx.Channel != null || PortableMediaContextRenderService.IsEnabled)
                     {
-                        mctx.PostRender(e);
+                        // The root starts the frame, but what a portable renderer has to draw again is the visual that
+                        // changed. It drew the whole window for each blink of a caret after a hit test or a request
+                        // for bounds had cleared the flags on the way up here.
+                        mctx.PostRender(changed);
                     }
                 }
                 else if (e.CheckFlagsAnd(VisualFlags.NodeIsCyclicBrushRoot))

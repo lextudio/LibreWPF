@@ -92,6 +92,31 @@ public class PortableMediaContextRenderServiceTests
         reported.Should().Contain(visual);
     }
 
+    /// <summary>
+    /// A request for bounds clears the flags that end the walk to the root. The root was then reported as changed, and
+    /// each blink of a caret drew the whole window again.
+    /// </summary>
+    [Fact]
+    public void AChangeIsNotReportedForTheRoot()
+    {
+        var root = new ContainerVisual { IsRootElement = true };
+        var visual = new DrawingVisual();
+        root.Children.Add(visual);
+        _ = root.DescendantBounds;
+        var reported = new List<object?>();
+        using IDisposable registration = PortableMediaContextRenderService.Register((value, _) => reported.Add(value));
+
+        visual.Opacity = 0.5;
+        _ = root.DescendantBounds;
+        using (DrawingContext context = visual.RenderOpen())
+        {
+            context.DrawRectangle(Brushes.Red, null, new Rect(0, 0, 10, 10));
+        }
+
+        reported.Should().NotBeEmpty();
+        reported.Should().OnlyContain(source => ReferenceEquals(source, visual));
+    }
+
     [Fact]
     public void ANotificationMadeInsideTheRenderCallbackStillReachesTheHost()
     {

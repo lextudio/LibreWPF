@@ -73,6 +73,15 @@ public sealed partial class WpfPortableWindowActivationTests
         Assert.Equal((0, 60), (source.ClientOriginX, source.ClientOriginY));
     }
 
+    [Theory]
+    [InlineData(NativeWindowKind.X11, ProGpuWpfWindowState.Maximized, true, true)]
+    [InlineData(NativeWindowKind.X11, ProGpuWpfWindowState.Maximized, false, false)]
+    [InlineData(NativeWindowKind.X11, ProGpuWpfWindowState.Normal, true, false)]
+    [InlineData(NativeWindowKind.Wayland, ProGpuWpfWindowState.Maximized, true, false)]
+    [InlineData(NativeWindowKind.Win32, ProGpuWpfWindowState.Maximized, true, false)]
+    public void OnlyAShownMaximizedX11WindowIsNotMoved(NativeWindowKind kind, ProGpuWpfWindowState state, bool isShown, bool ignores)
+        => Assert.Equal(ignores, ProGpuWpfWindowHost.IgnoresPosition(kind, state, isShown));
+
     public class ShownWindowProbe : DispatchProxy
     {
         internal Action? Shown;

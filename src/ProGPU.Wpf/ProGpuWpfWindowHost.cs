@@ -2225,6 +2225,11 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             return;
         }
 
+        if (IgnoresPosition(NativeWindowHandle.Kind, _windowState, _window?.IsVisible == true))
+        {
+            return;
+        }
+
         _windowLeft = left;
         _windowTop = top;
         if (_window != null && !isForRestoredWindow)
@@ -2236,6 +2241,13 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
 
         RequestRenderAndWakeNativeLoop();
     }
+
+    /// <summary>
+    /// X11: a move of a shown, maximized window replaces the rectangle that its window manager restores it to; GNOME then
+    /// restores it to a size of 1x1. Run sets the position once more after Show.
+    /// </summary>
+    internal static bool IgnoresPosition(NativeWindowKind kind, ProGpuWpfWindowState state, bool isShown) =>
+        kind == NativeWindowKind.X11 && state == ProGpuWpfWindowState.Maximized && isShown;
 
     /// <summary>Windows only: gives a minimized or maximized window the client rectangle that it has when it is restored.</summary>
     private bool TrySetWindowsRestoreBounds(Vector2D<int>? position, Vector2D<int>? size)

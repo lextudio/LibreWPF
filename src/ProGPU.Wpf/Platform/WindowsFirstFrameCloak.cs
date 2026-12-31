@@ -27,6 +27,8 @@ internal sealed class WindowsFirstFrameCloak
     internal static WindowsFirstFrameCloak? TryCreate(nint window) =>
         window != 0 && Set(window, cloak: true) ? new WindowsFirstFrameCloak(window) : null;
 
+    internal bool IsActive => Volatile.Read(ref _window) != 0;
+
     /// <summary>Shows the window. Any thread, any number of times.</summary>
     internal void Remove()
     {

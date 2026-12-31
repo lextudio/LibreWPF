@@ -39,6 +39,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     // A 256-square _NET_WM_ICON plus its CARDINAL header exceeds the legacy
     // X11 core request payload. Keep the portable native icon below that limit.
     private const int MaxWindowIconDimension = 128;
+    private const int MaximumUnfinishedFrames = 2;
     private static readonly TimeSpan PortableNativeLoopActiveDelay = TimeSpan.FromMilliseconds(1);
     private static readonly TimeSpan PortableNativeLoopIdleDelay = TimeSpan.FromMilliseconds(16);
     // The longest wait of a loop that is woken by everything it has to do; the turn after it is only a safety net.
@@ -1918,6 +1919,27 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     }
 
     private Platform.WindowsFirstFrameCloak? _firstFrameCloak;
+
+    // Presenting only hands the frame to the device. On a slow one, such as Windows' software renderer, the window
+    // would be white until the device is done. The cloak has a time limit of its own.
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private void ShowWindowWhenFirstFrameIsDrawn()
+    {
+        if (_firstFrameCloak is not { IsActive: true } cloak || !_hasPresentedFrame)
+        {
+            return;
+        }
+
+        if (_target?.Context.CanStartFrame(1) != false)
+        {
+            cloak.Remove();
+        }
+        else
+        {
+            // Wakes the loop to ask again, without drawing.
+            RequestMediaContextRenderAndWakeNativeLoop(null, TimeSpan.FromMilliseconds(16));
+        }
+    }
 
     private void ShowNativeWindow(bool showActivated)
     {
@@ -4051,6 +4073,10 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             // animation tick while that queue is being drained; consuming at the
             // end would incorrectly discard that future request.
             bool currentRequestRequiresPresentation = ConsumeScheduledRenderRequest();
+            if (OperatingSystem.IsWindows())
+            {
+                ShowWindowWhenFirstFrameIsDrawn();
+            }
 
             var geometry = ResolveCurrentRenderSurfaceGeometry();
             SynchronizePortablePresentationSourceGeometry(geometry);
@@ -4115,6 +4141,14 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             }
             TraceResizeCheckpoint(ProGpuWpfResizeStage.SwapChainConfigureEntering, pixelWidth, pixelHeight);
             TraceNativeLoop(s_traceNativeLoop, $"swapchain configure entering: pixels={pixelWidth}x{pixelHeight}, {CreateNativeLoopTraceState()}");
+            // A device slower than the frames, such as Windows' software renderer, would otherwise hold this event
+            // thread up to a second in every acquisition. The request stays, so the last state is always drawn.
+            if (OperatingSystem.IsWindows() && !_target.Context.CanStartFrame(MaximumUnfinishedFrames))
+            {
+                TraceNativeLoop(s_traceNativeLoop, $"frame waits for the device: {CreateNativeLoopTraceState()}");
+                RequestPresentationRetryAndWakeNativeLoop();
+                return;
+            }
             // A busy native queue must not keep this event thread inside a
             // synchronous surface drain. Preserve the presentation request until
             // actual completion permits configuration and texture acquisition.
@@ -4431,6 +4465,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             using (WpfCompositionEventSource.Begin(WpfCompositionEventSource.Stage.Present, _target))
             {
                 _target.Context.Api.SurfacePresent(_target.Context.Surface);
+                _target.Context.TrackPresentedFrame();
             }
 
             return true;
@@ -4918,6 +4953,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             using (WpfCompositionEventSource.Begin(WpfCompositionEventSource.Stage.Present, _target))
             {
                 _target.Context.Api.SurfacePresent(_target.Context.Surface);
+                _target.Context.TrackPresentedFrame();
             }
 
             timings = (acquireMs, submissionMs,
@@ -5741,7 +5777,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         Volatile.Write(ref _hasPresentedFrame, true);
         if (OperatingSystem.IsWindows())
         {
-            _firstFrameCloak?.Remove();
+            ShowWindowWhenFirstFrameIsDrawn();
         }
 
         PaceNextFrame();

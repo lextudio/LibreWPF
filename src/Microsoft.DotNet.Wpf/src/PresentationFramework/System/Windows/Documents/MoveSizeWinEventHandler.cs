@@ -73,6 +73,15 @@ namespace System.Windows.Documents
                     TextStore textstore = (TextStore)_arTextStore[i];
 
                     IntPtr hwndTemp = textstore.CriticalSourceWnd;
+                    if (hwndTemp != IntPtr.Zero && !UnsafeNativeMethods.IsWindow(new HandleRef(this, hwndTemp)))
+                    {
+                        // A portable source (managed renderer) has a synthetic handle: GetParent throws for it, and
+                        // this hook also hears the windows of other programs. Which window moved cannot be told from
+                        // the handle, so always report the layout change; Cicero then only asks for the position again.
+                        textstore.OnLayoutUpdated();
+                        continue;
+                    }
+
                     while (hwndTemp != IntPtr.Zero)
                     {
                         if (hwnd == hwndTemp)

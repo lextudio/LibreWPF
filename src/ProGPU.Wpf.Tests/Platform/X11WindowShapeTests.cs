@@ -30,4 +30,15 @@ public sealed class X11WindowShapeTests
 
         Assert.Equal(expected, actual);
     }
+
+    [Fact]
+    public void AWindowsRegionHoldsTheEdgesOfTheRectangles()
+    {
+        X11WindowShape.XRectangle[] rectangles = [new(1, 2, 3, 4), new(5, 6, 1, 1)];
+
+        int[] actual = System.Runtime.InteropServices.MemoryMarshal
+            .Cast<byte, int>(WindowsWindowShape.CreateRegionData(rectangles, 10, 20)).ToArray();
+
+        Assert.Equal([32, 1, 2, 32, 0, 0, 10, 20, 1, 2, 4, 6, 5, 6, 6, 7], actual);
+    }
 }

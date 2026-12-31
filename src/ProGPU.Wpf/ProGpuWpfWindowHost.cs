@@ -155,6 +155,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     private bool _isProcessingRenderSchedulerWakeup;
     private bool _isProcessingDispatcherWorkWakeup;
     private X11WindowShape? _x11WindowShape;
+    private WindowsWindowShape? _windowsWindowShape;
     private bool _forceFullWpfReplay;
     private readonly ManualResetEventSlim _nativeLoopSignal = new(false);
     private WpfFramePacer? _framePacer;
@@ -2218,9 +2219,15 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     {
         ThrowIfDisposed();
 
+        bool isForRestoredWindow = TrySetWindowsRestoreBounds(new Vector2D<int>(left, top), size: null);
+        if (isForRestoredWindow && _window!.WindowState == SilkWindowState.Maximized)
+        {
+            return;
+        }
+
         _windowLeft = left;
         _windowTop = top;
-        if (_window != null)
+        if (_window != null && !isForRestoredWindow)
         {
             _window.Position = new Vector2D<int>(left, top);
         }
@@ -2228,6 +2235,22 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         UpdatePortablePresentationSourceClientOrigin(left, top);
 
         RequestRenderAndWakeNativeLoop();
+    }
+
+    /// <summary>Windows only: gives a minimized or maximized window the client rectangle that it has when it is restored.</summary>
+    private bool TrySetWindowsRestoreBounds(Vector2D<int>? position, Vector2D<int>? size)
+    {
+        if (!OperatingSystem.IsWindows() || _window?.IsInitialized != true ||
+            NativeWindowHandle is not { Kind: NativeWindowKind.Win32 } handle)
+        {
+            return false;
+        }
+
+        NativeWindowFrameInsets frame = _windowController?.FrameInsets ?? NativeWindowFrameInsets.Empty;
+        return WindowsRestoreBounds.TrySet(
+            handle.Handle,
+            position is { } p ? (p.X - frame.Left, p.Y - frame.Top) : null,
+            size is { } s ? (s.X + frame.Left + frame.Right, s.Y + frame.Top + frame.Bottom) : null);
     }
 
     /// <summary>
@@ -2486,7 +2509,18 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             _nativeSizeAssignmentDepth++;
             try
             {
-                window.Size = nativeSize;
+                if (!TrySetWindowsRestoreBounds(position: null, nativeSize))
+                {
+                    window.Size = nativeSize;
+                }
+                else if (window.WindowState == SilkWindowState.Maximized)
+                {
+                    // It keeps the size of the screen, and the layout has to follow that one.
+                    UpdateClientSizeFromNativeResize(window.Size, window.FramebufferSize,
+                        ResolveCurrentWindowContentScale(), UsesMonitorScaledWindowCoordinates());
+                    _requestedLogicalClientWidth = _declaredLogicalClientWidth = _clientWidth;
+                    _requestedLogicalClientHeight = _declaredLogicalClientHeight = _clientHeight;
+                }
             }
             finally
             {
@@ -4319,7 +4353,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             return false;
         }
 
-        if (OperatingSystem.IsLinux() && _options.TransparentFramebuffer)
+        if ((OperatingSystem.IsLinux() || OperatingSystem.IsWindows()) && _options.TransparentFramebuffer)
         {
             CutWindowToContent(logicalWidth, logicalHeight, pixelWidth, pixelHeight, new ProGpuRenderTargetViewport(
                 viewportX,
@@ -4411,6 +4445,16 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         float dpiScale)
     {
         NativeWindowHandle handle = NativeWindowHandle;
+        if (OperatingSystem.IsWindows())
+        {
+            if (handle.Kind == NativeWindowKind.Win32 && _target!.Context.SurfaceIsOpaque &&
+                DrawFrameToPixels("Window shape", logicalWidth, logicalHeight, pixelWidth, pixelHeight, viewport, dpiScale) is { } content)
+            {
+                (_windowsWindowShape ??= new WindowsWindowShape()).Apply(handle.Handle, content, (int)pixelWidth, (int)pixelHeight);
+            }
+            return;
+        }
+
         if (handle.Kind != NativeWindowKind.X11 ||
             !(_x11WindowShape ??= new X11WindowShape()).IsNeeded(handle.Display, handle.Handle))
         {

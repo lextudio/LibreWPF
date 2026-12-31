@@ -6725,6 +6725,7 @@ namespace System.Windows
                 else
                 {
                     _actualTop = newTop;
+                    UpdatePortableRestoreBounds(Left, newTop);
                 }
 
                 return;
@@ -6834,6 +6835,7 @@ namespace System.Windows
                 else
                 {
                     _actualLeft = newLeft;
+                    UpdatePortableRestoreBounds(newLeft, Top);
                 }
 
                 return;
@@ -6861,6 +6863,16 @@ namespace System.Windows
             {
                 // here the value is stored as measure units as newLeft is in measure/logical units
                 _actualLeft = newLeft;
+            }
+        }
+
+        // What UpdateHwndRestoreBounds does: a minimized or maximized window takes this place when it is restored. Only the
+        // Windows host can give it to a window that is not in its normal state.
+        private void UpdatePortableRestoreBounds(double left, double top)
+        {
+            if (OperatingSystem.IsWindows() && WindowState != WindowState.Normal && !double.IsNaN(left) && !double.IsNaN(top))
+            {
+                PortableWindowActivationService.SetPosition(_portableWindowActivation, left, top);
             }
         }
 

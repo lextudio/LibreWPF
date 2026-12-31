@@ -1644,6 +1644,24 @@ public sealed partial class WpfPortableWindowActivationTests
     }
 
     [Fact]
+    public void AClickActivatesAWindowThatWasShownWithoutActivationAndHasNoOwner()
+    {
+        var service = new TestWindowActivationServiceRegistrar();
+        using var serviceRegistration = PortableWpfServiceRegistry.RegisterWindowActivationService(service);
+        using var host = new ProGpuWpfWindowHost { WpfRenderScheduler = new TestRenderScheduler() };
+        var window = new FakeWindow { ShowActivated = false };
+
+        Assert.True(WpfPortableWindowActivation.TryAttach(host, window, new FakePortablePresentationSource(), out _));
+        RaiseHostInputEvent(host, new WpfInputEventArgs(WpfInputEventKind.MouseDown, x: 12, y: 24, button: WpfMouseButton.Left));
+        Assert.Same(window, service.LastActivationStateWindow);
+        Assert.True(service.LastActivationState);
+
+        RaiseHostWindowEvent(host, WpfWindowEventKind.Deactivated);
+        Assert.Same(window, service.LastActivationStateWindow);
+        Assert.False(service.LastActivationState);
+    }
+
+    [Fact]
     public void PassivePointerInputForNonActivatingOwnedWindowPreservesCurrentActivation()
     {
         var service = new TestWindowActivationServiceRegistrar();

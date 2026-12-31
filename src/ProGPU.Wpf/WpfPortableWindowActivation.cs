@@ -1868,9 +1868,13 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         }
     }
 
+    // ShowActivated=false only says how the window is shown. A click activates it, except one that belongs to another
+    // window and leaves the keyboard there, such as a completion list.
+    private bool LeavesActivationToOwner => !_showActivated && _ownerWindow != null;
+
     private bool ShouldSuppressHostActivationEvent(bool isActive)
     {
-        if (!_showActivated)
+        if (LeavesActivationToOwner)
         {
             return true;
         }
@@ -2139,13 +2143,9 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
 
         bool suppressActivation = TryDispatchPortableMouseActivateHook(e, out bool eatInput);
         bool isActivationInput = e.Kind == WpfInputEventKind.MouseDown;
-        if (isActivationInput && !suppressActivation && _showActivated)
+        if (isActivationInput && !suppressActivation)
         {
-            TrySetWindowActivationState(Window, isActive: true);
-        }
-        else if (isActivationInput && !suppressActivation && _ownerWindow != null)
-        {
-            TrySetWindowActivationState(_ownerWindow, isActive: true);
+            TrySetWindowActivationState(LeavesActivationToOwner ? _ownerWindow! : Window, isActive: true);
         }
 
         if (eatInput)

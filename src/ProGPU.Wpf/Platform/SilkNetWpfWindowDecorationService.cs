@@ -14,6 +14,10 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
 {
     private const string ObjCLibrary = "/usr/lib/libobjc.A.dylib";
     private const string X11Library = "libX11.so.6";
+    private const double X11DragThreshold = 4.0;
+
+    // Motions already on their way when the window manager is asked must not start the fallback beside it.
+    private const int X11MoveAnswerMilliseconds = 150;
     private const int WM_SYSCOMMAND = 0x0112;
     private const int WM_LBUTTONUP = 0x0202;
     private const int SC_MOUSEMOVE = 0xF012;
@@ -37,6 +41,8 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
     private double _x11DragStartLocalX;
     private double _x11DragStartLocalY;
     private bool _x11FallbackApplied;
+    private bool _x11MoveRequestPending;
+    private long _x11MoveRequestedAt;
     private Vector2D<int> _x11DragStartPosition;
     private Vector2D<int> _x11DragExpectedPosition;
 
@@ -533,6 +539,7 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
 
             int rootX;
             int rootY;
+            bool tracked = false;
             var windowPosition = view.Position;
             if (ReferenceEquals(view, _x11InputWindow) &&
                 _x11LeftButtonPressed &&
@@ -542,6 +549,7 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
                 rootY = windowPosition.Y + (int)Math.Round(_x11LeftButtonDownY);
                 _x11DragStartLocalX = _x11LeftButtonDownX;
                 _x11DragStartLocalY = _x11LeftButtonDownY;
+                tracked = true;
             }
             else if (XQueryPointer(
                          display,
@@ -574,42 +582,17 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
             TraceX11DragMove(
                 $"begin pointer=({rootX},{rootY}), window={_x11DragStartPosition}, handle={window}");
 
-            var moveresizeAtom = XInternAtom(display, "_NET_WM_MOVERESIZE", onlyIfExists: false);
-            if (moveresizeAtom == UIntPtr.Zero)
+            // X11 only: a window manager that gets the request after the button was released never sees that
+            // release and keeps the window on the pointer (xfwm4). This window's own press is tracked, so ask
+            // only once the pointer moves; a click or a double click then asks for no move at all.
+            // A press that another window holds (a window torn off a tab) sends no motion here: ask at once.
+            if (tracked)
             {
+                _x11MoveRequestPending = true;
                 return true;
             }
 
-            XUngrabPointer(display, UIntPtr.Zero);
-
-            var message = new XClientMessageEvent
-            {
-                Type = ClientMessage,
-                SendEvent = true,
-                Display = display,
-                Window = window,
-                MessageType = moveresizeAtom,
-                Format = 32,
-                Data0 = rootX,
-                Data1 = rootY,
-                Data2 = NetWmMoveresizeMove,
-                Data3 = 1,
-                Data4 = NormalApplicationSource
-            };
-
-            var sent = XSendEvent(
-                display,
-                root,
-                propagate: false,
-                SubstructureRedirectMask | SubstructureNotifyMask,
-                ref message) != 0;
-
-            XFlush(display);
-            // XSendEvent only confirms that the request reached the root window. Some
-            // XWayland compositors reject synthetic interactive-move requests. Keep a
-            // pending client-side fallback; it activates only if button-one remains down,
-            // the WM has not moved the window, and motion still reaches this client.
-            return sent || _x11DragWindow != null;
+            return SendX11MoveRequest(display, window, root, rootX, rootY);
         }
         catch (DllNotFoundException)
         {
@@ -621,6 +604,47 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
             ClearX11DragMove();
             return false;
         }
+    }
+
+    [SupportedOSPlatform("linux")]
+    private bool SendX11MoveRequest(IntPtr display, UIntPtr window, UIntPtr root, int rootX, int rootY)
+    {
+        var moveresizeAtom = XInternAtom(display, "_NET_WM_MOVERESIZE", onlyIfExists: false);
+        if (moveresizeAtom == UIntPtr.Zero)
+        {
+            return true;
+        }
+
+        XUngrabPointer(display, UIntPtr.Zero);
+
+        var message = new XClientMessageEvent
+        {
+            Type = ClientMessage,
+            SendEvent = true,
+            Display = display,
+            Window = window,
+            MessageType = moveresizeAtom,
+            Format = 32,
+            Data0 = rootX,
+            Data1 = rootY,
+            Data2 = NetWmMoveresizeMove,
+            Data3 = 1,
+            Data4 = NormalApplicationSource
+        };
+
+        var sent = XSendEvent(
+            display,
+            root,
+            propagate: false,
+            SubstructureRedirectMask | SubstructureNotifyMask,
+            ref message) != 0;
+
+        XFlush(display);
+        // XSendEvent only confirms that the request reached the root window. Some
+        // XWayland compositors reject synthetic interactive-move requests. Keep a
+        // pending client-side fallback; it activates only if button-one remains down,
+        // the WM has not moved the window, and motion still reaches this client.
+        return sent || _x11DragWindow != null;
     }
 
     [SupportedOSPlatform("linux")]
@@ -643,6 +667,21 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
                 return false;
             }
 
+            if (_x11MoveRequestPending)
+            {
+                if (Math.Abs(input.X - _x11DragStartLocalX) < X11DragThreshold &&
+                    Math.Abs(input.Y - _x11DragStartLocalY) < X11DragThreshold)
+                {
+                    return false;
+                }
+
+                _x11MoveRequestPending = false;
+                _x11MoveRequestedAt = Environment.TickCount64;
+                SendX11MoveRequest(_x11DragDisplay, _x11DragHandle, XDefaultRootWindow(_x11DragDisplay),
+                    _x11DragStartRootX, _x11DragStartRootY);
+                return true;
+            }
+
             var currentPosition = view.Position;
             // A changed position means the window manager accepted _NET_WM_MOVERESIZE.
             // Stop tracking immediately so the fallback never competes with native motion.
@@ -651,6 +690,11 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
                 TraceX11DragMove("cancel: native window position already changed");
                 ClearX11DragMove();
                 return false;
+            }
+
+            if (Environment.TickCount64 - _x11MoveRequestedAt < X11MoveAnswerMilliseconds)
+            {
+                return true;
             }
 
             int eventRootX = _x11DragStartRootX +
@@ -753,6 +797,7 @@ public sealed unsafe class SilkNetWpfWindowDecorationService : IWpfWindowDecorat
         _x11DragStartRootY = 0;
         _x11DragStartLocalX = 0;
         _x11DragStartLocalY = 0;
+        _x11MoveRequestPending = false;
         _x11FallbackApplied = false;
         _x11DragStartPosition = default;
         _x11DragExpectedPosition = default;

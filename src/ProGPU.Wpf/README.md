@@ -93,6 +93,8 @@ and Linux ClearType text does too.
 | `x11` | X11, also through XWayland |
 | `wayland-glfw` | GLFW's Wayland windows |
 
+These Wayland windows draw a frame when the compositor asks for one, and hand it over without a queue (`MAILBOX`) where the graphics driver offers that. `PROGPU_WPF_WAYLAND_PRESENT=fifo` uses the driver's queue instead, for a driver that shows the windows wrongly. Windows Forms follows both variables.
+
 The own Wayland windows need no X11 server or library, and GLFW is not initialized for them. They need `xdg_wm_base`, `wl_seat`, and either `zxdg_decoration_manager_v1` or `wl_subcompositor` with `wl_shm`. Where the compositor lacks one of these, GLFW's windows are used: X11 when `DISPLAY` is set, otherwise GLFW's Wayland windows.
 
 They have:

@@ -192,6 +192,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         ProGpuCompositor? compositor = null;
         try
         {
+            context.IsPacedByOwner = global::ProGPU.Wayland.WaylandPlatform.PacesFrames(window);
             if (sharedDeviceContext == null)
             {
                 context.Initialize(window);

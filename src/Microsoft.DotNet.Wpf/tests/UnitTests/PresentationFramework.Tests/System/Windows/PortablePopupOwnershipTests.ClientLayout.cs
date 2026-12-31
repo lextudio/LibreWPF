@@ -12,9 +12,9 @@ public partial class PortablePopupOwnershipTests
     [PortablePopupTheory]
     [InlineData(174.8984375, 175)]
     [InlineData(175.0, 175)]
-    [InlineData(174.125, 174)]
+    [InlineData(174.125, 175)]
     [InlineData(174.5, 175)]
-    [InlineData(94.25, 94)]
+    [InlineData(94.25, 95)]
     public void PopupClientLayoutRetainsTheHostExtentAcrossRepeatedSourceUpdates(double desiredWidth, int hostWidth)
     {
         RunInUiApartment(() =>

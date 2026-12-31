@@ -775,11 +775,12 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     {
         ThrowIfDisposed();
 
+        NativeWindowFrameInsets frame = Host.GetDesktopFrameInsets();
         var windowLeft = TryMapFiniteDimension(left, out double mappedLeft)
-            ? ToLogicalPositionDimension(mappedLeft)
+            ? ToLogicalPositionDimension(mappedLeft + frame.Left)
             : Host.Left;
         var windowTop = TryMapFiniteDimension(top, out double mappedTop)
-            ? ToLogicalPositionDimension(mappedTop)
+            ? ToLogicalPositionDimension(mappedTop + frame.Top)
             : Host.Top;
 
         if (windowLeft.HasValue && windowTop.HasValue)
@@ -1268,9 +1269,10 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         {
             // The position is in units of the desktop, the size in device-independent ones.
             PortableDesktopTransform desktop = ownerHost.PortablePresentationSourceBridge?.DesktopTransform ?? default;
-            ownerBounds = new PortableRect(ownerLeft, ownerTop,
-                ownerHost.Width * (desktop.IsValid ? desktop.ScaleX : 1),
-                ownerHost.Height * (desktop.IsValid ? desktop.ScaleY : 1));
+            NativeWindowFrameInsets ownerFrame = ownerHost.GetDesktopFrameInsets();
+            ownerBounds = new PortableRect(ownerLeft - ownerFrame.Left, ownerTop - ownerFrame.Top,
+                (ownerHost.Width * (desktop.IsValid ? desktop.ScaleX : 1)) + ownerFrame.Left + ownerFrame.Right,
+                (ownerHost.Height * (desktop.IsValid ? desktop.ScaleY : 1)) + ownerFrame.Top + ownerFrame.Bottom);
         }
 
         if (state.StartupLocation == 2 && ownerBounds == null)
@@ -1290,8 +1292,9 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
 
         double scale = ResolveStartupDesktopScale(
             monitors, workArea.Value, OperatingSystem.IsWindows() || OperatingSystem.IsLinux());
-        double width = Host.Width * scale;
-        double height = Host.Height * scale;
+        NativeWindowFrameInsets frame = Host.GetDesktopFrameInsets();
+        double width = (Host.Width * scale) + frame.Left + frame.Right;
+        double height = (Host.Height * scale) + frame.Top + frame.Bottom;
         double left;
         double top;
         bool positioned = centerOverOwner
@@ -1303,7 +1306,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         {
             int nativeLeft = ToLogicalPositionDimension(left);
             int nativeTop = ToLogicalPositionDimension(top);
-            Host.SetPosition(nativeLeft, nativeTop);
+            Host.SetPosition(ToLogicalPositionDimension(left + frame.Left), ToLogicalPositionDimension(top + frame.Top));
             if (Window is IPortableWindowLocationSink locationSink)
                 locationSink.OnPortableWindowLocationChanged(nativeLeft, nativeTop);
         }
@@ -1529,8 +1532,9 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
 
         var hasLeft = TryGetFiniteDimension(state.HasLeft, state.Left, out var left);
         var hasTop = TryGetFiniteDimension(state.HasTop, state.Top, out var top);
-        var windowLeft = hasLeft ? ToLogicalPositionDimension(left) : Host.Left;
-        var windowTop = hasTop ? ToLogicalPositionDimension(top) : Host.Top;
+        NativeWindowFrameInsets frame = Host.GetDesktopFrameInsets();
+        var windowLeft = hasLeft ? ToLogicalPositionDimension(left + frame.Left) : Host.Left;
+        var windowTop = hasTop ? ToLogicalPositionDimension(top + frame.Top) : Host.Top;
         if (windowLeft.HasValue && windowTop.HasValue)
         {
             Host.SetPosition(windowLeft.Value, windowTop.Value);
@@ -1728,7 +1732,10 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         {
             Host.UpdatePortablePresentationSourceClientOrigin(left.Value, top.Value);
             if (Window is IPortableWindowLocationSink locationSink)
-                locationSink.OnPortableWindowLocationChanged(left.Value, top.Value);
+            {
+                NativeWindowFrameInsets frame = Host.GetDesktopFrameInsets();
+                locationSink.OnPortableWindowLocationChanged(left.Value - frame.Left, top.Value - frame.Top);
+            }
         }
 
         // WINDOWPOS messages require a real Win32 WINDOWPOS pointer. A

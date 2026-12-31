@@ -759,6 +759,15 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         return logical.IsValid ? logical : null;
     }
 
+    /// <summary>
+    /// The frame around the client area, in the units of <see cref="SetPosition"/>, which places the client area: a WPF
+    /// window's Left and Top are those of its frame. Empty where the desktop places the frame itself.
+    /// </summary>
+    internal NativeWindowFrameInsets GetDesktopFrameInsets() =>
+        OperatingSystem.IsWindows() && GetLogicalNativeFrameInsets() != null
+            ? _windowController!.FrameInsets
+            : NativeWindowFrameInsets.Empty;
+
     private int _macBackdropApplied;
     private nint _macEffectView;
 
@@ -1907,6 +1916,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         RequestRenderAndWakeNativeLoop();
     }
 
+    private Platform.WindowsFirstFrameCloak? _firstFrameCloak;
+
     private void ShowNativeWindow(bool showActivated)
     {
         VerifyNativeVisibilityRelease();
@@ -1916,6 +1927,12 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         ValidateOwnedPopupShow();
         VerifyNativeVisibilityRelease();
         IWindow window = _window!;
+        if (OperatingSystem.IsWindows() && !_hasPresentedFrame && _firstFrameCloak == null &&
+            _windowState != ProGpuWpfWindowState.Minimized && NativeWindowHandle.Kind == NativeWindowKind.Win32)
+        {
+            _firstFrameCloak = Platform.WindowsFirstFrameCloak.TryCreate(NativeWindowHandle.Handle);
+        }
+
         if ((showActivated && _nativeInputAllowed) ||
             !PlatformServices.WindowDecorations.TryShowWithoutActivation(window))
         {
@@ -5666,6 +5683,11 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         Interlocked.Increment(ref _presentedFrameCount);
         _idleFrameTexturesTimestamp = Stopwatch.GetTimestamp();
         Volatile.Write(ref _hasPresentedFrame, true);
+        if (OperatingSystem.IsWindows())
+        {
+            _firstFrameCloak?.Remove();
+        }
+
         PaceNextFrame();
         if (s_recordPresentReasons)
         {

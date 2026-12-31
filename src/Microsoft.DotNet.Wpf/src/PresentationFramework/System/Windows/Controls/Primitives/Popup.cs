@@ -4450,9 +4450,10 @@ namespace System.Windows.Controls.Primitives
                 return double.IsFinite(value) && value > 0.0 ? value : 1.0;
             }
 
+            // As HwndSource.RoundDeviceSize: a size rounded down cuts off the lower border of a list.
             private static int ToPortableClientDimension(double value)
             {
-                return DoubleUtil.DoubleToInt(ToPortableClientSize(value));
+                return (int)Math.Min(int.MaxValue, Math.Ceiling(ToPortableClientSize(value) - 0.0001));
             }
 
             internal static void TracePortablePopup(string message)

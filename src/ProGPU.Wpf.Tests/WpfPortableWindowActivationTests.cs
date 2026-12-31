@@ -1889,6 +1889,38 @@ public sealed partial class WpfPortableWindowActivationTests
         }, service.InputDispatchLog);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InputMarksAndDrawsOnlyWhatItChanged(bool changesSomething)
+    {
+        var service = new TestWindowActivationServiceRegistrar();
+        using var registration = PortableWpfServiceRegistry.RegisterWindowActivationService(service);
+        using var host = new ProGpuWpfWindowHost { WpfRenderScheduler = new CoalescingWpfRenderScheduler() };
+        var window = new FakeWindow();
+        Assert.True(WpfPortableWindowActivation.TryAttach(host, window, new FakePortablePresentationSource(), out var activation));
+        using var lease = activation;
+        using var target = global::System.Windows.Media.ProGPU.ProGpuWpfCompositionTarget.CreateHeadless();
+        typeof(ProGpuWpfWindowHost).GetField("_target", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(host, target);
+        target.WpfInvalidationTracker.Attach(activation!.RootVisual);
+        target.WpfInvalidationTracker.ConsumeDirty();
+        host.ConsumeScheduledRenderRequest();
+
+        var hovered = new object();
+        if (changesSomething)
+        {
+            // As a visual does whose content changes while the input is processed.
+            host.RequestMediaContextRenderAndWakeNativeLoop(hovered, TimeSpan.Zero);
+        }
+
+        RaiseHostInputEvent(host, new WpfInputEventArgs(WpfInputEventKind.MouseMove, x: 10));
+
+        Assert.Equal(1, service.InputCount);
+        Assert.Equal(changesSomething ? [hovered] : Array.Empty<object>(), target.WpfInvalidationTracker.DirtySources);
+        Assert.True(host.WpfRenderScheduler.HasPendingRenderRequest);
+        Assert.Equal(changesSomething, host.ConsumeScheduledRenderRequest());
+    }
+
     [Fact]
     public void DirectPassivePointerMovesRetainBatchRendering()
     {

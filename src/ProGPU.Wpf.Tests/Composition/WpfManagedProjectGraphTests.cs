@@ -2052,7 +2052,7 @@ public sealed class WpfManagedProjectGraphTests
         Assert.Contains("IWpfDelayedRenderScheduler delayedScheduler", proGpuHost, StringComparison.Ordinal);
         Assert.Contains("ProcessHostInputAndRequestRender", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("Host.TryRequestNativeLoopWakeup();", proGpuActivation, StringComparison.Ordinal);
-        Assert.Contains("RequestRenderFromMediaContext(RootVisual, TimeSpan.Zero);", proGpuActivation, StringComparison.Ordinal);
+        Assert.DoesNotContain("RequestRenderFromMediaContext(RootVisual", proGpuActivation, StringComparison.Ordinal);
         Assert.Contains("InvalidateWpfSourceForPortableRender(invalidatedSource);", proGpuHost, StringComparison.Ordinal);
         Assert.Contains("if (invalidatedSource != null)", proGpuHost, StringComparison.Ordinal);
         Assert.Contains("Host.RenderWakeupRequested += OnHostRenderWakeupRequested", proGpuActivation, StringComparison.Ordinal);

@@ -2121,7 +2121,10 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             return;
         }
         ProcessHostInput(e);
-        RequestRenderFromMediaContext(RootVisual, TimeSpan.Zero);
+
+        // Wake the loop only. What the input changed is reported by the visual that changed, or found by its change stamp;
+        // with the window named here each move of the pointer recorded and drew the whole window again.
+        RequestRenderFromMediaContext();
     }
 
     private void ProcessHostInput(WpfInputEventArgs e)

@@ -52,7 +52,10 @@ public sealed class ProGpuWpfResizePolicyTests
         Assert.True(policy >= 0 && deferred > policy && exit > deferred && render > exit);
         string setter = source[source.IndexOf("private void SetClientSizeCore(", StringComparison.Ordinal)..
             source.IndexOf("internal ProGpuWpfResizeDiagnosticScope ObserveNativeResize(", StringComparison.Ordinal)];
-        Assert.Contains("_nativeSizeAssignmentDepth++;\n            try\n            {\n                window.Size = nativeSize;\n            }\n            finally\n            {\n                _nativeSizeAssignmentDepth--;\n            }", setter);
+        int assignment = setter.IndexOf("_nativeSizeAssignmentDepth++;\n            try\n            {\n", StringComparison.Ordinal);
+        int size = setter.IndexOf("window.Size = nativeSize;", assignment, StringComparison.Ordinal);
+        int unwound = setter.IndexOf("            finally\n            {\n                _nativeSizeAssignmentDepth--;\n            }", size, StringComparison.Ordinal);
+        Assert.True(assignment >= 0 && size > assignment && unwound > size);
         string frame = source[source.IndexOf("private void OnRender(", StringComparison.Ordinal)..
             source.IndexOf("private bool PresentNativeMil(", StringComparison.Ordinal)];
         int guard = frame.IndexOf("if (_isRendering)", StringComparison.Ordinal);

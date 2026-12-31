@@ -6406,7 +6406,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             }
         }
 
-        RequestRenderAndWakeNativeLoop();
+        // Input alone changes no picture; what it changed asks for the frame itself.
+        RequestRenderWakeOnlyAndWakeNativeLoop();
     }
 
     internal bool TryProcessPortablePopupInput(WpfInputEventArgs input)

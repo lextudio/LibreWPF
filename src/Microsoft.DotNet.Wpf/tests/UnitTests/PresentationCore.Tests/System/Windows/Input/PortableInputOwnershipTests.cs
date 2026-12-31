@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Threading;
@@ -38,6 +39,22 @@ public sealed class PortableInputOwnershipTests
             Assert.False(InputManager.Current.UsesPortableInput);
             Assert.IsType<Win32KeyboardDevice>(InputManager.Current.PrimaryKeyboardDevice);
             Assert.IsType<Win32MouseDevice>(InputManager.Current.PrimaryMouseDevice);
+        });
+    }
+
+    [PortableInputFact]
+    public void TheWindowsDeviceReportsTheEnterOfASynchronizedPortableSource()
+    {
+        RunInUiApartment(() =>
+        {
+            var manager = InputManager.Current;
+            using var source = new PortablePresentationSource();
+            foreach (MouseDevice device in new MouseDevice[] { manager.PrimaryMouseDevice, new Win32MouseDevice(manager) })
+            {
+                typeof(MouseDevice).GetProperty("NativeMouseOverReport", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .SetValue(device, PortableMouseInputReport.Synchronize(0, source, default));
+                Assert.True(device.IsNativeMouseOverNotificationCurrent);
+            }
         });
     }
 

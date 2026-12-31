@@ -999,9 +999,12 @@ namespace System.Windows.Input
 
         internal PortableMouseInputReport NativeMouseOverReport { get; private set; }
         private ulong _nativeMouseOverRevision;
+
+        // Only PortableMouseDevice counts positions. The Windows device has portable sources too, with the managed renderer,
+        // and gets their synchronize reports.
         internal bool IsNativeMouseOverNotificationCurrent => NativeMouseOverReport == null ||
-            (NativeMouseOverReport.IsCurrent && this is PortableMouseDevice mouse &&
-                mouse.NativePointerRevision == _nativeMouseOverRevision);
+            (NativeMouseOverReport.IsCurrent &&
+                (this is not PortableMouseDevice mouse || mouse.NativePointerRevision == _nativeMouseOverRevision));
 
         private void ChangeMouseOver(IInputElement mouseOver, int timestamp, PortableMouseInputReport nativeReport = null)
         {

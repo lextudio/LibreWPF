@@ -57,6 +57,22 @@ public sealed partial class WpfPortableWindowActivationTests
             typeof(ProGpuWpfWindowHost).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(host, value);
     }
 
+    [Fact]
+    public void AMoveThatWasNotReportedReachesTheOriginOfTheSource()
+    {
+        using var host = CreateHostWithWindow("main", []);
+        var source = new FakePortablePresentationSource { Handle = 0x505713 };
+        Assert.True(WpfPortableWindowActivation.TryAttach(host, new FakeWindow(), source, out var activation));
+        using var lease = activation;
+        host.SetPosition(0, 0);
+        host.SilkWindow!.Position = new Silk.NET.Maths.Vector2D<int>(0, 60);
+        Assert.Equal((0, 0), (source.ClientOriginX, source.ClientOriginY));
+
+        host.RefreshClientOrigin();
+
+        Assert.Equal((0, 60), (source.ClientOriginX, source.ClientOriginY));
+    }
+
     public class ShownWindowProbe : DispatchProxy
     {
         internal Action? Shown;

@@ -6351,6 +6351,12 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         }
 
         TraceInputEvent("native", e);
+        if (e.Kind == WpfInputEventKind.MouseDown)
+        {
+            // A drag of a panel or a tab compares screen positions.
+            RefreshX11ClientOrigin();
+        }
+
         if (_textCoreInput is { ForwardsKeys: true } textCore && !_isDeliveringTextCoreText)
         {
             if (e.Kind == WpfInputEventKind.KeyDown)
@@ -7455,6 +7461,28 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         }
 
         return originChanged;
+    }
+
+    /// <summary>
+    /// X11 only: asks the server where the window is. The window manager moves the frame with the window in it, and the move
+    /// that a shown window gets with its first maximized state is not always reported. Popups are placed from this origin.
+    /// </summary>
+    internal void RefreshX11ClientOrigin()
+    {
+        if (!_isDisposed && _isHostVisible && _windowState != ProGpuWpfWindowState.Minimized &&
+            NativeWindowHandle.Kind == NativeWindowKind.X11)
+        {
+            RefreshClientOrigin();
+        }
+    }
+
+    internal void RefreshClientOrigin()
+    {
+        if (_window is { IsInitialized: true } window)
+        {
+            Vector2D<int> position = window.Position;
+            UpdatePortablePresentationSourceClientOrigin(position.X, position.Y);
+        }
     }
 
     internal static int ToDeviceScreenCoordinate(int nativeLogicalCoordinate, double deviceScale)

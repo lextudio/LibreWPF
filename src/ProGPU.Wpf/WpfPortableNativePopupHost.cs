@@ -228,6 +228,8 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
             return null;
         }
 
+        // WPF places the popup after this, from the origin of its owner.
+        ownerHost.RefreshX11ClientOrigin();
         return new WpfPortableNativePopupHost(ownerHost, source, request, dpiScaleX, dpiScaleY);
     }
 

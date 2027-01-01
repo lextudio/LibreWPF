@@ -74,6 +74,34 @@ public sealed class PortableGlyphOutlineFallbackTests
         AssertClose(400 * scale + 3.5, boldBounds.Width);
     }
 
+    // ProGPU draws a run at these positions; they must be where BuildGeometry puts the glyphs, in both directions.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void ProGpuGetsTheGlyphsAtThePlacesOfTheGeometry(int bidiLevel)
+    {
+        using IDisposable provider = PortableWpfServiceRegistry.RegisterGlyphOutlineProvider(new RectangleProvider());
+        var typeface = new GlyphTypeface(new Uri(InterPath));
+        ushort glyph = GlyphH(typeface);
+        var run = new GlyphRun(typeface, bidiLevel, false, 100, 1.0f, new[] { glyph, glyph }, new Point(200, 300),
+            new double[] { 60, 50 }, new[] { new Point(0, 0), new Point(7, 20) }, null, null, null, null, null);
+
+        Assert.True(((IPortableNativeGlyphRunSource)run).TryGetPortableNativeGlyphRun(out PortableNativeGlyphRun native));
+        Assert.True(((IPortableGlyphRunSource)run).TryGetPortableGlyphRun(out PortableGlyphRun plain));
+
+        var geometry = (GeometryGroup)run.BuildGeometry();
+        for (int i = 0; i < 2; i++)
+        {
+            var place = (TranslateTransform)geometry.Children[i].Transform;
+            Assert.Equal(place.X, 200 + native.GlyphPositions[i].X, 0.01);
+            Assert.Equal(place.Y, 300 + native.GlyphPositions[i].Y, 0.01);
+            Assert.Equal(native.GlyphPositions[i].X, plain.GlyphPositions[i].X, 0.01);
+            Assert.Equal(native.GlyphPositions[i].Y, plain.GlyphPositions[i].Y, 0.01);
+        }
+
+        Assert.Equal(bidiLevel == 0, native.GlyphPositions[1].X > native.GlyphPositions[0].X);
+    }
+
     [Fact]
     public void SidewaysGlyphsHaveNoOutline()
     {

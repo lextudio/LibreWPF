@@ -2503,8 +2503,8 @@ namespace System.Windows.Media
                 GlyphIndices = CopyUShorts(_glyphIndices),
                 AdvanceWidths = CopyDoubles(_advanceWidths),
                 GlyphOffsets = CopyPoints(_glyphOffsets),
-                GlyphPositions = _portablePositionedGlyphs == null ? Array.Empty<PortablePoint>() :
-                    Array.ConvertAll(_portablePositionedGlyphs, static p => new PortablePoint(p.X, p.Y)),
+                GlyphPositions = Array.ConvertAll(_portablePositionedGlyphs ?? CreateNativeGlyphPositions(),
+                    static p => new PortablePoint(p.X, p.Y)),
                 NativeFont = _portablePositionedFont,
                 BaselineOrigin = ToPortablePoint(_baselineOrigin),
                 FontRenderingEmSize = _renderingEmSize,
@@ -2546,7 +2546,7 @@ namespace System.Windows.Media
                 HasInkBounds = hasInkBounds,
                 InkBounds = inkBounds,
                 GlyphIndices = CopyUShorts(_glyphIndices),
-                GlyphPositions = _portablePositionedGlyphs ?? CreateNativeGlyphPositions(_glyphIndices.Count, _advanceWidths, _glyphOffsets),
+                GlyphPositions = _portablePositionedGlyphs ?? CreateNativeGlyphPositions(),
                 NativeFont = _portablePositionedFont,
                 BaselineOrigin = new Vector2((float)_baselineOrigin.X, (float)_baselineOrigin.Y),
                 FontRenderingEmSize = _renderingEmSize,
@@ -2802,29 +2802,30 @@ namespace System.Windows.Media
             _portablePositionedFont = nativeFont;
         }
 
-        private static Vector2[] CreateNativeGlyphPositions(
-            int glyphCount,
-            IList<double> advanceWidths,
-            IList<Point> glyphOffsets)
+        // The origins of the glyphs from the baseline origin, y down: the same places as in BuildGeometry.
+        private Vector2[] CreateNativeGlyphPositions()
         {
-            if (glyphCount == 0)
-            {
-                return Array.Empty<Vector2>();
-            }
-
-            Vector2[] result = new Vector2[glyphCount];
-            double x = 0;
-            int advanceWidthCount = advanceWidths?.Count ?? 0;
-            int glyphOffsetCount = glyphOffsets?.Count ?? 0;
+            Vector2[] result = new Vector2[_glyphIndices.Count];
+            double accAdvance = 0;
+            int advanceWidthCount = _advanceWidths?.Count ?? 0;
+            int glyphOffsetCount = _glyphOffsets?.Count ?? 0;
             for (int i = 0; i < result.Length; i++)
             {
-                Point offset = i < glyphOffsetCount ? glyphOffsets[i] : default;
-                result[i] = new Vector2((float)(x + offset.X), (float)offset.Y);
-
-                if (i < advanceWidthCount)
+                Point offset = i < glyphOffsetCount ? _glyphOffsets[i] : default;
+                double advance = i < advanceWidthCount ? _advanceWidths[i] : 0;
+                double x = accAdvance + offset.X;
+                if (!IsLeftToRight)
                 {
-                    x += advanceWidths[i];
+                    double nominalAdvance = _glyphTypeface == null
+                        ? advance
+                        : TextFormatterImp.RoundDip(
+                            _glyphTypeface.GetAdvanceWidth(_glyphIndices[i], _pixelsPerDip, _textFormattingMode, IsSideways) * _renderingEmSize,
+                            _pixelsPerDip, _textFormattingMode);
+                    x = -accAdvance - (nominalAdvance + offset.X);
                 }
+
+                result[i] = new Vector2((float)x, (float)-offset.Y);
+                accAdvance += advance;
             }
 
             return result;

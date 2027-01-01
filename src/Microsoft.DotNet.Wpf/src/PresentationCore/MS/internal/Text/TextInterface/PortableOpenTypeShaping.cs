@@ -180,12 +180,23 @@ namespace MS.Internal.Text.TextInterface
                     isRightToLeft ? ShapingDirection.RightToLeft : ShapingDirection.LeftToRight,
                     script,
                     language,
-                    ShapingClusterLevel.MonotoneCharacters,
+                    // As DirectWrite: a base and its marks are one cluster, in every script. (At the character level a
+                    // right-to-left base with two marks also has clusters in no order.)
+                    ShapingClusterLevel.MonotoneGraphemes,
                     ShapingBufferFlags.PreserveDefaultIgnorables | ShapingBufferFlags.BeginningOfText | ShapingBufferFlags.EndOfText,
                     ToShapingFeatures(features, featureRangeLengths));
 
                 using var buffer = new ShapingBuffer(length + 8);
                 CpuOpenTypeShaper.Instance.Shape(text, face, request, buffer);
+                ShapingGlyph[] glyphs = buffer.Glyphs.ToArray();
+                if (isRightToLeft)
+                {
+                    // The engine returns right-to-left glyphs from left to right, as they are seen. DirectWrite, GlyphRun and
+                    // the native Line Services have them in the order of the text, with a cluster map that never falls:
+                    // LoCreateLine ends the program on one that does.
+                    Array.Reverse(glyphs);
+                }
+
                 design = new DesignRun
                 {
                     FontData = font.FontData,
@@ -195,7 +206,7 @@ namespace MS.Internal.Text.TextInterface
                     Script = script,
                     Features = features,
                     FeatureRangeLengths = featureRangeLengths,
-                    Glyphs = buffer.Glyphs.ToArray(),
+                    Glyphs = glyphs,
                 };
                 t_last = design;
             }
@@ -267,8 +278,10 @@ namespace MS.Internal.Text.TextInterface
                 run.Advances[g] = checked((int)Math.Round(advance * scale));
                 run.Offsets[g] = new GlyphOffset
                 {
-                    du = checked((int)Math.Round(glyph.OffsetX * scale)),
-                    dv = checked((int)Math.Round(glyph.OffsetY * scale)),
+                    // Along the direction of the text: to the left in a right-to-left run.
+                    du = checked((int)Math.Round((isRightToLeft ? -glyph.OffsetX : glyph.OffsetX) * scale)),
+                    // Up, as DirectWrite counts it; the engine counts down.
+                    dv = checked((int)Math.Round(-glyph.OffsetY * scale)),
                 };
             }
 

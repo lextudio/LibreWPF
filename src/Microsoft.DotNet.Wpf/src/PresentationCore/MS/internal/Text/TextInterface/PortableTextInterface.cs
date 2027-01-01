@@ -3298,22 +3298,25 @@ namespace MS.Internal.Text.TextInterface
 
             int runStart = 0;
             bool runHasMark = marks[0];
+            bool runHasSurrogate = char.IsSurrogate(text[0]);
             for (int i = 1; i <= length; i++)
             {
                 if (i == length || scripts[i] != scripts[runStart])
                 {
                     spans.Add(new MS.Internal.Span(
-                        new ItemProps(numberCulture, scripts[runStart], runHasMark),
+                        new ItemProps(numberCulture, scripts[runStart], runHasMark, runHasSurrogate),
                         i - runStart));
                     if (i < length)
                     {
                         runStart = i;
                         runHasMark = marks[i];
+                        runHasSurrogate = char.IsSurrogate(text[i]);
                     }
                 }
                 else
                 {
                     runHasMark |= marks[i];
+                    runHasSurrogate |= char.IsSurrogate(text[i]);
                 }
             }
 
@@ -3720,14 +3723,20 @@ namespace MS.Internal.Text.TextInterface
         {
         }
 
-        internal ItemProps(CultureInfo digitCulture, ProGpuOpenTypeTag script, bool hasCombiningMark)
+        internal ItemProps(CultureInfo digitCulture, ProGpuOpenTypeTag script, bool hasCombiningMark, bool hasExtendedCharacter = false)
         {
             DigitCulture = digitCulture ?? CultureInfo.InvariantCulture;
             Script = script;
             HasCombiningMark = hasCombiningMark;
+            HasExtendedCharacter = hasExtendedCharacter;
             // Computed once per run: the script resolver compares tag strings, and these flags are
             // read repeatedly by line formatting.
-            IsIndic = ProGpuOpenTypeScriptResolver.UsesUniversalShapingEngine(script);
+            string tag = script.ToString();
+            bool isIndicOfWpf = tag is "beng" or "deva" or "gujr" or "guru" or "knda" or "mlym" or "orya" or "taml" or "telu";
+            IsIndic = isIndicOfWpf || ProGpuOpenTypeScriptResolver.UsesUniversalShapingEngine(script);
+            // The scripts of Classification.ScriptCaretInfo.
+            NeedsCaretInfo = isIndicOfWpf || tag is "bugi" or "hang" or "hebr" or "khar" or "khmr" or "lao " or "limb" or
+                "mong" or "mymr" or "talu" or "sinh" or "sylo" or "thaa" or "thai" or "tibt";
             IsLatin = script == ProGpuOpenTypeTag.DefaultScript || script == LatinScript;
         }
 
@@ -3740,10 +3749,11 @@ namespace MS.Internal.Text.TextInterface
         /// <summary>OpenType script tag of the run; DFLT when the script could not be determined.</summary>
         internal ProGpuOpenTypeTag Script { get; }
 
-        // Runs that shape beyond one-glyph-per-character need cluster-aware caret movement.
-        internal bool HasExtendedCharacter => HasCombiningMark || !IsLatin;
+        /// <summary>The run has a character above U+FFFF.</summary>
+        internal bool HasExtendedCharacter { get; }
 
-        internal bool NeedsCaretInfo => HasCombiningMark || IsIndic || !IsLatin;
+        /// <summary>The caret moves by clusters. Without it (and without marks) it stops inside an Arabic ligature, as in WPF.</summary>
+        internal bool NeedsCaretInfo { get; }
 
         internal bool IsIndic { get; }
 

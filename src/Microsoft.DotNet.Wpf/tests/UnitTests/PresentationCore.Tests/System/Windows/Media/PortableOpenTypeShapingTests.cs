@@ -74,7 +74,7 @@ public unsafe class PortableOpenTypeShapingTests
     }
 
     [Fact]
-    public void ArabicRunUsesContextualFormsInRightToLeftOrder()
+    public void ArabicRunUsesContextualFormsInTheOrderOfTheText()
     {
         GlyphTypeface face = Load("trado.ttf");
         const string text = "ببب"; // three BEH: initial, medial, final forms
@@ -95,8 +95,113 @@ public unsafe class PortableOpenTypeShapingTests
         Assert.Equal(3, glyphs.Length);
         // Joining forms replace the nominal (isolated) glyph on at least the initial/medial letters.
         Assert.Contains(glyphs, g => g != isolated);
-        // Right-to-left runs return glyphs in visual order: the first logical character is last.
-        Assert.True(clusterMap[0] > clusterMap[2]);
+        // As DirectWrite: the first character has the first glyph, also from right to left.
+        Assert.Equal(new ushort[] { 0, 1, 2 }, clusterMap);
+    }
+
+    // The native Line Services end the program when the cluster map of a right-to-left run falls
+    // (https://github.com/lextudio/OpenDevelop/issues/82).
+    [Theory]
+    [InlineData("\u0645\u062D", "arab")]                         // the text of the issue
+    [InlineData("\u0644\u0627 \u0645\u062D\u0645\u062F", "arab")]   // a ligature and a space
+    [InlineData("\u0645\u0651\u064E\u062D\u0650", "arab")]           // two marks on one letter
+    [InlineData("\u05E9\u05C1\u05BC\u05B8\u05DC", "hebr")]           // three marks, a font without Hebrew
+    public void TheClusterMapOfARightToLeftRunNeverFalls(string text, string script)
+    {
+        GlyphTypeface face = Load("trado.ttf");
+        ushort[] clusterMap;
+        ushort[] glyphs;
+        var props = new ItemProps(CultureInfo.InvariantCulture, new ProGPU.Text.Shaping.OpenTypeTag(script), false);
+        fixed (char* p = text)
+        {
+            new TextAnalyzer().GetGlyphsAndTheirPlacements(
+                p, (uint)text.Length, face.FontDWrite, 0, false, true, CultureInfo.InvariantCulture,
+                null, null, 16, 1, 1f, TextFormattingMode.Ideal, props,
+                out clusterMap, out glyphs, out _, out _);
+        }
+
+        Assert.Equal(0, clusterMap[0]);
+        Assert.Equal(clusterMap.Order(), clusterMap);
+        Assert.True(clusterMap[^1] < glyphs.Length);
+        Assert.True(clusterMap[^1] > 0);
+    }
+
+    [Fact]
+    public void AMarkOfARightToLeftRunIsMovedAgainstTheDirectionOfTheText()
+    {
+        GlyphTypeface face = Load("trado.ttf");
+        const string text = "\u0628\u064E"; // BEH with FATHA
+        ushort[] glyphs;
+        int[] advances;
+        GlyphOffset[] offsets;
+        var props = new ItemProps(CultureInfo.InvariantCulture, new ProGPU.Text.Shaping.OpenTypeTag("arab"), true);
+        fixed (char* p = text)
+        {
+            new TextAnalyzer().GetGlyphsAndTheirPlacements(
+                p, (uint)text.Length, face.FontDWrite, 0, false, true, CultureInfo.InvariantCulture,
+                null, null, 1000, 1, 1f, TextFormattingMode.Ideal, props,
+                out _, out glyphs, out advances, out offsets);
+        }
+
+        // The letter comes first and keeps its place; the mark takes no room.
+        Assert.Equal(2, glyphs.Length);
+        Assert.Equal(0, offsets[0].du);
+        Assert.True(advances[0] > 0);
+        Assert.Equal(0, advances[1]);
+        Assert.True(offsets[1].du <= 0, $"{offsets[1].du}");
+    }
+
+    // The numbers are those of DirectWrite.
+    [Theory]
+    [InlineData("\u0E01\u0E33\u0E25\u0E31\u0E07", "thai", new[] { 0, 0, 3, 3, 5 })]
+    [InlineData("x\u0301\u0302y", "latn", new[] { 0, 0, 0, 3 })]
+    public void AClusterIsALetterWithItsMarks(string text, string script, int[] expected)
+    {
+        ShapeAt1000(text, script, out ushort[] clusterMap, out _);
+        Assert.Equal(expected, clusterMap.Select(c => (int)c));
+    }
+
+    [Fact]
+    public void AMarkAboveAHigherLetterIsMovedUp()
+    {
+        ShapeAt1000("x\u0301", "latn", out _, out GlyphOffset[] low);
+        ShapeAt1000("X\u0301", "latn", out _, out GlyphOffset[] high);
+        Assert.Equal(2, high.Length);
+        Assert.True(high[1].dv > low[1].dv, $"{low[1].dv} {high[1].dv}");
+    }
+
+    private static void ShapeAt1000(string text, string script, out ushort[] clusterMap, out GlyphOffset[] offsets)
+    {
+        var props = new ItemProps(CultureInfo.InvariantCulture, new ProGPU.Text.Shaping.OpenTypeTag(script), true);
+        fixed (char* p = text)
+        {
+            new TextAnalyzer().GetGlyphsAndTheirPlacements(
+                p, (uint)text.Length, Load("Inter-Medium.ttf").FontDWrite, 0, false, false, CultureInfo.InvariantCulture,
+                null, null, 1000, 1, 1f, TextFormattingMode.Ideal, props,
+                out clusterMap, out _, out _, out offsets);
+        }
+    }
+
+    // The flags of Microsoft's itemizer: in Arabic the caret stops inside a ligature, in Thai and Hindi only between clusters.
+    [Theory]
+    [InlineData("\u0644\u0627", false, false, false)]
+    [InlineData("\u05E9\u05DC", true, false, false)]
+    [InlineData("\u0E01\u0E07", true, false, false)]
+    [InlineData("\u0939\u0926", true, false, true)]
+    [InlineData("\u4E2D\u6587", false, false, false)]
+    [InlineData("abc", false, false, false)]
+    [InlineData("\U0001F600", false, true, false)]
+    public void ItemizeTellsHowTheCaretMoves(string text, bool needsCaretInfo, bool hasExtendedCharacter, bool isIndic)
+    {
+        ItemProps props;
+        fixed (char* p = text)
+        {
+            props = (ItemProps)TextAnalyzer.Itemize(
+                p, (uint)text.Length, CultureInfo.InvariantCulture, null, false,
+                CultureInfo.InvariantCulture, false, 0, null, null, null, null, null).Single().element;
+        }
+
+        Assert.Equal((needsCaretInfo, hasExtendedCharacter, isIndic), (props.NeedsCaretInfo, props.HasExtendedCharacter, props.IsIndic));
     }
 
     // A list of features names those that are on; without a list the font has its usual ones. The arrow of "Inter" is made

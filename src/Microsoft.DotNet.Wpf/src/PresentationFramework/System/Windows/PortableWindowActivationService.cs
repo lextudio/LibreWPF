@@ -587,8 +587,8 @@ namespace System.Windows
                 !double.IsFinite(input.Timestamp * 1000d) || input.Button > 4)
                 return false;
             source.VerifyAccess();
-            if (source.IsDisposed ||
-                InputManager.UnsecureCurrent.PrimaryMouseDevice is not PortableMouseDevice)
+            if (source.IsDisposed || (input.Kind != PortablePointerEventKind.Leave &&
+                InputManager.UnsecureCurrent.PrimaryMouseDevice is not PortableMouseDevice))
                 return false;
 
             if (input.Kind is PortablePointerEventKind.Cancel or PortablePointerEventKind.Leave)
@@ -1079,6 +1079,9 @@ namespace System.Windows
                     mouseDevice.SetButtonState(mouseButton, MouseButtonState.Released, originSource, source);
                 }
             }
+
+            if (input.NativePointer == null && originSource is PortablePresentationSource portableOrigin)
+                (inputManager.PrimaryMouseDevice as PortableMouseDevice)?.SetPointerOrigin(portableOrigin);
 
             Point clientPoint = nativeClientPoint ?? ToMouseClientPoint(source, rootHitTestElement, rootPoint);
             RawMouseInputReport report = input.NativePointer != null

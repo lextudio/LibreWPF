@@ -13,7 +13,14 @@ namespace System.Windows.Input
         private readonly SynchronizeThrottle _synchronizeThrottle = new SynchronizeThrottle(SynchronizeThrottle.MinimumIntervalMilliseconds);
         private DispatcherTimer _deferredSynchronize;
         internal ulong NativePointerRevision { get; private set; }
-        internal bool NativePointerOutside { get; private set; }
+
+        // The source that an event without a native packet came through. Capture may have sent it on to another one.
+        private readonly WeakReference<PortablePresentationSource> _pointerOrigin = new(null);
+
+        internal void SetPointerOrigin(PortablePresentationSource source) => _pointerOrigin.SetTarget(source);
+
+        internal bool IsPointerOrigin(PortablePresentationSource source) =>
+            _pointerOrigin.TryGetTarget(out var origin) && ReferenceEquals(origin, source);
 
         internal bool IsNativePointerOrigin(PortablePresentationSource source) =>
             _nativePointerOrigin != null && _nativePointerOrigin.TryGetTarget(out var origin) && ReferenceEquals(origin, source);
@@ -28,6 +35,7 @@ namespace System.Windows.Input
             {
                 if (_nativePointerOrigin == null) _nativePointerOrigin = new(native.OriginSource);
                 else _nativePointerOrigin.SetTarget(native.OriginSource);
+                _pointerOrigin.SetTarget(null);
             }
             else _nativePointerOrigin?.SetTarget(null);
         }

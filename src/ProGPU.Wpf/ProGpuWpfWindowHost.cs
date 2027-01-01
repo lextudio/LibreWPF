@@ -1831,6 +1831,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             try
             {
                 if (!NativeWindowModalSession.TryPumpEvents()) host.RunNativeLoopCall(host._window, PollWindowEvents);
+                PointerLeave.Flush();
             }
             catch (Exception error)
             {
@@ -2743,6 +2744,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
                 PumpWindowEvents(window, _options.IsPopupSurface && _usesExternalNativeLoopPump,
                     NativeWindowModalSession.TryPumpEvents, _runNativeLoopCall ??= RunNativeLoopCall);
                 TraceNativeLoop(s_traceNativeLoop, $"native event poll leaving: {CreateNativeLoopTraceState()}");
+                PointerLeave.Flush();
             }
             finally
             {
@@ -6469,6 +6471,14 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     internal bool TryProcessPortablePopupInput(WpfInputEventArgs input)
     {
         ArgumentNullException.ThrowIfNull(input);
+
+        if (input.Kind == WpfInputEventKind.MouseLeave)
+        {
+            // It left whatever of this window it was over: WPF knows which one. The window itself is asked too.
+            for (int i = _portablePopupBridges.Count - 1; i >= 0; i--)
+                _portablePopupBridges[i].PointerLeftHost(input);
+            return false;
+        }
 
         for (int i = _portablePopupBridges.Count - 1; i >= 0; i--)
         {

@@ -40,6 +40,12 @@ namespace System.Windows.Controls
         internal PopupControlService()
         {
             InputManager.Current.PostProcessInput += new ProcessInputEventHandler(OnPostProcessInput);
+            InputManager.Current.PrimaryMouseDevice.PointerLeft += (_, _) =>
+            {
+                DismissToolTips();
+                LastMouseDirectlyOver = null;
+                LastMouseToolTipOwner = null;
+            };
         }
         
         #endregion

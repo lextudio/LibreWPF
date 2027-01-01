@@ -2889,6 +2889,48 @@ public partial class PortableWindowActivationServiceTests
         });
     }
 
+    /// <summary>GLFW and Wayland report moves without a native packet, and then that the pointer left the window.</summary>
+    [PortableInputFact]
+    public void AfterAnOrdinaryMoveALeaveEndsTheHoverAndTheWaitingToolTip()
+    {
+        RunInUiApartment(() =>
+        {
+            using var host = PortablePresentationSourceHost.Create();
+            using var other = PortablePresentationSourceHost.Create();
+            var root = new HitTestElement(); host.RootVisual = root; host.SetClientSize(200, 100);
+            ToolTipService.SetToolTip(root, "tip");
+            other.RootVisual = new HitTestElement(); other.SetClientSize(200, 100);
+            int leaves = 0;
+            root.MouseLeave += (_, _) => ++leaves;
+            void Move() => PortableWindowActivationService.ProcessInput((PresentationSource)host,
+                new PortableInputEventArgs(PortableInputEventKind.MouseMove, x: 10, y: 10));
+            var leave = new PortablePointerInput(PortablePointerEventKind.Leave, 10, 10, 2, -1, 0, 0);
+            object? WaitingToolTip() => typeof(PopupControlService).GetProperty("PendingToolTip",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .GetValue(FrameworkElement.PopupControlService);
+
+            WaitingToolTip().Should().BeNull();
+            Move();
+            root.IsMouseOver.Should().BeTrue(); WaitingToolTip().Should().NotBeNull();
+            DeliverNativePointer(other, leave);
+            root.IsMouseOver.Should().BeTrue("the pointer left another window");
+            DeliverNativePointer(host, leave);
+            root.IsMouseOver.Should().BeFalse(); leaves.Should().Be(1); WaitingToolTip().Should().BeNull();
+            // Layout asks again what is under the pointer.
+            Mouse.Synchronize();
+            root.IsMouseOver.Should().BeFalse();
+            // At the very same place.
+            Move();
+            root.IsMouseOver.Should().BeTrue();
+
+            Mouse.Capture(root).Should().BeTrue();
+            DeliverNativePointer(host, leave);
+            Mouse.Captured.Should().BeSameAs(root); root.IsMouseOver.Should().BeTrue();
+            Mouse.Capture(null);
+            root.IsMouseOver.Should().BeFalse();
+        });
+    }
+
     [PortableInputFact]
     public void NativePointerReportsLateLeaveCannotRetireAnotherSourcesHover()
     {

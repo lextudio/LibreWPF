@@ -896,7 +896,7 @@ namespace System.Windows.Input
             PresentationSource activeSource = CriticalActiveSource;
             // No OS position is available to re-hit-test after a native leave.
             // A real native/legacy position report, not layout, ends this state.
-            if (this is PortableMouseDevice { NativePointerOutside: true })
+            if (NativePointerOutside)
                 return;
             // A portable element-captured drag has no trustworthy OS cursor position when
             // a transient window switches the active source: GetClientPosition() reads the
@@ -996,6 +996,12 @@ namespace System.Windows.Input
             _inputManager.ProcessInput(queryCursor);
             return queryCursor.Handled;
         }
+
+        /// <summary>The pointer left the window it was in, and is in none that is known.</summary>
+        internal bool NativePointerOutside { get; set; }
+
+        /// <summary>Tooltips go when the pointer leaves the window, as with the report that Windows sends.</summary>
+        internal event EventHandler PointerLeft;
 
         internal PortableMouseInputReport NativeMouseOverReport { get; private set; }
         private ulong _nativeMouseOverRevision;
@@ -1119,13 +1125,16 @@ namespace System.Windows.Input
         internal void LeavePortableSource(PortablePresentationSource source, int timestamp, PortablePointerInput input)
         {
             VerifyAccess();
-            if (this is not PortableMouseDevice mouse ||
-                (!mouse.IsNativePointerOrigin(source) &&
-                    !(input.Kind == PortablePointerEventKind.Cancel && ReferenceEquals(_inputSource, source))))
+            bool cancellation = input.Kind == PortablePointerEventKind.Cancel;
+            PortableMouseDevice mouse = this as PortableMouseDevice;
+            // The Windows device has portable sources too, with the managed renderer.
+            bool isOrigin = mouse == null
+                ? !cancellation && ReferenceEquals(_inputSource, source)
+                : mouse.IsNativePointerOrigin(source) ||
+                    (cancellation ? ReferenceEquals(_inputSource, source) : mouse.IsPointerOrigin(source));
+            if (!isOrigin || (!cancellation && NativePointerOutside))
                 return;
 
-            bool cancellation = input.Kind == PortablePointerEventKind.Cancel;
-            if (!cancellation && mouse.NativePointerOutside) return;
             PresentationSource frame = _inputSource;
             Point point = _lastPosition;
             if (!cancellation && frame is PortablePresentationSource && !frame.IsDisposed && source.RootVisual != null)
@@ -1139,7 +1148,8 @@ namespace System.Windows.Input
             PresentationSource reportSource = frame is PortablePresentationSource && !frame.IsDisposed ? frame : source;
             var report = new PortableMouseInputReport(InputMode.Foreground, timestamp, reportSource,
                 RawMouseActions.Deactivate, 0, 0, 0, IntPtr.Zero, point, input, source);
-            mouse.RecordPointerLeave();
+            mouse?.RecordPointerLeave();
+            NativePointerOutside = true;
             _lastPosition = point;
             _isPhysicallyOver = false;
             _rawMouseOver = null;
@@ -1148,6 +1158,7 @@ namespace System.Windows.Input
             // Capture governs WPF's logical hover even outside the physical
             // source. Neither a leave nor a foreign source cancel releases it.
             ChangeMouseOver(_mouseCapture, timestamp, report);
+            if (!cancellation && NativePointerOutside) PointerLeft?.Invoke(this, EventArgs.Empty);
         }
 
         internal void CancelPortableSourceCapture(PortablePresentationSource source, int timestamp, PortablePointerInput input)
@@ -1332,7 +1343,7 @@ namespace System.Windows.Input
                 {
                     try
                     {
-                        if (this is PortableMouseDevice { NativePointerOutside: true })
+                        if (NativePointerOutside)
                             ChangeMouseOver(_mouseCapture, timestamp);
                         else
                             Synchronize();
@@ -1708,8 +1719,9 @@ namespace System.Windows.Input
                             //Console.WriteLine("RawMouseActions.AbsoluteMove: X=" + rawMouseInputReport.X + " Y=" + rawMouseInputReport.Y );
 
                             PortableMouseDevice portableMouse = this as PortableMouseDevice;
-                            bool nativeReentry = portableMouse?.NativePointerOutside == true &&
+                            bool nativeReentry = NativePointerOutside &&
                                 (rawMouseInputReport.NativePointer != null || !rawMouseInputReport._isSynchronize);
+                            if (nativeReentry) NativePointerOutside = false;
                             portableMouse?.RecordPointerPosition(rawMouseInputReport);
                             ulong positionRevision = portableMouse?.NativePointerRevision ?? 0;
 

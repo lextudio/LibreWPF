@@ -744,6 +744,13 @@ internal sealed class WpfPortablePopupBridge : IDisposable
         return TryRouteInputToPresentationSource(input, input.X - logicalX, input.Y - logicalY);
     }
 
+    /// <summary>The pointer left the window this popup is drawn in; a popup with a window of its own hears it there.</summary>
+    internal void PointerLeftHost(WpfInputEventArgs input)
+    {
+        if (!_isDisposed && _nativeHost == null && IsVisible)
+            TryRouteInputToPresentationSource(input, input.X - LogicalX, input.Y - LogicalY);
+    }
+
     private bool TryProcessNativeInput(WpfInputEventArgs input)
     {
         if (_isDisposed || (input.Kind != WpfInputEventKind.MouseCancel && (!IsVisible || !IsHitTestable)))

@@ -19,6 +19,8 @@ internal static class WpfNativePointerInput
         bool accepted = presentationSource
             ? pointerService.TryProcessPresentationSourceNativePointerInputEvent(target, native, (int)input.Modifiers, out bool handled)
             : pointerService.TryProcessNativePointerInputEvent(target, native, (int)input.Modifiers, out handled);
+        if (!accepted && input.Kind == WpfInputEventKind.MouseLeave)
+            return false; // The window is closing: there is nothing left to leave.
         if (!accepted)
             throw new InvalidOperationException("The source provider rejected native pointer input.");
         input.Handled = handled;

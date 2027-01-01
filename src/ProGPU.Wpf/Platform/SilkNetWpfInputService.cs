@@ -125,6 +125,28 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             new GlfwCharacterCallbacks(glfwWindow), glfwWindow, DesktopCharacterSequence.Current,
             new CharacterTarget(this, eventSource), Stopwatch.GetTimestamp);
         GlfwKeyRepeat? keyRepeat = glfwWindow == 0 ? null : new GlfwKeyRepeat(glfwWindow);
+        Vector2 pointer = default;
+        bool isDetached = false;
+        void PointerLeft() => PointerLeave.Left(eventSource, () =>
+        {
+            if (!isDetached)
+                OnInputReceived(eventSource, CreatePointerLeaveEvent(pointer));
+        });
+        void PointerEntered()
+        {
+            if (isDetached || inputContext.Mice.Count == 0) return;
+            Vector2 position = inputContext.Mice[0].Position;
+            if (!IsFinite(position)) return;
+            pointer = position;
+            OnInputReceived(eventSource, CreateMouseMoveEvent(position, ReadModifiers(inputContext, view)));
+        }
+
+        GlfwPointerCrossing? pointerCrossing = glfwWindow == 0 || nativePointer != null ? null :
+            new GlfwPointerCrossing(glfwWindow, entered =>
+            {
+                if (entered) PointerLeave.Entered(eventSource, PointerEntered);
+                else PointerLeft();
+            });
 
         DesktopButtonTime.Watch(view);
 
@@ -169,6 +191,7 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             {
                 lastPosition = position;
                 hasLastPosition = IsFinite(position);
+                if (hasLastPosition) pointer = position;
                 OnInputReceived(eventSource, CreateMouseMoveEvent(position, ReadModifiers(inputContext, view)));
                 X11WindowFollower.OnPointerMoved(eventSource, position);
                 if (heldButtons.Count > 0)
@@ -266,9 +289,12 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             mouse.MouseDown += mouseDown;
             mouse.MouseUp += mouseUp;
             mouse.Scroll += scroll;
+            var leaving = mouse as ILeavingMouse;
+            if (leaving != null) leaving.Left += PointerLeft;
 
             void Unsubscribe()
             {
+                if (leaving != null) leaving.Left -= PointerLeft;
                 mouse.MouseMove -= mouseMove;
                 mouse.MouseDown -= mouseDown;
                 mouse.MouseUp -= mouseUp;
@@ -373,8 +399,12 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
         }
 
         inputContext.ConnectionChanged += ConnectionChanged;
-        void NativePointerReceived(NativePointerEvent input) =>
+        void NativePointerReceived(NativePointerEvent input)
+        {
             OnInputReceived(eventSource, CreateNativePointerEvent(input));
+            if (input.Kind == NativePointerEventKind.Leave) PointerLeave.Left(eventSource, static () => { });
+        }
+
         if (nativePointer != null) nativePointer.PointerEvent += NativePointerReceived;
 
         return new InputSubscription(
@@ -384,13 +414,17 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             () =>
             {
                 inputContext.ConnectionChanged -= ConnectionChanged;
+                isDetached = true;
+                PointerLeave.Forget(eventSource);
                 if (view is { IsInitialized: true })
                 {
+                    pointerCrossing?.Dispose();
                     characterInput?.Dispose();
                     keyRepeat?.Dispose();
                 }
                 else
                 {
+                    pointerCrossing?.Abandon();
                     characterInput?.Abandon();
                     keyRepeat?.Abandon();
                 }
@@ -398,6 +432,10 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
             onDispose,
             nativePointer == null ? null : () => nativePointer.PointerEvent -= NativePointerReceived);
     }
+
+    internal static WpfInputEventArgs CreatePointerLeaveEvent(Vector2 position) =>
+        CreateNativePointerEvent(new NativePointerEvent(NativePointerEventKind.Leave, position.X, position.Y,
+            Environment.TickCount64 / 1000d, Button: -1, ClickCount: 0, NativePointerModifiers.None));
 
     public static WpfInputEventArgs CreateNativePointerEvent(NativePointerEvent input)
     {
@@ -579,6 +617,9 @@ public sealed class SilkNetWpfInputService : IWpfInputService, ISilkNetWpfInputC
     {
         // The character of an access key is known as one only when no text follows it.
         DesktopCharacterSequence.Current.Flush();
+        // A release says nothing: it may come from outside the window the button went down in.
+        if (args.Kind is WpfInputEventKind.MouseMove or WpfInputEventKind.MouseDown or WpfInputEventKind.MouseWheel)
+            PointerLeave.Inside(eventSource);
         InputReceived?.Invoke(eventSource, args);
     }
 

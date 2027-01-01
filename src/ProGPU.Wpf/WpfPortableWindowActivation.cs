@@ -2016,7 +2016,8 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             return;
         }
 
-        if (e.Kind != WpfInputEventKind.MouseCancel && !PortableModalInputScope.AllowsInput(Window))
+        // The pointer leaves a window behind a dialog too.
+        if (e.Kind is not (WpfInputEventKind.MouseCancel or WpfInputEventKind.MouseLeave) && !PortableModalInputScope.AllowsInput(Window))
         {
             ProGpuWpfWindowHost.TraceInputEvent("activation dropped (another window is modal)", e);
             RetireDeferredHostInput();
@@ -2118,7 +2119,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
     {
         if (_isDisposed || (deferred != null && !IsDeferredHostInputCurrent(deferred))) return;
         // Recheck after queueing and do not schedule a frame for rejected input.
-        if (e.Kind != WpfInputEventKind.MouseCancel && !PortableModalInputScope.AllowsInput(Window))
+        if (e.Kind is not (WpfInputEventKind.MouseCancel or WpfInputEventKind.MouseLeave) && !PortableModalInputScope.AllowsInput(Window))
         {
             _pressedMouseButtons.Clear();
             e.Handled = true;

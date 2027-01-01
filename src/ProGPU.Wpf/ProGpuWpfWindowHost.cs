@@ -158,7 +158,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     private X11WindowShape? _x11WindowShape;
     private WindowsWindowShape? _windowsWindowShape;
     private bool _forceFullWpfReplay;
-    private readonly ManualResetEventSlim _nativeLoopSignal = new(false);
+    private readonly NativeLoopSignal _nativeLoopSignal = new();
     private WpfFramePacer? _framePacer;
     // The host whose loop ran this window's thread at its last frame. It does the work of a display refresh.
     private ProGpuWpfWindowHost? _loopHost;
@@ -1277,8 +1277,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             return;
         }
 
-        bool isMac = OperatingSystem.IsMacOS();
-        TimeSpan longest = isMac || _window is WaylandWindow ? PortableNativeLoopRestDelay : PortableNativeLoopIdleDelay;
+        bool isWayland = _window is WaylandWindow;
+        TimeSpan longest = isWayland || NativeLoopSignal.EndsForNativeEvents ? PortableNativeLoopRestDelay : PortableNativeLoopIdleDelay;
         _isWaitingForNativeEvents = true;
         try
         {
@@ -1292,13 +1292,13 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             }
 
             long start = Stopwatch.GetTimestamp();
-            if (!isMac)
+            if (isWayland)
             {
                 WaitForNativeLoopWakeup(timeout);
             }
-            else if (!_nativeLoopSignal.IsSet)
+            else
             {
-                MacEventWait.Wait(timeout);
+                _nativeLoopSignal.WaitForEvents(timeout);
             }
 
             // The upper bound is only a net. Work in the queue when it ends the wait was not announced, unless the announcement
@@ -7059,8 +7059,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     internal bool TryRequestNativeLoopWakeup()
     {
         var window = _window;
-        // On Windows the loop waits for its signal alone and only polls the events. An empty event would end no wait
-        // there, but a dispatcher frame would take it for pending input and put its background work off to a timer of
+        // On Windows the signal alone ends the wait. An empty event is not needed there, and a dispatcher frame would
+        // take it for pending input and put its background work off to a timer of
         // about 16 ms, twice for every frame drawn.
         return window != null &&
             TryRequestNativeLoopWakeup(OperatingSystem.IsWindows() ? static () => { } : window.ContinueEvents);

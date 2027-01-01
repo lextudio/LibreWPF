@@ -85,9 +85,8 @@ namespace System.Windows.Forms.Integration
                 try
                 {
                     // Reaches this thread's current Forms dispatcher (taken each time: a disposed Forms thread context
-                    // releases its dispatcher, and DoEvents then makes a new one). Its PumpOnce waits (up to 10 ms)
-                    // for new work once its queue is empty; a callback posted just before the pump sets the wake
-                    // event, so the pump runs what is there and returns without blocking the WPF thread.
+                    // releases its dispatcher, and DoEvents then makes a new one). DoEvents runs what is there and
+                    // returns without blocking the WPF thread.
                     new SWF.WindowsFormsSynchronizationContext().Post(static _ => { }, null);
                     SWF.Application.DoEvents();
                 }

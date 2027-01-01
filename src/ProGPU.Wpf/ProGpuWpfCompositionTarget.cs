@@ -36,6 +36,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         static () => global::System.Windows.Media.ProGPU.Platform.CrossPlatformWpfPlatformServices.Instance.Monitors;
     private IWpfImageSourceAdapter? _frameImageSourceAdapterSource;
     private float _frameHostContentScale = 1f;
+    private WpfRetainedVisualReuse? _visualReuse;
     private WpfShaderEffectSamplerImageSourceAdapter? _frameImageSourceAdapter;
     private bool _isDisposed;
 
@@ -1341,6 +1342,8 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         IWpfImageSourceAdapter? activeImageSourceAdapter = imageSourceAdapter ?? WpfImageSourceAdapter;
         var replayResult = default(WpfVisualReplayResult);
         Viewport3DTextureCache.BeginFrame();
+        _visualReuse ??= new WpfRetainedVisualReuse(RetainedVisualBranchMap);
+        _visualReuse.Begin(WpfInvalidationTracker.DirtySourceSet, rootVisual);
 
         try
         {
@@ -1348,14 +1351,15 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             {
                 var target = targets[i];
                 var branchVisual = (ProGpuRetainedDrawingVisual)target.Visual;
-                RetainedVisualBranchMap.UnregisterVisualTree(branchVisual);
+                _visualReuse.Detach(branchVisual);
                 ResetRetainedDrawingVisualBranch(branchVisual, drawingFrame.LogicalWidth, drawingFrame.LogicalHeight);
 
                 using var sink = new ProGpuRetainedCompositionCommandSink(
                     drawingFrame,
                     branchVisual,
                     Context,
-                    Viewport3DTextureCache);
+                    Viewport3DTextureCache,
+                    _visualReuse);
                 if (!_visualTreeRenderer.TryReplaySubtreeIntoCurrentRetainedVisual(
                     target.Source,
                     sink,
@@ -1387,6 +1391,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         }
         finally
         {
+            _visualReuse.End();
             Viewport3DTextureCache.EndFrame(RetainedVisualBranchMap, isPartial: true);
         }
     }
@@ -1576,6 +1581,7 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         visual.ClipBounds = null;
         visual.OuterClipBounds = null;
         visual.HasSourceLayer = false;
+        visual.DrawsPlacedLayer = false;
         visual.Effect = null;
         visual.EffectContentBounds = null;
     }

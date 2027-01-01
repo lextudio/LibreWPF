@@ -48,6 +48,11 @@ public sealed partial class ProGpuCompositionCommandSink
             if (ProGpuOpacityGroup.FindLayer(scope.Child, world, DpiScale) is { } layer)
             {
                 content = scope.Recorder.EndRecording();
+                if (OwnerVisual is ProGpuRetainedDrawingVisual owner)
+                {
+                    owner.DrawsPlacedLayer = true;
+                }
+
                 DrawEffectVisual(parent, content, ProGpuOpacityGroup.CreateLayerEffect(), layer, Matrix4x4.Identity);
             }
             else if (scope.Child.Commands.Count != 0)

@@ -343,8 +343,19 @@ public sealed class WpfVisualTreeRenderer
             return false;
         }
 
-        if (sink is not IWpfRetainedVisualBranchSink retainedVisualBranchSink
-            || sink is not IWpfRetainedVisualStateSink retainedVisualStateSink
+        if (sink is not IWpfRetainedVisualBranchSink retainedVisualBranchSink)
+        {
+            TraceRetainedVisualOwnerState(visual, "unsupported");
+            return false;
+        }
+
+        if (retainedVisualBranchSink.TryReuseVisualOwner(visual))
+        {
+            TraceRetainedVisualOwnerState(visual, "reused");
+            return true;
+        }
+
+        if (sink is not IWpfRetainedVisualStateSink retainedVisualStateSink
             || !TryCreateRetainedVisualState(visual, imageSourceAdapter, out var visualState))
         {
             TraceRetainedVisualOwnerState(visual, "unsupported");

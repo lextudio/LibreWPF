@@ -708,6 +708,21 @@ public sealed class WpfRetainedVisualBranchMap
 
     private void UnregisterVisualTreeCore(ProGpuVisual visual)
     {
+        UnregisterVisual(visual);
+
+        if (visual is global::ProGPU.Scene.ContainerVisual containerVisual)
+        {
+            var children = containerVisual.Children;
+            for (var i = 0; i < children.Count; i++)
+            {
+                UnregisterVisualTreeCore(children[i]);
+            }
+        }
+    }
+
+    /// <summary>Forgets one visual and leaves those below it registered.</summary>
+    internal void UnregisterVisual(ProGpuVisual visual)
+    {
         if (_sourcesByVisual.Remove(visual, out var sources))
         {
             var sourceEnumerator = sources.GetEnumerator();
@@ -724,15 +739,6 @@ public sealed class WpfRetainedVisualBranchMap
 
         _sourceOwnersByVisual.Remove(visual);
         _dependenciesByVisual.Remove(visual);
-
-        if (visual is global::ProGPU.Scene.ContainerVisual containerVisual)
-        {
-            var children = containerVisual.Children;
-            for (var i = 0; i < children.Count; i++)
-            {
-                UnregisterVisualTreeCore(children[i]);
-            }
-        }
     }
 
     private bool RemoveVisualForSource(
@@ -1519,6 +1525,9 @@ internal interface IWpfRetainedVisualBranchSink
     void RegisterVisualDependency(object dependency);
 
     bool PushVisualOwner(object sourceVisual);
+
+    /// <summary>Puts the drawing an unchanged visual had before in its place, so that it is not recorded again.</summary>
+    bool TryReuseVisualOwner(object sourceVisual) => false;
 
     void PopVisualOwner();
 }

@@ -68,6 +68,7 @@ internal sealed class ProGpuRetainedCompositionCommandSink :
     private ProGpuCompositionCommandSink.SmallValueStack<ScopeKind> _scopeStack;
     private ProGpuCompositionCommandSink.SmallValueStack<VisualScope> _visualScopes;
     private readonly ProGpuWpfDrawingFrame _drawingFrame;
+    private readonly WpfRetainedVisualReuse? _reuse;
     private bool _isClosed;
 
     public ProGpuRetainedCompositionCommandSink(
@@ -109,12 +110,14 @@ internal sealed class ProGpuRetainedCompositionCommandSink :
         ProGpuWpfDrawingFrame drawingFrame,
         ProGpuRetainedDrawingVisual rootVisual,
         global::ProGPU.Backend.WgpuContext? context,
-        WpfViewport3DTextureCache? viewport3DTextureCache)
+        WpfViewport3DTextureCache? viewport3DTextureCache,
+        WpfRetainedVisualReuse? reuse = null)
     {
         ArgumentNullException.ThrowIfNull(drawingFrame);
         ArgumentNullException.ThrowIfNull(rootVisual);
 
         _drawingFrame = drawingFrame;
+        _reuse = reuse;
         RootVisual = rootVisual;
         _visualScopes.Push(new VisualScope(drawingFrame, RootVisual, context, viewport3DTextureCache, VisualScopeKind.Root, 0));
     }
@@ -256,6 +259,7 @@ internal sealed class ProGpuRetainedCompositionCommandSink :
         ArgumentNullException.ThrowIfNull(sourceVisual);
 
         var ownerVisual = ProGpuRetainedDrawingVisual.Create();
+        ownerVisual.SourceOwner = sourceVisual;
 
         Current.Visual.AddChild(ownerVisual);
         int hitTestOwnerId = _drawingFrame.GetOrCreateHitTestOwnerId(sourceVisual);
@@ -269,6 +273,18 @@ internal sealed class ProGpuRetainedCompositionCommandSink :
             _scopeStack.Count,
             hitTestOwnerId));
         _drawingFrame.RegisterRetainedWpfVisualOwner(sourceVisual, ownerVisual);
+        return true;
+    }
+
+    public bool TryReuseVisualOwner(object sourceVisual)
+    {
+        ThrowIfClosed();
+        if (_reuse == null || !_reuse.TryTake(sourceVisual, out var visual))
+        {
+            return false;
+        }
+
+        Current.Visual.AddChild(visual);
         return true;
     }
 
@@ -945,6 +961,9 @@ internal class ProGpuRetainedDrawingVisual : ProGpuContainerVisual,
 
     public ProGpuDrawingContext Context { get; } = new();
 
+    /// <summary>The source visual this one was made for; null for a root, an effect or a cache.</summary>
+    internal object? SourceOwner { get; set; }
+
     public ProGpuDrawingContext SourceHitTestCommands => Context;
 
     // The effect that stands for the layer of a half transparent group. It stays with the visual, whose texture is kept
@@ -954,11 +973,42 @@ internal class ProGpuRetainedDrawingVisual : ProGpuContainerVisual,
     /// <summary>The source has an effect or a cache of its own, which is a layer already.</summary>
     internal bool HasSourceLayer { get; set; }
 
+    /// <summary>A layer of a half transparent group was recorded among the commands of this visual.</summary>
+    internal bool DrawsPlacedLayer { get; set; }
+
+    /// <summary>
+    /// This visual or one below it has the layer of a half transparent group. Such a layer lies on the pixels of the screen,
+    /// so it is right only where it was recorded.
+    /// </summary>
+    internal bool HasPlacedLayer { get; private set; }
+
+    private static bool FindPlacedLayer(ProGpuRetainedDrawingVisual visual)
+    {
+        if (visual.DrawsPlacedLayer || visual._opacityGroup != null && ReferenceEquals(visual.Effect, visual._opacityGroup))
+        {
+            return true;
+        }
+
+        var children = visual.Children;
+        for (var i = 0; i < children.Count; i++)
+        {
+            // The visual of an effect or a cache has no source, and nothing has looked below it yet.
+            if (children[i] is ProGpuRetainedDrawingVisual child &&
+                (child.SourceOwner != null ? child.HasPlacedLayer : FindPlacedLayer(child)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Gives the visual a layer when it is half transparent and draws in it overlap, or takes it away.</summary>
     internal void UpdateOpacityGroup(double dpiScale)
     {
         if (HasSourceLayer)
         {
+            HasPlacedLayer = FindPlacedLayer(this);
             return;
         }
 
@@ -967,6 +1017,7 @@ internal class ProGpuRetainedDrawingVisual : ProGpuContainerVisual,
             : null;
         Effect = layer.HasValue ? _opacityGroup ??= ProGpuOpacityGroup.CreateLayerEffect() : null;
         EffectContentBounds = layer;
+        HasPlacedLayer = FindPlacedLayer(this);
     }
 
     // Original Visual point/region traversal ignores opacity masks, while

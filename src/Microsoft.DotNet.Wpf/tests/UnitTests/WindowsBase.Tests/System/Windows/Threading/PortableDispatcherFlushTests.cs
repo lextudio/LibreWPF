@@ -9,12 +9,12 @@ namespace System.Windows.Threading.Tests;
 public class PortableDispatcherFlushTests
 {
     [Fact]
-    public void EmptyQueueCanCompleteOnlyWithoutTheWin32MessagePump() => Run(dispatcher =>
+    public void EmptyQueueCanCompleteWithoutAFrame() => Run(dispatcher =>
     {
         int posted = 0;
         dispatcher.Hooks.OperationPosted += (_, _) => posted++;
         for (int i = 0; i < 32; i++)
-            Assert.Equal(!OperatingSystem.IsWindows(), dispatcher.CanCompletePortableFlushWithoutFrame(DispatcherPriority.Background));
+            Assert.True(dispatcher.CanCompletePortableFlushWithoutFrame(DispatcherPriority.Background));
         Assert.Equal(0, posted);
     });
 
@@ -29,7 +29,8 @@ public class PortableDispatcherFlushTests
         DispatcherOperation operation = dispatcher.BeginInvoke(priority, new Action(() => invoked = true));
         try
         {
-            Assert.Equal(!OperatingSystem.IsWindows() && emptyAtMarker,
+            // On Windows the dispatcher has posted itself a message for the operation, which a frame has to read.
+            Assert.Equal(emptyAtMarker && (!OperatingSystem.IsWindows() || priority == DispatcherPriority.Inactive),
                 dispatcher.CanCompletePortableFlushWithoutFrame(DispatcherPriority.Background));
             Assert.False(invoked);
             Assert.Equal(DispatcherOperationStatus.Pending, operation.Status);
@@ -212,7 +213,7 @@ public class PortableDispatcherFlushTests
         timer.Start();
         try
         {
-            Assert.Equal(!OperatingSystem.IsWindows(), dispatcher.CanCompletePortableFlushWithoutFrame(DispatcherPriority.Background));
+            Assert.True(dispatcher.CanCompletePortableFlushWithoutFrame(DispatcherPriority.Background));
             Assert.True(timer.IsEnabled);
             Assert.Equal(0, ticks);
         }
@@ -415,6 +416,36 @@ public class PortableDispatcherFlushTests
         }
         Assert.True(later);
         Assert.Equal(1, inactive);
+    });
+
+    [Theory]
+    [InlineData(DispatcherPriority.Background)]
+    [InlineData(DispatcherPriority.ApplicationIdle)]
+    public void AFrameEndedByItsOwnOperationLeavesNothingInTheQueue(DispatcherPriority priority) => Run(dispatcher =>
+    {
+        var frame = new DispatcherFrame();
+        int posted = 0;
+        dispatcher.Hooks.OperationPosted += (_, _) => posted++;
+        dispatcher.BeginInvoke(priority, new Action(frame.EndFromRunningOperation));
+        Dispatcher.PushFrame(frame);
+        Assert.False(frame.Continue);
+        Assert.Equal(1, posted);
+    });
+
+    [Fact]
+    public void AnOperationOfAnInnerFrameEndsTheOuterFrameToo() => Run(dispatcher =>
+    {
+        var outer = new DispatcherFrame();
+        var inner = new DispatcherFrame();
+        dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => Dispatcher.PushFrame(inner)));
+        dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            outer.EndFromRunningOperation();
+            inner.EndFromRunningOperation();
+        }));
+        Dispatcher.PushFrame(outer);
+        Assert.False(outer.Continue);
+        Assert.False(inner.Continue);
     });
 
     private static void Run(Action<Dispatcher> action)

@@ -2281,17 +2281,19 @@ namespace System.Windows.Threading
         }
 
         // See DispatcherFrame.EndFromRunningOperation.
-        internal bool CanEndFrameWithoutWakeup() => !_useWin32MessagePump && CheckAccess();
+        internal bool CanEndFrameWithoutWakeup() => CheckAccess();
 
         // A portable host may ask to flush through a priority on every native
         // update, even when there is no source work. Avoid manufacturing a
-        // marker/frame/timeout for that case only. Windows frames also pump
-        // native messages, so an empty managed queue is insufficient there.
+        // marker/frame/timeout for that case only: an idle marker counts as
+        // idle work itself and would keep the host's loop turning. A Windows
+        // frame also pumps native messages, so there none may be waiting.
         internal bool CanCompletePortableFlushWithoutFrame(DispatcherPriority markerPriority)
         {
-            if (_useWin32MessagePump || !CheckAccess() ||
+            if (!CheckAccess() ||
                 markerPriority <= DispatcherPriority.Inactive || markerPriority > DispatcherPriority.Send ||
-                _disableProcessingCount != 0 || _hasShutdownStarted || _hasShutdownFinished || _exitAllFrames)
+                _disableProcessingCount != 0 || _hasShutdownStarted || _hasShutdownFinished || _exitAllFrames ||
+                IsInputPending())
             {
                 return false;
             }

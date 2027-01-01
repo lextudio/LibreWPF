@@ -7047,7 +7047,11 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     internal bool TryRequestNativeLoopWakeup()
     {
         var window = _window;
-        return window != null && TryRequestNativeLoopWakeup(window.ContinueEvents);
+        // On Windows the loop waits for its signal alone and only polls the events. An empty event would end no wait
+        // there, but a dispatcher frame would take it for pending input and put its background work off to a timer of
+        // about 16 ms, twice for every frame drawn.
+        return window != null &&
+            TryRequestNativeLoopWakeup(OperatingSystem.IsWindows() ? static () => { } : window.ContinueEvents);
     }
 
     internal void RequestRenderAndWakeNativeLoop()

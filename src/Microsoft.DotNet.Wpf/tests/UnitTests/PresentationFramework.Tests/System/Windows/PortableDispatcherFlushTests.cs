@@ -21,8 +21,7 @@ public class PortableDispatcherFlushTests
         try
         {
             for (int i = 0; i < 32; i++) Assert.True(Flush(window));
-            if (OperatingSystem.IsWindows()) Assert.True(posted >= 32);
-            else Assert.Equal(0, posted);
+            Assert.Equal(0, posted);
         }
         finally { window.Dispatcher.Hooks.OperationPosted -= hook; }
     });
@@ -30,10 +29,9 @@ public class PortableDispatcherFlushTests
     [Fact]
     public void FlushThatNeededAFrameLeavesNoWorkBehind() => Run(window =>
     {
-        // Ending the frame from its own marker must not queue a wake-up operation: the managed
+        // Ending the frame from its own marker must not queue a wake-up operation: the
         // frame leaves without running it, so every later flush would find the queue non-empty,
         // push a frame and post a marker again - a host that flushes on each update never idles.
-        if (OperatingSystem.IsWindows()) return;
         foreach (DispatcherPriority priority in new[] { DispatcherPriority.Background, DispatcherPriority.ApplicationIdle })
         {
             bool invoked = false;

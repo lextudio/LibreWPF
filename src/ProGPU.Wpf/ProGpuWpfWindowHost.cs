@@ -3494,6 +3494,8 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             SilkNetGlfwDpiService.TryConfigureDpiWindowHints();
         _windowController = new SilkWindowController(_window);
         _windowController.SetIsPopup(_options.IsPopupSurface);
+        // The controller applies its whole state when the native window is there, and took the flag away again.
+        _windowController.SetTopMost(_windowTopmost);
         ApplyWindowBorderToController();
         _hasNativeWindowCloseStarted = false;
         RegisterThreadWindow();

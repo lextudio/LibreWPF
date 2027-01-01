@@ -1392,7 +1392,7 @@ public sealed class WpfManagedProjectGraphTests
             "Platform",
             "SilkNetWpfWindowDecorationService.cs"));
 
-        Assert.Contains("Topmost = false", popupHost, StringComparison.Ordinal);
+        Assert.Contains("Topmost = IsTopmost(ownerHost.Topmost, OperatingSystem.IsWindows())", popupHost, StringComparison.Ordinal);
         Assert.Contains("ToNativeLogicalScreenCoordinate(request.PopupScreenDeviceX, _ownerTransportScaleX)", popupHost, StringComparison.Ordinal);
         int transportSetter = popupHost.IndexOf("public void SetOwnerTransportScale(", StringComparison.Ordinal);
         int positionSetter = popupHost.IndexOf("public void SetPosition(", transportSetter, StringComparison.Ordinal);
@@ -20875,6 +20875,7 @@ public sealed class WpfManagedProjectGraphTests
             "ProGpuWpfWindowHost.cs"));
 
         Assert.Contains("_windowController.SetIsPopup(_options.IsPopupSurface);", windowHost, StringComparison.Ordinal);
+        Assert.Contains("_windowController.SetTopMost(_windowTopmost);", windowHost, StringComparison.Ordinal);
 
         var popupHost = File.ReadAllText(FindRepoPath(
             "src",

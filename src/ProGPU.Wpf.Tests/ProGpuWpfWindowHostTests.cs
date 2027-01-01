@@ -47,6 +47,14 @@ public sealed partial class ProGpuWpfWindowHostTests
         Assert.Equal(owned ? 1 : 0, ownedCalls);
     }
 
+    /// <summary>The menu of a window that is always on top opened behind it on Windows.</summary>
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    public void APopupIsTopmostOnWindowsWhenItsOwnerIs(bool ownerIsTopmost, bool isWindows, bool expected) =>
+        Assert.Equal(expected, WpfPortableNativePopupHost.IsTopmost(ownerIsTopmost, isWindows));
+
     [Fact]
     public void OwnedPopupFactoryFailureCannotCreateAnOrdinaryWindowReplacement()
     {

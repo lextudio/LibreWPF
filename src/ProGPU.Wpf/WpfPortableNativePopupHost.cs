@@ -151,7 +151,7 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
             IsEventDriven = false,
             // Native transient ownership keeps the popup above its owner. A global topmost
             // level would incorrectly float it above other applications on macOS/X11.
-            Topmost = false,
+            Topmost = IsTopmost(ownerHost.Topmost, OperatingSystem.IsWindows()),
             ShowActivated = false,
             TransparentFramebuffer = request.IsTransparent,
             WindowBorder = ProGpuWpfWindowBorder.Hidden,
@@ -201,6 +201,12 @@ internal sealed class WpfPortableNativePopupHost : IWpfPortableNativePopupHost
         }
         catch { DisposePreservingFailure(); throw; }
     }
+
+    /// <summary>
+    /// Windows keeps the windows that are always on top in a band of their own. It lifts an owned window there only when the
+    /// owner becomes topmost later, and the popup gets its owner after it was created: it would open behind a topmost owner.
+    /// </summary>
+    internal static bool IsTopmost(bool ownerIsTopmost, bool isWindows) => ownerIsTopmost && isWindows;
 
     public static IWpfPortableNativePopupHost? TryCreate(
         ProGpuWpfWindowHost ownerHost,

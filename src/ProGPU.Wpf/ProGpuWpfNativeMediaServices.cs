@@ -19,6 +19,7 @@ public static class ProGpuWpfNativeMediaServices
         WpfPortableTextFormatting.EnsureRegistered();
         WpfPortableDocumentFlow.EnsureRegistered();
         WpfPortableVisualRasterizer.EnsureRegistered();
+        WpfPortableVisualRecorder.EnsureRegistered();
         WpfPortableDialogService.EnsureRegistered();
         Platform.AppleAudioPlaybackService.EnsureRegistered();
         Platform.AlsaAudioPlaybackService.EnsureRegistered();

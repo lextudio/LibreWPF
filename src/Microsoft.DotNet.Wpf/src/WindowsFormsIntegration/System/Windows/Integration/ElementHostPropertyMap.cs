@@ -54,32 +54,11 @@ namespace System.Windows.Forms.Integration
             }
         }
 
-        [ResourceExposure(ResourceScope.None)]
-        // Resource consumption: HostUtils.GetCoveredPortionOfBitmap and HostUtils.GetBitmapOfControl
-        [ResourceConsumption(ResourceScope.Machine, ResourceScope.Machine)]
         private static void UpdateBackgroundImage(ElementHost host)
         {
-            if (host != null && host.HostContainerInternal != null)
-            {
-                if (host.BackColorTransparent)
-                {
-                    Control parent = host.Parent;
-                    if (parent != null && parent.Visible)
-                    {
-                        using (SD.Bitmap parentBitmap = HostUtils.GetCoveredPortionOfBitmap(parent, host))
-                        {
-                            host.HostContainerInternal.Background = new SWM.ImageBrush(Convert.ToSystemWindowsMediaImagingBitmapImage(parentBitmap));
-                        }
-                    }
-                }
-                else
-                {
-                    using (SD.Bitmap elementHostBitmap = HostUtils.GetBitmapOfControl(host, host))
-                    {
-                        host.HostContainerInternal.Background = new SWM.ImageBrush(Convert.ToSystemWindowsMediaImagingBitmapImage(elementHostBitmap));
-                    }
-                }
-            }
+            // The control paints its background itself, below the hosted element. This only takes the mouse.
+            host.HostContainerInternal?.Background = SWM.Brushes.Transparent;
+            host.Invalidate();
         }
 
         /// <summary>
@@ -153,9 +132,9 @@ namespace System.Windows.Forms.Integration
         private static void ImeModePropertyTranslator(object host, string propertyName, object value)
         {
             ElementHost elementHost = host as ElementHost;
-            if (elementHost != null && elementHost.HwndSource != null)
+            if (elementHost != null)
             {
-                elementHost.SyncHwndSrcImeStatus();
+                elementHost.SyncImeStatus();
             }
         }
 

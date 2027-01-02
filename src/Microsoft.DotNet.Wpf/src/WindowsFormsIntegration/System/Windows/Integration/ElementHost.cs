@@ -39,9 +39,8 @@ namespace System.Windows.Forms.Integration
     [Designer("WindowsFormsIntegration.Design.ElementHostDesigner, WindowsFormsIntegration.Design, Version=1.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a")]
     [DesignerSerializer("WindowsFormsIntegration.Design.ElementHostCodeDomSerializer, WindowsFormsIntegration.Design, Version=1.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",
                     "System.ComponentModel.Design.Serialization.CodeDomSerializer, System.Design, Version=2.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a")]
-    public class ElementHost : Control
+    public partial class ElementHost : Control
     {
-        private HwndSource _hwndSource;
         /// <summary>
         /// The decorator is used to provide an Adorner layer which is needed to show UI highlights
         /// for focus etc.  In the pure-Avalon case, this would be handled by Window
@@ -50,8 +49,6 @@ namespace System.Windows.Forms.Integration
         private AvalonAdapter _hostContainerInternal;
         private bool _backColorTransparent;
         private SW.UIElement _child;
-
-        private bool _processingWmInputLangChanged;  // Flag to prevent re-entrancy when processing WM_INPUTLANGCHANGED
 
         #region Constructors
         /// <summary>
@@ -102,7 +99,7 @@ namespace System.Windows.Forms.Integration
             // Apply the child's scaling, if any
             Vector scale = (Child == null ? new Vector(1d, 1d) : HostUtils.GetScale(Child));
 
-            Size constraints = Convert.ToSystemWindowsSize(proposedSize, scale);
+            Size constraints = Convert.ToSystemWindowsSize(proposedSize, scale, DpiScale, DpiScale);
 
             // At this point, an unbounded value is represented by Int32.MaxValue: WPF wants double.PositiveInfinity.
             if (constraints.Width == Int32.MaxValue) { constraints.Width = Double.PositiveInfinity; }
@@ -110,7 +107,7 @@ namespace System.Windows.Forms.Integration
 
             // Request that control recompute desired size with new constraints.
             _decorator.Measure(constraints);
-            SD.Size prefSize = Convert.ToSystemDrawingSize(_decorator.DesiredSize, scale);
+            SD.Size prefSize = Convert.ToSystemDrawingSize(_decorator.DesiredSize, scale, DpiScale, DpiScale);
 
             // WindowsForms guarantees results will be bounded by control Min/MaxSize
             prefSize = HostUtils.IntersectSizes(prefSize, HostUtils.ConvertZeroToUnbounded(MaximumSize));
@@ -160,11 +157,6 @@ namespace System.Windows.Forms.Integration
             get { return HostContainerInternal; }
         }
 
-        internal HwndSource HwndSource
-        {
-            get { return _hwndSource; }
-        }
-
         /// <summary>
         /// Indicates that the Child property has been changed.
         /// </summary>
@@ -183,11 +175,6 @@ namespace System.Windows.Forms.Integration
             }
             set
             {
-                if (value != null && !OperatingSystem.IsWindows())
-                {
-                    throw NotSupported();
-                }
-
                 UIElement oldValue = Child;
 
                 _child = value;
@@ -215,24 +202,6 @@ namespace System.Windows.Forms.Integration
             }
         }
 
-        /// <summary>
-        ///     If focus on HwndSource, we need to return true here.
-        /// </summary>
-        public override bool Focused
-        {
-            get
-            {
-                if( IsHandleCreated )
-                {
-                    // observe that the EH.Child may be null and still it has an HwndSource.
-                    IntPtr focusHandle = UnsafeNativeMethods.GetFocus();
-                    return (focusHandle == this.Handle || (this.HwndSource != null && focusHandle == this.HwndSource.Handle));
-                }
-
-                return false;
-            }
-        }
-
         protected override SWF.ImeMode ImeModeBase
         {
             get
@@ -253,24 +222,11 @@ namespace System.Windows.Forms.Integration
             }
         }
 
-        /// <summary>
-        ///    Raises the EnabledChanged event
-        /// </summary>
-        protected override void OnEnabledChanged(EventArgs e)
-        {
-            base.OnEnabledChanged(e);
-
-            if (this.HwndSource != null && this.HwndSource.Handle != IntPtr.Zero)
-            {
-                NativeMethodsSetLastError.EnableWindow(this.HwndSource.Handle, this.Enabled);
-            }
-        }
-
         private void OnChildChanged(UIElement oldChild)
         {
             if (this.Child != null)
             {
-                SyncHwndSrcImeStatus();
+                SyncImeStatus();
             }
 
             if (ChildChanged != null)
@@ -296,7 +252,7 @@ namespace System.Windows.Forms.Integration
         protected override void OnGotFocus(EventArgs e)
         {
             base.OnGotFocus(e);
-            SyncHwndSrcImeStatus();
+            SyncImeStatus();
             _decorator.Focus();
         }
 
@@ -315,7 +271,7 @@ namespace System.Windows.Forms.Integration
                 DesignerProperties.SetIsInDesignMode(childFrameworkElement, this.DesignMode);
 
                 Vector scale = HostUtils.GetScale(childFrameworkElement);
-                SD.Size maxElementSize = Convert.ToSystemDrawingSize(new Size(childFrameworkElement.MaxWidth, childFrameworkElement.MaxHeight), scale);
+                SD.Size maxElementSize = Convert.ToSystemDrawingSize(new Size(childFrameworkElement.MaxWidth, childFrameworkElement.MaxHeight), scale, DpiScale, DpiScale);
                 SD.Size priorMaxSize = HostUtils.ConvertZeroToUnbounded(MaximumSize);
                 int maxWidth = Math.Min(priorMaxSize.Width, maxElementSize.Width);
                 int maxHeight = Math.Min(priorMaxSize.Height, maxElementSize.Height);
@@ -377,50 +333,38 @@ namespace System.Windows.Forms.Integration
         }
 
         /// <internalonly>
-        ///     Hide GDI painting because the HwndTarget is going to just bitblt the root
-        ///     visual on top of everything.
+        ///     Paints the hosted element over the background of the control.
         /// </internalonly>
         [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
         protected override void OnPaint(SWF.PaintEventArgs e)
         {
+            PaintContent(e.Graphics);
             base.OnPaint(e);
         }
 
         /// <internalonly>
-        ///     Paint our parent's background into an offscreen HBITMAP.
-        ///     We then draw this as our background in the hosted Avalon
-        ///     control's Render() method to support WinForms->Avalon transparency.
+        ///     Paints the background of the control, or what is behind the control when it is transparent.
         /// </internalonly>
         [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
         protected override void OnPaintBackground(SWF.PaintEventArgs pevent)
         {
-            base.OnPaintBackground(pevent);
-            _decorator.InvalidateVisual();
-        }
-
-        internal void InvokePaintBackgroundAndPaint(SWF.Control control, SWF.PaintEventArgs args)
-        {
-            this.InvokePaintBackground(control, args);
-            this.InvokePaint(control, args);
+            if (_backColorTransparent && Parent != null)
+            {
+                PaintParentBehind(pevent);
+            }
+            else
+            {
+                base.OnPaintBackground(pevent);
+            }
         }
 
         /// <summary>
         /// Renders the control using the provided Graphics object.
         /// </summary>
         /// <param name="e"></param>
-        [ResourceExposure(ResourceScope.None)]
-        // Resource consumption: HostUtils.GetBitmapFromRenderTargetBitmap.
-        [ResourceConsumption(ResourceScope.Machine, ResourceScope.Machine)]
         protected override void OnPrint(PaintEventArgs e)
         {
-            SWMI.RenderTargetBitmap renderBitmap = HostUtils.GetBitmapForFrameworkElement(_decorator);
-            if (renderBitmap != null)
-            {
-                using (SD.Bitmap bitmap = HostUtils.GetBitmapFromRenderTargetBitmap(this, renderBitmap, new Point(0, 0)))
-                {
-                    e.Graphics.DrawImage(bitmap, SD.Point.Empty);
-                }
-            }
+            PaintContent(e.Graphics);
         }
 
         #endregion rendering
@@ -437,8 +381,7 @@ namespace System.Windows.Forms.Integration
                                                         ? SWI.FocusNavigationDirection.First
                                                         : SWI.FocusNavigationDirection.Last);
 
-                //Currently ignore TabInto's return value
-                (_hwndSource as IKeyboardInputSink).TabInto(request);
+                _decorator.MoveFocus(request);
             }
             else
             {
@@ -446,32 +389,6 @@ namespace System.Windows.Forms.Integration
             }
 
             base.Select(directed, forward);
-        }
-
-        /// <summary>
-        ///     Processes a command key, ensuring that the hosted element has an
-        ///     opportunity to handle the command before normal Windows Forms processing.
-        /// </summary>
-        /// <internal>
-        ///     This will try see if the pressed key is an Avalon accelerator, if so it returns TRUE,
-        ///     which tells WinForms to stop trying to process this key.
-        /// </internal>
-        protected override bool ProcessCmdKey(ref System.Windows.Forms.Message msg, System.Windows.Forms.Keys keyData)
-        {
-            MSG msg2 = Convert.ToSystemWindowsInteropMSG(msg);
-            SWI.ModifierKeys modifiers = Convert.ToSystemWindowsInputModifierKeys(keyData);
-
-            // Let the AvalonAdapter know that ElementHost is currently processing a TabKey
-            _hostContainerInternal?.ProcessingTabKeyFromElementHost = (keyData & SWF.Keys.Tab) == SWF.Keys.Tab;
-
-            bool result = (_hwndSource as IKeyboardInputSink).TranslateAccelerator(ref msg2, modifiers);
-
-            // _hostContainerInternal can be disposed if the control is closed using keyboard.
-            if (_hostContainerInternal != null && _hostContainerInternal.ProcessingTabKeyFromElementHost) {
-                _hostContainerInternal.ProcessingTabKeyFromElementHost = false;
-            }
-
-            return result || base.ProcessCmdKey(ref msg, keyData);
         }
 
         /// <summary>
@@ -485,14 +402,14 @@ namespace System.Windows.Forms.Integration
         protected override bool ProcessMnemonic(char charCode)
         {
             string upperKey = Char.ToUpper(charCode, CultureInfo.CurrentCulture).ToString();
-            if (SWI.AccessKeyManager.IsKeyRegistered(_hwndSource, upperKey))
+            if (_source is not null && SWI.AccessKeyManager.IsKeyRegistered(_source, upperKey))
             {
                 // ProcessKey doesn't return enough information for us to handle
                 // mnemonic cycling reliably.  I.e. we can't tell the difference
                 // between a key which wasn't processed (returns false) from the
                 // case where there is just one element with this key registered
                 // (also returns false).
-                SWI.AccessKeyManager.ProcessKey(_hwndSource, upperKey, false);
+                SWI.AccessKeyManager.ProcessKey(_source, upperKey, false);
                 return true;
             }
             else
@@ -520,8 +437,7 @@ namespace System.Windows.Forms.Integration
         /// </summary>
         private void InputManager_PostProcessInput(object sender, SWI.ProcessInputEventArgs e)
         {
-            IKeyboardInputSink ikis = _hwndSource as IKeyboardInputSink;
-            if (ikis == null || !ikis.HasFocusWithin())
+            if (!_decorator.IsKeyboardFocusWithin)
             {
                 return;
             }
@@ -552,129 +468,13 @@ namespace System.Windows.Forms.Integration
         #endregion Keyboarding
 
         #region Window Handling & Misc
-        // Its answer for what is no window at all is zero.
-        private const uint GaParent = 1;
-
-        private static PlatformNotSupportedException NotSupported() =>
-            new("ElementHost cannot show WPF content in a Windows Forms form with OpenAvalon yet. Use a WPF window with a WindowsFormsHost instead.");
-
-        /// <internalonly>
-        ///     Raises the HandleCreated event.
-        /// </internalonly>
-        protected override void OnHandleCreated(EventArgs e)
-        {
-            // The portable Windows Forms has no window of Win32 that could be the parent, on Windows neither.
-            if (!OperatingSystem.IsWindows() || UnsafeNativeMethods.GetAncestor(Handle, GaParent) == IntPtr.Zero)
-            {
-                throw NotSupported();
-            }
-
-            // We are about to call into WPF, and possibly from a callstack unrelated to WPF at all.
-            // WPF needs to install its synchronization context, exception handlers, etc. So just
-            // do it the normal way through Invoke.
-            SWT.Dispatcher.CurrentDispatcher.Invoke(()=>
-            {
-                if (_hwndSource != null)
-                {
-                    DisposeHWndSource();
-                }
-                SWF.CreateParams cp = this.CreateParams;
-
-                HwndSourceParameters HWSParam = new HwndSourceParameters(this.Text, cp.Width, cp.Height)
-                {
-                    WindowClassStyle = cp.ClassStyle,
-                    WindowStyle = cp.Style,
-                    ExtendedWindowStyle = cp.ExStyle,
-                    ParentWindow = Handle,
-                    HwndSourceHook = HwndSourceHook
-                };
-
-                _hwndSource = new HwndSource(HWSParam)
-                {
-                    RootVisual = _decorator
-                };
-                //For keyboarding: Set the IKeyboardInputSite so that keyboard interop works...
-                (_hwndSource as IKeyboardInputSink).KeyboardInputSite = (HostContainerInternal as IKeyboardInputSite);
-            });
-
-            base.OnHandleCreated(e);
-        }
-
         /// <summary>
-        ///     Hook for the HwndSource.WndProc.
+        ///     Tells the hosted elements whether they may use the input method.
         /// </summary>
-        private IntPtr HwndSourceHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        internal void SyncImeStatus()
         {
-            switch (msg)
-            {
-                case NativeMethods.WM_SETFOCUS:
-                    if (wParam != Handle)
-                    {
-                        // wParam != Handle means focus was lost by a window different from this (EH).
-                        // The message was sent directly to the HwndSource (by direct mouse input).
-                        // We need to notify Winforms so it can set the active control and in turn
-                        // notify Control.ActiveXImpl in case we are hosted in an unmanaged app.
-                        // EH will set focus back to the WPF control from its OnGotFocus method.
-                        this.Focus();
-                    }
-                    break;
-
-                case NativeMethods.WM_KILLFOCUS:
-                    if (!this.Focused)
-                    {
-                        UnsafeNativeMethods.SendMessage(new HandleRef(this, this.Handle), msg, wParam, lParam);
-                    }
-                    break;
-
-                case NativeMethods.WM_INPUTLANGCHANGE:
-                    OnHwndSrcWmInputLangChange(msg, wParam, lParam, ref handled);
-                    break;
-
-                case NativeMethods.WM_IME_NOTIFY:
-                    OnHwndSrcWmImeNotify(msg, wParam, lParam, ref handled);
-
-                    break;
-            }
-
-            return IntPtr.Zero; // This value depends on the message being processed, see MSDN for the particular message.
-        }
-
-        private void SetHWndSourceWindowPos()
-        {
-            if (_hwndSource != null)
-            {
-                SafeNativeMethods.SetWindowPos(_hwndSource.Handle, NativeMethods.HWND_TOP, 0, 0, this.Width, this.Height, 0);
-            }
-        }
-
-        /// <summary>
-        ///     Synchronizes the HwndSource context status to the ElementHost's
-        /// </summary>
-        internal bool SyncHwndSrcImeStatus()
-        {
-            Debug.WriteLineIf(HostUtils.ImeMode.Level >= TraceLevel.Info, "Inside SyncHwndSrcImeStatus(), this = " + this);
-            Debug.Indent();
-
-            bool handled = false;
-
-            if (this.HwndSource != null)
-            {
-                ImeMode ehImeMode = this.ImeMode != ImeMode.NoControl ? this.ImeMode : SWF.Control.PropagatingImeMode;
-                ImeMode hsImeMode = SWF.ImeContext.GetImeMode(this.HwndSource.Handle);
-
-                SetChildElementsIsImeEnabled(this.Child, ehImeMode != ImeMode.Disable);
-
-                if (ehImeMode != hsImeMode)
-                {
-                    SWF.ImeContext.SetImeStatus(ehImeMode, this.HwndSource.Handle);
-                }
-
-                handled = true;
-            }
-
-            Debug.Unindent();
-
-            return handled;
+            ImeMode imeMode = this.ImeMode != ImeMode.NoControl ? this.ImeMode : SWF.Control.PropagatingImeMode;
+            SetChildElementsIsImeEnabled(this.Child, imeMode != ImeMode.Disable);
         }
 
         /// <summary>
@@ -706,123 +506,6 @@ namespace System.Windows.Forms.Integration
         }
 
         /// <summary>
-        ///     Handles HwndSrc WM_INPUTLANGCHANGED.
-        /// </summary>
-        private void OnHwndSrcWmInputLangChange(int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-        {
-            Debug.WriteLineIf(HostUtils.ImeMode.Level >= TraceLevel.Info, "Inside OnHwndSrcWmInputLangChange(), this = " + this);
-            Debug.Indent();
-
-            if (!_processingWmInputLangChanged)
-            {
-                _processingWmInputLangChanged = true;
-
-                try
-                {
-                    // IME is being attached, notify the ElementHost to update its handle context, it in turn will pass
-                    // the message to the HwndSource to update its context too.
-                    OnHwndSourceMsgNotifyElementHost(msg, wParam, lParam);
-                    handled = true;
-                }
-                finally
-                {
-                    _processingWmInputLangChanged = false;
-                }
-            }
-
-            Debug.Unindent();
-        }
-
-
-        /// <summary>
-        ///     Handles HwndSrc WM_IME_NOTIFY.
-        /// </summary>
-        private void OnHwndSrcWmImeNotify(int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-        {
-            Debug.WriteLineIf(HostUtils.ImeMode.Level >= TraceLevel.Info, "Inside OnHwndSrcWmImeNotify(), this = " + this);
-            Debug.Indent();
-
-            handled = false;
-
-            if (SWF.ImeModeConversion.IsCurrentConversionTableSupported) // TODO: remove this condition?
-            {
-                if (wParam == (IntPtr)NativeMethods.IMN_SETCONVERSIONMODE || wParam == (IntPtr)NativeMethods.IMN_SETOPENSTATUS)
-                {
-                    // IME context mode has been changed by interaction or a different IME has been attached,
-                    // notify EH to update its ImeMode property if needed.
-                    ImeMode hsImeMode = SWF.ImeContext.GetImeMode(this.HwndSource.Handle);
-                    ImeMode ehImeMode = this.ImeMode;
-
-                    if (hsImeMode != ehImeMode)
-                    {
-                        OnHwndSourceMsgNotifyElementHost(msg, wParam, lParam);
-                    }
-
-                    handled = true;
-                }
-            }
-
-            Debug.Unindent();
-        }
-
-        /// <summary>
-        ///     Passes a msg sent to the HwndSource into the ElementHost for preprocessing.
-        /// </summary>
-        private void OnHwndSourceMsgNotifyElementHost(int msg, IntPtr wParam, IntPtr lParam)
-        {
-            Debug.WriteLineIf(HostUtils.ImeMode.Level >= TraceLevel.Verbose, "Inside OnHwndSourceMsgNotifyElementHost()");
-            Debug.Indent();
-
-            UnsafeNativeMethods.SendMessage(new HandleRef(this, this.Handle), msg, wParam, lParam);
-
-            Debug.Unindent();
-        }
-
-        /// <summary>
-        /// Processes Windows messages.
-        /// </summary>
-        /// <param name="m"></param>
-        protected override void WndProc(ref Message m)
-        {
-            switch (m.Msg)
-            {
-                case NativeMethods.WM_MOVE:
-                case NativeMethods.WM_SIZE:
-                case NativeMethods.WM_WINDOWPOSCHANGED:
-                case NativeMethods.WM_WINDOWPOSCHANGING:
-                    base.WndProc(ref m);
-                    SetHWndSourceWindowPos();
-                    break;
-                case NativeMethods.WM_PARENTNOTIFY:
-                case NativeMethods.WM_REFLECT + NativeMethods.WM_PARENTNOTIFY:
-                    base.WndProc(ref m);
-                    if (HostUtils.LOWORD(m.WParam) == NativeMethods.WM_CREATE)
-                    {
-                        this.BeginInvoke(new MethodInvoker(SetHWndSourceWindowPos));
-                    }
-                    break;
-                case NativeMethods.WM_SETREDRAW:
-                    if (!DesignMode && m.WParam == IntPtr.Zero)
-                    {
-                        base.WndProc(ref m);
-                    }
-                    break;
-                case NativeMethods.WM_KILLFOCUS:
-                    // if focus is being set on the HwndSource then we should prevent LostFocus by
-                    // handling this message.
-                    if (this.HwndSource == null || this.HwndSource.Handle != m.WParam)
-                    {
-                        base.WndProc(ref m);
-
-                    }
-                    break;
-                default:
-                    base.WndProc(ref m);
-                    break;
-            }
-        }
-
-        /// <summary>
         ///     Scales the parent container and the Windows Forms control.
         /// </summary>
         /// <param name="dx"></param>
@@ -850,10 +533,7 @@ namespace System.Windows.Forms.Integration
                 {
                     try
                     {
-                        if (_hwndSource != null)
-                        {
-                            DisposeHWndSource();
-                        }
+                        DisposeSource();
                     }
                     finally
                     {
@@ -867,14 +547,6 @@ namespace System.Windows.Forms.Integration
             base.Dispose(disposing);
         }
 
-        private void DisposeHWndSource()
-        {
-            //For keyboarding: As per comment in the Avalon code, this is set to null before disposal
-            (_hwndSource as IKeyboardInputSink).KeyboardInputSite = null;
-
-            _hwndSource.Dispose();
-            _hwndSource = null;
-        }
         #endregion Window Handling & Misc
 
         #region Property Mapping
@@ -1700,7 +1372,7 @@ namespace System.Windows.Forms.Integration
         {
             get
             {
-                return (_hostControl.HwndSource as IKeyboardInputSink);
+                return SW.PresentationSource.FromVisual(this) as IKeyboardInputSink;
             }
         }
         #endregion IKeyboardInputSite

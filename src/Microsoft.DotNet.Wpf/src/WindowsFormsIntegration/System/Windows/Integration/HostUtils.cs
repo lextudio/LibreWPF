@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.IO;
@@ -162,43 +162,6 @@ namespace System.Windows.Forms.Integration
             else
             {
                 return GetBitmapForOpaqueWindowsFormsHost(host, brush);
-            }
-        }
-
-        [ResourceExposure(ResourceScope.Machine)]
-        // Resource consumption: new Bitmap, which is machine-wide, and new PaintEventArgs, which is process-wide
-        [ResourceConsumption(ResourceScope.Machine | ResourceScope.Process, ResourceScope.Machine | ResourceScope.Process)]
-        internal static SD.Bitmap GetBitmapOfControl(Control control, ElementHost host)
-        {
-            if (control.ClientRectangle.Width == 0 || control.ClientRectangle.Height == 0)
-            {
-                return null;
-            }
-
-            SD.Bitmap bitmap = new SD.Bitmap(control.ClientRectangle.Width, control.ClientRectangle.Height);
-            using (SD.Graphics g = SD.Graphics.FromImage(bitmap))
-            {
-                using (PaintEventArgs args = new PaintEventArgs(g, control.ClientRectangle))
-                {
-                    host.InvokePaintBackgroundAndPaint(control, args);
-                }
-            }
-            return bitmap;
-        }
-
-        [ResourceExposure(ResourceScope.Machine)]
-        // Resource consumption: new Bitmap, which is machine-wide, and Graphics.FromImage, which is process-wide
-        [ResourceConsumption(ResourceScope.Machine | ResourceScope.Process, ResourceScope.Machine | ResourceScope.Process)]
-        internal static SD.Bitmap GetCoveredPortionOfBitmap(Control parentControl, ElementHost childElementHost)
-        {
-            using (SD.Bitmap parentBitmap = GetBitmapOfControl(parentControl, childElementHost))
-            {
-                SD.Bitmap returnBitmap = new SD.Bitmap(childElementHost.ClientRectangle.Width, childElementHost.ClientRectangle.Height);
-                using (SD.Graphics g = SD.Graphics.FromImage(returnBitmap))
-                {
-                    g.DrawImage(parentBitmap, -childElementHost.Left, -childElementHost.Top);
-                }
-                return returnBitmap;
             }
         }
 

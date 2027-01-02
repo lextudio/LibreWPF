@@ -3,6 +3,7 @@
 
 using System.Collections.Generic;
 using System.Windows.Interop;
+using LibreWinForms.Platform;
 using MS.Win32;
 using ProGPU.Wpf.Interop;
 
@@ -12,7 +13,8 @@ using SWF = System.Windows.Forms;
 namespace System.Windows.Forms.Integration
 {
     /// <summary>
-    /// Takes the input from WPF's windows while a modal form or dialog of the portable Windows Forms is open.
+    /// Takes the input from WPF's windows while a modal form or dialog of the portable Windows Forms is open, and names the one
+    /// that owns it.
     /// </summary>
     /// <remarks>
     /// Microsoft's Windows Forms disables every window of the thread that is visible and enabled (EnumThreadWindows). The
@@ -29,6 +31,7 @@ namespace System.Windows.Forms.Integration
         /// <summary>Starts for the calling thread, whose Windows Forms has to be registered.</summary>
         internal static void Follow()
         {
+            LibreHostWindows.SetActiveWindowSource(GetActiveWindow);
             SWF.Application.EnterThreadModal += (_, _) =>
                 // Not the media backend: on Windows it stays WindowsMil also with the windows of a portable host.
                 s_leave = SW.PortableWindowActivationService.IsEnabled ? DisablePortableWindows()
@@ -39,6 +42,26 @@ namespace System.Windows.Forms.Integration
                 s_leave = null;
                 leave?.Invoke();
             };
+        }
+
+        /// <summary>The window that owns a dialog which is shown without an owner.</summary>
+        private static LibreHandle GetActiveWindow()
+        {
+            SW.Window active = null;
+            foreach (SW.PresentationSource source in SW.PresentationSource.CurrentSources)
+            {
+                if (source.CheckAccess() && !source.IsDisposed && source.RootVisual is SW.Window { IsVisible: true } window
+                    && (window.IsActive || (active is null && window == SW.Application.Current?.MainWindow)))
+                {
+                    active = window;
+                    if (window.IsActive)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            return active is null ? default : new LibreHandle(new WindowInteropHelper(active).Handle, LibreHandleKind.Window);
         }
 
         private static Action DisablePortableWindows()

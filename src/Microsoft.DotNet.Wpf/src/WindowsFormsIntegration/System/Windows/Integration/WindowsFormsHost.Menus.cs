@@ -388,7 +388,19 @@ namespace System.Windows.Forms.Integration
                 Send(LibreInputEventKind.PointerLeave, e, LibrePointerButton.None);
             }
 
-            private void Send(LibreInputEventKind kind, System.Windows.Input.MouseEventArgs e, LibrePointerButton button)
+            // A drop-down list scrolls with the wheel. The position is sent as for a button.
+            protected override void OnMouseWheel(MouseWheelEventArgs e)
+            {
+                base.OnMouseWheel(e);
+                if (e.Delta != 0)
+                {
+                    Send(LibreInputEventKind.PointerWheel, e, LibrePointerButton.None, e.Delta);
+                }
+
+                e.Handled = true;
+            }
+
+            private void Send(LibreInputEventKind kind, System.Windows.Input.MouseEventArgs e, LibrePointerButton button, int wheel = 0)
             {
                 Point position = e.GetPosition(this);
                 _events.Input(WithClickCount(new LibreInputEvent(
@@ -400,7 +412,7 @@ namespace System.Windows.Forms.Integration
                     new LibrePoint(
                         Convert.ToBoundedInt(position.X * _host.VisualPixelsPerUnitX),
                         Convert.ToBoundedInt(position.Y * _host.VisualPixelsPerUnitY)),
-                    default,
+                    new LibrePoint(0, wheel),
                     button), e));
             }
         }

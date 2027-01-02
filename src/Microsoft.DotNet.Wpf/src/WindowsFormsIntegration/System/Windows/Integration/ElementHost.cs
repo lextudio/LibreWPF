@@ -183,6 +183,11 @@ namespace System.Windows.Forms.Integration
             }
             set
             {
+                if (value != null && !OperatingSystem.IsWindows())
+                {
+                    throw NotSupported();
+                }
+
                 UIElement oldValue = Child;
 
                 _child = value;
@@ -547,11 +552,23 @@ namespace System.Windows.Forms.Integration
         #endregion Keyboarding
 
         #region Window Handling & Misc
+        // Its answer for what is no window at all is zero.
+        private const uint GaParent = 1;
+
+        private static PlatformNotSupportedException NotSupported() =>
+            new("ElementHost cannot show WPF content in a Windows Forms form with OpenAvalon yet. Use a WPF window with a WindowsFormsHost instead.");
+
         /// <internalonly>
         ///     Raises the HandleCreated event.
         /// </internalonly>
         protected override void OnHandleCreated(EventArgs e)
         {
+            // The portable Windows Forms has no window of Win32 that could be the parent, on Windows neither.
+            if (!OperatingSystem.IsWindows() || UnsafeNativeMethods.GetAncestor(Handle, GaParent) == IntPtr.Zero)
+            {
+                throw NotSupported();
+            }
+
             // We are about to call into WPF, and possibly from a callstack unrelated to WPF at all.
             // WPF needs to install its synchronization context, exception handlers, etc. So just
             // do it the normal way through Invoke.

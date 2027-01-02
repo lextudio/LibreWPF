@@ -341,6 +341,41 @@ namespace System.Windows.Forms.Integration
             ForwardPointer(LibreInputEventKind.PointerUp, e, ToLibreButton(e.ChangedButton));
         }
 
+        // WPF and the portable Forms input count a wheel step alike: 120, positive away from the user.
+        protected override void OnMouseWheel(MouseWheelEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            if (Child == null || e.Delta == 0)
+            {
+                return;
+            }
+
+            // A step that no control takes reaches the container, and then what holds the host scrolls, as on Windows.
+            bool isTaken = true;
+            void Pass(object sender, System.Windows.Forms.MouseEventArgs args) => isTaken = args is System.Windows.Forms.HandledMouseEventArgs { Handled: true };
+            _hostContainerInternal.MouseWheel += Pass;
+            try
+            {
+                LibreControlHosting.DispatchInput(
+                    _hostContainerInternal,
+                    new LibreInputEvent(
+                        LibreInputEventKind.PointerWheel,
+                        Environment.TickCount64,
+                        CurrentModifiers(),
+                        default,
+                        null,
+                        ToWinFormsPoint(e),
+                        new LibrePoint(0, e.Delta),
+                        LibrePointerButton.None));
+            }
+            finally
+            {
+                _hostContainerInternal.MouseWheel -= Pass;
+            }
+
+            e.Handled = isTaken;
+        }
+
         protected override void OnMouseMove(System.Windows.Input.MouseEventArgs e)
         {
             base.OnMouseMove(e);

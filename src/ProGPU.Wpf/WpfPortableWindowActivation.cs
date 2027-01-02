@@ -1546,7 +1546,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
         _showActivated = !state.HasShowActivated || state.ShowActivated;
         _ownerWindow = state.HasOwner ? state.Owner : null;
         // ShowDialog enters the modal scope of its window before it shows it.
-        _isShownAsDialog = PortableModalInputScope.IsActive && PortableModalInputScope.AllowsInput(Window);
+        _isShownAsDialog = ReferenceEquals(PortableModalInputScope.CurrentWindow, Window);
         UpdateNonActivatingOwnedWindowRegistration();
     }
 

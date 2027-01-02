@@ -342,6 +342,33 @@ public sealed partial class WpfPortableWindowActivationTests
         Assert.True(ownerAllowed && dialogAllowed && popupAllowed);
     }
 
+    // A modal dialog of Windows Forms: the windows open at its start, not a window it opens itself.
+    [Fact]
+    public void DialogOfAnotherFrameworkTakesInputFromTheOpenWindowsOnly()
+    {
+        object open = new(), dialog = new(), later = new();
+        PortableModalInputScope forms = PortableModalInputScope.Disable([open]);
+        Assert.True(PortableModalInputScope.IsActive);
+        Assert.Null(PortableModalInputScope.CurrentWindow);
+        Assert.False(PortableModalInputScope.AllowsInput(open));
+        Assert.True(PortableModalInputScope.AllowsInput(later));
+        Assert.True(PortableModalInputScope.AllowsInput(null));
+        PortableModalInputScope nested = PortableModalInputScope.Enter(dialog);
+        Assert.False(PortableModalInputScope.AllowsInput(later) || PortableModalInputScope.AllowsInput(null));
+        using (PortableModalInputScope.Disable([dialog]))
+        {
+            Assert.False(PortableModalInputScope.AllowsInput(dialog) || PortableModalInputScope.AllowsInput(open));
+        }
+        Assert.True(PortableModalInputScope.AllowsInput(dialog));
+
+        // The form ends first: its release waits for the dialog on top of it.
+        forms.ReleaseAfterNative(static completed => completed(), new System.IO.MemoryStream());
+        Assert.False(PortableModalInputScope.AllowsInput(open));
+        nested.Dispose();
+        Assert.True(PortableModalInputScope.AllowsInput(open));
+        Assert.False(PortableModalInputScope.IsActive);
+    }
+
     [Fact]
     public void ClipboardRegistrationUsesTypedInteropServiceOnly()
     {

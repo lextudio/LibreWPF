@@ -17,6 +17,27 @@ namespace MS.Win32
         [ResourceExposure(ResourceScope.None)]
         public static extern IntPtr GetFocus();
 
+        [DllImport(ExternDll.User32, ExactSpelling = true)]
+        internal static extern IntPtr GetActiveWindow();
+
+        [DllImport(ExternDll.User32, ExactSpelling = true)]
+        internal static extern IntPtr SetActiveWindow(IntPtr hWnd);
+
+        [DllImport(ExternDll.User32, ExactSpelling = true)]
+        internal static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
+
+        [DllImport(ExternDll.User32, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool EnableWindow(IntPtr hWnd, [MarshalAs(UnmanagedType.Bool)] bool enable);
+
+        [DllImport(ExternDll.User32, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool IsWindowEnabled(IntPtr hWnd);
+
+        [DllImport(ExternDll.User32, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool IsWindowVisible(IntPtr hWnd);
+
         [DllImport(ExternDll.User32, ExactSpelling = true, CharSet = CharSet.Auto)]
         [ResourceExposure(ResourceScope.None)]
         internal static extern IntPtr SetParent(IntPtr hWnd, IntPtr hWndParent);

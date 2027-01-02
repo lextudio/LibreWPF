@@ -12,36 +12,62 @@ public sealed partial class PortableModalInputScope : IDisposable
     private readonly int _threadId = Environment.CurrentManagedThreadId;
     private PortableModalInputScope? _previous;
     private object? _window;
+    // Set: these windows get no input, every other one keeps what it had. Null: only _window gets input.
+    private HashSet<object>? _disabledWindows;
     private bool _disposed;
     private bool _nativeReleaseRequested;
     private bool _nativeReleaseCompleted;
     private IDisposable? _afterRelease;
     private System.Runtime.ExceptionServices.ExceptionDispatchInfo? _releaseFailure;
 
-    private PortableModalInputScope(object window)
+    private PortableModalInputScope(object? window, HashSet<object>? disabledWindows)
     {
         _window = window;
+        _disabledWindows = disabledWindows;
         _previous = s_current;
         s_current = this;
     }
 
     public static bool IsActive => s_current != null;
-    /// <summary>The only window that gets input now, or null without a modal scope. The scope of a native dialog names an object that is no window.</summary>
+    /// <summary>The only window that gets input now, or null without a modal scope or when the dialog belongs to another framework. The scope of a native dialog names an object that is no window.</summary>
     public static object? CurrentWindow => s_current?._window;
     public bool IsCurrent => !_disposed && ReferenceEquals(s_current, this);
     public bool IsReleased => _disposed;
 
     /// <summary>Unknown ownership is rejected while a modal scope is active.</summary>
-    public static bool AllowsInput(object? owningWindow) =>
-        s_current == null || ReferenceEquals(s_current._window, owningWindow);
+    public static bool AllowsInput(object? owningWindow)
+    {
+        PortableModalInputScope? scope = s_current;
+        while (scope?._disabledWindows is { } disabled)
+        {
+            if (owningWindow != null && disabled.Contains(owningWindow)) return false;
+            scope = scope._previous;
+        }
+        return scope == null || ReferenceEquals(scope._window, owningWindow);
+    }
 
     /// <summary>Enter before showing the dialog; dispose when its source ends modality.</summary>
     public static PortableModalInputScope Enter(object window)
     {
         ArgumentNullException.ThrowIfNull(window);
+        return Enter(window, null);
+    }
+
+    /// <summary>
+    /// A dialog of another framework on this thread: as Win32 does for a modal loop, it takes the input from the
+    /// windows that are open now. A window opened later, and content that belongs to no window, keep theirs.
+    /// </summary>
+    public static PortableModalInputScope Disable(IEnumerable<object> windows)
+    {
+        ArgumentNullException.ThrowIfNull(windows);
+        return Enter(null, new HashSet<object>(windows, ReferenceEqualityComparer.Instance));
+    }
+
+    private static PortableModalInputScope Enter(object? window, HashSet<object>? disabledWindows)
+    {
         EnsureNotPublishing();
         s_current?._releaseFailure?.Throw();
-        var scope = new PortableModalInputScope(window);
+        var scope = new PortableModalInputScope(window, disabledWindows);
         try
         {
             PublishInputPolicy();
@@ -52,6 +78,7 @@ public sealed partial class PortableModalInputScope : IDisposable
             s_current = scope._previous;
             scope._previous = null;
             scope._window = null;
+            scope._disabledWindows = null;
             scope._disposed = true;
             try { PublishInputPolicy(); }
             catch (Exception rollback) { throw new AggregateException(failure, rollback); }
@@ -126,6 +153,7 @@ public sealed partial class PortableModalInputScope : IDisposable
             s_current = current._previous;
             current._previous = null;
             current._window = null;
+            current._disabledWindows = null;
             current._disposed = true;
             IDisposable? afterRelease = current._afterRelease;
             current._afterRelease = null;

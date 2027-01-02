@@ -812,7 +812,7 @@ namespace System.Windows
                 // Reject malformed owner cycles without per-pointer scratch allocations.
                 if (root != null && ReferenceEquals(root, fast)) return false;
             }
-            return false;
+            return PortableModalInputScope.AllowsInput(null);
         }
 
         private static UIElement GetPopupInputOwnerRoot(UIElement root)

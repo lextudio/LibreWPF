@@ -28,6 +28,7 @@ namespace System.Windows.Forms.Integration
         private readonly Dispatcher _wpf = Dispatcher.CurrentDispatcher;
         private readonly DispatcherTimer _timer;
         private int _isRequested;
+        private bool _followsModality;
 
         private PortableFormsPump()
         {
@@ -44,6 +45,7 @@ namespace System.Windows.Forms.Integration
             PortableFormsPump pump = new();
             if (Forms is { } forms)
             {
+                pump.FollowModality();
                 forms.SetHost(pump.Request);
                 pump._wpf.ShutdownFinished += (_, _) => forms.SetHost(null);
             }
@@ -71,6 +73,7 @@ namespace System.Windows.Forms.Integration
                     // A Forms callback can open a nested WPF loop (ShowDialog, MessageBox), which must keep pumping Forms.
                     // A nested turn does what DoEvents inside a Forms handler does.
                     Arm();
+                    FollowModality();
                     SWF.Application.DoEvents();
                 }
             }
@@ -83,6 +86,16 @@ namespace System.Windows.Forms.Integration
             finally
             {
                 Arm();
+            }
+        }
+
+        // Needs the platform, which a program can register after the first host.
+        private void FollowModality()
+        {
+            if (!_followsModality)
+            {
+                _followsModality = true;
+                PortableFormsModality.Follow();
             }
         }
 

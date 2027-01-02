@@ -36,6 +36,7 @@
     <Compile Include="System\Windows\Integration\HostUtils.cs" />
     <Compile Include="System\Windows\Integration\IntegrationExceptionEventArgs.cs" />
     <Compile Include="System\Windows\Integration\LayoutExceptionEventArgs.cs" />
+    <Compile Include="System\Windows\Integration\PortableFormsModality.cs" />
     <Compile Include="System\Windows\Integration\PortableFormsPump.cs" />
     <Compile Include="System\Windows\Integration\PropertyMap.cs" />
     <Compile Include="System\Windows\Integration\PropertyMappingExceptionEventArgs.cs" />

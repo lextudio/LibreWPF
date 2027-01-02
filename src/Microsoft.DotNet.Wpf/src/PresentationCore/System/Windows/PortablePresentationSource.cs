@@ -77,6 +77,20 @@ namespace System.Windows
         /// </summary>
         internal Func<bool> KeyboardFocusRequested { get; set; }
 
+        /// <summary>Called when <see cref="HasMouseCapture"/> may have changed.</summary>
+        internal Action MouseCaptureChanged { get; set; }
+
+        /// <summary>Whether an element of this source has the mouse, as far as the source has to provide for it.</summary>
+        internal bool HasMouseCapture => !_isDisposed && _mouseInputProvider.HasCapture;
+
+        /// <summary>Whether the host cannot show what lies behind a popup of this source.</summary>
+        internal bool HasOpaquePopups { get; set; }
+
+        /// <summary>The window of another framework that contains this source was left. Popups without a WPF window close then.</summary>
+        internal event EventHandler PopupOwnerDeactivated;
+
+        internal void NotifyPopupOwnerDeactivated() => PopupOwnerDeactivated?.Invoke(this, EventArgs.Empty);
+
         public IPortableNativeCaretService NativeCaretService { get; set; }
 
         public IPortableDragSourceService DragSourceService { get; set; }
@@ -1434,6 +1448,8 @@ namespace System.Windows
                 _site = null;
             }
 
+            internal bool HasCapture => _haveCapture;
+
             bool IInputProvider.ProvidesInputForRootVisual(Visual v)
             {
                 return _source.ProvidesInputForRootVisual(v);
@@ -1463,6 +1479,7 @@ namespace System.Windows
                 }
 
                 _haveCapture = true;
+                _source.MouseCaptureChanged?.Invoke();
                 return true;
             }
 
@@ -1492,6 +1509,7 @@ namespace System.Windows
                 }
 
                 _haveCapture = false;
+                _source.MouseCaptureChanged?.Invoke();
 
                 if (reportInput && _site != null && !_site.IsDisposed)
                 {

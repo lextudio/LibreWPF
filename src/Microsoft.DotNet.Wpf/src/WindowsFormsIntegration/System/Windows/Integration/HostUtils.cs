@@ -336,6 +336,12 @@ namespace System.Windows.Forms.Integration
         [ResourceConsumption(ResourceScope.Process, ResourceScope.Process)]
         internal static int PixelsPerInch(Orientation orientation)
         {
+            if (!System.OperatingSystem.IsWindows())
+            {
+                // No other system has a device context of the screen; what is drawn there has a scale of its own.
+                return defaultPixelsPerInch;
+            }
+
             int nIndex = (orientation == Orientation.Horizontal ?
                 NativeMethods.LOGPIXELSX :
                 NativeMethods.LOGPIXELSY);

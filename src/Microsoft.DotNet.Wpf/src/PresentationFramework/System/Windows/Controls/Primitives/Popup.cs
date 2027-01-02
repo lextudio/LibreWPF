@@ -843,7 +843,7 @@ namespace System.Windows.Controls.Primitives
 
         private static object CoerceAllowsTransparency(DependencyObject d, object value)
         {
-            return ((Popup)d)._secHelper.IsChildPopup ? BooleanBoxes.FalseBox : value;
+            return ((Popup)d)._secHelper.IsChildPopup || ((Popup)d)._secHelper.IsOpaque ? BooleanBoxes.FalseBox : value;
         }
 
 
@@ -1640,6 +1640,7 @@ namespace System.Windows.Controls.Primitives
 
         private void BuildWindow(Visual targetVisual)
         {
+            _secHelper.UpdateIsOpaque(targetVisual);
             // AllowsTransparency is applied to popup only at creation time
             CoerceValue(AllowsTransparencyProperty);
             CoerceValue(HasDropShadowProperty);
@@ -2024,6 +2025,11 @@ namespace System.Windows.Controls.Primitives
                 _portablePopupOwnerWindow = owner;
                 owner.Deactivated += OnPortableOwnerDeactivated;
             }
+            else if (_secHelper.IsPortable && _secHelper.PortableInputOwnerSource is PortablePresentationSource source)
+            {
+                _portablePopupOwnerSource = source;
+                source.PopupOwnerDeactivated += OnPortableOwnerDeactivated;
+            }
         }
 
         private void DetachPortableOwnerDeactivation()
@@ -2035,13 +2041,18 @@ namespace System.Windows.Controls.Primitives
                 _portablePopupOwnerWindow.Deactivated -= OnPortableOwnerDeactivated;
                 _portablePopupOwnerWindow = null;
             }
+
+            _portablePopupOwnerSource?.PopupOwnerDeactivated -= OnPortableOwnerDeactivated;
+            _portablePopupOwnerSource = null;
         }
 
         private void OnPortableOwnerDeactivated(object sender, EventArgs e)
         {
-            if (!IsOpen || !ReferenceEquals(sender, _portablePopupOwnerWindow) ||
-                !ReferenceEquals(_secHelper.PortableInputOwnerSource?.RootVisual, sender) ||
-                _portableOwnerDeactivation != null)
+            PresentationSource source = _secHelper.PortableInputOwnerSource;
+            if (!IsOpen || _portableOwnerDeactivation != null ||
+                !(_portablePopupOwnerSource != null
+                    ? ReferenceEquals(sender, _portablePopupOwnerSource) && ReferenceEquals(sender, source)
+                    : ReferenceEquals(sender, _portablePopupOwnerWindow) && ReferenceEquals(sender, source?.RootVisual)))
             {
                 return;
             }
@@ -3286,6 +3297,7 @@ namespace System.Windows.Controls.Primitives
         private DispatcherTimer _portableSettledPosition;
         private Window _portablePopupOwnerWindow;
         private DispatcherOperation _portableOwnerDeactivation;
+        private PortablePresentationSource _portablePopupOwnerSource;
         private long _portablePlacementTrackingDeadline;
         private long _portablePlacementLastMove;
         private long _portablePlacementTrackingLimit;
@@ -3782,6 +3794,15 @@ namespace System.Windows.Controls.Primitives
                     ToPortableClientDimension(clientSize.Width),
                     ToPortableClientDimension(clientSize.Height));
                 return true;
+            }
+
+            /// <summary>Whether the host of the target shows nothing of what lies behind a popup.</summary>
+            internal bool IsOpaque { get; private set; }
+
+            internal void UpdateIsOpaque(Visual placementTarget)
+            {
+                IsOpaque = placementTarget != null &&
+                    GetPresentationSource(FindMainTreeVisual(placementTarget) ?? placementTarget) is PortablePresentationSource { HasOpaquePopups: true };
             }
 
             internal static bool IsVisualPresentationSourceNull(Visual visual)

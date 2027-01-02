@@ -38,7 +38,7 @@ internal sealed class WpfPortableVisualRecorder : IPortableVisualRecorder
         viewports?.BeginFrame();
         using var sink = new ProGpuCompositionCommandSink(drawing, context, viewports);
         ((IWpfNativeTransformCommandSink)sink).PushNativeTransform(transform);
-        _renderer.ReplaySubtree(visual, sink, resources: null, _images);
+        _renderer.ReplaySubtree(visual, sink, resources: null, _images, includePortablePopupRoots: true);
         sink.Pop();
         // What this recording did not use has left the tree.
         viewports?.EndFrame(s_noBranches);

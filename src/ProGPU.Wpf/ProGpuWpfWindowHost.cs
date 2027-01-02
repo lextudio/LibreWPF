@@ -249,6 +249,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
             WpfPortableDocumentFlow.EnsureRegistered();
             WpfPortableTextFormatting.EnsureRegistered();
             WpfPortableVisualRasterizer.EnsureRegistered();
+            WpfPortableVisualRecorder.EnsureRegistered();
             AppleAudioPlaybackService.EnsureRegistered();
             AlsaAudioPlaybackService.EnsureRegistered();
             AppleWebViewService.EnsureRegistered();

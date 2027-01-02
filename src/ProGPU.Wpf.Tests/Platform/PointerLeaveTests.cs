@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Windows.Media.ProGPU.Platform;
+using OpenAvalon.Desktop;
 using Silk.NET.GLFW;
 using Xunit;
 

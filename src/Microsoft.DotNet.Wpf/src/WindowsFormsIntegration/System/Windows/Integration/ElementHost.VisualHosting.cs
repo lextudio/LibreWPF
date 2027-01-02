@@ -41,9 +41,7 @@ namespace System.Windows.Forms.Integration
         private static IDisposable s_renderRequests;
 
         private SW.PortablePresentationSource _source;
-        private SD.Bitmap _paintedCopy;
-        private bool _isPainting;
-        private long _seenEpoch; // changes before it are painted or asked for
+        private ContentPainter _painter;
 
         /// <summary>Device pixels for each unit of WPF.</summary>
         private double DpiScale => Math.Max(1, DeviceDpi) / 96d;
@@ -77,6 +75,9 @@ namespace System.Windows.Forms.Integration
             _source.RenderRequested += OnRenderRequested;
             _source.CursorRequested += OnCursorRequested;
             _source.KeyboardFocusRequested = RequestKeyboard;
+            _source.MouseCaptureChanged = UpdateCapture;
+            _source.HasOpaquePopups = true;
+            RegisterPopupService();
             ((SW.Interop.IKeyboardInputSink)_source.HwndSource).KeyboardInputSite = _hostContainerInternal;
             PlaceSource();
             _source.RootVisual = _decorator;
@@ -98,6 +99,7 @@ namespace System.Windows.Forms.Integration
                 return;
             }
 
+            DisposePopups();
             if (s_shownHosts is not null && s_shownHosts.Remove(this) && s_shownHosts.Count == 0)
             {
                 SWT.Dispatcher.CurrentDispatcher.Hooks.OperationCompleted -= OnOperationCompleted;
@@ -105,11 +107,11 @@ namespace System.Windows.Forms.Integration
 
             SW.PortableWindowActivationService.SetKeyboardActive(_source, isActive: false);
             _source.KeyboardFocusRequested = null;
+            _source.MouseCaptureChanged = null;
             ((SW.Interop.IKeyboardInputSink)_source.HwndSource).KeyboardInputSite = null;
             _source.Dispose();
             _source = null;
-            _paintedCopy?.Dispose();
-            _paintedCopy = null;
+            _painter.Dispose();
         }
 
         /// <summary>Gives the source the size, the scale and the place on the screen that the control has now.</summary>
@@ -149,10 +151,14 @@ namespace System.Windows.Forms.Integration
             s_seenVersion = version;
             foreach (ElementHost host in s_shownHosts)
             {
-                if (((IPortableVisualChangeStampSource)host._decorator).PortableSubtreeChangeStamp >= host._seenEpoch)
+                if (host._painter.TakeChanges(host._decorator))
                 {
-                    host._seenEpoch = PortableVisualTreeVersion.AdvanceEpoch();
                     host.OnRenderRequested(host, EventArgs.Empty);
+                }
+
+                foreach (HostedPopup popup in host._popups)
+                {
+                    popup.RequestChanged();
                 }
             }
         }
@@ -167,9 +173,18 @@ namespace System.Windows.Forms.Integration
 
             foreach (ElementHost host in s_shownHosts)
             {
-                if (changed is not SWM.Visual visual || ReferenceEquals(SW.PresentationSource.CriticalFromVisual(visual), host._source))
+                SW.PresentationSource source = changed is SWM.Visual visual ? SW.PresentationSource.CriticalFromVisual(visual) : null;
+                if (changed is not SWM.Visual || ReferenceEquals(source, host._source))
                 {
                     host.OnRenderRequested(host, EventArgs.Empty);
+                }
+
+                foreach (HostedPopup popup in host._popups)
+                {
+                    if (changed is not SWM.Visual || ReferenceEquals(source, popup.Source))
+                    {
+                        popup.OnRenderRequested(popup, EventArgs.Empty);
+                    }
                 }
             }
         }
@@ -177,7 +192,7 @@ namespace System.Windows.Forms.Integration
         private void OnRenderRequested(object sender, EventArgs e)
         {
             // The layout that a painting starts with is in that painting.
-            if (!_isPainting)
+            if (!_painter.IsPainting)
             {
                 Invalidate();
             }
@@ -187,79 +202,113 @@ namespace System.Windows.Forms.Integration
 
         private void PaintContent(SD.Graphics graphics)
         {
-            if (_source is null || ClientSize.Width <= 0 || ClientSize.Height <= 0 || _isPainting)
-            {
-                return;
-            }
-
-            _isPainting = true;
-            try
+            if (_source is not null && !_painter.IsPainting)
             {
                 PlaceSource();
-                _decorator.UpdateLayout();
-                // What changes from here on is for the next painting.
-                _seenEpoch = PortableVisualTreeVersion.AdvanceEpoch();
+                _painter.Paint(graphics, _decorator, ClientSize, DpiScale);
+            }
+        }
 
-                float scale = (float)DpiScale;
-                if (PortableWpfRuntime.GetMediaBackendAndFreeze() == PortableWpfMediaBackend.Portable
-                    && PortableWpfServiceRegistry.TryGetVisualRecorder(out IPortableVisualRecorder recorder)
-                    && graphics is IProGpuDrawingContextSource source
-                    && source.TryGetProGpuDrawingContext(out ProGpuDrawingContextState state))
+        /// <summary>Paints one tree of WPF, that of the control or that of a popup, and knows what of it is painted.</summary>
+        private struct ContentPainter : IDisposable
+        {
+            private SD.Bitmap _copy;
+            private long _seenEpoch; // changes before it are painted or asked for
+
+            internal bool IsPainting { get; private set; }
+
+            /// <summary>Whether something has changed that is neither painted nor asked for. It is taken as asked for now.</summary>
+            internal bool TakeChanges(SWM.Visual root)
+            {
+                if (((IPortableVisualChangeStampSource)root).PortableSubtreeChangeStamp < _seenEpoch)
                 {
-                    // WPF cuts nothing off at the edge of its root; the window did.
-                    SD.Region clip = graphics.Clip;
-                    graphics.IntersectClip(ClientRectangle);
-                    try
+                    return false;
+                }
+
+                _seenEpoch = PortableVisualTreeVersion.AdvanceEpoch();
+                return true;
+            }
+
+            internal void Paint(SD.Graphics graphics, SW.UIElement root, SD.Size size, double dpiScale)
+            {
+                if (size.Width <= 0 || size.Height <= 0 || IsPainting)
+                {
+                    return;
+                }
+
+                IsPainting = true;
+                try
+                {
+                    root.UpdateLayout();
+                    // What changes from here on is for the next painting.
+                    _seenEpoch = PortableVisualTreeVersion.AdvanceEpoch();
+
+                    float scale = (float)dpiScale;
+                    if (PortableWpfRuntime.GetMediaBackendAndFreeze() == PortableWpfMediaBackend.Portable
+                        && PortableWpfServiceRegistry.TryGetVisualRecorder(out IPortableVisualRecorder recorder)
+                        && graphics is IProGpuDrawingContextSource source
+                        && source.TryGetProGpuDrawingContext(out ProGpuDrawingContextState state))
                     {
-                        if (recorder.TryRecord(_decorator, state.DrawingContext, Matrix4x4.CreateScale(scale, scale, 1f) * state.OuterTransform))
+                        // WPF cuts nothing off at the edge of its root; the window did.
+                        SD.Region clip = graphics.Clip;
+                        graphics.IntersectClip(new SD.Rectangle(SD.Point.Empty, size));
+                        try
                         {
-                            return;
+                            if (recorder.TryRecord(root, state.DrawingContext, Matrix4x4.CreateScale(scale, scale, 1f) * state.OuterTransform))
+                            {
+                                return;
+                            }
+                        }
+                        finally
+                        {
+                            graphics.Clip = clip;
+                            clip.Dispose();
                         }
                     }
-                    finally
+
+                    PaintCopy(graphics, root, size, dpiScale);
+                }
+                finally
+                {
+                    IsPainting = false;
+                }
+            }
+
+            // The native Windows renderer of WPF knows nothing of ProGPU, which draws the form: it goes through a bitmap.
+            private void PaintCopy(SD.Graphics graphics, SWM.Visual root, SD.Size size, double dpiScale)
+            {
+                int width = size.Width, height = size.Height;
+                RenderTargetBitmap rendered = new(width, height, 96 * dpiScale, 96 * dpiScale, PixelFormats.Pbgra32);
+                rendered.Render(root);
+                byte[] pixels = new byte[width * height * 4];
+                rendered.CopyPixels(pixels, width * 4, 0);
+
+                SD.Bitmap copy = new(width, height, SDI.PixelFormat.Format32bppPArgb);
+                SDI.BitmapData data = copy.LockBits(new SD.Rectangle(0, 0, width, height), SDI.ImageLockMode.WriteOnly, SDI.PixelFormat.Format32bppPArgb);
+                try
+                {
+                    for (int row = 0; row < height; row++)
                     {
-                        graphics.Clip = clip;
-                        clip.Dispose();
+                        Marshal.Copy(pixels, row * width * 4, data.Scan0 + row * data.Stride, width * 4);
                     }
                 }
-
-                PaintCopy(graphics);
-            }
-            finally
-            {
-                _isPainting = false;
-            }
-        }
-
-        // The native Windows renderer of WPF knows nothing of ProGPU, which draws the form: it goes through a bitmap.
-        private void PaintCopy(SD.Graphics graphics)
-        {
-            int width = ClientSize.Width, height = ClientSize.Height;
-            RenderTargetBitmap rendered = new(width, height, 96 * DpiScale, 96 * DpiScale, PixelFormats.Pbgra32);
-            rendered.Render(_decorator);
-            byte[] pixels = new byte[width * height * 4];
-            rendered.CopyPixels(pixels, width * 4, 0);
-
-            SD.Bitmap copy = new(width, height, SDI.PixelFormat.Format32bppPArgb);
-            SDI.BitmapData data = copy.LockBits(new SD.Rectangle(0, 0, width, height), SDI.ImageLockMode.WriteOnly, SDI.PixelFormat.Format32bppPArgb);
-            try
-            {
-                for (int row = 0; row < height; row++)
+                finally
                 {
-                    Marshal.Copy(pixels, row * width * 4, data.Scan0 + row * data.Stride, width * 4);
+                    copy.UnlockBits(data);
                 }
+
+                graphics.DrawImage(copy, new SD.Rectangle(0, 0, width, height));
+                // The drawing of the window may still use the one before until it is replaced by this one.
+                _copy?.Dispose();
+                _copy = copy;
             }
-            finally
+
+            public void Dispose()
             {
-                copy.UnlockBits(data);
+                _copy?.Dispose();
+                _copy = null;
             }
-
-            graphics.DrawImage(copy, new SD.Rectangle(0, 0, width, height));
-            // The drawing of the form may still use the one before until it is replaced by this one.
-            _paintedCopy?.Dispose();
-            _paintedCopy = copy;
         }
-
         private void PaintParentBehind(PaintEventArgs e)
         {
             SD.Drawing2D.GraphicsState state = e.Graphics.Save();
@@ -299,6 +348,7 @@ namespace System.Windows.Forms.Integration
         {
             SendMouse(SW.PortableInputEventKind.MouseUp, e);
             base.OnMouseUp(e);
+            KeepCapture();
         }
 
         /// <internalonly/>
@@ -318,11 +368,16 @@ namespace System.Windows.Forms.Integration
         {
             if (_source is not null)
             {
-                PortablePointerInput leave = new(PortablePointerEventKind.Leave, -1, -1, Environment.TickCount64 / 1000d, -1, 0, PortablePointerModifiers.None);
-                SW.PortableWindowActivationService.TryProcessNativePointerInput(_source, leave, SW.PortableInputModifiers.None, out _);
+                LeavePointer(_source);
             }
 
             base.OnMouseLeave(e);
+        }
+
+        private static void LeavePointer(SW.PortablePresentationSource source)
+        {
+            PortablePointerInput leave = new(PortablePointerEventKind.Leave, -1, -1, Environment.TickCount64 / 1000d, -1, 0, PortablePointerModifiers.None);
+            SW.PortableWindowActivationService.TryProcessNativePointerInput(source, leave, SW.PortableInputModifiers.None, out _);
         }
 
         private bool SendMouse(SW.PortableInputEventKind kind, MouseEventArgs e)
@@ -344,11 +399,17 @@ namespace System.Windows.Forms.Integration
             };
             SW.PortableInputEventArgs input = new(kind, x: e.X / DpiScale, y: e.Y / DpiScale,
                 deltaY: e.Delta / (double)SWI.Mouse.MouseWheelDeltaForOneLine, button: button, modifiers: CurrentModifiers);
+            return SendMouse(_source, input);
+        }
+
+        private bool SendMouse(SW.PortablePresentationSource source, SW.PortableInputEventArgs input)
+        {
             bool isSendingMouse = _isSendingMouse;
             _isSendingMouse = true;
             try
             {
-                return Send(input);
+                SW.PortableWindowActivationService.ProcessInput(source, input);
+                return input.Handled;
             }
             finally
             {
@@ -384,7 +445,7 @@ namespace System.Windows.Forms.Integration
 
         private bool _isSendingMouse;
         private bool _isRequestingKeyboard;
-        private bool _isKeySent;
+        private int _sentKey;
 
         // An element of the content gets the keyboard focus, by a click or by its Focus method.
         private bool RequestKeyboard()
@@ -443,7 +504,7 @@ namespace System.Windows.Forms.Integration
             bool handled;
             try
             {
-                _isKeySent = true;
+                _sentKey = (int)(keyData & Keys.KeyCode);
                 handled = SendKey(SW.PortableInputEventKind.KeyDown, keyData);
             }
             finally
@@ -466,8 +527,8 @@ namespace System.Windows.Forms.Integration
                 case NativeMethods.WM_KEYDOWN:
                 case NativeMethods.WM_SYSKEYDOWN:
                     // A handler of PreviewKeyDown can keep a key from ProcessCmdKey.
-                    bool isSent = _isKeySent;
-                    _isKeySent = false;
+                    bool isSent = _sentKey == (int)m.WParam;
+                    _sentKey = 0;
                     return !isSent && SendKey(SW.PortableInputEventKind.KeyDown, (Keys)(int)m.WParam);
                 case NativeMethods.WM_KEYUP:
                 case NativeMethods.WM_SYSKEYUP:

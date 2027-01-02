@@ -30,6 +30,7 @@
     <Compile Include="System\Windows\Integration\Convert.cs" />
     <Compile Include="System\Windows\Integration\ElementHost.cs" />
     <Compile Include="System\Windows\Integration\ElementHost.VisualHosting.cs" />
+    <Compile Include="System\Windows\Integration\ElementHost.Popups.cs" />
     <Compile Include="System\Windows\Integration\ElementHostAutomationPeer.cs" />
     <Compile Include="System\Windows\Integration\ElementHostPropertyMap.cs" />
     <Compile Include="System\Windows\Integration\HostedDrawingConverter.cs" />

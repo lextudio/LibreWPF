@@ -1759,7 +1759,8 @@ namespace System.Windows
                     // Only actual application/dispatcher shutdown ends this loop;
                     // return from an individual native window never requests it.
                     if (!IsShuttingDown) CriticalShutdown(0);
-                    FlushPortableDispatcherOperations(DispatcherPriority.ApplicationIdle);
+                    if (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
+                        PortableWindowActivationService.FlushDispatcherOperationsWithFrame(Dispatcher, DispatcherPriority.ApplicationIdle, Timeout.InfiniteTimeSpan);
                     if (!_appIsShutdown) ShutdownImpl();
                     return _exitCode;
                 }

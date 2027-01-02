@@ -9,6 +9,7 @@ using MS.Internal;
 using MS.Internal.Interop;
 using System.Threading;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
@@ -43,6 +44,50 @@ namespace System.Windows.Threading
         /// Waits until the windows of this thread or its queue have work. False when the thread has no window to wait with.
         /// </summary>
         internal static Func<bool> NativeInputWait { get; set; }
+
+        // About one drawn frame.
+        private const int NativePollLimit = 16;
+
+        // The polls of a portable host that run on this thread, the innermost on top, with the frames that stood before each.
+        private Stack<(long Start, int FrameDepth)> _nativePolls;
+
+        /// <summary>
+        /// A portable host on Windows begins (true) or has ended (false) a poll, which takes messages of the calling thread
+        /// until its queue is empty.
+        /// </summary>
+        /// <remarks>
+        /// This dispatcher posts itself a message for each operation. Work that always posts its successor would never let
+        /// the poll return, and with it neither the loop of the host, which hides and destroys a closed window and ends the
+        /// program. After one frame the next operation therefore waits for the end of the poll.
+        /// </remarks>
+        internal static void OnNativePoll(bool begins)
+        {
+            if (!_useWin32MessagePump || FromThread(Thread.CurrentThread) is not { } dispatcher)
+            {
+                return;
+            }
+
+            if (begins)
+            {
+                (dispatcher._nativePolls ??= new()).Push((Stopwatch.GetTimestamp(), dispatcher._frameDepth));
+            }
+            else if (dispatcher._nativePolls?.TryPop(out _) == true)
+            {
+                lock (dispatcher._instanceLock)
+                {
+                    // What was put off goes on now, without the timer.
+                    if (dispatcher._postedProcessingType == PROCESS_BACKGROUND && !dispatcher._hasShutdownFinished)
+                    {
+                        dispatcher.CriticalRequestProcessing(force: true);
+                    }
+                }
+            }
+        }
+
+        // A frame inside the poll reads the messages itself, and the poll cannot end before it: no limit there.
+        private bool IsNativePollOver() =>
+            _nativePolls is { Count: > 0 } && CheckAccess() && _nativePolls.Peek() is var poll &&
+            poll.FrameDepth == _frameDepth && Stopwatch.GetElapsedTime(poll.Start).TotalMilliseconds >= NativePollLimit;
 
         static Dispatcher()
         {
@@ -2597,6 +2642,12 @@ namespace System.Windows.Threading
         {
             if(_postedProcessingType < PROCESS_FOREGROUND)
             {
+                if (IsNativePollOver())
+                {
+                    // The timer is for a loop that ends the poll without telling.
+                    return _postedProcessingType == PROCESS_BACKGROUND || RequestProcessingByTimer();
+                }
+
                 // If we have already set a timer to do background processing,
                 // make sure we stop it before posting a message for foreground
                 // processing.
@@ -2620,6 +2671,19 @@ namespace System.Windows.Threading
             return true;
         }
 
+        private bool RequestProcessingByTimer()
+        {
+            _postedProcessingType = PROCESS_BACKGROUND;
+
+            bool succeeded = SafeNativeMethods.TrySetTimer(new HandleRef(this, _window.Handle), TIMERID_BACKGROUND, DELTA_BACKGROUND);
+            if (!succeeded)
+            {
+                OnRequestProcessingFailure("TrySetTimer");
+            }
+
+            return succeeded;
+        }
+
         private bool RequestBackgroundProcessing()
         {
             bool succeeded = true;
@@ -2631,13 +2695,7 @@ namespace System.Windows.Threading
                 // get processing time after the input.
                 if(IsInputPending())
                 {
-                    _postedProcessingType = PROCESS_BACKGROUND;
-
-                    succeeded = SafeNativeMethods.TrySetTimer(new HandleRef(this, _window.Handle), TIMERID_BACKGROUND, DELTA_BACKGROUND);
-                    if (!succeeded)
-                    {
-                        OnRequestProcessingFailure("TrySetTimer");
-                    }
+                    succeeded = RequestProcessingByTimer();
                 }
                 else
                 {

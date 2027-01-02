@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Generic;
 using System.Collections.Specialized;
+using System.Diagnostics;
 using System.Threading;
 using System.Windows.Input;
 using System.Windows.Automation.ProGPU;
@@ -91,6 +93,7 @@ namespace System.Windows
             }
 
             s_nativeInputPumpBridged = true;
+            PortableWpfServiceRegistry.NativePoll = Dispatcher.OnNativePoll;
             PortableWpfServiceRegistry.NativeInputPumpChanged += static (_, _) => ApplyNativeInputPump();
             ApplyNativeInputPump();
         }
@@ -1441,14 +1444,14 @@ namespace System.Windows
                 return true;
             }
 
-            return FlushDispatcherOperationsWithFrame(typedWindow, markerPriority, timeout);
+            return FlushDispatcherOperationsWithFrame(typedWindow.Dispatcher, markerPriority, timeout);
         }
 
-        private static bool FlushDispatcherOperationsWithFrame(Window typedWindow, DispatcherPriority markerPriority, TimeSpan timeout)
+        internal static bool FlushDispatcherOperationsWithFrame(Dispatcher dispatcher, DispatcherPriority markerPriority, TimeSpan timeout)
         {
             bool markerReached = false;
             DispatcherFrame frame = new DispatcherFrame();
-            DispatcherOperation markerOperation = typedWindow.Dispatcher.BeginInvoke(
+            DispatcherOperation markerOperation = dispatcher.BeginInvoke(
                 markerPriority,
                 (DispatcherOperationCallback)delegate(object state)
                 {
@@ -1458,9 +1461,27 @@ namespace System.Windows
                 },
                 frame);
             DispatcherTimer timer = null;
-            if (timeout != Timeout.InfiniteTimeSpan)
+            DispatcherHookEventHandler operationCompleted = null;
+            FlushOvertakingLimit overtaking = null;
+            if (timeout == Timeout.InfiniteTimeSpan)
             {
-                timer = new DispatcherTimer(DispatcherPriority.Send, typedWindow.Dispatcher)
+                overtaking = new FlushOvertakingLimit(dispatcher.Hooks, frame);
+            }
+            else
+            {
+                // The timer alone does not keep the limit on Windows. It is a WM_TIMER there, which the system delivers
+                // only when no other message waits, and a busy dispatcher always has its own next message in the queue.
+                long start = Stopwatch.GetTimestamp();
+                operationCompleted = (_, _) =>
+                {
+                    if (Stopwatch.GetElapsedTime(start) >= timeout)
+                    {
+                        frame.EndFromRunningOperation();
+                    }
+                };
+                dispatcher.Hooks.OperationCompleted += operationCompleted;
+
+                timer = new DispatcherTimer(DispatcherPriority.Send, dispatcher)
                 {
                     Interval = timeout
                 };
@@ -1472,8 +1493,19 @@ namespace System.Windows
                 timer.Start();
             }
 
-            Dispatcher.PushFrame(frame);
-            timer?.Stop();
+            try
+            {
+                Dispatcher.PushFrame(frame);
+            }
+            finally
+            {
+                timer?.Stop();
+                overtaking?.Dispose();
+                if (operationCompleted != null)
+                {
+                    dispatcher.Hooks.OperationCompleted -= operationCompleted;
+                }
+            }
 
             if (!markerReached && markerOperation.Status == DispatcherOperationStatus.Pending)
             {
@@ -1481,6 +1513,65 @@ namespace System.Windows
             }
 
             return markerReached;
+        }
+
+        /// <summary>
+        /// Ends a flush without a time limit when the marker would never come.
+        /// </summary>
+        /// <remarks>
+        /// What was queued before the marker, a first layout say, runs to its end however long it takes. Operations posted
+        /// later with a higher priority overtake the marker. Work of that kind that always posts its successor never lets it
+        /// run, so the flush ends once nothing else has run for a while. The host comes back to the rest in its next turn.
+        /// </remarks>
+        private sealed class FlushOvertakingLimit : IDisposable
+        {
+            private static readonly TimeSpan s_limit = TimeSpan.FromSeconds(1);
+
+            private readonly DispatcherHooks _hooks;
+            private readonly DispatcherFrame _frame;
+            private readonly HashSet<DispatcherOperation> _later = new();
+            private long _start = Stopwatch.GetTimestamp();
+
+            internal FlushOvertakingLimit(DispatcherHooks hooks, DispatcherFrame frame)
+            {
+                _hooks = hooks;
+                _frame = frame;
+                hooks.OperationPosted += OnOperationPosted;
+                hooks.OperationAborted += OnOperationAborted;
+                hooks.OperationCompleted += OnOperationCompleted;
+            }
+
+            // Raised on the thread that posts or aborts.
+            private void OnOperationPosted(object sender, DispatcherHookEventArgs e)
+            {
+                lock (_later) _later.Add(e.Operation);
+            }
+
+            private void OnOperationAborted(object sender, DispatcherHookEventArgs e)
+            {
+                lock (_later) _later.Remove(e.Operation);
+            }
+
+            private void OnOperationCompleted(object sender, DispatcherHookEventArgs e)
+            {
+                bool isLater;
+                lock (_later) isLater = _later.Remove(e.Operation);
+                if (!isLater)
+                {
+                    _start = Stopwatch.GetTimestamp();
+                }
+                else if (Stopwatch.GetElapsedTime(_start) >= s_limit)
+                {
+                    _frame.EndFromRunningOperation();
+                }
+            }
+
+            public void Dispose()
+            {
+                _hooks.OperationPosted -= OnOperationPosted;
+                _hooks.OperationAborted -= OnOperationAborted;
+                _hooks.OperationCompleted -= OnOperationCompleted;
+            }
         }
 
         internal static bool PromoteDispatcherTimers(object window, int currentTimeInTicks)

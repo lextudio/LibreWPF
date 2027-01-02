@@ -951,6 +951,12 @@ public static partial class PortableWpfServiceRegistry
     public static Func<bool>? NativeInputWait { get; set; }
 
     /// <summary>
+    /// Set by the source dispatcher. A host calls it on the thread of its windows when a poll of the native events begins
+    /// (true) and when it has returned (false), so that the dispatcher's own messages cannot keep the poll going for good.
+    /// </summary>
+    public static Action<bool>? NativePoll { get; set; }
+
+    /// <summary>
     /// Pumps every active native window's event queue once. Set by the portable windowing layer
     /// (ProGPU.Wpf), consumed by whoever owns the real WPF Dispatcher (PresentationFramework wires
     /// it into System.Windows.Threading.Dispatcher.NativeInputPump) - neither can reference the

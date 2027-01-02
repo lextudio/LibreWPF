@@ -2634,7 +2634,7 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         if (restoreEventDriven) window.IsEventDriven = false;
         try
         {
-            window.DoEvents();
+            using (new NativePoll()) window.DoEvents();
             OpenAvalon.Desktop.DesktopCharacterSequence.Current.Flush();
         }
         finally
@@ -2854,8 +2854,12 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
         // Owned popup DoEvents drains only its own geometry/input queue. Never
         // start a second global modal poll from that source callback.
         if (!externallyPumpedPopup && pumpModalEvents()) return;
-        if (run == null) window.DoEvents();
-        else run(window, static view => view.DoEvents());
+        using (new NativePoll())
+        {
+            if (run == null) window.DoEvents();
+            else run(window, static view => view.DoEvents());
+        }
+
         OpenAvalon.Desktop.DesktopCharacterSequence.Current.Flush();
     }
 

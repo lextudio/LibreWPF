@@ -1753,7 +1753,8 @@ namespace System.Windows.Documents
 
             // We don't set focus to the DocumentManager if InputMethod is disabled in this element.
             // InputMethod already called ThreadMgr.SetFocus(EmptyDIM) if IsInputMethodEnabledProperty is false.
-            if ((bool)UiScope.GetValue(InputMethod.IsInputMethodEnabledProperty))
+            // A portable window gives its text to the input method itself.
+            if ((bool)UiScope.GetValue(InputMethod.IsInputMethodEnabledProperty) && !InputMethod.IsPortableInput(UiScope))
             {
                 // ThreadMgr Method call will be marshalled to the dispatcher thread since Ciecro is STA.
                 _textservicesHost.ThreadManager.SetFocus(DocumentManager);

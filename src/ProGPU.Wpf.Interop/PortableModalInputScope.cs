@@ -28,6 +28,13 @@ public sealed partial class PortableModalInputScope : IDisposable
     [field: ThreadStatic]
     public static Func<Action?>? OtherWindowsDisabler { get; set; }
 
+    /// <summary>
+    /// The native window of another toolkit that is active on this thread, for a dialog which is shown without an
+    /// owner while no window of WPF is active. Read before the dialog takes the input.
+    /// </summary>
+    [field: ThreadStatic]
+    public static Func<object?>? OtherActiveWindow { get; set; }
+
     private PortableModalInputScope(object? window, HashSet<object>? disabledWindows)
     {
         _window = window;

@@ -10,9 +10,23 @@ using ProGPU.Wpf.Interop;
 
 namespace System.Windows
 {
+    /// <summary>An element that shows text of another UI framework and has the keyboard focus for it.</summary>
+    internal interface IPortableTextInputElement
+    {
+        /// <param name="input">The caret is relative to the element.</param>
+        bool TryGetTextInput(out PortableTextInput input);
+
+        /// <inheritdoc cref="PortableTextInputService.SetComposition"/>
+        void SetComposition(string text, int caret);
+    }
+
     /// <summary>What the Text Services Framework does on Windows, for a host with an input method of its own.</summary>
     internal static class PortableTextInputService
     {
+        // The element that shows a composition itself, until it is told that this is over.
+        [ThreadStatic]
+        private static IPortableTextInputElement s_composingElement;
+
         [ThreadStatic]
         private static CompositionAdorner s_composition;
 
@@ -29,6 +43,24 @@ namespace System.Windows
         internal static bool TryGetTextInput(Visual root, out PortableTextInput input)
         {
             input = default;
+            if (Keyboard.FocusedElement is FrameworkElement { IsVisible: true, IsEnabled: true } host and IPortableTextInputElement foreign)
+            {
+                if (!foreign.TryGetTextInput(out PortableTextInput text))
+                {
+                    return false;
+                }
+
+                Rect bounds = new(text.CaretX, text.CaretY, text.CaretWidth, text.CaretHeight);
+                if (!TryTransformToRoot(host, root, ref bounds))
+                {
+                    return false;
+                }
+
+                input = new PortableTextInput(
+                    text.Target, bounds.X, bounds.Y, bounds.Width, bounds.Height, text.Purpose, text.IsMultiline);
+                return true;
+            }
+
             if (Keyboard.FocusedElement is not FrameworkElement { IsVisible: true, IsEnabled: true } element ||
                 !InputMethod.GetIsInputMethodEnabled(element) ||
                 !TryGetCaret(element, out Rect caret, out TextEditor editor) ||
@@ -47,6 +79,19 @@ namespace System.Windows
         internal static void SetComposition(string text, int caret)
         {
             var element = Keyboard.FocusedElement as FrameworkElement;
+            var foreign = element as IPortableTextInputElement;
+            if (s_composingElement != null && (text.Length == 0 || s_composingElement != foreign))
+            {
+                s_composingElement.SetComposition(string.Empty, -1);
+                s_composingElement = null;
+            }
+
+            if (foreign != null && text.Length != 0)
+            {
+                s_composingElement = foreign;
+                foreign.SetComposition(text, caret);
+            }
+
             if (s_composition != null && (text.Length == 0 || s_composition.AdornedElement != element))
             {
                 (VisualTreeHelper.GetParent(s_composition) as AdornerLayer)?.Remove(s_composition);
@@ -80,8 +125,9 @@ namespace System.Windows
             if (editor == null)
             {
                 // An editor of its own making, such as AvalonEdit, suspends WPF's input method to talk to the system's.
+                // On Windows it attaches to the handle of the window by itself.
                 caret = new Rect(0, 0, 1, Math.Min(20, element.RenderSize.Height));
-                return InputMethod.GetIsInputMethodSuspended(element);
+                return !OperatingSystem.IsWindows() && InputMethod.GetIsInputMethodSuspended(element);
             }
 
             ITextPointer moving = editor.Selection.MovingPosition;

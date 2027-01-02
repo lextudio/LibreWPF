@@ -234,6 +234,12 @@ namespace System.Windows.Input
             SetFocusOnDim(DefaultTextStore.Current.DocumentManager);
         }
 
+        // No document of WPF: the input method works with the input context of the window, as in a plain Win32 program.
+        internal void ClearFocus()
+        {
+            SetFocusOnDim(null);
+        }
+
         // Cal ITfThreadMgr.SetFocus() with the empty dim.
         internal void SetFocusOnEmptyDim()
         {

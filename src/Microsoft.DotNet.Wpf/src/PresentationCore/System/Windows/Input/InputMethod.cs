@@ -1395,6 +1395,21 @@ namespace System.Windows.Input
         }
 
         /// <summary>
+        ///     True when the window with <paramref name="focus"/> gives its text to the input method itself. WPF then has to leave
+        ///     the focus of the Text Services Framework alone: a document of WPF knows no window there, and the system would put
+        ///     the candidates in the corner of the screen. On Windows such windows and native ones can be in one program.
+        /// </summary>
+        internal static bool IsPortableInput(DependencyObject focus)
+        {
+            if (InputManager.UnsecureCurrent.UsesPortableInput)
+                return true;
+
+            return focus != null
+                && InputElement.GetContainingVisual(focus) is { } visual
+                && PresentationSource.CriticalFromVisual(visual) is PortablePresentationSource;
+        }
+
+        /// <summary>
         ///     InputMethod enabling/disabling function.
         ///     This takes care of both Cicero and IMM32.
         /// </summary> 
@@ -1402,7 +1417,7 @@ namespace System.Windows.Input
         {
             // Portable sources have no WPF-owned HWND/TSF association. Keep the
             // attached setting; the host composition contract must consume it.
-            if (InputManager.UnsecureCurrent.UsesPortableInput)
+            if (IsPortableInput(Keyboard.FocusedElement as DependencyObject))
                 return;
 
             // InputMethod enable/disabled status was changed on the current focus Element.

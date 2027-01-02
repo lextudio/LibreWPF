@@ -701,6 +701,12 @@ public sealed class PortableWindowActivationCallbacks
     /// </summary>
     public Action<object, object?>? SetOwner { get; init; }
 
+    /// <summary>
+    /// Gives a shown dialog without Owner its native owner: a source Window, or the value of
+    /// <see cref="PortableModalInputScope.OtherActiveWindow"/>. Window.Owner stays null.
+    /// </summary>
+    public Action<object, object>? SetDialogOwner { get; init; }
+
     public Action<object>? Dispose { get; }
 
     public Func<object, bool>? DragMove { get; }

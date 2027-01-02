@@ -35,6 +35,7 @@ namespace System.Windows.Forms.Integration
             // The other way round: each dialog of a portable WPF window takes the input from the forms. Windows does it for
             // native ones, as all of them are windows of this thread.
             PortableModalInputScope.OtherWindowsDisabler = LibreHostWindows.DisableForms;
+            PortableModalInputScope.OtherActiveWindow = GetActiveForm;
             SWF.Application.EnterThreadModal += (_, _) =>
                 // Not the media backend: on Windows it stays WindowsMil also with the windows of a portable host.
                 s_leave = SW.PortableWindowActivationService.IsEnabled ? DisablePortableWindows()
@@ -45,6 +46,16 @@ namespace System.Windows.Forms.Integration
                 s_leave = null;
                 leave?.Invoke();
             };
+        }
+
+        /// <summary>The native window of the active form, which owns a dialog of WPF shown without an owner.</summary>
+        private static object GetActiveForm()
+        {
+            SWF.Form form = SWF.Form.ActiveForm;
+            return form is { IsHandleCreated: true }
+                && LibrePlatform.Current.Windows is ILibreNativeWindowSource source
+                && source.TryGetNativeWindow(new LibreHandle(form.Handle, LibreHandleKind.Window), out object window)
+                    ? window : null;
         }
 
         /// <summary>The window that owns a dialog which is shown without an owner.</summary>

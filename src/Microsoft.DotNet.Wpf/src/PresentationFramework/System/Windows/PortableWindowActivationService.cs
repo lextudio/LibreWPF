@@ -175,6 +175,7 @@ namespace System.Windows
             Volatile.Write(ref _runDialog, callbacks.RunDialog);
             Volatile.Write(ref _releaseDialog, callbacks.ReleaseDialog);
             Volatile.Write(ref _setOwner, callbacks.SetOwner);
+            Volatile.Write(ref _setDialogOwner, callbacks.SetDialogOwner);
             Volatile.Write(ref _dispose, callbacks.Dispose);
             Volatile.Write(ref _dragMove, callbacks.DragMove);
             Volatile.Write(ref _getHandle, callbacks.GetHandle);
@@ -322,6 +323,13 @@ namespace System.Windows
         internal static void SetIcon(object activation, object icon)
         {
             Volatile.Read(ref _setIcon)?.Invoke(activation, icon);
+        }
+
+        private static Action<object, object> _setDialogOwner;
+
+        internal static void SetDialogOwner(object activation, object owner)
+        {
+            Volatile.Read(ref _setDialogOwner)?.Invoke(activation, owner);
         }
 
         internal static void SetOwner(object activation, Window owner)

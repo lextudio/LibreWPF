@@ -1633,6 +1633,21 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
     private bool CanAcceptNativeOwnedWindow => !_isDisposed &&
         (!_hasNativeWindowCloseStarted || _isInNativeWindowCloseCallback);
 
+    // An owner that belongs to another toolkit of this process, such as a form of Windows Forms.
+    internal bool TrySetNativeOwner(global::ProGPU.Backend.NativeWindowHandle owner)
+    {
+        ThrowIfDisposed();
+        if (_hasNativeWindowCloseStarted || _window?.IsInitialized != true) return false;
+        if (_window is WaylandWindow window)
+        {
+            if (window.Connection.FindWindow(owner.Handle) is not { } parent || ReferenceEquals(parent, window)) return false;
+            window.SetOwner(parent);
+            return true;
+        }
+
+        return _windowController?.SetParent(owner) == true;
+    }
+
     internal bool TrySetNativeOwner(ProGpuWpfWindowHost? owner)
     {
         ThrowIfDisposed();

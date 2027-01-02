@@ -604,6 +604,20 @@ namespace System.Windows
             return _dialogResult;
         }
 
+        private object FindPortableDialogOwner()
+        {
+            foreach (PresentationSource source in PresentationSource.CurrentSources)
+            {
+                if (source.CheckAccess() && !source.IsDisposed
+                    && source.RootVisual is Window { IsVisible: true, IsActive: true } window && window != this)
+                {
+                    return window;
+                }
+            }
+
+            return PortableModalInputScope.OtherActiveWindow?.Invoke();
+        }
+
         private Nullable<bool> ShowPortableDialog()
         {
             // Capture admission before showing a window. A normal application
@@ -613,6 +627,8 @@ namespace System.Windows
             if (_portableDialogInputScope is { IsReleased: false })
                 throw new InvalidOperationException("The previous portable dialog is still completing native release.");
             using var dispatcherContext = new PortableDispatcherContextScope(Dispatcher);
+            // As Windows does for a dialog without owner: the active window owns it. Read before the input is taken.
+            object dialogOwner = _ownerWindow == null ? FindPortableDialogOwner() : null;
             IDisposable restoreInput = PortableWindowActivationService.CaptureModalInputRestoreState();
             PortableModalInputScope modalInput;
             try { modalInput = PortableModalInputScope.Enter(this); }
@@ -635,6 +651,8 @@ namespace System.Windows
                 // close-only loop or a WPF HWND dispatcher frame.
                 if (_showingAsDialog && _isVisible)
                 {
+                    if (dialogOwner != null && _ownerWindow == null)
+                        PortableWindowActivationService.SetDialogOwner(_portableWindowActivation, dialogOwner);
                     ComponentDispatcher.PushModal();
                     pushedModal = true;
                     MediaContext.From(Dispatcher).ResumeRenderingInNestedLoop();

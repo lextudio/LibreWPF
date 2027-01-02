@@ -72,7 +72,7 @@ namespace System.Windows.Input
         // Track the focus of KeyboardDevice. KeyboardDevice.ChangeFocus() this.
         internal void Focus(DependencyObject focus)
         {
-            if (focus == null || _inputManager.UsesPortableInput)
+            if (focus == null || InputMethod.IsPortableInput(focus))
             {
                 // Leave native messages to their host when no WPF element has
                 // focus or a portable host owns key-to-text promotion.
@@ -122,7 +122,7 @@ namespace System.Windows.Input
 
             // The native portable host owns key-to-text promotion. Re-entering
             // WPF TSF here can consume a key already delivered by that host.
-            if (_inputManager.UsesPortableInput)
+            if (InputMethod.IsPortableInput(Keyboard.FocusedElement as DependencyObject))
                 return;
 
             if (!TextServicesLoader.ServicesInstalled)
@@ -171,7 +171,7 @@ namespace System.Windows.Input
             TextServicesContext context;
             KeyEventArgs keyArgs;
 
-            if (_inputManager.UsesPortableInput)
+            if (InputMethod.IsPortableInput(Keyboard.FocusedElement as DependencyObject))
                 return;
 
             if (!TextServicesLoader.ServicesInstalled)

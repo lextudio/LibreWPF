@@ -222,6 +222,7 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             RunDialog = (activation, continueRunning) => ((WpfPortableWindowActivation)activation).RunCore(continueRunning),
             ReleaseDialog = (activation, completed) => ((WpfPortableWindowActivation)activation).Host.ReleaseNativeDialog(completed),
             SetOwner = (activation, owner) => ((WpfPortableWindowActivation)activation).SetOwner(owner),
+            SetDialogOwner = (activation, owner) => ((WpfPortableWindowActivation)activation).SetDialogOwner(owner),
             GetFrameInsets = activation => ((WpfPortableWindowActivation)activation).Host.GetLogicalNativeFrameInsets(),
             RequiresSourceFixedCaption = activation =>
                 ((WpfPortableWindowActivation)activation).Host.NativeWindowHandle.Kind == NativeWindowKind.X11,
@@ -623,6 +624,16 @@ public sealed partial class WpfPortableWindowActivation : IDisposable, INativeWi
             "The hidden portable window has lost its presentation source.");
         bridge.RootVisual = RootVisual;
         _attachRootOnShow = false;
+    }
+
+    internal void SetDialogOwner(object owner)
+    {
+        ThrowIfDisposed();
+        if (_ownerWindow != null || _nativeOwnerWindow != null) return;
+        if (owner is global::ProGPU.Backend.NativeWindowHandle native)
+            Host.TrySetNativeOwner(native);
+        else if (!ReferenceEquals(owner, Window) && TryGetActiveHost(owner, out var ownerHost))
+            Host.TrySetNativeOwner(ownerHost);
     }
 
     internal void SetOwner(object? owner)

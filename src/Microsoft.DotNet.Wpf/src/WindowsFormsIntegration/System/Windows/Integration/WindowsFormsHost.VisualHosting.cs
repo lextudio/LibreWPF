@@ -32,6 +32,7 @@ namespace System.Windows.Forms.Integration
 
             _visualHostInitialized = true;
             _hostContainerInternal.CreateControl();
+            InitializeTextInput();
             _painter = new HostedTreePainter(_hostContainerInternal);
             LibreControlHosting.SetInvalidated(_hostContainerInternal, OnHostedTreeInvalidated);
             LibreControlHosting.SetHost(_hostContainerInternal, new HostedMenus(this));
@@ -158,6 +159,11 @@ namespace System.Windows.Forms.Integration
             if (Child == null)
             {
                 return;
+            }
+
+            if (kind == LibreInputEventKind.PointerDown)
+            {
+                CancelNativeComposition();
             }
 
             LibreControlHosting.DispatchInput(
@@ -314,6 +320,7 @@ namespace System.Windows.Forms.Integration
         protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
         {
             base.OnGotKeyboardFocus(e);
+            StartNativeTextInput();
             LibreControlHosting.DispatchInput(
                 _hostContainerInternal,
                 new LibreInputEvent(LibreInputEventKind.FocusGained, Environment.TickCount64, LibreInputModifiers.None, default, null, default, default, LibrePointerButton.None));
@@ -322,6 +329,7 @@ namespace System.Windows.Forms.Integration
         protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
         {
             base.OnLostKeyboardFocus(e);
+            EndNativeTextInput();
             LibreControlHosting.DispatchInput(
                 _hostContainerInternal,
                 new LibreInputEvent(LibreInputEventKind.FocusLost, Environment.TickCount64, LibreInputModifiers.None, default, null, default, default, LibrePointerButton.None));

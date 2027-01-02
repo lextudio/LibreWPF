@@ -6,6 +6,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using LibreWinForms.Platform;
 using MS.Win32;
 using ProGPU.Scene;
 using ProGPU.Wpf.Interop;
@@ -205,9 +206,22 @@ namespace System.Windows.Forms.Integration
             if (_source is not null && !_painter.IsPainting)
             {
                 PlaceSource();
-                _painter.Paint(graphics, _decorator, ClientSize, DpiScale);
+                _painter.Paint(graphics, _decorator, ClientSize, DpiScale, GetPixelDensity(FindFormWindow()));
             }
         }
+
+        private ILibreWindow FindFormWindow()
+            => TopLevelControl is Form { IsHandleCreated: true } form
+                && LibrePlatform.Current.Handles.TryGet(new LibreHandle(form.Handle, LibreHandleKind.Window), out ILibreWindow window)
+                    ? window
+                    : null;
+
+        /// <summary>
+        /// Pixels of the screen for each pixel of the form. The system enlarges a form that is not aware of the DPI; its drawing
+        /// is enlarged before it becomes pixels, and only a bitmap in it would get soft.
+        /// </summary>
+        private static double GetPixelDensity(ILibreWindow window)
+            => window is { CoordinateMode: LibreWindowCoordinateMode.Logical, DpiScale: > 1 } ? window.DpiScale : 1;
 
         /// <summary>Paints one tree of WPF, that of the control or that of a popup, and knows what of it is painted.</summary>
         private struct ContentPainter : IDisposable
@@ -229,7 +243,7 @@ namespace System.Windows.Forms.Integration
                 return true;
             }
 
-            internal void Paint(SD.Graphics graphics, SW.UIElement root, SD.Size size, double dpiScale)
+            internal void Paint(SD.Graphics graphics, SW.UIElement root, SD.Size size, double dpiScale, double pixelDensity)
             {
                 if (size.Width <= 0 || size.Height <= 0 || IsPainting)
                 {
@@ -244,8 +258,8 @@ namespace System.Windows.Forms.Integration
                     _seenEpoch = PortableVisualTreeVersion.AdvanceEpoch();
 
                     float scale = (float)dpiScale;
-                    if (PortableWpfRuntime.GetMediaBackendAndFreeze() == PortableWpfMediaBackend.Portable
-                        && PortableWpfServiceRegistry.TryGetVisualRecorder(out IPortableVisualRecorder recorder)
+                    // Registered where ProGPU draws WPF. The media backend does not tell: on Windows it is always WindowsMil.
+                    if (PortableWpfServiceRegistry.TryGetVisualRecorder(out IPortableVisualRecorder recorder)
                         && graphics is IProGpuDrawingContextSource source
                         && source.TryGetProGpuDrawingContext(out ProGpuDrawingContextState state))
                     {
@@ -266,7 +280,7 @@ namespace System.Windows.Forms.Integration
                         }
                     }
 
-                    PaintCopy(graphics, root, size, dpiScale);
+                    PaintCopy(graphics, root, size, dpiScale, pixelDensity);
                 }
                 finally
                 {
@@ -275,10 +289,11 @@ namespace System.Windows.Forms.Integration
             }
 
             // The native Windows renderer of WPF knows nothing of ProGPU, which draws the form: it goes through a bitmap.
-            private void PaintCopy(SD.Graphics graphics, SWM.Visual root, SD.Size size, double dpiScale)
+            private void PaintCopy(SD.Graphics graphics, SWM.Visual root, SD.Size size, double dpiScale, double pixelDensity)
             {
-                int width = size.Width, height = size.Height;
-                RenderTargetBitmap rendered = new(width, height, 96 * dpiScale, 96 * dpiScale, PixelFormats.Pbgra32);
+                int width = (int)Math.Ceiling(size.Width * pixelDensity), height = (int)Math.Ceiling(size.Height * pixelDensity);
+                double dpi = 96 * dpiScale * pixelDensity;
+                RenderTargetBitmap rendered = new(width, height, dpi, dpi, PixelFormats.Pbgra32);
                 rendered.Render(root);
                 byte[] pixels = new byte[width * height * 4];
                 rendered.CopyPixels(pixels, width * 4, 0);
@@ -297,7 +312,7 @@ namespace System.Windows.Forms.Integration
                     copy.UnlockBits(data);
                 }
 
-                graphics.DrawImage(copy, new SD.Rectangle(0, 0, width, height));
+                graphics.DrawImage(copy, new SD.RectangleF(0, 0, (float)(width / pixelDensity), (float)(height / pixelDensity)));
                 // The drawing of the window may still use the one before until it is replaced by this one.
                 _copy?.Dispose();
                 _copy = copy;

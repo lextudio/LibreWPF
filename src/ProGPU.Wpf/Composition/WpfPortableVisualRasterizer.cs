@@ -114,7 +114,8 @@ internal sealed unsafe class WpfPortableVisualRasterizer : IPortableVisualRaster
         target.Clear();
         // The replay frame has the size of the texture it is rendered into (they differ by less than a pixel per axis when the
         // bitmap is not a whole number of logical units).
-        target.ReplayVisualSubtree(visual, textureWidth, textureHeight);
+        // The root of a popup can be what the caller wants a picture of; a window leaves it out, as it has a place of its own.
+        target.ReplayVisualSubtree(visual, textureWidth, textureHeight, resources: null, imageSourceAdapter: null, includePortablePopupRoots: true);
 
         using var texture = new ProGpuGpuTexture(
             target.Context,

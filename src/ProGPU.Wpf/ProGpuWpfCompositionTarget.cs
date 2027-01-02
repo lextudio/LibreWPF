@@ -393,6 +393,15 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
         uint pixelHeight,
         IWpfMilResourceResolver? resources = null,
         IWpfImageSourceAdapter? imageSourceAdapter = null)
+        => ReplayVisualSubtree(rootVisual, pixelWidth, pixelHeight, resources, imageSourceAdapter, includePortablePopupRoots: false);
+
+    internal WpfVisualReplayResult ReplayVisualSubtree(
+        object rootVisual,
+        uint pixelWidth,
+        uint pixelHeight,
+        IWpfMilResourceResolver? resources,
+        IWpfImageSourceAdapter? imageSourceAdapter,
+        bool includePortablePopupRoots)
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(rootVisual);
@@ -410,7 +419,8 @@ public unsafe sealed class ProGpuWpfCompositionTarget : IDisposable
             rootVisual,
             sink,
             resources,
-            activeImageSourceAdapter);
+            activeImageSourceAdapter,
+            includePortablePopupRoots: includePortablePopupRoots);
     }
 
     /// <summary>

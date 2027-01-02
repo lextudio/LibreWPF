@@ -160,8 +160,7 @@ namespace System.Windows.Forms.Integration
 
                 ElementHost host = s_shownHosts?.Find(shown => ReferenceEquals(shown._source, request.OwnerPresentationSource)
                     || ReferenceEquals(shown._source.HwndSource, request.OwnerPresentationSource));
-                if (host?.TopLevelControl is not Form { IsHandleCreated: true } form
-                    || !LibrePlatform.Current.Handles.TryGet(new LibreHandle(form.Handle, LibreHandleKind.Window), out ILibreWindow owner))
+                if (host?.FindFormWindow() is not { } owner)
                 {
                     return false;
                 }
@@ -401,8 +400,14 @@ namespace System.Windows.Forms.Integration
                     return;
                 }
 
-                frame.Graphics.Clear(SD.SystemColors.Window);
-                _painter.Paint(frame.Graphics, root, new SD.Size(frame.SurfaceBounds.Width, frame.SurfaceBounds.Height), _scale);
+                // A layer tells a window that keeps its drawing that this has changed.
+                using ILibrePaintLayer layer = (frame as ILibreRetainedPaintFrame)?.OpenLayer(_window.Handle, frame.SurfaceBounds, frame.SurfaceBounds);
+                SD.Graphics graphics = layer is null ? frame.Graphics : layer.Graphics;
+                if (graphics is not null)
+                {
+                    graphics.Clear(SD.SystemColors.Window);
+                    _painter.Paint(graphics, root, new SD.Size(frame.SurfaceBounds.Width, frame.SurfaceBounds.Height), _scale, GetPixelDensity(_window));
+                }
             }
 
             void ILibreWindowEvents.Input(in LibreInputEvent input)

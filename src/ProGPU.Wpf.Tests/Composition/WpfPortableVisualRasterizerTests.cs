@@ -68,7 +68,24 @@ public sealed class WpfPortableVisualRasterizerTests
         Assert.Same(openedLater.Context, WgpuContext.Current);
     }
 
-    private sealed class CapturingVisual : IPortableVisualStateSource
+    // ElementHost makes a picture of the root of a drop-down or menu.
+    [Fact]
+    public void TheRootOfAPopupIsRendered()
+    {
+        using var rasterizer = new WpfPortableVisualRasterizer();
+        var popup = new PopupRootVisual();
+
+        rasterizer.Rasterize(popup, 4, 4, 96, 96);
+
+        Assert.NotNull(popup.ObservedContext);
+    }
+
+    private sealed class PopupRootVisual : CapturingVisual, IPortablePopupRootSource
+    {
+        public bool IsPortablePopupRoot => true;
+    }
+
+    private class CapturingVisual : IPortableVisualStateSource
     {
         public WgpuContext? ObservedContext { get; private set; }
 

@@ -19,6 +19,14 @@ public sealed partial class PortableModalInputScope : IDisposable
     private bool _nativeReleaseCompleted;
     private IDisposable? _afterRelease;
     private System.Runtime.ExceptionServices.ExceptionDispatchInfo? _releaseFailure;
+    private Action? _enableOtherWindows;
+
+    /// <summary>
+    /// Takes the input from the windows of another framework on the calling thread, and returns what gives it back or null.
+    /// Called for each dialog that <see cref="Enter(object)"/> admits; the result is called when its scope ends.
+    /// </summary>
+    [field: ThreadStatic]
+    public static Func<Action?>? OtherWindowsDisabler { get; set; }
 
     private PortableModalInputScope(object? window, HashSet<object>? disabledWindows)
     {
@@ -71,6 +79,7 @@ public sealed partial class PortableModalInputScope : IDisposable
         try
         {
             PublishInputPolicy();
+            if (window != null) scope._enableOtherWindows = OtherWindowsDisabler?.Invoke();
             return scope;
         }
         catch (Exception failure)
@@ -158,6 +167,10 @@ public sealed partial class PortableModalInputScope : IDisposable
             IDisposable? afterRelease = current._afterRelease;
             current._afterRelease = null;
             try { PublishInputPolicy(); }
+            catch (Exception failure) { (failures ??= []).Add(failure); }
+            Action? enableOtherWindows = current._enableOtherWindows;
+            current._enableOtherWindows = null;
+            try { enableOtherWindows?.Invoke(); }
             catch (Exception failure) { (failures ??= []).Add(failure); }
             try { afterRelease?.Dispose(); }
             catch (Exception failure) { (failures ??= []).Add(failure); }

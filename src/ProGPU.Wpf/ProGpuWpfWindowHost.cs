@@ -1214,9 +1214,9 @@ public unsafe sealed class ProGpuWpfWindowHost : IDisposable
 
         long start = Stopwatch.GetTimestamp();
         host.WaitForNextTurn(host.WpfRenderScheduler.HasPendingRenderRequest);
-        if (!host._nativeLoopSignal.IsSet && Stopwatch.GetElapsedTime(start) < PortableNativeLoopActiveDelay)
+        if (!OperatingSystem.IsWindows() && !host._nativeLoopSignal.IsSet && Stopwatch.GetElapsedTime(start) < PortableNativeLoopActiveDelay)
         {
-            // A frame that runs inside a native callback cannot take the events that end the wait.
+            // A frame that runs inside a native callback cannot take the events that end the wait. On Windows it can.
             Thread.Sleep(1);
         }
 

@@ -14,7 +14,7 @@ namespace System.Windows.Forms.Integration
 {
     /// <summary>
     /// Takes the input from WPF's windows while a modal form or dialog of the portable Windows Forms is open, and names the one
-    /// that owns it.
+    /// that owns it. Takes it from the forms while a dialog of WPF is open.
     /// </summary>
     /// <remarks>
     /// Microsoft's Windows Forms disables every window of the thread that is visible and enabled (EnumThreadWindows). The
@@ -32,6 +32,9 @@ namespace System.Windows.Forms.Integration
         internal static void Follow()
         {
             LibreHostWindows.SetActiveWindowSource(GetActiveWindow);
+            // The other way round: each dialog of a portable WPF window takes the input from the forms. Windows does it for
+            // native ones, as all of them are windows of this thread.
+            PortableModalInputScope.OtherWindowsDisabler = LibreHostWindows.DisableForms;
             SWF.Application.EnterThreadModal += (_, _) =>
                 // Not the media backend: on Windows it stays WindowsMil also with the windows of a portable host.
                 s_leave = SW.PortableWindowActivationService.IsEnabled ? DisablePortableWindows()

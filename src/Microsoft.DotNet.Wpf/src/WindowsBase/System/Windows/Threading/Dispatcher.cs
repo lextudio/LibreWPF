@@ -2133,6 +2133,10 @@ namespace System.Windows.Threading
             SynchronizationContext oldSyncContext = null;
             SynchronizationContext newSyncContext = null;
             MSG msg = new MSG();
+            // The turn of a portable host while messages keep coming, as in PushManagedFrameImpl.
+            DispatcherOperation platformTurn = null;
+            bool isPlatformTurn = false;
+            int lastPlatformTurn = Environment.TickCount;
 
             _frameDepth++;
             try
@@ -2146,6 +2150,31 @@ namespace System.Windows.Threading
                 {
                     while(frame.Continue)
                     {
+                        if (NativeInputPump != null)
+                        {
+                            // The messages alone are not enough for the windows of a portable host: its loop passes on the
+                            // input it has put off, and it closes and draws them.
+                            if (isPlatformTurn || !IsMessageWaiting())
+                            {
+                                NativeInputPump();
+                                // Without a window to wait with, GetMessage waits.
+                                bool hasWaited = !frame.Continue || IsMessageWaiting() || NativeInputWait?.Invoke() == true;
+                                platformTurn?.Abort();
+                                platformTurn = null;
+                                isPlatformTurn = false;
+                                lastPlatformTurn = Environment.TickCount;
+                                if (hasWaited)
+                                {
+                                    continue;
+                                }
+                            }
+                            else if (platformTurn == null &&
+                                unchecked(Environment.TickCount - lastPlatformTurn) >= PlatformTurnInterval)
+                            {
+                                platformTurn = BeginInvoke(DispatcherPriority.Background, new Action(() => isPlatformTurn = true));
+                            }
+                        }
+
                         if (!GetMessage(ref msg, IntPtr.Zero, 0, 0))
                             break;
 
@@ -2164,6 +2193,7 @@ namespace System.Windows.Threading
                 }
                 finally
                 {
+                    platformTurn?.Abort();
                     // Restore the old SynchronizationContext.
                     SynchronizationContext.SetSynchronizationContext(oldSyncContext);
                 }
@@ -2177,6 +2207,12 @@ namespace System.Windows.Threading
                     _exitAllFrames = false;
                 }
             }
+        }
+
+        private bool IsMessageWaiting()
+        {
+            MSG msg = new MSG();
+            return UnsafeNativeMethods.PeekMessage(ref msg, new HandleRef(this, IntPtr.Zero), 0, 0, NativeMethods.PM_NOREMOVE);
         }
 
         // Milliseconds a managed frame runs the queue before the platform gets a turn: about one drawn frame.

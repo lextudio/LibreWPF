@@ -48,7 +48,6 @@ public class PortableDispatcherFlushTests
     [Fact]
     public void AFrameGivesThePlatformATurnWhileTheQueueStaysBusy() => Run(dispatcher =>
     {
-        if (OperatingSystem.IsWindows()) return; // Windows frames read native messages.
         Action before = Dispatcher.NativeInputPump;
         var frame = new DispatcherFrame();
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -74,7 +73,6 @@ public class PortableDispatcherFlushTests
     [Fact]
     public void AFrameWithNothingToDoWaitsWhereTheWindowLoopWaitsAndEndsWithWorkFromAnotherThread() => Run(dispatcher =>
     {
-        if (OperatingSystem.IsWindows()) return;
         Action pump = Dispatcher.NativeInputPump;
         Func<bool> wait = Dispatcher.NativeInputWait;
         using var work = new AutoResetEvent(false);
@@ -115,7 +113,6 @@ public class PortableDispatcherFlushTests
     [Fact]
     public void AFrameThatOnlyDrainsTheQueueNeverPumpsThePlatform() => Run(dispatcher =>
     {
-        if (OperatingSystem.IsWindows()) return;
         Action before = Dispatcher.NativeInputPump;
         int turns = 0, aborted = 0;
         dispatcher.Hooks.OperationAborted += (_, _) => aborted++;

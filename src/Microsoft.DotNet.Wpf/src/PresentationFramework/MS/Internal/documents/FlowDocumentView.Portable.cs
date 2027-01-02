@@ -42,6 +42,10 @@ internal partial class FlowDocumentView
         EnsurePortableFormatter();
         if (_portableFormatter.Layout == null) throw new InvalidOperationException(SR.TextViewInvalidLayout);
         Size extent = _portableFormatter.Layout.Size;
+        // As the native path does: a difference below one unit is rounding (the viewport is snapped to TextDpi,
+        // the extent is not) and must not bring up an Auto scroll bar.
+        if (Math.Abs(extent.Width - viewport.Width) < 1) extent.Width = viewport.Width;
+        if (Math.Abs(extent.Height - viewport.Height) < 1) extent.Height = viewport.Height;
         Vector offset = PortableScrollOffset;
         offset.X = Math.Clamp(offset.X, 0, Math.Max(0, extent.Width - viewport.Width));
         offset.Y = Math.Clamp(offset.Y, 0, Math.Max(0, extent.Height - viewport.Height));

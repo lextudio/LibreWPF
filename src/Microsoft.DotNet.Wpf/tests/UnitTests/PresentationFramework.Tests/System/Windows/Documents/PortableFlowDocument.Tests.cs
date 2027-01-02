@@ -714,6 +714,26 @@ public sealed class PortableFlowDocumentTests
     }
 
     [PortableMediaFact]
+    public void ExtentWithinOneUnitOfTheViewportDoesNotScroll()
+    {
+        var flow = new FlowProvider { Height = 60.001 };
+        using var textRegistration = PortableWpfServiceRegistry.RegisterTextFormatting(new TextProvider());
+        using var flowRegistration = PortableWpfServiceRegistry.RegisterDocumentFlow(flow);
+        var document = new FlowDocument(new Paragraph(new Run("one line"))) { PagePadding = new Thickness(0) };
+        var viewer = new FlowDocumentView { Document = document };
+        var scroll = (IScrollInfo)viewer; scroll.ScrollOwner = new ScrollViewer();
+        LayoutViewer(viewer);
+        Assert.Equal(60.001, viewer.PortableLayout.Size.Height);
+        Assert.Equal(scroll.ViewportHeight, scroll.ExtentHeight);
+
+        // A whole unit more is content to scroll to.
+        flow.Height = 61.5;
+        document.Blocks.Add(new Paragraph(new Run("another")));
+        LayoutViewer(viewer);
+        Assert.Equal(61.5, scroll.ExtentHeight);
+    }
+
+    [PortableMediaFact]
     public void FirstLineIndentHyphenationAndEmptyStyledInlinesAreFormatted()
     {
         using var textRegistration = PortableWpfServiceRegistry.RegisterTextFormatting(new TextProvider());
@@ -747,6 +767,7 @@ public sealed class PortableFlowDocumentTests
         internal PortableDocumentBlock[] Blocks { get; private set; } = [];
         internal PortableDocumentLine[] Lines { get; private set; } = [];
         internal bool Fail { get; set; }
+        internal double Height { get; set; } = 250;
         internal Action? DuringWidth { get; set; }
         internal PortableDocumentFragmentPosition[] PaginatedPositions { get; set; } = [];
         internal PortableDocumentFragmentLine[] FragmentLines { get; private set; } = [];
@@ -787,7 +808,7 @@ public sealed class PortableFlowDocumentTests
                     boxes[i].Height = positions[end - 1].Y + lines[end - 1].Height - boxes[i].Y;
                 }
             }
-            return new(width, 250);
+            return new(width, Height);
         }
     }
 

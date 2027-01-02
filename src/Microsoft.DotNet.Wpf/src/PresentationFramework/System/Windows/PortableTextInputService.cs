@@ -19,13 +19,20 @@ namespace System.Windows
         internal static bool TryGetTextInput(Window window, out PortableTextInput input)
         {
             input = default;
-            if (!window.IsActive ||
-                Keyboard.FocusedElement is not FrameworkElement { IsVisible: true, IsEnabled: true } element ||
-                // The keyboard focus is one for the whole thread: another window's text is not this window's.
-                Window.GetWindow(element) is { } owner && owner != window ||
+            // The keyboard focus is one for the whole thread: another window's text is not this window's.
+            return window.IsActive &&
+                !(Keyboard.FocusedElement is DependencyObject element && Window.GetWindow(element) is { } owner && owner != window) &&
+                TryGetTextInput((Visual)window, out input);
+        }
+
+        /// <summary>For the content below <paramref name="root"/>, which has the keyboard.</summary>
+        internal static bool TryGetTextInput(Visual root, out PortableTextInput input)
+        {
+            input = default;
+            if (Keyboard.FocusedElement is not FrameworkElement { IsVisible: true, IsEnabled: true } element ||
                 !InputMethod.GetIsInputMethodEnabled(element) ||
                 !TryGetCaret(element, out Rect caret, out TextEditor editor) ||
-                !TryTransformToWindow(element, window, ref caret))
+                !TryTransformToRoot(element, root, ref caret))
             {
                 return false;
             }
@@ -141,23 +148,23 @@ namespace System.Windows
         // A static method: the view does not keep anything alive through it.
         private static void OnCaretViewUpdated(object sender, EventArgs e) => s_caretRectangleKnown = false;
 
-        private static bool TryTransformToWindow(FrameworkElement element, Window window, ref Rect rect)
+        private static bool TryTransformToRoot(FrameworkElement element, Visual root, ref Rect rect)
         {
-            if (window.IsAncestorOf(element))
+            if (root.IsAncestorOf(element))
             {
-                rect = element.TransformToAncestor(window).TransformBounds(rect);
+                rect = element.TransformToAncestor(root).TransformBounds(rect);
                 return true;
             }
 
             // In a popup, which is a window of its own.
-            if (PresentationSource.FromVisual(element) == null || PresentationSource.FromVisual(window) == null)
+            if (PresentationSource.FromVisual(element) == null || PresentationSource.FromVisual(root) == null)
             {
                 return false;
             }
 
             rect = new Rect(
-                window.PointFromScreen(element.PointToScreen(rect.TopLeft)),
-                window.PointFromScreen(element.PointToScreen(rect.BottomRight)));
+                root.PointFromScreen(element.PointToScreen(rect.TopLeft)),
+                root.PointFromScreen(element.PointToScreen(rect.BottomRight)));
             return true;
         }
 

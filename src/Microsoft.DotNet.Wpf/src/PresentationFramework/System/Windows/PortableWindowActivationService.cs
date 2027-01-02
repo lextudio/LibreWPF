@@ -490,21 +490,41 @@ namespace System.Windows
         {
             // An Activated handler may have closed the window.
             PresentationSource source = window.IsDisposed || !window.IsActive ? null : PresentationSource.CriticalFromVisual(window);
-            if (source == null)
+            if (source != null)
             {
-                return;
+                ReportKeyboardActivation(source, RawKeyboardActions.Activate);
             }
+        }
 
+        private static void ReportKeyboardActivation(PresentationSource source, RawKeyboardActions action) =>
             ProcessInputReport(InputManager.UnsecureCurrent, new RawKeyboardInputReport(
                 source,
                 InputMode.Foreground,
                 Environment.TickCount,
-                RawKeyboardActions.Activate,
+                action,
                 scanCode: 0,
                 isExtendedKey: false,
                 isSystemKey: false,
                 virtualKey: 0,
                 IntPtr.Zero));
+
+        /// <summary>
+        /// WM_SETFOCUS and WM_KILLFOCUS for content in a window of another framework. Without the keyboard no element has the
+        /// keyboard focus; the focus scope remembers which one had it.
+        /// </summary>
+        internal static void SetKeyboardActive(PresentationSource source, bool isActive)
+        {
+            if (isActive)
+            {
+                ReportKeyboardActivation(source, RawKeyboardActions.Activate);
+            }
+            else if (ReferenceEquals(InputManager.UnsecureCurrent.PrimaryKeyboardDevice.ActiveSource, source))
+            {
+                // The KeyUp goes elsewhere.
+                s_keyEvents++;
+                s_keyDownWasHandled = false;
+                ReportKeyboardActivation(source, RawKeyboardActions.Deactivate);
+            }
         }
 
         // What WM_SETFOCUS does after WM_ACTIVATE (HwndKeyboardInputProvider.OnSetFocus): the focus goes back to the element of

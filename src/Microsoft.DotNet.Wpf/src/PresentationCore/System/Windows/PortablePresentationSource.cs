@@ -71,6 +71,12 @@ namespace System.Windows
 
         internal Cursor RequestedCursor { get; private set; }
 
+        /// <summary>
+        /// Asks a host inside a window of another framework for the keyboard, as SetFocus does for a child window. Without the
+        /// keyboard the focus stays a logical one.
+        /// </summary>
+        internal Func<bool> KeyboardFocusRequested { get; set; }
+
         public IPortableNativeCaretService NativeCaretService { get; set; }
 
         public IPortableDragSourceService DragSourceService { get; set; }
@@ -1401,7 +1407,8 @@ namespace System.Windows
                 bool acquired = _source.HasRootVisual;
                 if (acquired && !checkOnly)
                 {
-                    _active = true;
+                    acquired = _source.KeyboardFocusRequested?.Invoke() != false;
+                    _active |= acquired;
                 }
 
                 return acquired;

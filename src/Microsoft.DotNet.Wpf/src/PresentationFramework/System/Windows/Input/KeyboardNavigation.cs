@@ -1094,7 +1094,8 @@ namespace System.Windows.Input
                     return false;
             }
 
-            IKeyboardInputSink inputSink = PresentationSource.CriticalFromVisual(visual) as IKeyboardInputSink;
+            PresentationSource source = PresentationSource.CriticalFromVisual(visual);
+            IKeyboardInputSink inputSink = (source is PortablePresentationSource portable ? portable.HwndSource : source) as IKeyboardInputSink;
             if (inputSink != null)
             {
                 IKeyboardInputSite ikis = null;

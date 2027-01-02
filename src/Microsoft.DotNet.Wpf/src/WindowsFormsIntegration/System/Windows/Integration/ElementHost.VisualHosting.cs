@@ -6,6 +6,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using MS.Win32;
 using ProGPU.Scene;
 using ProGPU.Wpf.Interop;
 
@@ -75,6 +76,8 @@ namespace System.Windows.Forms.Integration
             _source = new SW.PortablePresentationSource(DpiScale, DpiScale);
             _source.RenderRequested += OnRenderRequested;
             _source.CursorRequested += OnCursorRequested;
+            _source.KeyboardFocusRequested = RequestKeyboard;
+            ((SW.Interop.IKeyboardInputSink)_source.HwndSource).KeyboardInputSite = _hostContainerInternal;
             PlaceSource();
             _source.RootVisual = _decorator;
 
@@ -100,6 +103,9 @@ namespace System.Windows.Forms.Integration
                 SWT.Dispatcher.CurrentDispatcher.Hooks.OperationCompleted -= OnOperationCompleted;
             }
 
+            SW.PortableWindowActivationService.SetKeyboardActive(_source, isActive: false);
+            _source.KeyboardFocusRequested = null;
+            ((SW.Interop.IKeyboardInputSink)_source.HwndSource).KeyboardInputSite = null;
             _source.Dispose();
             _source = null;
             _paintedCopy?.Dispose();
@@ -338,8 +344,16 @@ namespace System.Windows.Forms.Integration
             };
             SW.PortableInputEventArgs input = new(kind, x: e.X / DpiScale, y: e.Y / DpiScale,
                 deltaY: e.Delta / (double)SWI.Mouse.MouseWheelDeltaForOneLine, button: button, modifiers: CurrentModifiers);
-            SW.PortableWindowActivationService.ProcessInput(_source, input);
-            return input.Handled;
+            bool isSendingMouse = _isSendingMouse;
+            _isSendingMouse = true;
+            try
+            {
+                return Send(input);
+            }
+            finally
+            {
+                _isSendingMouse = isSendingMouse;
+            }
         }
 
         private static SW.PortableInputModifiers CurrentModifiers
@@ -366,16 +380,145 @@ namespace System.Windows.Forms.Integration
 
         #endregion Mouse
 
-        bool ILibreContentControl.TryGetTextInput(out object target, out SD.RectangleF caret, out bool isPassword, out bool isMultiline)
+        #region Keyboard
+
+        private bool _isSendingMouse;
+        private bool _isRequestingKeyboard;
+        private bool _isKeySent;
+
+        // An element of the content gets the keyboard focus, by a click or by its Focus method.
+        private bool RequestKeyboard()
         {
-            target = null;
-            caret = default;
-            isPassword = isMultiline = false;
-            return false;
+            if (Focused)
+            {
+                return true;
+            }
+
+            _isRequestingKeyboard = true;
+            try
+            {
+                // Some systems tell of the press that activates a window before they tell that it is active.
+                return Focus() || _isSendingMouse;
+            }
+            finally
+            {
+                _isRequestingKeyboard = false;
+            }
         }
 
-        void ILibreContentControl.SetComposition(string text, int caret)
+        private void TakeKeyboard()
         {
+            if (_source is null)
+            {
+                return;
+            }
+
+            SW.PortableWindowActivationService.SetKeyboardActive(_source, isActive: true);
+            if (!_isRequestingKeyboard && !_decorator.IsKeyboardFocusWithin)
+            {
+                // The form was active before and is so again.
+                SWI.FocusManager.GetFocusedElement(_decorator)?.Focus();
+            }
         }
+
+        /// <internalonly/>
+        protected override void OnLostFocus(EventArgs e)
+        {
+            if (_source is not null)
+            {
+                SW.PortableWindowActivationService.SetKeyboardActive(_source, isActive: false);
+            }
+
+            base.OnLostFocus(e);
+        }
+
+        /// <summary>
+        ///     Ensures that the hosted element gets a key before the form uses it for a menu, the default button or the focus.
+        /// </summary>
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            // Tab out of the content is left to the form.
+            bool isTab = (keyData & Keys.KeyCode) == Keys.Tab;
+            _hostContainerInternal?.ProcessingTabKeyFromElementHost = isTab;
+            bool handled;
+            try
+            {
+                _isKeySent = true;
+                handled = SendKey(SW.PortableInputEventKind.KeyDown, keyData);
+            }
+            finally
+            {
+                // The key can have closed the form.
+                _hostContainerInternal?.ProcessingTabKeyFromElementHost = false;
+            }
+
+            return handled || base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        /// <internalonly>
+        ///     The keys and the text that the form has not used. On Windows the window of the content gets them, so the control
+        ///     has no events for them.
+        /// </internalonly>
+        protected override bool ProcessKeyMessage(ref Message m)
+        {
+            switch (m.Msg)
+            {
+                case NativeMethods.WM_KEYDOWN:
+                case NativeMethods.WM_SYSKEYDOWN:
+                    // A handler of PreviewKeyDown can keep a key from ProcessCmdKey.
+                    bool isSent = _isKeySent;
+                    _isKeySent = false;
+                    return !isSent && SendKey(SW.PortableInputEventKind.KeyDown, (Keys)(int)m.WParam);
+                case NativeMethods.WM_KEYUP:
+                case NativeMethods.WM_SYSKEYUP:
+                    return SendKey(SW.PortableInputEventKind.KeyUp, (Keys)(int)m.WParam);
+                case NativeMethods.WM_CHAR:
+                    // Alt is part of some characters, such as those of AltGr. Only a system character is a shortcut.
+                    return SendCharacter((char)m.WParam, CurrentModifiers & ~SW.PortableInputModifiers.Alt);
+                case NativeMethods.WM_SYSCHAR:
+                    return SendCharacter((char)m.WParam, CurrentModifiers | SW.PortableInputModifiers.Alt);
+                default:
+                    return base.ProcessKeyMessage(ref m);
+            }
+        }
+
+        private bool SendKey(SW.PortableInputEventKind kind, Keys key) =>
+            Send(new SW.PortableInputEventArgs(kind, key: SWI.KeyInterop.KeyFromVirtualKey((int)(key & Keys.KeyCode)).ToString(), modifiers: CurrentModifiers));
+
+        private bool SendCharacter(char character, SW.PortableInputModifiers modifiers) =>
+            Send(new SW.PortableInputEventArgs(SW.PortableInputEventKind.TextInput, character: character, modifiers: modifiers));
+
+        private bool Send(SW.PortableInputEventArgs input)
+        {
+            if (_source is null)
+            {
+                return false;
+            }
+
+            SW.PortableWindowActivationService.ProcessInput(_source, input);
+            return input.Handled;
+        }
+
+        bool ILibreContentControl.TryGetTextInput(out object target, out SD.RectangleF caret, out bool isPassword, out bool isMultiline)
+        {
+            if (_source is null || !Focused || !SW.PortableTextInputService.TryGetTextInput(_decorator, out PortableTextInput input))
+            {
+                target = null;
+                caret = default;
+                isPassword = isMultiline = false;
+                return false;
+            }
+
+            float scale = (float)DpiScale;
+            target = input.Target;
+            caret = new SD.RectangleF((float)input.CaretX * scale, (float)input.CaretY * scale, (float)input.CaretWidth * scale, (float)input.CaretHeight * scale);
+            isPassword = input.Purpose == PortableTextInputPurpose.Password;
+            isMultiline = input.IsMultiline;
+            return true;
+        }
+
+        void ILibreContentControl.SetComposition(string text, int caret) => SW.PortableTextInputService.SetComposition(text, caret);
+
+        #endregion Keyboard
     }
 }

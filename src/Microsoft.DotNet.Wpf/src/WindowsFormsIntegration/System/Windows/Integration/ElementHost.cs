@@ -253,7 +253,7 @@ namespace System.Windows.Forms.Integration
         {
             base.OnGotFocus(e);
             SyncImeStatus();
-            _decorator.Focus();
+            TakeKeyboard();
         }
 
         private void InitializeChildProperties()

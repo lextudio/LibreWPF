@@ -1434,6 +1434,11 @@ static void progpu_initialize_double_click_query(void)
 }
 #endif
 
+/* No system but Windows replaces the window of a busy program by a ghost. */
+PROGPU_EXPORT void DisableProcessWindowsGhosting(void)
+{
+}
+
 PROGPU_EXPORT uint32_t GetDoubleClickTime(void)
 {
 #if defined(__APPLE__)

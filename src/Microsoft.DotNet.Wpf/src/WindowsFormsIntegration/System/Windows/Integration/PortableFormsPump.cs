@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Windows.Threading;
@@ -29,6 +30,8 @@ namespace System.Windows.Forms.Integration
         private readonly DispatcherTimer _timer;
         private int _isRequested;
         private bool _followsModality;
+        // The loops of Windows Forms (modal dialogs) that this dispatcher runs, the innermost on top.
+        private readonly Stack<(DispatcherFrame Frame, Func<bool> Continue)> _loops = new();
 
         private PortableFormsPump()
         {
@@ -46,7 +49,7 @@ namespace System.Windows.Forms.Integration
             if (Forms is { } forms)
             {
                 pump.FollowModality();
-                forms.SetHost(pump.Request);
+                forms.SetHost(pump.Request, pump.RunLoop);
                 pump._wpf.ShutdownFinished += (_, _) => forms.SetHost(null);
             }
 
@@ -85,7 +88,55 @@ namespace System.Windows.Forms.Integration
             }
             finally
             {
+                EndFinishedLoop();
                 Arm();
+            }
+        }
+
+        // A loop of Windows Forms as a WPF frame: WPF keeps drawing and running its timers while a Forms dialog is open.
+        private bool RunLoop(Func<bool> shouldContinue)
+        {
+            if (!_wpf.CheckAccess() || _wpf.HasShutdownStarted)
+            {
+                return false;
+            }
+
+            if (!shouldContinue())
+            {
+                return true;
+            }
+
+            DispatcherFrame frame = new();
+            bool hasRun = false;
+            DispatcherOperation first = _wpf.BeginInvoke(DispatcherPriority.Send, new Action(() => hasRun = true));
+            _loops.Push((frame, shouldContinue));
+            try
+            {
+                Request();
+                Arm();
+                Dispatcher.PushFrame(frame);
+                return true;
+            }
+            catch (InvalidOperationException) when (!hasRun)
+            {
+                // Processing is suspended (during layout, say).
+                first.Abort();
+                return false;
+            }
+            finally
+            {
+                _loops.Pop();
+                // The outer loop may be over too.
+                Request();
+            }
+        }
+
+        // Only the innermost: dialogs end inside out.
+        private void EndFinishedLoop()
+        {
+            if (_loops.TryPeek(out (DispatcherFrame Frame, Func<bool> Continue) loop) && loop.Frame.Continue && !loop.Continue())
+            {
+                loop.Frame.Continue = false;
             }
         }
 

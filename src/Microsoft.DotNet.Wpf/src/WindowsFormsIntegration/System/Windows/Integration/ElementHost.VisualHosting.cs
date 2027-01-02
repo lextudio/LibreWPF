@@ -29,15 +29,20 @@ namespace System.Windows.Forms.Integration
     /// </remarks>
     public partial class ElementHost : ILibreContentControl
     {
-        // The hosts of this thread that show something. WPF tells here what has changed.
+        // The hosts of this thread that show something.
         [ThreadStatic]
         private static List<ElementHost> s_shownHosts;
+
+        // The count of changes in the trees that the hosts of this thread have looked at.
+        [ThreadStatic]
+        private static long s_seenVersion;
 
         private static IDisposable s_renderRequests;
 
         private SW.PortablePresentationSource _source;
         private SD.Bitmap _paintedCopy;
         private bool _isPainting;
+        private long _seenEpoch; // changes before it are painted or asked for
 
         /// <summary>Device pixels for each unit of WPF.</summary>
         private double DpiScale => Math.Max(1, DeviceDpi) / 96d;
@@ -73,7 +78,13 @@ namespace System.Windows.Forms.Integration
             PlaceSource();
             _source.RootVisual = _decorator;
 
-            (s_shownHosts ??= new List<ElementHost>()).Add(this);
+            s_shownHosts ??= new List<ElementHost>();
+            if (s_shownHosts.Count == 0)
+            {
+                SWT.Dispatcher.CurrentDispatcher.Hooks.OperationCompleted += OnOperationCompleted;
+            }
+
+            s_shownHosts.Add(this);
             s_renderRequests ??= PortableMediaContextRenderService.Register(OnContentChanged);
         }
 
@@ -84,7 +95,11 @@ namespace System.Windows.Forms.Integration
                 return;
             }
 
-            s_shownHosts?.Remove(this);
+            if (s_shownHosts is not null && s_shownHosts.Remove(this) && s_shownHosts.Count == 0)
+            {
+                SWT.Dispatcher.CurrentDispatcher.Hooks.OperationCompleted -= OnOperationCompleted;
+            }
+
             _source.Dispose();
             _source = null;
             _paintedCopy?.Dispose();
@@ -115,7 +130,28 @@ namespace System.Windows.Forms.Integration
             }
         }
 
-        // Called for a change in any tree, on the thread of that tree.
+        // The opacity, the transform, the place and the children of a visual change without a request to render: WPF stamps the
+        // visuals instead. Nothing else happens while the count stands still.
+        private static void OnOperationCompleted(object sender, SWT.DispatcherHookEventArgs e)
+        {
+            long version = PortableVisualTreeVersion.Current;
+            if (version == s_seenVersion)
+            {
+                return;
+            }
+
+            s_seenVersion = version;
+            foreach (ElementHost host in s_shownHosts)
+            {
+                if (((IPortableVisualChangeStampSource)host._decorator).PortableSubtreeChangeStamp >= host._seenEpoch)
+                {
+                    host._seenEpoch = PortableVisualTreeVersion.AdvanceEpoch();
+                    host.OnRenderRequested(host, EventArgs.Empty);
+                }
+            }
+        }
+
+        // WPF's own requests: called for the content of any visual or a brush, on the thread of that tree.
         private static void OnContentChanged(object changed, TimeSpan delay)
         {
             if (changed is null || s_shownHosts is null)
@@ -155,6 +191,8 @@ namespace System.Windows.Forms.Integration
             {
                 PlaceSource();
                 _decorator.UpdateLayout();
+                // What changes from here on is for the next painting.
+                _seenEpoch = PortableVisualTreeVersion.AdvanceEpoch();
 
                 float scale = (float)DpiScale;
                 if (PortableWpfRuntime.GetMediaBackendAndFreeze() == PortableWpfMediaBackend.Portable
